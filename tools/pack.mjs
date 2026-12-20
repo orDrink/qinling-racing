@@ -54,6 +54,6 @@ java('-jar',B+'/lib/apksigner.jar','sign','--ks',ks,'--ks-pass','env:QINLING_KEY
 java('-jar',B+'/lib/apksigner.jar','verify','--verbose',apk)
 run(B+'/zipalign.exe','-c','4',apk)
 run(B+'/aapt.exe','dump','badging',apk)
-fs.writeFileSync('dist/SHA256SUMS.txt',['Qinling-Windows-x64.zip','Qinling-Android.apk'].map(x=>hashFile('dist/'+x)+'  '+x+'\n').join(''))
+fs.writeFileSync('dist/SHA256SUMS.txt',['Qinling-Windows-x64.zip','Qinling-Android.apk','Qinling-HTML.zip'].map(x=>hashFile('dist/'+x)+'  '+x+'\n').join(''))
 console.log('Built release v'+version)
 

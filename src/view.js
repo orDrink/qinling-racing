@@ -113,7 +113,7 @@ export function createView(canvas,settings){
     cam.updateProjectionMatrix()
   }
   resize();window.addEventListener('resize',resize)
-  return {resize,draw(a,dt,menu,peers=[]){
+  return {resize,draw(a,dt,menu,peers=[],showAngle=0){
     refresh(a)
     drawPeers(a,peers,dt)
     guide(a,!menu&&settings.guide&&!!a.guide)
@@ -124,15 +124,14 @@ export function createView(canvas,settings){
     const root=car.root
     root.position.set(a.x,y,a.z)
     root.rotation.set(pitch,-a.yaw,roll,'YXZ')
+    if(menu)root.rotateY(showAngle)
     car.body.rotation.z=clamp(a.ay*.006,-.06,.06)
     car.body.rotation.x=a.ax*.004
     car.body.position.y=.002*Math.sin(clock*32)*Math.min(1,a.speed/12)
-    car.lamp.color.set(a.brake>.1||a.hand>.12?0xffb089:0xff2912)
-    car.red.emissive.set(a.brake>.1||a.hand>.12?0xff1c06:0x570008)
-    car.reverse.visible=a.gear<0
-    car.stop.visible=a.brake>.1||a.hand>.12
+    car.animate(a.speed,a.brake>.1||a.hand>.12,a.gear<0,dt)
+    for(const hub of car.uprights)hub.rotation.y=hub.position.z<0?-a.steer:0
     for(const wheel of car.wheels){
-      wheel.rotation.set(-a.wheelSpin,wheel.position.z<0?-a.steer:0,0,'YXZ')
+      wheel.rotation.x=-a.wheelSpin*.327/car.radius
     }
     const end=at(a.stage.to)
     finish.visible=!menu;finish.position.set(end.x,end.y,end.z)

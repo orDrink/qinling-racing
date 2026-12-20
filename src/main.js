@@ -16,6 +16,7 @@ const storage={
 const options={quality:platform==='Android'?0:1,camera:0,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
 const audio=new Sound()
 let poster,rooms
+let showAngle=0
 let stage,record,mode='home',view,car,panel='',countdown=0,elapsed=0,penalty=0,maximum=0
 let splits=[],phaseBeforePause,keys={},acc=0,notice=0,ticker=0,dirty=true
 const dt=1/120
@@ -174,6 +175,24 @@ const actions={start,again:start,resume,retry:start,quit:home,return:home,close,
   steering(){options.steering=(options.steering+1)%steering.length;preferences()},
   audio:toggleSound,camera,quality(){options.quality=1-options.quality;preferences();view.resize()}}
 function bind(){
+  const showroom=$('#home')
+  let drag
+  showroom.onpointerdown=e=>{
+    if(mode!=='home'||panel||!e.isPrimary||e.button!==0||e.target!==showroom)return
+    drag={x:e.clientX,start:showAngle,id:e.pointerId}
+    showroom.setPointerCapture(e.pointerId)
+    showroom.classList.add('turning')
+  }
+  showroom.onpointermove=e=>{
+    if(!drag||e.pointerId!==drag.id||panel||mode!=='home')return
+    showAngle=drag.start+2*Math.PI*(e.clientX-drag.x)/Math.max(360,innerWidth*.67)
+    dirty=true
+  }
+  showroom.onlostpointercapture=showroom.onpointercancel=e=>{
+    if(e.pointerId!==drag?.id)return
+    drag=null;showroom.classList.remove('turning')
+  }
+  showroom.ondblclick=e=>{if(e.target===showroom){showAngle=0;dirty=true}}
   rooms=createRooms({$,open,storage,options,choose,start,home})
   initUpdates({$,open,storage})
   listen(e=>{if(e.type==='back'){if(panel)close();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
@@ -249,7 +268,7 @@ function frame(now){
   }
   ticker+=delta
   if(active||dirty||mode==='home'&&ticker>.12){
-    view.draw(mode==='home'?poster:car,Math.min(.08,ticker),mode==='home',rooms.opponents);dirty=false;ticker=0
+    view.draw(mode==='home'?poster:car,Math.min(.08,ticker),mode==='home',rooms.opponents,showAngle);dirty=false;ticker=0
   }
   requestAnimationFrame(frame)
 }

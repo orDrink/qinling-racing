@@ -2,6 +2,12 @@
 
 在 [GitHub Releases](https://github.com/orDrink/qinling-racing/releases/latest) 下载 Windows x64 压缩包或 Android 10 及以上的 APK。Windows 请先完整解压，再双击 `Qinling.exe`，需要 Edge WebView2 运行时。安卓横屏操作。两端都能离线计时或开好友房。浏览器单机版请下载 `index.html`，使用支持 WebGL 2 且已开启硬件加速的 Edge 或 Chrome 打开。
 
+## Mac 与浏览器单机版
+
+在发布页下载 [Qinling-HTML.zip](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip)，解压后用新版 Chrome 或 Safari 打开 `index.html`，需要 WebGL 2。游戏与赛道都在文件里，无需启动服务器。浏览器版可检查更新并打开发布页，新版需自行下载。Windows 版由 C# WinForms 和 Edge WebView2 加载同一份 Three.js 游戏，好友房间和安装更新由原生程序提供。
+
+主菜单中左右拖动车身可旋转查看，双击背景复位。查看[五款车的三视图](lineup.jpg)。SU7 尾翼会随速度升降，高速制动时增加倾角。尾翼仅影响外观。
+
 ## 好友房间与更新
 
 1. 两到四人使用同一版本，先选好车。房主选好赛段、方向和季节，点「好友房间」输入昵称，再点「创建房间」。
@@ -53,7 +59,7 @@
 
 山林参考[商洛市生物多样性保护专项规划](https://www.shangluo.gov.cn/_mediafile/lyj/ueditor/file/20210111/1610335511746485.pdf)和[商州区本地植被资料](https://www.shangluo.gov.cn/_mediafile/zrzyj/ueditor/20220527/1653618278552806.pdf)。海拔、空间斑块和河谷环境决定松柏、栎类及杨树分布。春日有花树与嫩叶，盛夏林冠浓绿，金秋保留常绿林与彩叶林，冬季有落叶枝干、松冠覆雪和积雪坡地。
 
-车型为原创简化模型与驾驶预设，轴距和车身尺寸参考[小米 SU7](https://s1.xiaomiev.com/activity-outer-assets/0328/env/SU7%E5%8F%82%E6%95%B0%E9%85%8D%E7%BD%AE%E8%A1%A8328.pdf)、[凯迪拉克 CT5](https://www.cadillac.com.cn/resources/pdf/ct5.pdf)、[海豹](https://www.dongchedi.com/auto/params-carIds-73439)及[汉 EV](https://detail.zol.com.cn/1966/1965149/param.shtml)的公开资料。车身共用基础网格，车尾、涂装和灯组有区别。质量、轴荷、轮胎与动力响应均为游戏参数，未做实车标定。
+车型为原创简化模型与驾驶预设，轴距和车身尺寸参考[小米 SU7](https://s1.xiaomiev.com/activity-outer-assets/0328/env/SU7%E5%8F%82%E6%95%B0%E9%85%8D%E7%BD%AE%E8%A1%A8328.pdf)、[凯迪拉克 CT5](https://www.cadillac.com.cn/resources/pdf/ct5.pdf)、[海豹](https://www.dongchedi.com/auto/params-carIds-73439)及[汉 EV](https://detail.zol.com.cn/1966/1965149/param.shtml)的公开资料。各车按轴距、座舱曲线和前后悬分别生成外形，灯组及轮圈参考 [SU7 外饰设计](https://m.xchuxing.com/article/112188)、[海豹车灯细节](https://www.autohome.com.cn/news/202203/1242048.html)和[汉 EV 外观](https://prod2.byd.com/cn/dynasty-home/models/han/2025han-ev)。质量、轴荷、轮胎与动力响应均为游戏参数，未做实车标定。
 
 地形来自 [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/)，它是约 30 米分辨率的地表高程数据，包含树冠和建筑带来的误差。沿线路面高度经过滤波和坡度限制，黄沙岭垭口约 994 米，老秦岭最高约 1501 米。地方志中的山峰高度与公路通行高度含义不同。可驾驶路面宽度（仙娥湖 5.4 米，其余 7.2 米）、路肩、路拱、挡墙、标志、建筑和植被均为游戏估算。地形与路线保留真实量级，未做现场测绘。游戏为封闭计时赛模拟，不适合用于导航或现实驾驶。
 

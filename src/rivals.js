@@ -33,10 +33,8 @@ export function opponents(scene,settings,release){
       if(!r.root.visible)continue
       r.root.position.set(x,y,z)
       r.root.rotation.set(road.grade*a.stage.dir,-heading,road.bank*a.stage.dir,'YXZ')
-      r.lamp.color.set(brake?0xffb089:0xff2912)
-      r.red.emissive.set(brake?0xff1c06:0x570008)
-      r.reverse.visible=speed<-.3;r.stop.visible=!!brake
-      r.wheels.forEach(w=>w.rotation.x-=dt*speed/.327)
+      r.animate(Math.abs(speed),!!brake,speed<-.3,dt)
+      r.wheels.forEach(w=>w.rotation.x-=dt*speed/r.radius)
     }
   }
 }

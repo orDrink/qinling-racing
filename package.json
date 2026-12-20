@@ -1,11 +1,12 @@
 {
   "name": "qinling-racing",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
     "test": "node tools/drive.mjs",
     "test:browser": "node tools/play.mjs",
+    "test:cars": "node tools/cars.mjs",
     "test:rooms": "node tools/rooms.mjs",
     "pack": "node tools/pack.mjs"
   },

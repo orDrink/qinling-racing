@@ -2,7 +2,7 @@
 
 Climb from Huangsha Bridge to the mountain pass, then chase your best time down to the shore of Xian'e Lake. Qinling Racing is a third-person, low-poly driving game set around Shangluo in the Qinling Mountains of Shaanxi, China.
 
-[Download for Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Download for Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
+[Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
 ![A turquoise sedan follows the racing line along Xian'e Lake](preview.jpg)
 
@@ -12,11 +12,15 @@ The game interface is in Simplified Chinese. Both native versions support offlin
 
 - **Windows** — Extract the entire ZIP and run `Qinling.exe`. The game uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 - **Android 10 or later** — Install the APK and play in landscape with touch controls.
-- **Browser** — Download `index.html` and open it locally in Edge or Chrome for solo play. All game assets are embedded.
+- **macOS and browsers** — Extract `Qinling-HTML.zip` and open `index.html` locally in a current version of Chrome, Safari or Edge with WebGL 2 enabled. All assets are embedded. This edition supports solo play and links to new releases. Private rooms and in-app installation require a native build.
 
 Drive with the arrow keys or WASD. Tap **Space** while turning to start a handbrake drift, then countersteer. Press **R** to recover with a three-second penalty, **C** to change the chase camera, **L** to toggle the racing line and **Esc** to pause. Blue suggests accelerating, green means hold your speed and red warns you to brake.
 
 Choose one of five cars and three steering presets. Each car has its own personal best for each direction of a stage. Spring blossoms, summer foliage, autumn colors and snow-covered slopes change the scenery while the road stays dry.
+
+Drag horizontally on the car in the main menu to turn it around. Double-click the background to reset the view. Each model has a distinct roofline, wheel design, lighting and bodywork. The SU7's rear spoiler rises at speed and tilts under braking. These are stylized models with game-specific handling.
+
+![The five cars seen from the rear, side and front](lineup.jpg)
 
 ## Race with friends
 

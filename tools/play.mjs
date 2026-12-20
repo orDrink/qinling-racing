@@ -7,6 +7,7 @@ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--ena
 const errors=[]
 try{
  const page=await browser.newPage({viewport:{width:1440,height:900}})
+ await page.route('https://api.github.com/**',route=>route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{tag_name:'v1.0.0'}}))
  page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
  page.on('console',m=>{if(m.type()==='error'){errors.push(m.text().slice(0,300));console.log(m.text().slice(0,300))}})
  await page.goto(pathToFileURL('index.html').href)
@@ -15,6 +16,15 @@ try{
  await page.evaluate(()=>document.fonts.ready)
  await shot('menu')
  console.log('Home OK')
+ const turn=async(x0,x1)=>{
+   await page.mouse.move(x0,535)
+   await page.mouse.down()
+   await page.mouse.move(x1,535,{steps:5})
+   await page.mouse.up()
+ }
+ await turn(1190,710)
+ await shot('front')
+ await page.mouse.dblclick(990,535)
  await page.click('#garage')
  await shot('cars')
  await page.click('#models button:nth-child(2)')

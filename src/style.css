@@ -6,6 +6,9 @@ body{margin:0;overflow:hidden;background:var(--ink);user-select:none}
 [hidden]{display:none!important}
 #screen,#home,#hud,#backdrop,#load{position:fixed;inset:0;width:100%;height:100%}
 #screen{display:block;touch-action:none}
+#home{touch-action:none;cursor:grab}
+#home.turning{cursor:grabbing}
+#home main,#home header,#home footer{cursor:default}
 #load{background:#10151a;display:grid;place-content:center;text-align:center;gap:18px;color:#adbac6;font-size:16px}
 #load b{color:var(--gold);font-size:29px;font-style:italic;letter-spacing:.1em}
 button{cursor:pointer;font:inherit;display:flex;align-items:center;justify-content:center;gap:.7em;border:0;color:inherit;background:transparent;padding:0;touch-action:manipulation;transition:color .14s,background .14s,transform .16s,filter .16s}
