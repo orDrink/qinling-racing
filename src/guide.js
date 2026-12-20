@@ -1,0 +1,88 @@
+import * as T from 'three'
+import {clamp,offset,wrap} from './track.js'
+
+// Relax a path inside the pavement envelope at successively finer scales.
+// Long spans set up the entry and exit; short spans smooth the apex.
+export function plan(stage,spec){
+  const {points:p,n,halfWidth}=stage.course
+  const margin=halfWidth-1.44
+  const line=new Float32Array(n)
+  for(const span of [26,18,12,8,6,4,3,2])for(let pass=0;pass<10;pass++){
+    const prev=line.slice()
+    for(let i=span;i<n-span;i++){
+      const q=p[i],a=p[i-span],b=p[i+span]
+      const x=(a.x+a.c*prev[i-span]+b.x+b.c*prev[i+span])*.5-q.x
+      const z=(a.z+a.s*prev[i-span]+b.z+b.s*prev[i+span])*.5-q.z
+      line[i]=clamp(prev[i]*.62+.38*(x*q.c+z*q.s),-margin,margin)
+    }
+  }
+  for(let j=0;j<4;j++){
+    const prev=line.slice()
+    for(let i=2;i<n-2;i++)line[i]=(prev[i-2]+prev[i-1]+prev[i]*2+prev[i+1]+prev[i+2])/6
+  }
+  const dir=stage.dir,start=stage.from/2,end=stage.to/2
+  for(let i=0;i<n;i++)line[i]*=clamp(Math.min((i-start)*dir,(end-i)*dir)/16,0,1)
+  const path=p.map((q,i)=>offset(q,line[i],.047))
+  const speed=new Float32Array(n)
+  for(let j=0;j<n;j++){
+    const a=path[Math.max(0,j-3)],b=path[j],c=path[Math.min(n-1,j+3)]
+    const heading=Math.atan2(c[0]-b[0],b[2]-c[2])-Math.atan2(b[0]-a[0],a[2]-b[2])
+    const turn=wrap(heading)/Math.max(3,.5*(Math.hypot(c[0]-b[0],c[2]-b[2])+Math.hypot(a[0]-b[0],a[2]-b[2])))
+    const bend=Math.max(Math.abs(turn),Math.abs(p[j].bend)*.68,.001)
+    const grip=7.1*spec.grip-9.81*p[j].bank*Math.sign(turn)
+    speed[j]=Math.min(stage.course.guideCeiling??(stage.course.key==='ring'?55:41),spec.top*.93,Math.sqrt(grip/bend))
+  }
+  // Work backwards from each apex so braking starts before the corner,
+  // then constrain corner exits by the selected car's available acceleration.
+  for(let i=end-dir;i*dir>=start*dir;i-=dir){
+    const v=speed[i+dir],braking=spec.brake*.625+9.81*p[i].grade*dir
+    speed[i]=Math.min(speed[i],Math.sqrt(v*v+4*braking))
+  }
+  for(let i=start+dir;i*dir<=end*dir;i+=dir){
+    const v=speed[i-dir],acc=Math.min(spec.accel,spec.power/Math.max(1,v))-9.81*p[i].grade*dir
+    speed[i]=Math.min(speed[i],Math.sqrt(v*v+4*acc))
+  }
+  return {line,speed}
+}
+
+export function guideHint(a){
+  const {stage}=a,d=stage.dir
+  const i=clamp(Math.round(a.m/2)+d*Math.round(.148*a.speed),Math.min(stage.from,stage.to)/2,Math.max(stage.from,stage.to)/2)
+  const speed=a.guide.speed[i]
+  const delta=a.speed-speed
+  return {speed,action:delta>1.3?2:delta< -1.9?0:1}
+}
+
+export function makeGuide(scene){
+  const count=45
+  const geo=new T.BufferGeometry(), buffer=new Float32Array(12*count*3), colors=new Float32Array(buffer.length)
+  const pos=new T.BufferAttribute(buffer,3),tint=new T.BufferAttribute(colors,3)
+  geo.setAttribute('position',pos);geo.setAttribute('color',tint)
+  const m=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.85,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}))
+  m.frustumCulled=false;m.renderOrder=2;scene.add(m)
+  const palette=[0x088fff,0x42edac,0xff3121].map(v=>new T.Color(v))
+  return (a,visible)=>{
+    m.visible=visible
+    if(!visible)return
+    const {stage,guide}=a,d=stage.dir,points=stage.course.points
+    let index=0
+    const first=Math.round(a.m/4)*2
+    for(let j=0;j<count;j++){
+      const i=first+j*2*d
+      if((i+d-stage.to/2)*d>0||i<2||i>=points.length-2)break
+      const q=points[i],t=guide.line[i]
+      const delta=a.speed-guide.speed[i],color=palette[delta>1.3?2:delta< -1.9?0:1]
+      const ahead=points[i+d],width=.54,base=offset(q,t,.055)
+      const top=offset(ahead,guide.line[i+d],.055)
+      for(let side of [-1,1]){
+        const wing=offset(q,t+side*width,.052)
+        const v=(f,r)=>[0,1,2].map(k=>base[k]+f*(top[k]-base[k])+r*(wing[k]-base[k]))
+        const A=v(0,1),B=v(.32,1),C=v(.68,0),D=v(.36,0)
+        for(const xyz of [A,B,C,A,C,D]){
+          buffer.set(xyz,index);color.toArray(colors,index);index+=3
+        }
+      }
+    }
+    geo.setDrawRange(0,index/3);pos.needsUpdate=tint.needsUpdate=true
+  }
+}

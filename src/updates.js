@@ -1,0 +1,63 @@
+import {version,platform,packaged,send,listen} from './platform.js'
+const preset=typeof __REPO__==='string'?__REPO__:''
+export function repository(value){
+  const s=value.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'')
+  return /^[a-z\d][a-z\d-]{0,38}\/[a-z\d_-][a-z\d._-]{0,99}$/i.test(s)?s:''
+}
+export function release(data,repo,current=version,mobile=platform==='Android'){
+  const v=/^v?(\d{1,4})\.(\d{1,3})\.(\d{1,3})$/
+  if(!v.test(data.tag_name)||data.draft||data.prerelease)throw Error('请使用 v1.0.1 这样的正式版本标签')
+  const tuple=s=>s.match(v).slice(1).reduce((n,x)=>n*1000+Number(x),0)
+  if(tuple(data.tag_name)<=tuple(current))return null
+  const file=mobile?'Qinling-Android.apk':'Qinling-Windows-x64.zip'
+  const url='https://github.com/'+repo+'/releases/download/'+data.tag_name+'/'+file
+  const a=data.assets?.find(f=>f.name===file&&f.browser_download_url?.toLowerCase()===url.toLowerCase())
+  if(!a||!/^sha256:[a-f0-9]{64}$/i.test(a.digest))throw Error('新版缺少 '+file+' 或 SHA-256 校验值')
+  return {url:a.browser_download_url,hash:a.digest.slice(7),tag:data.tag_name}
+}
+export function initUpdates({$,open,storage}){
+  let repo=repository(storage.get('repository')??preset),auto=storage.get('auto')!==false,latest=null,checking=false,downloading=false
+  const status=s=>$('#updateStatus').textContent=s
+  const hint=()=>$('#autoCheck').textContent='启动时自动检查　'+(auto?'已开启':'已关闭')
+  const badge=()=>$('#updates').textContent=latest?'发现新版 '+latest.tag:'v'+version+'  ·  更新'
+  const button=()=>{
+    badge();hint()
+    $('#updates').classList.toggle('new',!!latest)
+    $('#fetchUpdate').hidden=!latest
+    $('#fetchUpdate').disabled=$('#check').disabled=$('#repo').disabled=downloading||checking
+    $('#fetchUpdate').textContent=packaged?'下载并更新至 '+(latest?.tag||''):'打开 GitHub 发布页'
+  }
+  async function check(){
+    if(checking||downloading)return
+    latest=null
+    if(!repo){status('填写 GitHub 的用户名/仓库名，保存后即可自动检查。');button();return}
+    checking=true;button();status('正在检查 '+repo+' …')
+    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),12000)
+    try{
+      const r=await fetch('https://api.github.com/repos/'+repo+'/releases/latest',{signal:abort.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'})
+      if(!r.ok)throw Error(r.status===404?'没有找到公开仓库或正式 Release。':'GitHub 暂时不可用（'+r.status+'）')
+      latest=release(await r.json(),repo)
+      status(latest?'当前版本 v'+version+'，可更新至 '+latest.tag+'。请确认仓库属于游戏发布者。':'当前已是最新版本 v'+version)
+    }catch(e){status((e.message||'无法检查更新')+' · 稍后可重试')}
+    finally{clearTimeout(timer);checking=false;button()}
+  }
+  $('#repo').value=repo
+  status(repo?'当前版本 v'+version:'未配置更新仓库。可在发布后填写。')
+  button()
+  $('#updates').onclick=$('#updateSettings').onclick=()=>{open('update');$('#repo').value=repo;button()}
+  $('#repo').oninput=()=>{$('#fetchUpdate').hidden=true}
+  $('#autoCheck').onclick=()=>{auto=!auto;storage.save('auto',auto);hint()}
+  $('#check').onclick=()=>{
+    const v=$('#repo').value
+    if(v.trim()&&!repository(v)){status('请输入用户名/仓库名或完整 GitHub 仓库地址。');return}
+    repo=repository(v);storage.save('repository',repo);$('#repo').value=repo;check()
+  }
+  $('#fetchUpdate').onclick=()=>{
+    if(!latest||downloading||repository($('#repo').value)!==repo)return
+    if(!packaged){window.open('https://github.com/'+repo+'/releases/latest','_blank','noopener');return}
+    downloading=true;button();status('正在拉取安装包并核对文件…')
+    send({op:'update',...latest})
+  }
+  listen(e=>{if(e.type==='update'){downloading=false;button();status(e.message)}})
+  if(auto&&repo)setTimeout(check,1600)
+}

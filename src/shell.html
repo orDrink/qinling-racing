@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#10151a">
+<title>黄沙岭 · 秦岭竞速</title>
+<style>/*STYLE*/</style>
+<body>
+<canvas id="screen" aria-label="黄沙岭山路赛道"></canvas>
+<div id="load"><b>秦岭竞速</b><span>正在加载赛道…</span></div>
+<div id="home" hidden>
+  <header>
+    <div class="brand"><svg viewBox="0 0 78 45" fill="currentColor"><path d="M0 40 36 3h10L11 40zm17 0L49 6l28 34H64L49 21 30 40zm20 0 12-13 10 13H49l-1-2-2 2z"/></svg><div>秦岭竞速<small>QINLING RACING</small></div></div>
+    <nav><button id="friends"><i data-i="friends"></i>好友房间</button><button class="sound" aria-label="声音"></button><button id="settings" title="游戏设置" aria-label="游戏设置" data-i="gear"></button><button class="full" title="全屏" aria-label="全屏" data-i="full"></button></nav>
+  </header>
+  <main>
+    <div class="mode"><span data-i="flag"></span>计时赛<i></i><b>TIME TRIAL</b></div>
+    <h1><!--BRUSH--><em>商州</em></h1>
+    <div class="place"><strong>S307</strong>陕西 · 商洛<span></span><div id="routeText"></div></div>
+    <div class="stats">
+      <div><label><i data-i="road"></i>赛段长度</label><b id="km"></b> <small>KM</small></div>
+      <div><label><i data-i="peak"></i>最高海拔</label><b id="elevation"></b> <small>M</small></div>
+      <div><label><i data-i="timer"></i>个人最佳</label><b class="best"></b></div>
+    </div>
+    <div class="actions"><button id="start" class="primary"><span data-i="go"></span>开始比赛<i></i></button><button id="route" class="secondary"><span data-i="route"></span>切换赛段</button></div>
+    <div id="quick">
+      <button id="garage" title="选择车型"><i data-i="car"></i><span></span></button>
+      <button id="season" title="选择季节"><i data-i="leaf"></i><span></span></button>
+      <button id="reverse" title="调转起终点"><i data-i="swap"></i><span></span></button>
+    </div>
+  </main>
+  <footer><div class="keys">
+    <span><kbd>↑</kbd>加速</span><span><kbd>↓</kbd>刹车 / 倒车</span><span><kbd>←</kbd><kbd>→</kbd>转向</span><span><kbd>Space</kbd>手刹漂移</span><span><kbd>R</kbd>复位</span><span><kbd>C</kbd>视角</span>
+  </div><div class="footlinks"><button id="updates">版本更新</button><button id="info"><i data-i="info"></i>赛道资料</button></div></footer>
+</div>
+<section id="hud" hidden>
+  <div id="order" hidden></div>
+  <div id="timer"><label><i data-i="timer"></i>赛段用时</label><div id="elapsed">00:00.000</div><div class="pb">个人最佳 <b class="best"></b></div></div>
+  <div id="progress"><span><b id="routename"></b></span><span id="distance"></span><div><i></i></div></div>
+  <nav><button class="sound" aria-label="声音"></button><button id="pause" title="暂停 (Esc)" aria-label="暂停" data-i="pause"></button></nav>
+  <div id="cue"><b id="arrow"></b><span id="turn"></span></div>
+  <div id="message"></div><div id="split"></div>
+  <div id="advice"><span></span><b></b> KM/H</div>
+  <div id="radar"><canvas id="map" width="490" height="440"></canvas><div><i data-i="peak"></i> <b id="height"></b> M <span id="grade"></span></div></div>
+  <div id="gauge">
+    <svg viewBox="0 0 230 214"><g id="ticks"></g><path id="revBack" pathLength="100"/><path id="rev" pathLength="100"/></svg>
+    <span id="gear">1</span><div id="speed">0</div><span id="unit">KM/H</span><b id="drift">漂移</b>
+  </div>
+  <div id="mobile">
+    <div><button data-key="left">◀</button><button data-key="right">▶</button></div>
+    <div><button data-key="hand">漂移</button><button data-key="down">制动</button><button data-key="up">油门</button></div>
+  </div>
+</section>
+<div id="backdrop" hidden>
+  <article role="dialog" aria-modal="true">
+    <button id="close" aria-label="关闭" data-i="close"></button>
+    <div id="room" hidden><h2>好友房间</h2>
+      <div id="connect">
+        <label for="nick">车手名</label>
+        <input id="nick" maxlength="12" placeholder="输入昵称" autocomplete="off">
+        <button id="host" class="primary">创建房间</button>
+        <div class="help" id="roomTrack"></div>
+        <label for="invite">朋友发来的邀请</label>
+        <input id="invite" maxlength="52" placeholder="房主 IP:38107#房间密钥" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="none">
+        <button id="join">加入房间</button>
+        <div class="help" id="networkHelp">2–4 人实时计时赛，车辆互不碰撞。用同一局域网或可直连的 IPv4 地址加入。房主退出即解散。</div>
+      </div>
+      <div id="lobby" hidden>
+        <b id="lobbyTrack"></b>
+        <div id="share">
+          <label for="address">房主地址 · 可改为朋友能访问的 IPv4</label>
+          <div class="pair"><input id="address" list="myIps" maxlength="15" inputmode="decimal"><datalist id="myIps"></datalist><button id="copy">复制邀请</button></div>
+          <div id="invitation"></div>
+        </div>
+        <div id="drivers"></div>
+        <button class="primary" id="ready">准备</button>
+        <button id="leave">退出房间</button>
+      </div>
+      <div class="help" id="connection" role="status"></div>
+    </div>
+    <div id="update" hidden><h2>版本更新</h2>
+      <label for="repo">GitHub 公开仓库</label>
+      <input id="repo" maxlength="145" placeholder="用户名/仓库名" autocorrect="off" autocapitalize="none" spellcheck="false">
+      <button id="autoCheck"></button>
+      <button id="check" class="primary">保存并检查更新</button>
+      <button id="fetchUpdate" hidden>下载新版</button>
+      <div id="updateStatus" class="help" role="status"></div>
+      <div class="help">仅检查指定仓库的正式 Release。更新需要你的确认，单机和好友房间可独立运行。</div>
+    </div>
+    <div id="stagePanel" hidden><h2>选择赛段</h2><div class="directions"><button id="outward">正向</button><button id="inward">反向</button></div><div id="routes"></div></div>
+    <div id="cars" hidden><h2>选择车型</h2><div id="models"></div><div class="help">车型为简化外观和驾驶预设。个人最佳按车型、赛段和方向分别保存。</div></div>
+    <div id="climate" hidden><h2>选择季节</h2><div id="seasons"></div><div class="help">季节改变林相、光线和地表。所有赛段保持干燥的柏油路面。</div></div>
+    <div id="setup" hidden><h2>游戏设置</h2>
+      <button id="steering"><span>转向响应</span><b></b></button>
+      <button id="line"><span>建议走线与速度提示　L</span><b></b></button>
+      <button id="quality"><span>画面质量</span><b></b></button>
+      <button id="camera"><span>第三人称视角</span><b></b></button>
+      <button id="audio"><span>引擎与环境音</span><b></b></button>
+      <button id="updateSettings">版本更新</button>
+      <div class="help"><strong class="blue">蓝色加速</strong>　<strong class="green">绿色保持</strong>　<strong class="red">红色减速</strong><br>方向键或 WASD 驾驶，按住刹车至停车后倒车。入弯前减速，转向时轻点空格，松开后反打修正。<br>R 复位并加时 3 秒，C 切换视角，Esc 暂停。</div>
+    </div>
+    <div id="about" hidden><h2>赛道资料</h2>
+      <canvas id="profile" width="900" height="310"></canvas>
+      <p id="courseNote"></p>
+      <p>道路参考 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 与 Esri World Imagery，地形来自 <a href="https://registry.opendata.aws/copernicus-dem/" target="_blank" rel="noopener">Copernicus GLO-30</a>。弯道与坡度已平滑，可驾驶路面按 <span id="width">7.2</span> 米估算。沿线植被、建筑与桥隧均为艺术重建。</p>
+      <p>秋色参考<a href="https://eslrb.slrbs.com/slrb/20191203/html/content_20191203015001.htm" target="_blank" rel="noopener">《商洛日报》</a>。模拟封闭赛段，里程和成绩仅供游戏使用。</p>
+      <small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a><br>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</small>
+    </div>
+    <div id="paused" hidden><h2 id="pausedTitle">比赛暂停</h2>
+      <button class="primary" id="resume">继续比赛</button><button id="again">重新发车</button><button id="configure">游戏设置</button><button id="quit">返回主菜单</button>
+    </div>
+    <div id="results" hidden><h2>赛段完成</h2><label id="record"></label><div id="resultTime"></div>
+      <div id="summary"></div><div id="ranking" hidden></div><button class="primary" id="retry">再跑一次</button><button id="return">返回主菜单</button>
+    </div>
+  </article>
+</div>
+</body>
+</html>

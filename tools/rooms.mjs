@@ -1,0 +1,78 @@
+import {chromium} from 'playwright-core'
+import {pathToFileURL} from 'node:url'
+import {spawn,execFileSync} from 'node:child_process'
+import {createInterface} from 'node:readline'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+fs.mkdirSync('.build/test',{recursive:true})
+execFileSync('javac',['-d','.build/test','native/android/Room.java','tools/Peer.java'])
+execFileSync(process.env.WINDIR+'/Microsoft.NET/Framework64/v4.0.30319/csc.exe',['/nologo','/out:.build\\test\\Peer.exe','native\\win\\Room.cs','tools\\Peer.cs'])
+const b=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+const errors=[],processes=[]
+async function client(mobile){
+ const p=await b.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile})
+ p.on('pageerror',e=>{errors.push(e);console.error(e)})
+ await p.route('https://api.github.com/**',route=>route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{tag_name:'v1.2.0',assets:['Qinling-Android.apk','Qinling-Windows-x64.zip'].map(name=>({name,browser_download_url:'https://github.com/orDrink/qinling-racing/releases/download/v1.2.0/'+name,digest:'sha256:'+'a'.repeat(64)}))}}))
+ let peer
+ await p.exposeBinding('native',(_,text)=>{
+    const {op,ip,id,data,gen}=JSON.parse(text)
+    if(op==='host'||op==='join'){
+      const proc=peer=mobile?spawn('java',['-cp','.build/test','Peer'],{windowsHide:true}):spawn('.build/test/Peer.exe',[],{windowsHide:true})
+      processes.push(proc)
+      proc.stderr.on('data',d=>console.log(String(d)))
+      proc.stdin.on('error',()=>{})
+      createInterface({input:proc.stdout}).on('line',line=>{
+        const [type,n,...rest]=line.split(' '),data=rest.join(' ')
+        p.evaluate(o=>window.onNative(JSON.stringify(o)),{type,id:+n,data,gen,addresses:['127.0.0.1']}).catch(()=>{})
+      })
+    }
+    peer?.stdin.write([op,id||0,data||ip||''].join(' ')+'\n')
+ })
+ await p.addInitScript(isPhone=>{
+   if(isPhone){window.Qinling={post:window.native};window.onNative=s=>window.qinlingReceive(s)}
+   else {window.chrome.webview={postMessage:window.native,addEventListener:(_,fn)=>window.onNative=s=>fn({data:s})}}
+ },mobile)
+ await p.goto(pathToFileURL('index.html').href)
+ await p.waitForSelector('#home')
+ await p.click('#friends')
+ await p.fill('#nick',mobile?'安卓车手':'电脑车手')
+ return p
+}
+try{
+ const win=await client(false),android=await client(true)
+ for(const [a,g] of [[win,android],[android,win]]){
+   await a.click('#host')
+   await a.waitForSelector('#invitation')
+   const invitation=await a.innerText('#invitation')
+   assert.match(invitation,/127.0.0.1:38107#.{22}/)
+   if(a===win){
+     await g.fill('#invite',invitation.replace(/#./,v=>v==='#D'?'#E':'#D'))
+     await g.click('#join')
+     await g.getByText(/加入失败/).waitFor({timeout:12000})
+     console.log('Invalid key rejected')
+   }
+   await g.fill('#invite',invitation)
+   await g.click('#join')
+   await g.waitForSelector('#ready',{timeout:16000})
+   await g.click('#ready')
+   await a.waitForSelector('#ready:enabled')
+   await a.screenshot({path:'.build/lobby.jpg'})
+   await a.click('#ready')
+   await g.waitForSelector('#hud')
+   await g.keyboard.down('ArrowUp')
+   await g.waitForFunction(()=>Number(document.querySelector('#speed').innerText)>35,null,{timeout:25000})
+   await a.waitForFunction(()=>document.querySelectorAll('#order div').length===2&&/0\.0[1-9]|0\.[1-9]/.test(document.querySelector('#order').innerText))
+   await g.keyboard.up('ArrowUp')
+   await a.screenshot({path:a===win?'tools/room-test.jpg':'.build/mobile-race.jpg'})
+   console.log(a===win?'Windows host':'Java host',await a.innerText('#order'))
+   await a.click('#pause');await a.click('#quit')
+   await g.waitForSelector('#room')
+   await g.click('#close')
+   await a.click('#friends');await g.click('#friends')
+ }
+ await android.click('#close');await android.click('#updates')
+ await android.waitForSelector('#fetchUpdate')
+ assert.match(await android.innerText('#fetchUpdate'),/v1\.2\.0/)
+ console.log('Release selection OK')
+ assert.equal(errors.length,0)
+}finally{for(const p of processes)p.stdin.end('stop 0 -\n');await b.close()}

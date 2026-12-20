@@ -1,0 +1,25 @@
+#friends{width:auto;padding:0 1.2rem;border-radius:3rem;font-size:1rem;font-weight:700}
+#friends i{color:var(--gold)}
+#friends:hover i{color:inherit}
+.footlinks{display:flex;align-items:center;gap:1.2rem;margin-left:auto}
+#updates{font:1rem Cond;color:#e3e6ea}
+#updates.new{background:var(--gold);padding:.5rem .95rem;border-radius:.28rem;color:var(--ink)}
+#room input,#update input{display:block;font:1.04rem 'Microsoft YaHei',sans-serif;width:100%;padding:.83rem .9rem;user-select:text;border-radius:.35rem;color:white;border:1px solid #ffffff3a;background:#050e17cc;min-width:0}
+#room input:focus,#update input:focus{outline:1px solid var(--gold)}
+#room label{margin-top:1.14rem}
+article button:disabled{opacity:.5;pointer-events:none}
+#room .help,#update .help{line-height:1.5;margin-top:.85rem}
+#connection,#updateStatus,#lobbyTrack{color:var(--gold)}
+.pair{display:flex;align-items:stretch;gap:.5rem}
+.pair button{width:9rem;margin:0;height:auto}
+#invitation{user-select:all;overflow-wrap:anywhere;margin-top:.63rem;font:.92rem Consolas,monospace;color:#b1d2f2}
+#drivers,#ranking{margin-top:.85rem}
+.driver{padding:.72rem .25rem;border-bottom:1px solid #ffffff21;display:flex;align-items:center;gap:.55rem;justify-content:space-between;font-size:.96rem}
+.driver strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:12rem}
+.driver small{flex:1;color:#b4c6d3}
+.driver b{color:var(--gold)}
+#order{position:absolute;right:3%;top:15%;padding:.56rem .72rem;max-width:22%;background:linear-gradient(95deg,#0a1521a6,#08121dd9);border-right:.18rem solid var(--gold);border-radius:.19rem;font-size:.85rem}
+#order div{white-space:pre;overflow:hidden;text-overflow:ellipsis;margin:.2rem 0}
+#order .me{color:var(--gold)}
+@media(max-aspect-ratio:106/100){#order{top:33%;font-size:.8rem;max-width:35%}#friends{font-size:.91rem;padding:0 .7rem}.brand{font-size:1.1rem}.brand svg{width:3rem}nav{gap:.43rem}}
+@media(max-height:520px){.keys{display:none}article{padding:1.35rem 1.7rem}article h2{margin-bottom:.75rem;font-size:1.45rem}#order{top:18%}#close{right:1rem;top:1rem}#room .help{font-size:1rem}#room input,#update input{font-size:13px}#room button,#update button{font-size:12px}}

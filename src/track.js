@@ -1,0 +1,61 @@
+import lake from './data/lake/road.bin'
+import qin from './data/qin/road.bin'
+import ring from './data/ring/road.bin'
+import xiane from './data/xiane/road.bin'
+export const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)), mix=(a,b,t)=>a+(b-a)*t
+export function wrap(a){return Math.atan2(Math.sin(a),Math.cos(a))}
+function decode(bytes,width=7.2){
+const a=new Float32Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/4)
+const n=a.length/6, length=2*(n-1), points=[]
+for(let i=0;i<n;i++){
+  const j=i*6, b=Math.max(0,j-6), c=Math.min(a.length-6,j+6)
+  const yaw=Math.atan2(a[c]-a[b],a[b+1]-a[c+1])
+  points.push({x:a[j],z:a[j+1],y:a[j+2]-800,bank:a[j+3],bend:a[j+4],side:a[j+5],
+    grade:(a[c+2]-a[b+2])*3/(c-b),yaw,s:Math.sin(yaw),c:Math.cos(yaw)})
+}
+const peak=points.reduce((best,p,i)=>p.y>points[best].y?i:best,0)*2
+return {points,n,length,peak,halfWidth:width/2}
+}
+export const courses=[
+ {key:'lake',name:'黄沙岭',ref:'S307',start:'黄沙桥',end:'二龙山水库',photo:6667,...decode(lake)},
+ {key:'qin',name:'老秦岭',ref:'S101',start:'小商塬',end:'秦岭头',photo:14220,...decode(qin)},
+ {key:'ring',name:'北环路',ref:'G312',start:'丹江西岸',end:'东段匝道',photo:3300,...decode(ring)},
+ {key:'xiane',name:'仙娥湖',ref:'沿湖路',start:'水库坝底',end:'黄沙岭底',photo:5750,guideCeiling:23,...decode(xiane,5.4)}
+]
+export const stages=[]
+for(const [index,course] of courses.entries()){
+  const pairs=[[24,course.length-24,course.start,course.end]]
+  if(!index)pairs.push([course.peak,course.length-24,'垭口',course.end])
+  for(const [from,to,start,end] of pairs)for(const dir of [1,-1]){
+    const id=stages.length,name=['全程越岭','反向越岭','北坡下山','北坡爬山','老国道上山','老国道下山','北环东行','北环西行','沿湖往岭底','沿湖回坝底'][id]
+    stages.push({course,id,name,dir,from:dir>0?from:to,to:dir>0?to:from,len:to-from,
+      route:dir>0?start+' → '+end:end+' → '+start})
+  }
+}
+export let points,n,length,peak,current
+export function activate(course){
+  current=course
+  ;({points,n,length,peak}=course)
+}
+activate(courses[0])
+export function at(m){
+  const d=clamp(m/2,0,n-1),i=Math.min(n-2,Math.floor(d)),t=d-i,p=points[i],q=points[i+1]
+  const yaw=p.yaw+t*wrap(q.yaw-p.yaw)
+  return {x:mix(p.x,q.x,t),y:mix(p.y,q.y,t),z:mix(p.z,q.z,t),s:Math.sin(yaw),c:Math.cos(yaw),yaw,
+    grade:mix(p.grade,q.grade,t),bank:mix(p.bank,q.bank,t),bend:mix(p.bend,q.bend,t)}
+}
+export function locate(x,z,m){
+  // A local search prevents shortcuts between parallel legs of a hairpin.
+  let k=Math.round(m/2),best=Infinity,next=m
+  for(let j=Math.max(0,k-4);j<=Math.min(n-2,k+4);j++){
+    let p=points[j],q=points[j+1],dx=q.x-p.x,dz=q.z-p.z
+    let u=clamp(((x-p.x)*dx+(z-p.z)*dz)/(dx*dx+dz*dz),0,1)
+    let dd=(x-p.x-u*dx)**2+(z-p.z-u*dz)**2
+    if(dd<best){best=dd;next=(j+u)*2}
+  }
+  const p=at(next)
+  return {...p,m:next,offset:(x-p.x)*p.c+(z-p.z)*p.s}
+}
+export function offset(p,lateral,up=0){
+  return [p.x+lateral*p.c,p.y+p.bank*lateral+up,p.z+lateral*p.s]
+}

@@ -1,0 +1,161 @@
+import {points,at,peak,clamp,wrap,n,length,current} from './track.js'
+import {guideHint} from './guide.js'
+export const $=s=>document.querySelector(s)
+const icons={
+ friends:'<circle cx="9" cy="7" r="3.5"/><path d="M2 20v-2a6 5 0 0114 0v2M16 4a3.4 3.4 0 010 6.5m2 3a5 5 0 014 5v1"/>',
+ car:'<path d="M3 11l3-6h12l3 6v8h-3v-2H6v2H3v-8zM3 11h18M6 14h2m8 0h2"/>',
+ leaf:'<path d="M5 18C-2 6 15 7 20 3c2 10-1 20-12 16m-5 2 12-10"/>',
+ swap:'<path d="M3 7h17l-4-4m5 14H4l4 4"/>',
+ gear:'<circle cx="12" cy="12" r="3.25"/><path d="M9.4 3.5 10.1 2h3.8l.7 1.5 2.1 1.2 1.7-.14 2.1 3.45-1 1.6v4.6l1 1.6-2.1 3.5-1.7-.15-2.1 1.2-.7 1.64h-3.8l-.7-1.64-2.1-1.2-1.7.15-2.1-3.5 1-1.6V9.6l-1-1.6 2.1-3.45 1.7.15z"/>',
+ full:'<path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/>',
+ restore:'<path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/>',
+ flag:'<path d="M4 22V3h16v12H4"/><path stroke="none" fill="currentColor" d="M4 3h4v4H4zm8 0h4v4h-4zM8 7h4v4H8zm8 0h4v4h-4zM4 11h4v4H4zm8 0h4v4h-4z"/>',
+ speaker:'<path d="M3 9h4l5-5v16l-5-5H3zm13-1a6 6 0 010 8m3-11a10 10 0 010 14"/>',
+ mute:'<path d="M3 9h4l5-5v16l-5-5H3zm13 0 6 6m0-6-6 6"/>',
+ timer:'<circle cx="12" cy="14" r="8"/><path d="M12 6V2M9 2h6m3 6 2-2m-8 8 3-4"/>',
+ peak:'<path d="M1 20 10 4l5 9 3-5 5 12H1m6-10 3 2 2-3m3 4 2 3"/>',
+ road:'<path d="m3 21 4-18m14 18L17 3M12 3v3m0 4v3m0 4v4"/>',
+ go:'<path fill="currentColor" d="M6 4v16l14-8z"/>',
+ route:'<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h9a3 3 0 010 6H6a3 3 0 000 6h9"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/>',
+ pause:'<path stroke-width="4" d="M8 5v14m8-14v14"/>',
+ close:'<path d="m5 5 14 14M5 19 19 5"/>'
+}
+export function icon(name){
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>'
+}
+export const km=stage=>(stage.len/1000).toFixed(2)
+export function format(t){
+  if(t==null)return '--:--.---'
+  const ms=Math.floor(t*1000)
+  return String(Math.floor(ms/60000)).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0')
+}
+export function initUI(){
+  for(const o of document.querySelectorAll('[data-i]'))o.innerHTML=icon(o.dataset.i)
+  const polar=(a,r)=>[115+Math.cos(a)*r,115+Math.sin(a)*r]
+  const path=[]
+  for(let i=0;i<=80;i++){
+    const a=Math.PI*(.75+i*1.5/80)
+    path.push(polar(a,101).join(','))
+    const m=polar(a,95),b=polar(a,i%10===0?84:91),t=polar(a,73)
+    $('#ticks').innerHTML+='<path d="M'+m+' L'+b+'" stroke="'+(i>=68?'#ff5c32':'#ffffffcd')+'" stroke-width="'+(i%10===0?2.8:1.25)+'"/>'+(i%10?'':'<text x="'+t[0]+'" y="'+(t[1]+4)+'">'+i/10+'</text>')
+  }
+  for(const id of ['#revBack','#rev'])$(id).setAttribute('d','M'+path.join(' L'))
+}
+export function refreshUI(){
+  for(const s of document.querySelectorAll('.brush'))s.toggleAttribute('hidden',s.getAttribute('aria-label')!==current.name)
+  $('.place strong').textContent=current.ref
+  $('#screen').setAttribute('aria-label',current.name+'赛道')
+  $('#width').textContent=(current.halfWidth*2).toFixed(1)
+  $('#courseNote').textContent={
+   lake:'黄沙桥经黄沙岭旧路越岭，在岭底大桥北面的二龙山水库岸边冲线。沿途可见松栎混交林与河谷杨树。',
+   xiane:'从二龙山水库坝底折返上坡，沿仙娥湖东岸穿过村落，绕过库湾，到黄沙岭旧路口。中段依据影像和地形估绘，路名与等级待核实。库区曾有水源地限行措施。',
+   qin:'沿老 312 国道（现 S101）从小商塬往秦岭头，越过黑龙口和连续回头弯，越往高处松林越密。',
+   ring:'商州北环路西起丹江西岸，经一号大桥、金凤山一带和西施坡隧道。双向四车道，计时赛使用其中一侧。'
+  }[current.key]
+  const c=$('#profile').getContext('2d')
+  c.fillStyle='#0c161f';c.fillRect(0,0,900,310)
+  c.font='25px Microsoft YaHei';c.fillStyle='#ffca28';c.textAlign='center'
+  const x=clamp(peak/length*820+40,150,750),lo=Math.min(...points.map(p=>p.y)),hi=at(peak).y
+  c.fillText('最高  '+Math.round(hi+800)+' m',x,41)
+  c.beginPath()
+  for(let i=0;i<n;i++)c.lineTo(40+i/(n-1)*820,245-(points[i].y-lo)*175/(hi-lo))
+  c.strokeStyle='#ffca28';c.lineWidth=5;c.stroke()
+  c.lineTo(860,257);c.lineTo(40,257);c.fillStyle='#ffca2825';c.fill()
+  c.fillStyle='#f1f2f4';c.textAlign='left';c.fillText(current.start,38,292);c.textAlign='right';c.fillText(current.end,862,292)
+  computeBends()
+}
+export function overview(canvas,stage){
+  let ctx=canvas.getContext('2d')
+  const {points,length}=stage.course
+  const angle= -Math.atan2(points.at(-1).z-points[0].z,points.at(-1).x-points[0].x)
+  const coords=points.map(p=>[p.x*Math.cos(angle)-p.z*Math.sin(angle),p.x*Math.sin(angle)+p.z*Math.cos(angle)])
+  const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1])
+  const minX=Math.min(...xs),minY=Math.min(...ys),w=Math.max(...xs)-minX,h=Math.max(...ys)-minY
+  const scale=Math.min(189/w,119/h)
+  ctx.translate(110-(minX+w/2)*scale,78-(minY+h/2)*scale)
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=5.2
+  const path=(from,to,color)=>{
+    ctx.beginPath()
+    for(let i=from/2;i<=to/2;i+=3){
+      const p=coords[i]
+      ctx.lineTo(p[0]*scale,p[1]*scale)
+    }
+    ctx.strokeStyle=color;ctx.stroke()
+  }
+  path(0,length,'#ffffff40')
+  path(Math.min(stage.from,stage.to),Math.max(stage.from,stage.to),'#ffca28')
+  const p=coords[stage.from/2]
+  ctx.beginPath();ctx.arc(p[0]*scale,p[1]*scale,8,0,7);ctx.fillStyle='#fff';ctx.fill()
+}
+function minimap(a){
+  let c=$('#map').getContext('2d')
+  c.clearRect(0,0,490,440);c.save();c.translate(245,272)
+  c.rotate(-a.yaw)
+  const i=Math.round(a.m/2),d=a.stage.dir
+  const section=(start,end,w,color)=>{
+    c.beginPath()
+    for(let j=start;j<=end;j++){
+      const p=points[i+d*j]
+      if(p)c.lineTo((p.x-a.x)*1.32,(p.z-a.z)*1.32)
+    }
+    c.lineJoin='round';c.lineCap='round';c.lineWidth=w;c.strokeStyle=color;c.stroke()
+  }
+  section(-109,235,23,'#0c141b96')
+  section(-105,0,11,'#b5c1ccaa')
+  section(0,235,11,'#fff')
+  c.restore();c.save();c.translate(245,272)
+  c.beginPath();c.moveTo(0,-27);c.lineTo(20,22);c.lineTo(0,12);c.lineTo(-20,22);c.closePath()
+  c.lineWidth=5;c.strokeStyle='#161d23';c.stroke();c.fillStyle='#ffcc22';c.fill();c.restore()
+}
+const bends=[]
+function computeBends(){
+bends.length=0
+for(let i=9;i<n-9;i++){
+  let angle=wrap(points[i+8].yaw-points[i-8].yaw)
+  if(Math.abs(angle)>.42){
+    let last=bends.at(-1)
+    if(last&&last.end>=i-4&&angle*last.angle>0){
+      if(Math.abs(last.angle)<Math.abs(angle)){last.angle=angle;last.m=i*2}
+      last.end=i
+    }else bends.push({angle,m:i*2,end:i})
+  }
+}
+}
+export function hud(a,time){
+  const progress=clamp(a.progress/a.stage.len,0,1)
+  $('#elapsed').textContent=format(time)
+  $('#progress i').style.width=(progress*100)+'%'
+  $('#distance').textContent=(progress*a.stage.len/1000).toFixed(2)+' / '+km(a.stage)+' KM'
+  $('#speed').textContent=Math.round(3.6*a.speed)
+  $('#gear').textContent=a.gear<0?'R':a.model.ev?'D':a.gear
+  $('#drift').hidden=a.slide<.42
+  $('#rev').style.strokeDasharray=(a.rpm/80)+' 100'
+  $('#rev').style.stroke=a.rpm>6600?'#ff5532':'#ffcb28'
+  $('#height').textContent=Math.round(800+a.road.y)
+  const slope=Math.round(a.stage.dir*a.road.grade*100)
+  $('#grade').textContent=(slope>=0?'+':'')+slope+'%'
+  const d=a.stage.dir
+  let next=null,dist=Math.min(205,a.stage.len-a.progress)
+  for(let bend of bends){
+    let ahead=(bend.m-a.m)*d
+    if(ahead>2&&ahead<dist){dist=ahead;next=bend}
+  }
+  const wrong=Math.cos(a.yaw-a.road.yaw)*d<-.25
+  const advice=$('#advice')
+  advice.hidden=!a.settings.guide||wrong||a.gear<0
+  if(!advice.hidden){
+    const hint=guideHint(a)
+    advice.className=['blue','green','red'][hint.action]
+    $('#advice span').textContent=['加速','保持','减速'][hint.action]
+    $('#advice b').textContent=Math.round(hint.speed*3.6)
+  }
+  $('#cue').hidden=!next&&!wrong
+  if(wrong){$('#arrow').textContent='↶';$('#turn').textContent='方向相反'}
+  else if(next){
+    const sharp=Math.abs(next.angle)>1.84,positive=next.angle*d>0
+    $('#arrow').textContent=sharp?(positive?'↷':'↶'):(positive?'↱':'↰')
+    $('#turn').textContent=(positive?'右':'左')+(sharp?'发卡弯':Math.abs(next.angle)>.9?'急弯':'弯')+'  '+Math.round(dist)+' m'
+  }
+  minimap(a)
+}

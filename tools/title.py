@@ -1,0 +1,21 @@
+from fontTools.ttLib import TTFont
+from fontTools.pens.svgPathPen import SVGPathPen
+import pathlib
+font=TTFont('reference/MaShanZheng-Regular.ttf')
+glyphs=font.getGlyphSet()
+svg='<svg class="brush" viewBox="0 0 3020 1010" role="img" aria-label="黄沙岭" xmlns="http://www.w3.org/2000/svg">'
+for i,char in enumerate('黄沙岭'):
+    pen=SVGPathPen(glyphs)
+    glyph=glyphs[font.getBestCmap()[ord(char)]]
+    glyph.draw(pen)
+    scale=1090/font['head'].unitsPerEm
+    svg+=f'<path fill="currentColor" stroke="currentColor" stroke-width="9" transform="translate({i*964},900) skewX(-8) scale({scale},-{scale})" d="{pen.getCommands()}"/>'
+titles=[svg+'</svg>']
+for name in ['老秦岭','北环路','仙娥湖']:
+    svg='<svg hidden class="brush" viewBox="0 0 3020 1010" role="img" aria-label="'+name+'" xmlns="http://www.w3.org/2000/svg">'
+    for i,char in enumerate(name):
+        pen=SVGPathPen(glyphs)
+        glyphs[font.getBestCmap()[ord(char)]].draw(pen)
+        svg+=f'<path fill="currentColor" stroke="currentColor" stroke-width="9" transform="translate({i*964},900) skewX(-8) scale({scale},-{scale})" d="{pen.getCommands()}"/>'
+    titles.append(svg+'</svg>')
+pathlib.Path('src/data/title.svg').write_text(''.join(titles),encoding='utf8')

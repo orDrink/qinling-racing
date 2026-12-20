@@ -1,0 +1,266 @@
+import {stages,peak,at,clamp,activate} from './track.js'
+import {steering,models,seasons} from './models.js'
+import {plan} from './guide.js'
+import {createView} from './view.js'
+import {Car} from './physics.js'
+import {Sound} from './sound.js'
+import {createRooms} from './rooms.js'
+import {initUpdates} from './updates.js'
+import {platform,listen} from './platform.js'
+import {$,km,format,icon,hud,initUI,overview,refreshUI} from './ui.js'
+
+const storage={
+  get(key){try{return JSON.parse(localStorage.getItem('qinling.v1.'+key))}catch{return null}},
+  save(key,v){try{localStorage.setItem('qinling.v1.'+key,JSON.stringify(v))}catch{}}
+}
+const options={quality:platform==='Android'?0:1,camera:0,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
+const audio=new Sound()
+let poster,rooms
+let stage,record,mode='home',view,car,panel='',countdown=0,elapsed=0,penalty=0,maximum=0
+let splits=[],phaseBeforePause,keys={},acc=0,notice=0,ticker=0,dirty=true
+const dt=1/120
+function preferences(){
+  storage.save('options',options)
+  $('#quality b').textContent=options.quality?'高画质':'流畅'
+  $('#camera b').textContent=options.camera?'近距离':'标准'
+  $('#audio b').textContent=options.sound?'开启':'关闭'
+  $('#line b').textContent=options.guide?'开启':'关闭'
+  $('#steering b').textContent=steering[options.steering].name+'  ›'
+  $('#garage span').textContent=models[options.model].name
+  $('#season span').textContent=seasons[options.season]
+  $('#reverse span').textContent=stage.dir>0?'正向':'反向'
+  for(const id of ['models','seasons']){
+    for(const [i,b] of [...$('#'+id).children].entries())b.classList.toggle('selected',i===(id==='models'?options.model:options.season))
+  }
+  for(const o of document.querySelectorAll('.sound')){
+    o.innerHTML=icon(options.sound?'speaker':'mute')
+    o.title=options.sound?'关闭声音 (M)':'开启声音 (M)'
+    o.ariaLabel=o.title
+  }
+  dirty=true
+}
+function best(){
+  record=storage.get(recordKey())
+  document.querySelectorAll('.best').forEach(o=>o.textContent=format(record?.time))
+}
+function recordKey(){return 'v2.pb.'+stage.id+'.'+options.model}
+function choose(s){
+  stage=s;options.stage=s.id
+  activate(s.course)
+  poster=new Car(s,s.course.photo,s.course.key==='xiane'?-.91:s.dir*1.42,options)
+  refreshUI()
+  $('#routeText').textContent=s.route
+  $('#km').textContent=km(s)
+  $('#elevation').textContent=Math.round(at(peak).y+800)
+  $('#routename').textContent=s.course.name+' · '+s.name
+  document.title=s.course.name+' · 秦岭竞速'
+  best();preferences()
+}
+function listRoutes(reverse){
+  $('#routes').replaceChildren()
+  $('#outward').classList.toggle('selected',!reverse)
+  $('#inward').classList.toggle('selected',reverse)
+  for(const s of stages.filter(x=>x.dir===(reverse?-1:1))){
+    const b=document.createElement('button')
+    b.classList.toggle('selected',s===stage)
+  const title=['黄沙岭 · 全程','黄沙岭 · 北坡','老秦岭国道','商州北环路','仙娥湖 · 沿湖路'][s.id>>1]
+    b.innerHTML='<canvas width="220" height="156"></canvas><div>'+title+'<small>'+s.route+'</small></div><b>'+km(s)+' KM</b>'
+    overview(b.firstChild,s);b.onclick=()=>{choose(s);open()}
+    $('#routes').appendChild(b)
+  }
+}
+function open(id=''){
+  panel=id;$('#backdrop').hidden=!id
+  for(const p of document.querySelectorAll('article>div'))p.hidden=p.id!==id
+  $('#close').hidden=id==='results'
+  $('#home').inert=!!id;$('#hud').inert=!!id
+  document.activeElement?.blur()
+}
+function close(){
+  if(panel==='room'||panel==='results')home()
+  else if(panel==='update'&&mode==='pause')open('setup')
+  else if(panel==='paused')resume()
+  else if(mode==='pause')open('paused')
+  else open()
+}
+function home(){
+  rooms?.stop()
+  $('#updateSettings').hidden=false
+  mode='home';dirty=true;keys={}
+  $('#home').hidden=false;$('#hud').hidden=true
+  open();best()
+}
+function start(){
+  if(options.sound)audio.start()
+  mode='count';open()
+  $('#home').hidden=true;$('#hud').hidden=false
+  car=new Car(stage,stage.from,0,options)
+  car.guide=plan(stage,car.model)
+  elapsed=0;acc=0;maximum=0;penalty=0;splits=[];notice=0
+  $('#split').textContent=''
+  countdown=rooms.active?4:3;keys={};announce(countdown,true)
+  if(options.sound)audio.beep(600)
+  hud(car,0)
+  prev=performance.now()
+}
+function pause(){
+  if(mode!=='race'&&mode!=='count')return
+  $('#pausedTitle').textContent=rooms.active?'联机中 · 计时继续':'比赛暂停'
+  $('#again').hidden=$('#updateSettings').hidden=rooms.active
+  $('#quit').textContent=rooms.active?'退出房间':'返回主菜单'
+  phaseBeforePause=mode;mode='pause';keys={};audio.update(car,false);open('paused')
+}
+function resume(){
+  mode=phaseBeforePause;open();prev=performance.now();acc=0
+  if(rooms.active&&rooms.phase()>=0){mode='race';announce('')}
+}
+function announce(s,big=false){
+  $('#message').className=big?'big':''
+  $('#message').textContent=s
+}
+function flash(s,seconds=2){
+  notice=seconds;$('#split').textContent=s
+}
+function reset(){
+  if(mode!=='race')return
+  car.reset(clamp(car.m,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to)))
+  penalty+=3;elapsed+=3;flash('车辆复位  +3.000 s')
+}
+function finish(){
+  mode='results';keys={};audio.update(car,false)
+  let pb=!record||elapsed<record.time
+  if(pb)storage.save(recordKey(),{time:elapsed,splits})
+  $('#record').textContent=pb?'新的个人最佳':'个人最佳  '+format(record.time)
+  $('#resultTime').textContent=format(elapsed)
+  $('#summary').innerHTML=stage.name+'　'+km(stage)+' km　最高车速 '+Math.round(maximum*3.6)+' km/h<br>四段用时　'+[...splits,elapsed].map((t,i)=>(t-(splits[i-1]||0)).toFixed(2)+'s').join('　')+(penalty?'<br>已计入复位加时 '+penalty+' 秒':'')
+  open('results')
+}
+function step(){
+  if(mode==='count'){
+    const last=Math.ceil(countdown);countdown=rooms.active?-rooms.phase():countdown-dt
+    if(Math.ceil(countdown)!==last){
+      if(countdown<=0){mode='race';announce('GO',true);if(options.sound)audio.beep(1190,.38)}
+      else {announce(Math.ceil(countdown),true);if(options.sound)audio.beep(600)}
+    }
+    return
+  }
+  if(mode!=='race')return
+  const previous=car.progress
+  car.step(keys,dt);elapsed=rooms.active?Math.max(0,rooms.phase())+penalty:elapsed+dt
+  if(elapsed>.8&&$('#message').textContent)announce('')
+  maximum=Math.max(maximum,car.speed)
+  if(notice>0){notice-=dt;if(notice<=0)$('#split').textContent=''}
+  if(splits.length<3&&car.progress>=stage.len*(splits.length+1)/4){
+    const prev=record?.splits[splits.length]
+    const delta=prev==null?'':(elapsed<=prev?'  −':'  +')+Math.abs(elapsed-prev).toFixed(3)
+    splits.push(elapsed)
+    flash('分段 '+splits.length+'　'+format(elapsed)+delta,3)
+  }
+  if(car.progress>=stage.len){
+    elapsed-=dt*(car.progress-stage.len)/Math.max(.001,car.progress-previous)
+    finish()
+  }
+}
+function toggleSound(){
+  options.sound=!options.sound;if(options.sound)audio.start()
+  preferences();audio.update(car,options.sound&&(mode==='race'||mode==='count'))
+}
+function camera(){options.camera=1-options.camera;preferences()}
+function line(){options.guide=!options.guide;preferences()}
+const actions={start,again:start,resume,retry:start,quit:home,return:home,close,pause,
+  settings:()=>open('setup'),configure:()=>open('setup'),info:()=>open('about'),route:()=>{listRoutes(stage.dir<0);open('stagePanel')},
+  outward:()=>listRoutes(false),inward:()=>listRoutes(true),reverse:()=>choose(stages[stage.id^1]),
+  garage:()=>open('cars'),season:()=>open('climate'),line,
+  steering(){options.steering=(options.steering+1)%steering.length;preferences()},
+  audio:toggleSound,camera,quality(){options.quality=1-options.quality;preferences();view.resize()}}
+function bind(){
+  rooms=createRooms({$,open,storage,options,choose,start,home})
+  initUpdates({$,open,storage})
+  listen(e=>{if(e.type==='back'){if(panel)close();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
+  for(const [id,f] of Object.entries(actions))$('#'+id).onclick=f
+  for(const o of document.querySelectorAll('.sound'))o.onclick=toggleSound
+  const full=$('.full')
+  full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{full.title='请按 F11 切换全屏'}}
+  document.addEventListener('fullscreenchange',()=>{
+    full.innerHTML=icon(document.fullscreenElement?'restore':'full');dirty=true
+  })
+  for(const [i,m] of models.entries()){
+    const b=document.createElement('button')
+    b.innerHTML='<i style="color:#'+m.paint.toString(16).padStart(6,'0')+'">'+icon('car')+'</i><div>'+m.name+'<small>'+m.detail+'</small></div><b>'+m.mass+' KG</b>'
+    b.onclick=()=>{options.model=i;choose(stage);open()}
+    $('#models').appendChild(b)
+  }
+  for(const [i,name] of seasons.entries()){
+    const b=document.createElement('button')
+    b.innerHTML='<i></i><div>'+name+'<small>'+['嫩绿新叶与河谷花树','浓荫阔叶与山地松林','金黄栎叶与常绿松柏','落叶枝干与积雪松冠'][i]+'</small></div>'
+    b.onclick=()=>{options.season=i;preferences();open()}
+    $('#seasons').appendChild(b)
+  }
+  $('#backdrop').onclick=e=>{if(e.target===$('#backdrop')&&panel!=='results')close()}
+  const controls={KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Space:'hand'}
+  window.addEventListener('keydown',e=>{
+    if(!view||e.ctrlKey||e.altKey||e.metaKey)return
+    const k=e.code
+    if(k==='Escape'&&!e.repeat){if(panel)close();else pause();return}
+    if(e.target instanceof HTMLInputElement)return
+    if(k==='KeyM'&&!e.repeat){toggleSound();return}
+    if(k==='KeyL'&&!e.repeat){line();return}
+    if(document.activeElement?.tagName==='BUTTON'&&e.key==='Enter')return
+    if(panel){
+      if(!e.repeat&&k==='Enter'){if(panel==='paused')resume();else if(panel==='results'&&!rooms.active)start()}
+      return
+    }
+    if(mode==='home'){
+      if(!e.repeat&&(k==='Enter'||k==='Space'||controls[k]==='up')){
+        e.preventDefault();start()
+        if(controls[k]==='up')keys.up=true
+      }
+      return
+    }
+    if(controls[k]){e.preventDefault();keys[controls[k]]=true}
+    if(e.repeat)return
+    if(k==='KeyR')reset()
+    if(k==='KeyC')camera()
+    if(k==='KeyP')pause()
+  })
+  window.addEventListener('keyup',e=>{if(controls[e.code])keys[controls[e.code]]=false})
+  for(const b of document.querySelectorAll('[data-key]')){
+    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true}
+    b.onpointerup=b.onlostpointercapture=b.onpointercancel=()=>{keys[b.dataset.key]=false}
+  }
+  window.addEventListener('blur',pause)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+  window.addEventListener('resize',()=>dirty=true)
+}
+let prev=performance.now()
+function frame(now){
+  const delta=Math.min(.25,Math.max(0,(now-prev)/1000))
+  prev=now
+  const active=mode==='count'||mode==='race'
+  if(active){
+    acc+=delta
+    while(acc>=dt){step();acc-=dt}
+    audio.update(car,options.sound&&mode!=='results')
+    hud(car,elapsed)
+  }
+  if(rooms.active){
+    if(mode==='pause')elapsed=Math.max(0,rooms.phase())+penalty
+    rooms.tick(car,elapsed,mode==='results')
+  }
+  ticker+=delta
+  if(active||dirty||mode==='home'&&ticker>.12){
+    view.draw(mode==='home'?poster:car,Math.min(.08,ticker),mode==='home',rooms.opponents);dirty=false;ticker=0
+  }
+  requestAnimationFrame(frame)
+}
+function init(){
+  try{
+    initUI();bind();choose(stages[options.stage]||stages[0])
+    view=createView($('#screen'),options)
+    view.draw(poster,0,true)
+    $('#load').hidden=true;home();requestAnimationFrame(frame)
+  }catch(e){
+    console.error(e);$('#load span').textContent='无法启动 3D 场景。请在 Edge 或 Chrome 中开启硬件加速后重新打开。'
+  }
+}
+requestAnimationFrame(()=>requestAnimationFrame(init))

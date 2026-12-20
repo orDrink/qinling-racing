@@ -1,0 +1,113 @@
+import {at,locate,clamp,mix,wrap,activate} from './track.js'
+import {models,steering} from './models.js'
+
+// Single-track model. Local forward and right velocities in m/s, yaw clockwise
+// from grid north. The front and rear axles saturate independently.
+const g=9.81
+const approach=(v,target,speed)=>v+clamp(target-v,-speed,speed)
+export class Car {
+  constructor(stage,m=stage.from,lateral=0,settings={}){
+    activate(stage.course)
+    this.settings=settings
+    this.model=models[settings.model||0]
+    this.stage=stage
+    this.reset(m,lateral)
+  }
+  reset(m,lateral=0){
+    const road=at(m)
+    Object.assign(this,{x:road.x+road.c*lateral,z:road.z+road.s*lateral,m,road,offset:lateral,
+      yaw:road.yaw+(this.stage.dir<0?Math.PI:0),u:0,v:0,r:0,steer:0,throttle:0,brake:0,hand:0,
+      ax:0,ay:0,gear:1,rpm:930,slide:0,hit:0,wheelSpin:0,shift:0,reverseWait:0})
+  }
+  get speed(){return Math.hypot(this.u,this.v)}
+  get progress(){return (this.m-this.stage.from)*this.stage.dir}
+  step(key,dt){
+    const spec=this.model, tune=steering[this.settings.steering||0]
+    const mass=spec.mass,wheelbase=spec.base,front=spec.front*wheelbase,rear=wheelbase-front
+    const scale=mass/1320,inertia=2030*scale*(wheelbase/2.61)**2
+    const speed=Math.abs(this.u),forward=this.u>=0?1:-1
+    const delta=wrap(this.yaw-this.road.yaw)
+    const slope=this.road.grade*Math.cos(delta)+this.road.bank*Math.sin(delta)
+    const halfWidth=this.stage.course.halfWidth
+    const gravel=clamp((Math.abs(this.offset)-halfWidth+.95)*2,0,1)
+    if(key.down&&this.u<.25) this.reverseWait+=dt
+    else this.reverseWait=0
+    const reverse=key.down&&this.reverseWait>.23&&!key.up
+    const brake=(key.down&&!reverse)||(key.up&&this.u<-.3)
+    this.throttle=approach(this.throttle,((key.up||reverse)&&!brake)?1:0,dt*6)
+    this.brake=approach(this.brake,brake?1:0,dt*10)
+    this.hand=approach(this.hand,key.hand?1:0,dt*(key.hand?13:3.3))
+    const input=Number(!!key.right)-Number(!!key.left)
+    const raw=clamp(Math.atan(31/(speed*speed+48))+.018,.052,.55)
+    const limit=Math.min(.58,raw*spec.steer*wheelbase/2.61*(1+(tune.turn-1)*clamp(1.45-speed/43,.32,1)))
+    const phase=input&&this.steer*input>=0?tune.time:tune.return
+    this.steer=approach(this.steer,input*limit,dt*limit/phase)
+    const slip=Math.atan2(this.v,Math.max(speed,3))
+    const assist=clamp((speed-4)/6,0,1)
+    const lock=this.hand*clamp((speed-1)/6,0,1)
+    const angle=this.steer+slip*assist*(.37+.21*lock)
+    const load=clamp(-this.ax*.5/(wheelbase*g),-.115,.16)
+    const mu=spec.grip-.34*gravel
+    const ff=mass*g*(rear/wheelbase+load)*mu*(1-.13*this.brake)*(spec.fwd?1-.13*this.throttle:1)
+    const fr=mass*g*(front/wheelbase-load)*mu*(1-.80*lock)*(1-.09*this.brake)*(spec.fwd?1:1-.055*this.throttle*lock)
+    const denom=Math.max(3.8,speed)
+    const fyFront=ff*Math.tanh((forward*angle-Math.atan((this.v+this.r*front)/denom))*84000*scale/ff)
+    const fyRear=fr*Math.tanh(-Math.atan((this.v-this.r*rear)/denom)*92000*scale*(1-.7*lock)/fr)
+    const low=clamp((speed-1.3)/3.5,0,1)
+    let yawAccel=(front*fyFront*Math.cos(angle)-rear*fyRear)/inertia
+    yawAccel-=this.r*(tune.damping+Math.max(0,Math.abs(slip)-.16)*14)
+    yawAccel+=slip*assist*(4.5+12*Math.max(0,Math.abs(slip)-.17))
+    this.r=mix(this.u*Math.tan(angle)/wheelbase,this.r+yawAccel*dt,low)
+    this.r=clamp(this.r,-1.8,1.8)
+    const lat=(fyFront*Math.cos(angle)+fyRear)/mass
+    const crossSlope=this.road.bank*Math.cos(delta)-this.road.grade*Math.sin(delta)
+    this.v=mix(this.r*rear,this.v+(lat-this.r*this.u-g*crossSlope)*dt,low)
+    const ratios=[0,455,310,218,165,132,110]
+    if(reverse||this.u<-.3)this.gear=-1
+    else if(this.gear<1)this.gear=1
+    if(!spec.ev&&this.gear>0&&this.shift<=0){
+      if(speed*ratios[this.gear]>7110&&this.gear<6){this.gear++;this.shift=.125}
+      else if(this.gear>1&&speed*ratios[this.gear]<3860){this.gear--;this.shift=.08}
+    }
+    this.shift=Math.max(0,this.shift-dt)
+    const rev=spec.ev?speed*7800/spec.top:speed*(ratios[this.gear]||600)+lock*this.throttle*1100
+    this.rpm=mix(this.rpm,clamp(rev,spec.ev?0:930+this.throttle*1100,7700),dt*14)
+    const drive=reverse? -3.6*clamp((9-speed)*.65,0,1):
+      Math.min(spec.accel,spec.power/Math.max(speed,1))*(this.shift?.35:1)*clamp((spec.top-speed)/2,0,1)
+    const force=drive*this.throttle*(1-.75*this.hand)*(1-.26*gravel)-g*slope
+    const drag=.13+.00052*speed*speed+gravel*1.4+(1-this.throttle)*speed*(spec.ev?.041:.022)
+    const loss=drag+this.brake*spec.brake+this.hand*4.4+Math.abs(fyFront*Math.sin(angle))/mass
+    let u=approach(this.u+(force+this.r*this.v)*dt,0,loss*dt)
+    if(!key.up&&!reverse&&speed<.18)u=0
+    this.ax=mix(this.ax,clamp((u-this.u)/dt,-12,8),dt*10)
+    this.ay=mix(this.ay,lat,dt*12)
+    this.u=u
+    this.yaw+=this.r*dt
+    const s=Math.sin(this.yaw),c=Math.cos(this.yaw)
+    this.x+=(s*u+c*this.v)*dt
+    this.z+=(-c*u+s*this.v)*dt
+    this.wheelSpin+=u*dt/.327
+    this.hit=Math.max(0,this.hit-3*dt)
+    this.slide=clamp((Math.abs(slip)-.082)*4+lock*.77+Math.abs(this.r)*.09,0,1)*low
+    const road=locate(this.x,this.z,this.m)
+    this.road=road;this.m=road.m;this.offset=road.offset
+    const a=wrap(this.yaw-road.yaw),sa=Math.sin(a),ca=Math.cos(a)
+    const edge=halfWidth+.42-(.925*spec.scale[0]*Math.abs(ca)+1.94*spec.scale[2]*Math.abs(sa))
+    if(Math.abs(road.offset)>edge){
+      const side=Math.sign(road.offset), lateral=(u*sa+this.v*ca)*side
+      this.offset=edge*side
+      this.x=road.x+road.c*this.offset;this.z=road.z+road.s*this.offset
+      if(lateral>0){
+        this.hit=Math.max(this.hit,clamp(lateral*.15,0,1))
+        const along=(u*ca-this.v*sa)*Math.max(.32,1-.024*lateral-dt*1.75)
+        this.u=along*ca-side*lateral*.125*sa
+        this.v=-along*sa-side*lateral*.125*ca
+        this.r*=.5
+        this.yaw-=Math.sign(a||1)*Math.min(Math.abs(a),.048*lateral)*Math.sign(ca)
+      }
+    }
+    if(this.progress < -4){
+      this.reset(this.stage.from-3.9*this.stage.dir,this.offset)
+    }
+  }
+}
