@@ -1,3 +1,5 @@
+import {conditions,skies,times} from './weather.js'
+import {encode,decode,sample} from './ghost.js'
 import {stages,peak,at,clamp,activate} from './track.js'
 import {steering,models,seasons} from './models.js'
 import {plan} from './guide.js'
@@ -13,7 +15,7 @@ const storage={
   get(key){try{return JSON.parse(localStorage.getItem('qinling.v1.'+key))}catch{return null}},
   save(key,v){try{localStorage.setItem('qinling.v1.'+key,JSON.stringify(v))}catch{}}
 }
-const options={quality:platform==='Android'?0:1,camera:0,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
+const options={weather:0,hour:0,ghost:true,paints:{},quality:platform==='Android'?0:1,camera:0,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
 const audio=new Sound()
 let poster,rooms
 let showAngle=0
@@ -22,13 +24,19 @@ let splits=[],phaseBeforePause,keys={},acc=0,notice=0,ticker=0,dirty=true
 const dt=1/120
 function preferences(){
   storage.save('options',options)
+  $('#ghost b').textContent=options.ghost?'开启':'关闭'
+  $('#weather').textContent='天气 · '+skies[options.weather]+'  ›'
+  $('#hour').textContent='时段 · '+times[options.hour]+'  ›'
+  $('#paint').value='#'+(options.paints[options.model]??models[options.model].paint).toString(16).padStart(6,'0')
+  ;[...document.querySelectorAll('#models i')].forEach((icon,i)=>icon.style.color='#'+(options.paints[i]??models[i].paint).toString(16).padStart(6,'0'))
+  if(poster)poster.weather=conditions(options)
   $('#quality b').textContent=options.quality?'高画质':'流畅'
   $('#camera b').textContent=options.camera?'近距离':'标准'
   $('#audio b').textContent=options.sound?'开启':'关闭'
   $('#line b').textContent=options.guide?'开启':'关闭'
   $('#steering b').textContent=steering[options.steering].name+'  ›'
   $('#garage span').textContent=models[options.model].name
-  $('#season span').textContent=seasons[options.season]
+  $('#season span').textContent=seasons[options.season]+' · '+(options.weather?skies[options.weather]:options.hour?times[options.hour]:'天气')
   $('#reverse span').textContent=stage.dir>0?'正向':'反向'
   for(const id of ['models','seasons']){
     for(const [i,b] of [...$('#'+id).children].entries())b.classList.toggle('selected',i===(id==='models'?options.model:options.season))
@@ -44,7 +52,7 @@ function best(){
   record=storage.get(recordKey())
   document.querySelectorAll('.best').forEach(o=>o.textContent=format(record?.time))
 }
-function recordKey(){return 'v2.pb.'+stage.id+'.'+options.model}
+function recordKey(){return (rooms?.active?'v3.room.':'v3.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')}
 function choose(s){
   stage=s;options.stage=s.id
   activate(s.course)
@@ -95,8 +103,14 @@ function start(){
   if(options.sound)audio.start()
   mode='count';open()
   $('#home').hidden=true;$('#hud').hidden=false
+  best()
   car=new Car(stage,stage.from,0,options)
-  car.guide=plan(stage,car.model)
+  car.guide=plan(stage,car.model,car.weather.traction)
+  car.frames=[]
+  if(!rooms.active){
+    car.ghost=decode(record?.ghost)
+    sample(car.frames,car,0)
+  }
   elapsed=0;acc=0;maximum=0;penalty=0;splits=[];notice=0
   $('#split').textContent=''
   countdown=rooms.active?4:3;keys={};announce(countdown,true)
@@ -124,14 +138,22 @@ function flash(s,seconds=2){
 }
 function reset(){
   if(mode!=='race')return
+  if(!rooms.active)sample(car.frames,car,elapsed+2.99)
   car.reset(clamp(car.m,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to)))
   penalty+=3;elapsed+=3;flash('车辆复位  +3.000 s')
 }
 function finish(){
   mode='results';keys={};audio.update(car,false)
   let pb=!record||elapsed<record.time
-  if(pb)storage.save(recordKey(),{time:elapsed,splits})
-  $('#record').textContent=pb?'新的个人最佳':'个人最佳  '+format(record.time)
+  if(pb){
+    const key=recordKey(),entry={time:elapsed,splits}
+    if(!rooms.active)entry.ghost=encode(car.frames)
+    storage.save(key,entry)
+    if(storage.get(key)?.time!==elapsed){
+      storage.save(key,{time:elapsed,splits})
+    }
+  }
+  $('#record').textContent=pb?(storage.get(recordKey())?.time===elapsed?'新的个人最佳':'个人最佳未保存 · 空间不足'):'个人最佳  '+format(record.time)
   $('#resultTime').textContent=format(elapsed)
   $('#summary').innerHTML=stage.name+'　'+km(stage)+' km　最高车速 '+Math.round(maximum*3.6)+' km/h<br>四段用时　'+[...splits,elapsed].map((t,i)=>(t-(splits[i-1]||0)).toFixed(2)+'s').join('　')+(penalty?'<br>已计入复位加时 '+penalty+' 秒':'')
   open('results')
@@ -148,6 +170,12 @@ function step(){
   if(mode!=='race')return
   const previous=car.progress
   car.step(keys,dt);elapsed=rooms.active?Math.max(0,rooms.phase())+penalty:elapsed+dt
+  car.time=elapsed
+  if(!rooms.active)sample(car.frames,car,elapsed)
+  if(options.hour===3||options.weather===3){
+    car.weather=conditions(options,elapsed)
+    if(Math.abs(car.weather.traction-car.guide.traction)>.045)car.guide=plan(stage,car.model,car.weather.traction,car.guide)
+  }
   if(elapsed>.8&&$('#message').textContent)announce('')
   maximum=Math.max(maximum,car.speed)
   if(notice>0){notice-=dt;if(notice<=0)$('#split').textContent=''}
@@ -171,6 +199,10 @@ function line(){options.guide=!options.guide;preferences()}
 const actions={start,again:start,resume,retry:start,quit:home,return:home,close,pause,
   settings:()=>open('setup'),configure:()=>open('setup'),info:()=>open('about'),route:()=>{listRoutes(stage.dir<0);open('stagePanel')},
   outward:()=>listRoutes(false),inward:()=>listRoutes(true),reverse:()=>choose(stages[stage.id^1]),
+  weather(){options.weather=(options.weather+1)%4;preferences();best()},
+  hour(){options.hour=(options.hour+1)%4;preferences()},
+  ghost(){options.ghost=!options.ghost;preferences()},
+  factory(){delete options.paints[options.model];preferences()},
   garage:()=>open('cars'),season:()=>open('climate'),line,
   steering(){options.steering=(options.steering+1)%steering.length;preferences()},
   audio:toggleSound,camera,quality(){options.quality=1-options.quality;preferences();view.resize()}}
@@ -203,6 +235,13 @@ function bind(){
   document.addEventListener('fullscreenchange',()=>{
     full.innerHTML=icon(document.fullscreenElement?'restore':'full');dirty=true
   })
+  const paint=value=>{options.paints[options.model]=parseInt(value.slice(1),16);preferences()}
+  $('#paint').oninput=e=>paint(e.target.value)
+  for(const value of ['#efefeb','#282d35','#c52b1f','#f8b321','#2265c7','#57cec8','#a26bd9']){
+    const b=document.createElement('button')
+    b.style.backgroundColor=value;b.ariaLabel='车漆 '+value;b.onclick=()=>paint(value)
+    $('#swatches').append(b)
+  }
   for(const [i,m] of models.entries()){
     const b=document.createElement('button')
     b.innerHTML='<i style="color:#'+m.paint.toString(16).padStart(6,'0')+'">'+icon('car')+'</i><div>'+m.name+'<small>'+m.detail+'</small></div><b>'+m.mass+' KG</b>'
@@ -212,7 +251,7 @@ function bind(){
   for(const [i,name] of seasons.entries()){
     const b=document.createElement('button')
     b.innerHTML='<i></i><div>'+name+'<small>'+['嫩绿新叶与河谷花树','浓荫阔叶与山地松林','金黄栎叶与常绿松柏','落叶枝干与积雪松冠'][i]+'</small></div>'
-    b.onclick=()=>{options.season=i;preferences();open()}
+    b.onclick=()=>{options.season=i;preferences();best();open()}
     $('#seasons').appendChild(b)
   }
   $('#backdrop').onclick=e=>{if(e.target===$('#backdrop')&&panel!=='results')close()}

@@ -1,0 +1,131 @@
+import * as T from 'three'
+import {clamp,mix,at,widthAt} from './track.js'
+import {canvasMap} from './car.js'
+
+export const skies=['晴朗','雨天','降雪','动态']
+export const times=['白昼','黄昏','夜间','昼夜循环']
+export function conditions(settings,t=0){
+  const w=settings.weather||0,h=settings.hour||0
+  const wave=.5-.5*Math.cos(t*Math.PI/60)
+  const precipitation=w===3?clamp(wave*1.6-.17,0,1):w?1:0
+  const snow=w===2||w===3&&settings.season===3
+  const sun=h===3?Math.cos(t*Math.PI/120):[1,.11,-1][h]
+  return {rain:snow?0:precipitation,snow:snow?precipitation:0,
+    daylight:clamp((sun+.4)/.86,0,1),dusk:clamp(1-Math.abs(sun-.11)*3.1,0,1),
+    traction:1-precipitation*(snow?.44:.235)}
+}
+export function climate(scene,sky,sun,asphalt,season,ring,lamps){
+  const hemi=scene.children.find(o=>o.isHemisphereLight)
+  const baseSun=sun.color.clone(),fog=scene.fog.color.clone(),density=scene.fog.density
+  const env=new T.Vector4(1,0,0,0),uniform={value:env}
+  const road=asphalt
+  road.onBeforeCompile=s=>{
+    s.uniforms.climate=uniform
+    s.vertexShader='varying vec3 roadPoint;varying vec2 laneUV;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nroadPoint=position;laneUV=uv;')
+    s.fragmentShader='varying vec3 roadPoint;varying vec2 laneUV;uniform vec4 climate;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      float noiseWet=.5+.25*sin(roadPoint.x*2.+roadPoint.z*.7)+.25*sin(roadPoint.z*4.3);
+      float wet=climate.z*(.5+.5*noiseWet);
+      float rut=abs(fract(laneUV.x*2.)-.5);
+      float track=smoothstep(.03,.19,abs(rut-.23));
+      float grain=texture2D(map,vMapUv).g;
+      float coating=clamp(.22+track*.57+.15*sin(laneUV.y*.68+laneUV.x*9.)+(grain-.14)*3.,0.,1.);
+      outgoingLight=mix(outgoingLight,outgoingLight*.52+vec3(.023,.051,.071)*climate.x,wet);
+      outgoingLight+=vec3(.32,.34,.37)*climate.w*coating*(.1+climate.x*.68);
+      #include <opaque_fragment>`)
+  }
+  sky.material.uniforms.climate=uniform
+  sky.material.fragmentShader='uniform vec4 climate;\n'+sky.material.fragmentShader.replace('gl_FragColor=vec4(rgb,1.);',`
+    float storm=climate.z+climate.w;
+    vec3 night=mix(vec3(.037,.051,.102),vec3(.002,.005,.021),smoothstep(0.,.5,e));
+    night+=smoothstep(.998,.9999,hash(floor(d.xz*500.)))*smoothstep(.19,.64,e)*.62;
+    rgb=mix(rgb,mix(vec3(.43,.5,.56),vec3(.11,.15,.21),f),storm*.94);
+    rgb=mix(night,rgb,climate.x);
+    rgb+=climate.y*vec3(1.,.253,.032)*exp(-e*6.)*(.86-.49*storm);
+    gl_FragColor=vec4(rgb,1.);`)
+  scene.traverse(o=>{
+    const mat=o.material
+    if(!mat?.userData.windows)return
+    mat.onBeforeCompile=s=>{
+      s.uniforms.climate=uniform
+      s.fragmentShader='uniform vec4 climate;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+        vec2 flatId=floor(vMapUv*vec2(4.,8.));
+        float occupancy=fract(sin(dot(flatId,vec2(58.2,813.5)))*4358.);
+        vec3 windowTint=texture2D(map,vMapUv).rgb;
+        float pane=step(.025,windowTint.b-windowTint.r);
+        outgoingLight+=vec3(1.,.57,.21)*pane*step(.58,occupancy)*(1.-climate.x)*.76;
+        #include <opaque_fragment>`)
+    }
+  })
+  const lights=[-1,1].map(side=>{
+    const light=new T.SpotLight(0xe6f1ff,0,68,.28,.72,1.46)
+    scene.add(light,light.target)
+    return {light,side}
+  })
+  // Reuse the nearest overhead pools instead of allocating lights per lamppost.
+  const pools=Array.from({length:4},()=>{
+    const o=new T.PointLight(0xffd59e,0,24,1.42);scene.add(o);return o
+  })
+  const tex=canvasMap(64,64,c=>{
+    const g=c.createRadialGradient(32,32,0,32,32,32)
+    g.addColorStop(0,'white');g.addColorStop(.19,'#ffeaafab');g.addColorStop(1,'#ffbb6500')
+    c.fillStyle=g;c.fillRect(0,0,64,64)
+  })
+  const bulbs=new T.BufferGeometry().setFromPoints(lamps)
+  const lamp=new T.Points(bulbs,new T.PointsMaterial({map:tex,size:2.9,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+  scene.add(lamp)
+  const count=1700,field=new Float32Array(count*6)
+  const geo=new T.BufferGeometry(),pos=new T.BufferAttribute(field,3)
+  geo.setAttribute('position',pos)
+  const rain=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xcbdcf3,transparent:true,depthWrite:false}))
+  const flakes=new T.Points(geo,new T.PointsMaterial({color:0xf4f9ff,map:tex,size:.085,transparent:true,depthWrite:false}))
+  rain.frustumCulled=flakes.frustumCulled=false;scene.add(rain,flakes)
+  const seeds=Float32Array.from({length:count*3},(_,i)=>Math.sin(i*92.034)*499.6)
+  const colour=new T.Color()
+  return (a,t,quality)=>{
+    const {daylight:day,dusk,rain:r,snow:s}=a.weather||conditions(a.settings,t)
+    const bore=ring&&a.m>=4500&&a.m<5028,storm=r+s
+    const night=1-day
+    env.set(day,dusk,bore?0:r,bore?0:s)
+    sun.color.copy(baseSun).lerp(colour.set(0xff9345),dusk).lerp(colour.set(0x829fc5),night)
+    sun.intensity=(season===3?1.8:2.44)*(.075+.925*day)*(1-storm*.81)
+    hemi.intensity=bore?1.07:.24+day*1.28
+    hemi.color.set(0xfff8f2).lerp(colour.set(0x839bca),night)
+    scene.fog.color.copy(fog).lerp(colour.set(0xf09d6b),dusk).lerp(colour.set(0x19263c),night)
+    scene.fog.density=density+storm*.0023+night*.001
+    const power=Math.max(night,dusk*.48,storm*.45,bore?.68:0)
+    const c=Math.cos(a.yaw),v=Math.sin(a.yaw),y=a.road.y+a.offset*a.road.bank
+    for(const head of lights){
+      const {light}=head,side=quality?head.side:0
+      light.visible=power>.02&&(!!quality||head.side===1)
+      if(!light.visible)continue
+      light.angle=quality?.28:.34
+      light.intensity=power*(quality?585:1070)
+      light.position.set(a.x+v*2.16+side*c*.68,y+.76,a.z-c*2.16+side*v*.68)
+      light.target.position.set(a.x+v*23+c*side*1.8,y+a.road.grade*a.stage.dir*23-.79,a.z-c*23+v*side*1.8)
+    }
+    lamp.visible=power>.07;lamp.material.opacity=power
+    for(let i=0;i<pools.length;i++){
+      if(!quality&&(i===0||i===3)){pools[i].visible=false;continue}
+      const m=32*(Math.round(a.m/32)+(i-1)*a.stage.dir)
+      const o=pools[i],p=at(m),active=m>=0&&m<a.stage.course.length&&(ring?m<4500||m>=5028:a.stage.course.key==='lake'&&m<960)
+      o.visible=power>.02&&(active||bore)
+      o.intensity=bore?36:active?power*135:0
+      const u=bore?0:a.stage.dir*(widthAt(m)-1.1)
+      o.position.set(p.x+p.c*u,p.y+(bore?5.23:6.9),p.z+p.s*u)
+    }
+    rain.visible=r>.01&&!bore;flakes.visible=s>.01&&!bore
+    if(!rain.visible&&!flakes.visible)return
+    const total=Math.floor(count*storm*(quality?1:.38))
+    rain.material.opacity=.38*r;flakes.material.opacity=.88*s
+    geo.setDrawRange(0,total*2)
+    const wrap=(x,w)=>x-w*Math.floor(x/w)
+    for(let i=0;i<total;i++){
+      const j=i*3,k=i*6
+      const x=wrap(seeds[j]+t*(r?2:.61)+Math.sin(t+seeds[j])*.45-a.x,39)-19.5+a.x
+      const z=wrap(seeds[j+1]-a.z,39)-19.5+a.z
+      const h=y+wrap(seeds[j+2]-t*(r?21:2.1),14)-2
+      field[k]=x;field[k+1]=h;field[k+2]=z;field[k+3]=x+(r?.059:.23);field[k+4]=h-(r?.5:.47);field[k+5]=z+.028
+    }
+    pos.clearUpdateRanges();pos.addUpdateRange(0,total*6);pos.needsUpdate=true
+  }
+}

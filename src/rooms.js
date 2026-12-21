@@ -16,7 +16,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
   const nick=()=>$('#nick').value.trim()
   const me=()=>players.find(p=>p.id===self)
   const label=()=>stage.course.name+' · '+stage.name+' / '+seasons[season]
-  const blob=()=>players.map(({id,name,model,ready})=>({id,name,model,ready}))
+  const blob=()=>players.map(({id,name,model,ready,paint})=>({id,name,model,ready,paint}))
   const broadcast=o=>{for(const [id,l] of peers)if(players.some(p=>p.id===id))l.push(o)}
   const toHost=o=>peers.values().next().value?.push(o)
   const now=()=>Date.now()+lag
@@ -42,8 +42,8 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     $('#retry').hidden=false;$('#return').textContent='返回主菜单'
     $('#invite').value=$('#invitation').textContent=''
     if(original){
-      options.season=original.season
-      if(options.stage!==original.stage)choose(stages[original.stage])
+      options.season=original.season;options.weather=original.weather;options.hour=original.hour
+      choose(stages[original.stage])
       original=null
     }
   }
@@ -74,7 +74,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     if(!asHost&&!inv)return message('请粘贴完整的 IPv4 地址和房间密钥。')
     if(!crypto.subtle)return message('当前系统组件不支持加密通信，请升级 WebView。')
     gen++;role=asHost?'host':'join';token=asHost?makeToken():inv.token
-    storage.save('nick',nick());original={stage:options.stage,season:options.season}
+    storage.save('nick',nick());original={stage:options.stage,season:options.season,weather:options.weather,hour:options.hour}
     page(false);message(asHost?'正在创建房间…':'正在连接房主…')
     timer=setTimeout(()=>lost('连接超时，请检查地址、端口和防火墙。'),11000)
     emit(asHost?'host':'join',{ip:inv?.ip})
@@ -89,7 +89,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     start()
   }
   function validFrame(f){
-    return Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)&&f[0]>=-6&&f[0]<=stage.len+2&&Math.abs(f[1])<5&&Math.abs(f[2])<=3.15&&Math.abs(f[3])<=140&&f[4]>=0&&f[4]<=86400
+    return Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)&&f[0]>=-6&&f[0]<=stage.len+2&&Math.abs(f[1])<7.5&&Math.abs(f[2])<=3.15&&Math.abs(f[3])<=140&&f[4]>=0&&f[4]<=86400
   }
   function ingest(p,f){
     if(!p||p.done||!validFrame(f))return
@@ -101,18 +101,20 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     if(host()){
       let p=players.find(p=>p.id===id)
       if(!p){
-        if(race||o.t!=='hello'||players.length>=4||o.v!==version||!validName(o.name)||!safeIndex(o.model,models))return emit('drop',{id})
-        players.push({id,name:o.name,model:o.model,ready:false})
+        if(race||o.t!=='hello'||players.length>=4||o.v!==version||o.build!==2||!validName(o.name)||!safeIndex(o.model,models))return emit('drop',{id})
+        players.push({id,name:o.name,model:o.model,paint:o.paint,ready:false})
         clearTimeout(peer.timeout)
-        peer.push({t:'welcome',id,stage:stage.id,season,v:version});lobby();return
+        peer.push({t:'welcome',build:2,id,stage:stage.id,season,weather:options.weather,hour:options.hour,v:version});lobby();return
       }
       if(o.t==='ping'&&Number.isFinite(o.at))peer.push({t:'pong',at:o.at,clock:Date.now()})
       if(o.t==='ready'&&!race){p.ready=o.value===true;lobby()}
       if(o.t==='car'&&race)ingest(p,o.f)
     }else{
-      if(o.t==='challenge'&&self<0)peer.push({t:'hello',v:version,name:nick(),model:options.model})
+      if(o.t==='challenge'&&self<0)peer.push({t:'hello',build:2,v:version,name:nick(),model:options.model,paint:options.paints?.[options.model]})
       if(o.t==='welcome'&&self<0){
-        if(!safeIndex(o.stage,stages)||!safeIndex(o.season,seasons)||!Number.isInteger(o.id)||o.id<=0||o.v!==version)return lost('游戏版本或赛段不匹配。')
+        if(!safeIndex(o.stage,stages)||!safeIndex(o.season,seasons)||!Number.isInteger(o.id)||o.id<=0||o.v!==version||o.build!==2)return lost('游戏版本或赛段不匹配。')
+        options.weather=[0,1,2,3].includes(o.weather)?o.weather:0
+        options.hour=[0,1,2,3].includes(o.hour)?o.hour:0
         self=o.id;stage=stages[o.stage];season=options.season=o.season
         choose(stage);peer.push({t:'ping',at:Date.now()})
       }
@@ -134,7 +136,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     const id=e.id
     if(e.type==='error')return lost(host()?'开房失败。请检查 TCP 38107 是否已占用。':'无法连接，请检查房主地址和网络。')
     if(e.type==='listen'&&host()){
-      self=0;players=[{id:0,name:nick(),model:options.model,ready:true}]
+      self=0;players=[{id:0,name:nick(),model:options.model,paint:options.paints?.[options.model],ready:true}]
       const ips=e.addresses||[]
       $('#myIps').replaceChildren(...ips.map(v=>new Option(v,v)))
       $('#address').value=ips.find(x=>/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x))||ips[0]||'127.0.0.1'

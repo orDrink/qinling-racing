@@ -11,7 +11,8 @@ export function opponents(scene,settings,release){
       const [m,l,yaw,speed,,,brake]=peer.frame
       let r=rivals.get(peer.id)
       if(!r){
-        r=makeCar(peer.model);r.model=peer.model;scene.add(r.root)
+        r=makeCar(peer.model,settings.season);if(Number.isInteger(peer.paint)&&peer.paint>=0&&peer.paint<=0xffffff)r.paint.color.set(peer.paint)
+        r.model=peer.model;scene.add(r.root)
         const tag=canvasMap(384,80,(ctx,w,h)=>{
           ctx.fillStyle='#0e1929de';ctx.fillRect(0,0,w,h)
           ctx.fillStyle='#ffca29';ctx.fillRect(0,0,9,h)
@@ -24,7 +25,7 @@ export function opponents(scene,settings,release){
       const alpha=clamp((performance.now()-peer.stamp)/90,0,1)
       const old=peer.prev&&Math.abs(peer.prev[0]-m)<18?peer.prev:peer.frame
       const distance=mix(old[0],m,alpha),lateral=mix(old[1],l,alpha)
-      const road=at(a.stage.from+a.stage.dir*distance)
+      const station=a.stage.from+a.stage.dir*distance,road=at(station)
       const heading=old[2]+wrap(yaw-old[2])*alpha
       const [x,y,z]=offset(road,lateral,.006)
       const d=Math.hypot(x-a.x,z-a.z,y-a.road.y)
@@ -33,7 +34,7 @@ export function opponents(scene,settings,release){
       if(!r.root.visible)continue
       r.root.position.set(x,y,z)
       r.root.rotation.set(road.grade*a.stage.dir,-heading,road.bank*a.stage.dir,'YXZ')
-      r.animate(Math.abs(speed),!!brake,speed<-.3,dt)
+      r.animate(Math.abs(speed),!!brake,speed<-.3,dt,road,a.stage.course.key==='ring'?station:0)
       r.wheels.forEach(w=>w.rotation.x-=dt*speed/r.radius)
     }
   }

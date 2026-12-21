@@ -1,4 +1,4 @@
-import {at,stages,wrap,clamp} from '../src/track.js'
+import {widthAt,at,stages,wrap,clamp} from '../src/track.js'
 import {Car} from '../src/physics.js'
 import {plan,guideHint} from '../src/guide.js'
 import {models,steering} from '../src/models.js'
@@ -7,7 +7,7 @@ for(const s of stages){
   let a=new Car(s),t=0,hit=0,maximum=0,off=0
   a.guide=plan(s,a.model)
   for(let i=0;i<a.guide.line.length;i++){
-    assert(Math.abs(a.guide.line[i])<s.course.halfWidth-1.43&&a.guide.speed[i]>0,'invalid racing line')
+    assert(Math.abs(a.guide.line[i])<widthAt(i*2,s.course)-1.43&&a.guide.speed[i]>0,'invalid racing line')
   }
   const profile=a.guide
   a.guide={speed:new Float32Array(s.course.n).fill(20)}

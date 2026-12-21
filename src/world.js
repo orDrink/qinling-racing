@@ -1,6 +1,13 @@
+import {climate} from './weather.js'
 import * as T from 'three'
-import {clamp,mix,at,points,offset,n,current,length} from './track.js'
+import {endings,grading,waterways,riverDistance} from './site.js'
+import {widthAt,clamp,mix,at,points,offset,n,current,length} from './track.js'
 import {canvasMap} from './car.js'
+import {Batch,cube,vc,col,vertex} from './geometry.js'
+import {clearings,streetBlocks,villages} from './villages.js'
+import {landmarks,reservoirWorks} from './landmarks.js'
+import {drain,joint,outcrop,parapet,warnings} from './roadside.js'
+import {reservoirSurface,shoreline} from './reservoir.js'
 import lakeLand from './data/lake/land.bin'
 import lakeTri from './data/lake/tri.bin'
 import lakeTrees from './data/lake/trees.bin'
@@ -25,7 +32,6 @@ const plants=[
  [0xb6aeaa,0xc4bcaf,0xd1ccc1,0xbdb6ad,0xb0acaa,0xb1aca3,0x9e978b,0xb6aea9,0x4a695b,0x365242,0x294536]
 ]
 let season,ring,xiane,driving
-const col=c=>new T.Color(c)
 const tau=2*Math.PI
 let seed=83294
 export const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
@@ -76,32 +82,14 @@ export function atmosphere(scene){
   return {sky,sun}
 }
 
-class Batch{
-  pos=[];color=[];uv=[]
-  quad(a,b,c,d,color,u=0,v=0,u1=1,v1=1){
-    for(const p of [a,b,c,a,c,d]){
-      this.pos.push(...p);this.color.push(color.r,color.g,color.b)
-    }
-    this.uv.push(u,v,u1,v,u1,v1,u,v,u1,v1,u,v1)
-  }
-  draw(scene,material,cast=false){
-    const g=new T.BufferGeometry()
-    g.setAttribute('position',attr(this.pos,3))
-    g.setAttribute('color',attr(this.color,3))
-    g.setAttribute('uv',attr(this.uv,2));g.computeVertexNormals()
-    const m=new T.Mesh(g,material)
-    m.castShadow=cast;m.receiveShadow=true;scene.add(m);return m
-  }
-}
-const vc=()=>new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
 const patch=(x,z)=>Math.sin(x*.017+z*.009)+Math.sin(z*.031+x*.021)+Math.sin(x*.046-z*.025)*.58+Math.sin(z*.121+x*.083)*.35
-function terrain(scene){
+function terrain(scene,grade){
   const [land,tri]=fields[current.key]
   const palette=plants[season].slice(2).map(col)
   const a=new Int16Array(land.buffer,land.byteOffset,land.length/2)
   const g=new T.BufferGeometry(),pos=[],colors=[],uv=[]
   for(let i=0;i<a.length;i+=4){
-    const x=a[i]*.25,z=a[i+1]*.25,y=a[i+2]*.05,d=a[i+3]*.1
+    const x=a[i]*.25,z=a[i+1]*.25,y=grade(x,z,a[i+2]*.05),d=a[i+3]*.1
     pos.push(x,y,z)
     uv.push(x/26,z/26)
     const v=patch(x,z)+rnd()*1.2-.6
@@ -130,54 +118,24 @@ function terrain(scene){
     }
   })
   ground.map.wrapS=ground.map.wrapT=T.RepeatWrapping
-  const mesh=new T.Mesh(g,ground);mesh.receiveShadow=true;scene.add(mesh)
+  const mesh=new T.Mesh(g,ground);mesh.name="terrain";mesh.receiveShadow=true;scene.add(mesh)
   if(current.key==='lake'||xiane){
-    const water=new T.ShaderMaterial({
-      uniforms:{time:{value:0},deep:{value:col(season===3?0x608b9c:0x217e7c)}},
-      vertexShader:`varying vec3 wp;
-        void main(){wp=(modelMatrix*vec4(position,1.)).xyz;
-          gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-      fragmentShader:`uniform float time;
-        uniform vec3 deep;
-        varying vec3 wp;
-        void main(){
-          vec3 eye=cameraPosition-wp;
-          float d=length(eye),f=clamp(normalize(eye).y,0.,1.);
-          vec2 q=wp.xz;
-          float ripple=sin(q.x*1.52+sin(q.y*.56+time)+time*.9)+.7*sin(q.y*3.7+q.x*.73-time*.77)+.64*cos(q.x*3.72-q.y*2.6+time);
-          float reflection=1.-smoothstep(.05,.41,f+.035*ripple);
-          vec3 color=mix(deep,vec3(.38,.63,.78),reflection*.67);
-          color+=.019*ripple+.12*smoothstep(1.88,2.33,ripple);
-          color=mix(color,vec3(.46,.61,.71),smoothstep(280.,1800.,d));
-          gl_FragColor=vec4(color,1.);
-          #include <colorspace_fragment>
-        }`
-    })
+    shoreline(scene,g,season,xiane)
+    const surface=reservoirSurface(g,season),water=surface.material
     if(xiane){
-      water.side=T.DoubleSide
       for(const [src,level] of [[xianeWater,-40.65],[xianePool,-78.6]]){
         const data=new Int16Array(src.buffer,src.byteOffset,src.length/2)
         const verts=[]
         for(let i=0;i<data.length;i+=2)verts.push(data[i]*.25,level,data[i+1]*.25)
-        const surface=new T.BufferGeometry()
-        surface.setAttribute('position',attr(verts,3))
-        scene.add(new T.Mesh(surface,water))
+        const patch=new T.BufferGeometry()
+        patch.setAttribute('position',attr(verts,3))
+        scene.add(new T.Mesh(patch,water))
       }
-      return water.uniforms.time
+      return surface
     }
     const lake=new T.Mesh(new T.PlaneGeometry(5650,2200),water)
     lake.rotation.x=-Math.PI/2;lake.position.set(-2280,-40.65,-2500);scene.add(lake)
-    const reeds=new Batch()
-    for(let i=0;i<1050;i++){
-      const m=length-38-rand()*543
-      const p=at(m)
-      if(Math.sin(m*.081)<.12)continue
-      const [x,,z]=offset(p,-6.9-(40.65+p.y)/.68-rand()*6)
-      const h=.4+rand()*1.17
-      reeds.quad([x-.12,-40.92,z],[x+.13,-40.92,z],[x+.08,-40.65+h,z+.04],[x,-40.62+h,z+.05],col([0x8ca244,0x546930,0xb89451,0xbea88a][season]))
-    }
-    reeds.draw(scene,vc())
-    return water.uniforms.time
+    return surface
   }
 }
 function asphaltTexture(){
@@ -203,16 +161,9 @@ function asphaltTexture(){
   })
   tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=8;return tx
 }
-function cube(batch,p,u,y,w,h,l,c,along=0){
-  const pt=(a,b,d)=>{let v=offset(p,u+a,y+b);return [v[0]+p.s*(along+d),v[1],v[2]-p.c*(along+d)]}
-  const row=b=>[pt(-w/2,b,-l/2),pt(w/2,b,-l/2),pt(w/2,b,l/2),pt(-w/2,b,l/2)]
-  const a=row(0),b=row(h)
-  batch.quad(...b,c)
-  for(let j=0;j<4;j++){const k=(j+1)%4;batch.quad(a[j],a[k],b[k],b[j],c)}
-}
-function roads(scene){
-  const hw=current.halfWidth,inset=3.6-hw
+function roads(scene,space){
   const asphalt=new T.MeshLambertMaterial({map:asphaltTexture(),vertexColors:true,side:T.DoubleSide})
+  asphalt.userData.asphalt=true
   const plain=vc(), white=col(0xfaf5df),yellow=col(0xffb419),zinc=col(0xb7bfc1),steel=col(0x697478),dark=col(0x242b2c)
   const signTex=canvasMap(512,256,(c,w,h)=>{
     c.fillStyle='#ffba0a';c.fillRect(0,0,w,h);c.fillStyle='#151820';c.fillRect(5,5,w-10,h-10)
@@ -224,7 +175,8 @@ function roads(scene){
     }
   })
   const chevrons=new T.MeshLambertMaterial({map:signTex,side:T.DoubleSide})
-  const tiles=[]
+  const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt
+  const crossing=m=>xiane?m>=7168&&m<7196:current.key==='lake'&&(m<68||m>=9778&&m<9824)
   const masonry=vc()
   masonry.map=canvasMap(512,256,(c,w,h)=>{
     c.fillStyle='#837d73';c.fillRect(0,0,w,h)
@@ -238,36 +190,47 @@ function roads(scene){
   masonry.map.wrapS=masonry.map.wrapT=T.RepeatWrapping
   for(let start=0;start<n-1;start+=80){
     const group=new T.Group();scene.add(group)
+    space.houses?.(tiles.length,group)
     const road=new Batch(),marks=new Batch(),rail=new Batch(),signs=new Batch(),wallFace=new Batch()
     for(let i=start;i<Math.min(start+80,n-1);i++){
       let p=points[i],q=points[i+1]
+      const hw=widthAt(2*i),inset=3.6-hw,dw=widthAt(2*i+2)-hw
       function ribbon(layer,l,r,y0,y1,color){
-        layer.quad(offset(p,l,y0),offset(p,r,y1),offset(q,r,y1),offset(q,l,y0),color,0,i/5,1,(i+1)/5)
+        const L=l+(Math.abs(l)>3?Math.sign(l)*dw:0),R=r+(Math.abs(r)>3?Math.sign(r)*dw:0)
+        const a=offset(p,l,y0),b=offset(p,r,y1),c=offset(q,R,y1),d=offset(q,L,y0)
+        if(Math.abs(p.bend)>.014){
+          const mid=at(2*i+1),e=offset(mid,(l+L)/2,y0),f=offset(mid,(r+R)/2,y1)
+          layer.quad(a,b,f,e,color,0,i/5,1,(i+.5)/5)
+          layer.quad(e,f,c,d,color,0,(i+.5)/5,1,(i+1)/5)
+        }else layer.quad(a,b,c,d,color,0,i/5,1,(i+1)/5)
       }
       const bore=ring&&tunnel(i*2),span=ring&&onBridge(i*2)
       ribbon(road,-hw,hw,0,0,xiane?col(0xfff6e7).multiplyScalar(i%8<4?1.48:1.54):col(bore?0xb9bac2:0xe5e7ee))
+      const town=current.key==='lake'&&i<225
+      const small=crossing(2*i)
+      if(town&&hw>5.45&&i%5<3)for(const side of [-1,1]){
+        ribbon(marks,side*3.42,side*3.54,.02,.02,white)
+      }
+      if(small)parapet(ribbon,rail,p,hw,i,town)
+      if(small!==crossing(2*i-2)||small&&i%14===0||ring&&span!==onBridge(2*i-2))joint(marks,p,hw)
       if(xiane){
         if(i%2===0)cube(marks,p,0,.004,hw*2,.004,.027,col(0x655f57))
-        if(2*i>length-221&&2*i<length-42){
-          for(const side of [-1,1]){
-            const edge=side*(hw+.64)
-            ribbon(rail,edge,edge,-2.35,-.02,col(0x92908a))
-            ribbon(rail,edge,edge,-.02,.52,col(0xc6c4b8))
-            if(i%2===0)cube(rail,p,edge,-.13,.21,1.02,.26,col(0xdcdacf))
-            ribbon(rail,edge,edge,.76,.91,col(0xdbd8ce))
-          }
-          ribbon(rail,-hw-.64,hw+.64,-2.35,-2.35,steel)
-          if(i%13===0)cube(rail,p,0,-15,2.3,13,2.14,col(0x9f9a90))
-        }
-      }else if(i%6<3||Math.abs(p.bend)>.012)ribbon(marks,-.072,.072,.013,.013,ring?white:yellow)
+      }else if(town||i%6<3||Math.abs(p.bend)>.012)ribbon(marks,-.072,.072,.013,.013,ring?white:yellow)
       if(ring){
         const s=driving,u=-8.53*s
+        // Seal the deck beneath the centre barrier between the two bores.
+        ribbon(road,-4.12*s,-4.41*s,-.025,-.025,steel)
         ribbon(road,u-4.15,u+4.15,0,0,col(0xd9dde3))
         for(let edge of [-3.43,3.3])ribbon(marks,u+edge,u+edge+.13,.02,.02,white)
         if(i%6<3)ribbon(marks,u-.07,u+.07,.02,.02,white)
-        ribbon(rail,-12.55*s,-12.55*s,-.2,1.07,zinc)
-        ribbon(rail,-4.2*s,-4.2*s,-.14,.99,col(0xb3b1aa))
-        if(!bore&&i%2===0)cube(rail,p,-4.21*s,.94,.18,.55,.36,col(0x356345))
+        if(!bore){
+          ribbon(rail,-12.55*s,-12.55*s,-.2,1.07,zinc)
+          ribbon(rail,-3.9*s,-4.13*s,-.14,.65,col(0x949387))
+          ribbon(rail,-4.13*s,-4.13*s,.65,1.01,col(0xb3b1aa))
+          ribbon(rail,-4.13*s,-4.43*s,1.01,1.01,white)
+          if(i%2===0)cube(rail,p,-4.25*s,1,.12,.63,.4,col(0x356345))
+          if(i%5===0)cube(rail,p,-4.095*s,.75,.095,.18,.22,yellow)
+        }
         if(span){
           ribbon(rail,-12.57*s,-12.57*s,-1.6,0,steel)
           ribbon(rail,4.38*s,4.38*s,-1.6,0,steel)
@@ -280,53 +243,94 @@ function roads(scene){
         if(bore){
           for(const center of [u,0]){
             for(const k of [-1,1]){
-              if(center===u&&k===s)continue
-              const wall=center+k*4.46
-              ribbon(rail,wall,wall,0,4.6,col(0xaaa797))
-              ribbon(rail,wall-k*.03,wall-k*.03,1.25,1.84,col(0x186d76))
-              ribbon(rail,wall,center+k*2.55,4.6,6.44,col(0x5c6062))
-              if(i%4===0)cube(rail,p,center+k*2.26,6.2,.39,.21,4.55,col(0xfffad3).multiplyScalar(3))
-              if(!tunnel(2*i-2)||!tunnel(2*i+2)){
-                cube(rail,p,center+k*4.5,-.3,.59,7.83,.9,col(0xaba698))
-                cube(rail,p,center,6.44,9,1.3,.88,zinc)
+              const wall=center+k*4.15
+              ribbon(rail,wall,wall,-.3,3.77,col(i%6===0?0xb4b8b1:0xc2c7c0))
+              ribbon(rail,wall-k*.03,wall-k*.03,1.25,1.75,col(0x186d76))
+              ribbon(rail,wall-k*.03,wall-k*.03,1.83,1.94,col(0x438686))
+              ribbon(rail,wall,wall-k*.39,.41,.41,zinc)
+              ribbon(rail,wall-k*.39,wall-k*.39,.41,-.15,steel)
+              for(let j=0;j<6;j++){
+                const a=j*Math.PI/12,h=(j+1)*Math.PI/12
+                ribbon(rail,center+k*4.15*Math.cos(a),center+k*4.15*Math.cos(h),
+                  3.77+Math.sin(a)*2.56,3.77+Math.sin(h)*2.56,col(j?0x3e454b:0x566167))
+              }
+              const lamp=center+k*2.33
+              ribbon(rail,lamp-.17,lamp+.17,5.7,5.7,steel)
+              if(i%3===0){
+                const light=col(0xfffae3).multiplyScalar(3)
+                cube(rail,p,lamp,5.59,.31,.12,3.91,light)
+                const V=(a,t)=>vertex(p,lamp+a,5.59,t)
+                rail.quad(V(-.155,-1.955),V(.155,-1.955),V(.155,1.955),V(-.155,1.955),light)
+              }
+              if(i%5===0)cube(rail,p,wall-k*.4,.17,.06,.11,.27,col(0x65fff1).multiplyScalar(3))
+              if(i%31===0){
+                cube(rail,p,wall-k*.12,.49,.23,1.92,.96,col(0x9b2c1e))
+                cube(rail,p,wall-k*.24,1.47,.04,.59,.62,dark)
+                cube(rail,p,wall-k*.24,1.15,.04,.107,.58,white)
               }
             }
-            ribbon(rail,center-2.55,center+2.55,6.44,6.44,col(0x3f4650))
           }
         }
       }
       if((ring&&!bore||current.key==='lake'&&i<480)&&i%16===0){
         for(const side of [-1,1]){
-          const u=side*(ring&&side!==driving?12.8:4.43)
+          const u=side*(ring&&side!==driving?12.8:hw+.89)
+          cube(rail,p,u,-.33,.275,1.2,.275,col(0x535d60))
+          cube(rail,p,u,.87,.23,.1,.23,zinc)
           cube(rail,p,u,-.45,.126,8.05,.13,steel)
           cube(rail,p,u-side*.87,7.52,1.86,.09,.084,steel)
-          cube(rail,p,u-side*1.89,7.42,.96,.133,.32,white)
+          const V=(a,h)=>offset(p,u-side*a,h)
+          rail.quad(V(0,6.76),V(1.23,7.51),V(1.23,7.6),V(0,6.85),steel)
+          tiles.lamps.push(new T.Vector3(...offset(p,u-side*1.89,7.29)))
+          cube(rail,p,u-side*1.89,7.42,.96,.15,.37,steel)
+          cube(rail,p,u-side*1.89,7.375,.85,.051,.29,white)
         }
       }
       for(const side of [-1,1]){
         ribbon(marks,(hw-.3)*side,(hw-(xiane?.21:.168))*side,.014,.014,white)
         ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(0xffe4be))
-        if(bore)continue
+        if(i%5===0){
+          const u=(hw-.095)*side
+          cube(rail,p,u,.013,.105,.027,.137,ring&&side!==driving?yellow:white)
+        }
+        if(space.gates.has(i*2+(side>0))||bore||small||ring&&side!==driving)continue
+        if(town){
+          const x=side*(hw+.53),end=side*(hw+5.1)
+          ribbon(rail,x,x,-.1,.15,zinc)
+          ribbon(rail,x,end,.15,.15,col(i%2?0xa8a398:0xaca69b))
+          ribbon(rail,end,end,.15,-1.82,steel)
+          if(i%3===0)drain(marks,p,hw,side,false)
+          continue
+        }
         ribbon(marks,(hw+.82)*side,(hw+.95)*side,-.054,-.95,col(0x776551))
         const u=(hw+.49)*side
         const wall=!ring&&p.side*side>.265
         if(wall){
+          outcrop(rail,i,side,hw,season===3)
           const top=(4.58-inset)*side,back=(5.75-inset)*side,lip=(4.44-inset)*side
           wallFace.quad(offset(p,u,-.16),offset(q,u,-.16),offset(q,top,1.53),offset(p,top,1.53),col(0x948e85),i*.5,0,(i+1)*.5,1)
           ribbon(rail,top,back,1.53,-.5,col(0x887966))
           ribbon(rail,lip,lip,1.45,1.58,col(0xadaba2))
           ribbon(rail,lip,lip+.35*side,1.58,1.58,col(0xb6b2a9))
-          ribbon(rail,u,u+side*.025,.13,.22,white)
+          ribbon(rail,hw*side,u,-.002,-.025,col(0x787970))
+          ribbon(rail,u,u+side*.085,.045,.185,steel)
+          if(i%4===0)drain(marks,p,hw,side)
+          if(i%8===0)cube(rail,p,u+side*.247,.92,.14,.16,.24,white)
           for(const [end,neighbor] of [[p,points[i-1]],[q,points[i+1]]]){
             if(!neighbor||neighbor.side*side<=.265)
               rail.quad(offset(end,u,-.16),offset(end,lip,1.58),offset(end,lip+.35*side,1.58),offset(end,back,-.5),col(0x857b67))
           }
         }else{
-          ribbon(rail,u,u+side*.025,.46,.76,zinc)
-          ribbon(rail,u-.033*side,u-.033*side,.565,.62,steel)
-          ribbon(rail,u,u+side*.155,.76,.76,col(0xe3e3de))
+          // Double-wave rolled steel with a folded upper lip.
+          const fold=u-.073*side
+          ribbon(rail,u,fold,.427,.505,steel)
+          ribbon(rail,fold,u,.505,.594,zinc)
+          ribbon(rail,u,fold,.594,.67,steel)
+          ribbon(rail,fold,u,.67,.752,zinc)
+          ribbon(rail,u,u+side*.155,.752,.752,col(0xe3e3de))
           if(i%2===0){
-            cube(rail,p,(4.19-inset)*side,-.22,.117,1.03,.116,steel)
+            cube(rail,p,(4.19-inset)*side,-.26,.128,1.012,.122,steel)
+            cube(rail,p,u-side*.026,.557,.078,.068,.137,dark)
             if(i%4===0){
               cube(rail,p,(4.16-inset)*side,.765,.10,.151,.06,white)
               cube(rail,p,(4.16-inset)*side,.794,.087,.078,.064,yellow)
@@ -365,7 +369,7 @@ function model(parts){
   let geo=new T.BufferGeometry();geo.setAttribute('position',attr(v,3));geo.setAttribute('color',attr(c,3))
   geo.computeVertexNormals();return geo
 }
-function forest(scene){
+function forest(scene,space,grade,lite){
   const trees=fields[current.key][2],winter=season===3
   const data=new Int16Array(trees.buffer,trees.byteOffset,trees.length/2)
   const trunk=[new T.CylinderGeometry(.014,.031,.64,5),0,.18,0,1,1,1,col(0x574437)]
@@ -381,7 +385,7 @@ function forest(scene){
   }
   for(let i=0;i<5;i++)pine.push([new T.ConeGeometry(1,1,8),0,.373+i*.12,0,.24-i*.03,.43-i*.02,.24-i*.03,col(i<2?0xc5c4b0:0xffffff),.17])
   for(let i=0;i<6;i++)brush.push([new T.ConeGeometry(.058,.75,3),Math.cos(i*2.4)*.2,.32,Math.sin(i*2.4)*.2,1,.7+rnd()*.7,1,col(0xfff3c1),.3])
-  const far=model([[new T.IcosahedronGeometry(1,0),0,.37,0,.46,.60,.43,col(0xffffff),.16]])
+  const far=model([[lite?new T.OctahedronGeometry(1):new T.IcosahedronGeometry(1,0),0,.37,0,.46,.60,.43,col(0xffffff),.16]])
   const shrub=model([[new T.DodecahedronGeometry(1),0,.28,0,.63,.50,.58,col(0xdac996),.27],
     [new T.IcosahedronGeometry(1),.49,.24,.17,.39,.49,.46,col(0xffe3a2),.29],
     [new T.IcosahedronGeometry(1),-.34,.36,-.26,.47,.62,.43,col(0xfbe7b1),.34]])
@@ -397,24 +401,49 @@ function forest(scene){
     fork.rotateZ(-.19);fork.rotateY(-a)
     dormant.push([fork,.183*co,y+.28,.183*si,1,1,1,col(0x857668)])
   }
-  if(winter)for(let i=0;i<5;i++){
-    const cap=new T.ConeGeometry(1,1,8)
-    pine.push([cap,0,.415+i*.12,0,.21-i*.026,.38-i*.017,.21-i*.026,new T.Color(3,3,3),.135])
+  // Branch sprays break up the concentric cone silhouette. Snow rests on
+  // individual sprays with the needles still visible beneath.
+  for(let j=0;j<13;j++){
+    const a=j*2.4,r=.145-j*.008,y=.31+j*.047
+    const x=Math.cos(a)*r,z=Math.sin(a)*r
+    pine.push([new T.IcosahedronGeometry(1),x,y,z,r*.86,.13,r*.89,col(0xc9d5bd),.25])
+    if(winter)pine.push([new T.IcosahedronGeometry(1),x,y+.071+.019*Math.sin(j*23),z,r*.86,.09,r*.87,new T.Color(3,3,3),.24])
   }
   const slender=[trunk]
   for(let j=0;j<4;j++)slender.push([new T.IcosahedronGeometry(1),Math.cos(j*2)*.051,.389+j*.163,Math.sin(j*2)*.046,.141,.265,.153,col(0xfff6df),.21])
-  const near=[model(winter?dormant:oak),model(pine),model(brush),shrub,stone,model(winter?dormant:slender)]
+  const ginkgo=[trunk]
+  for(let i=0;i<7;i++){
+    const r=i===6?0:.116,t=i*2.4
+    ginkgo.push([new T.IcosahedronGeometry(1),r*Math.cos(t),.46+i*.064,r*Math.sin(t),.18,.225,.17,col(i<3?0xe1d5b5:0xfff6df),.12])
+  }
+  for(let i=0;i<7;i++)oak.push([new T.IcosahedronGeometry(1),Math.cos(i*2.4)*.27,.48+i*.046,Math.sin(i*2.4)*.27,.129,.147,.123,col(0xfff3d1),.32])
+  // Use smaller meshes at the same tree positions on mobile. Keep bare branches
+  // and snowy sprays in the first row, without the full number of lobes.
+  if(lite){
+    oak=oak.filter((_,i)=>[0,1,2,4,8,11].includes(i))
+    pine=pine.filter((_,i)=>i<6||Math.floor((i-6)/(winter?2:1))%3===0)
+    dormant.splice(9)
+    brush.length=3
+  }
+  const near=[model(winter?dormant:oak),model(pine),model(brush),shrub,stone,model(winter?dormant:slender),model(winter?dormant:ginkgo)]
   const mat=vc(),sections=new Map(),obj=new T.Object3D()
   if(winter)mat.onBeforeCompile=s=>{
     s.vertexShader=s.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\n if(color.r>1.5) vColor.rgb=vec3(.84,.9,.97);')
   }
   const colors=plants[season].map(col)
   const size=108
+  function section(x,z){
+    const X=Math.floor(x/size),Z=Math.floor(z/size),key=X+Z*1000
+    if(!sections.has(key))sections.set(key,{x:(X+.5)*size,z:(Z+.5)*size,buckets:near.map(()=>[])})
+    return sections.get(key)
+  }
   for(let i=0;i<data.length;i+=4){
     let x=data[i]*.25,z=data[i+1]*.25,y=data[i+2]*.05,d=data[i+3]*.1
-    let X=Math.floor(x/size),Z=Math.floor(z/size),key=X+Z*1000
-    if(!sections.has(key))sections.set(key,{x:(X+.5)*size,z:(Z+.5)*size,buckets:[[],[],[],[],[],[]]})
-    const tile=sections.get(key)
+    if(space.occupied(x,z)||ring&&riverDistance(x,z)<51||current.key==='lake'&&d<12&&z>3240)continue
+    const ground=grade(x,z,y)
+    if(ground<y-1.2)continue
+    y=ground
+    const tile=section(x,z)
     const idx=clamp(Math.floor(5.1+patch(x,z)*2.25+(rnd()-.5)*5),0,10)
     const conifer=idx>=8||rnd()<clamp(.07+(y-70)/1420,.035,.48)
     const poplar=!conifer&&y<48&&idx%3===0
@@ -428,22 +457,35 @@ function forest(scene){
       if(v>.18)tile.buckets[3].push([x+.55,y-.04,z-.73,1.31+1.6*v,z,colors[3+Math.floor(v*6)]])
     }
   }
+  for(const [x,y,z] of space.canopy||[]){
+    const t=section(x,z)
+    t.buckets[rnd()>.7?1:0].push([x,y-.55,z,4+rnd()*5,rnd()*tau,colors[Math.floor(rnd()*10)]])
+    t.planted=true
+  }
   for(let j=0;j<n;j++){
     let p=points[j]
-    if(ring){
-      if(j%7===0&&!onBridge(j*2)&&!tunnel(j*2))for(const side of [-1,1]){
-        const [x,y,z]=offset(p,(side===driving?6.6:14.2)*side,-.21)
-        const key=Math.floor(x/size)+Math.floor(z/size)*1000
-        const tile=sections.get(key)
-        if(tile)tile.buckets[5].push([x,y,z,7.6+rnd()*2,j,col([0x9ccc4b,0x6a9337,0xffbf13,0xbdb4a2][season])])
+    if(ring||current.key==='lake'&&j<225){
+      const street=ring?!onBridge(j*2)&&!tunnel(j*2):j>36
+      if(j%7===0&&street)for(const side of [-1,1]){
+        const u=side*(ring?(side===driving?6.6:14.2):widthAt(j*2)+2.69)
+        const [x,y,z]=offset(p,u,ring?-.29:.14)
+        const tile=section(x,z)
+        const shade=col([0x9ccc4b,0x6a9337,0xffbd19,0xbdb4a2][season]).multiplyScalar(.75+rnd()*.43)
+        tile.buckets[6].push([x,y,z,(ring?7.6:5.9)+rnd()*1.6,j,shade])
+        if(!winter)for(let k=-2;k<3;k++)tile.buckets[3].push([x+k*1.42*p.s,y+k*1.42*p.grade,z-k*1.42*p.c,1.17,j+k,col(0x405e2d)])
       }
       continue
     }
-    if(current.key==='lake'&&j<205||xiane&&j*2>length-220)continue
+    if(xiane&&j*2>length-220)continue
     for(const side of [-1,1])for(let t=0;t<2;t++){
       const [x,y,z]=offset(p,side*(current.halfWidth+1.23+rnd()*.55),-.29)
+      if(space.occupied(x,z)||space.gates.has(j*2+(side>0)))continue
       let tile=sections.get(Math.floor(x/size)+Math.floor(z/size)*1000)
-      if(tile)tile.buckets[2].push([x+p.s*rnd()*2,y,z-p.c*rnd()*2,.3+rnd()*.85,rnd()*tau,colors[3+Math.floor(rnd()*5)]])
+      if(tile){
+        // Use one distance along the tangent, so brush never drifts across the shoulder.
+        const d=rnd()+rnd()
+        tile.buckets[2].push([x+p.s*d,y+p.grade*d,z-p.c*d,.3+rnd()*.85,rnd()*tau,colors[3+Math.floor(rnd()*5)]])
+      }
     }
   }
   function inst(geo,list,cast){
@@ -457,9 +499,9 @@ function forest(scene){
     mesh.castShadow=cast;mesh.receiveShadow=cast;scene.add(mesh);mesh.visible=false;return mesh
   }
   for(const t of sections.values()){
-    t.lo=inst(far,t.buckets[0].concat(t.buckets[1],t.buckets[5]),false)
+    t.lo=inst(far,t.buckets[0].concat(t.buckets[1],t.buckets[5],t.buckets[6]),false)
     t.hi=[]
-    if(t.buckets[2].length||t.buckets[0].length>240||ring&&t.buckets[5].length){
+    if(t.planted||t.buckets[2].length||t.buckets[0].length>240||t.buckets[6].length){
       for(let j=0;j<near.length;j++)if(t.buckets[j].length)t.hi.push(inst(near[j],t.buckets[j],true))
     }
     delete t.buckets
@@ -468,7 +510,7 @@ function forest(scene){
 }
 
 // Reservoir viewed from the lower switchbacks and then from beside the crest.
-function dam(scene){
+function dam(scene,water){
   const b=new Batch(),concrete=col(0xbab4a6),cap=col(0xe1ddcf),steel=col(0x556364)
   const origin={x:-960,y:-28.3,z:1336,c:Math.cos(.149),s:-Math.sin(.149),bank:0}
   const vertex=(u,h,d)=>[origin.x+u*origin.c-d*origin.s,origin.y+h,origin.z+u*origin.s+d*origin.c]
@@ -505,67 +547,96 @@ function dam(scene){
     cube(b,origin,u,1.32,5.9,1.65,4.61,col(0x3a575f),-3.56)
     cube(b,origin,u,3.67,7.45,.45,5.42,steel,-3.56)
   }
-  b.draw(scene,vc(),true)
+  reservoirWorks(scene,origin,b)
+  water.include(b.draw(scene,vc(),true).geometry)
 }
-function homes(scene){
-  const buildings=new Batch()
-  if(!ring)for(let i=0;i<n;i+=10+Math.floor(rnd()*12)){
-    if(current.key==='lake'&&(i<203||i>1380&&i<2610||i>2850&&i<4940))continue
-    if(current.key==='qin'&&i>2450)continue
-    if(xiane&&!(i>850&&i<1090||i>1250&&i<1780||i>2360&&i<2640||i>3300&&i<3410))continue
-    const p=points[i],s=current.key==='lake'&&i>5150?1:rnd()>.5?-1:1
-    if(Math.abs(p.side)>(xiane?.32:.18)||Math.abs(p.bend)>.019)continue
-    const u=s*(10+rnd()*10),h=rnd()>.49?6:3.3,w=6+rnd()*2,d=6+rnd()*6
-    const wall=col(pick([0xf2dfc8,0xe2d8c4,0xd9ccaa,0xb5997e]))
-    cube(buildings,p,u,-5,w,h+5,d,wall)
-    const roof=col(pick([0x434852,0x363937,0x475962,0x8c5041]))
-    for(let k=0;k<6;k++)cube(buildings,p,u,h+k*.25,w*(1-k*.158)+.7,.26,d+.8,roof)
-    for(let j=0;j<3;j++)for(let f=0;f<h-1;f+=2.85)
-      cube(buildings,p,u-s*w*.5,1+f,.09,1.37,1.17,col(0x465156),(j-1)*2.35)
-  }
-  buildings.draw(scene,vc(),true)
-  if(xiane){dam(scene);return}
+function homes(scene,space){
+  if(xiane)return
   if(current.key==='qin')return
-  const facade=canvasMap(128,256,(c,w,h)=>{
-    c.fillStyle='#d5d1c3';c.fillRect(0,0,w,h)
+  const materials=[0,1,2,3].map(style=>{
+  const facade=canvasMap(384,768,(c,w,h)=>{
+    c.fillStyle=['#ddd8cc','#e5c19e','#b0bfc3','#eeded1'][style];c.fillRect(0,0,w,h)
     for(let j=0;j<8;j++)for(let k=0;k<4;k++){
+      const x=k*96,y=j*96
+      c.fillStyle=k%3===0?'#aba49b':'#cec7b7';c.fillRect(x,y,8,96)
+      c.fillStyle='#656959';c.fillRect(x+15,y+14,72,63)
       c.fillStyle=pick(['#466071','#436071','#71909e','#8599a1'])
-      c.fillRect(k*32+5,j*32+8,21,17)
-      c.fillStyle='#969c9e';c.fillRect(k*32+5,j*32+25,22,3)
+      c.fillRect(x+19,y+18,64,55)
+      c.fillStyle='#d4d1c6';c.fillRect(x+48,y+18,4,55);c.fillRect(x+18,y+32,65,3)
+      c.fillStyle='#9b9587';c.fillRect(x+11,y+78,80,6)
+      c.fillStyle='#faf4e5';c.fillRect(x+10,y+75,82,4)
+      if(style===1){
+        c.fillStyle='#8e5843';c.fillRect(x,y+72,96,20)
+        c.fillStyle='#d3d1c9';c.fillRect(x,y+56,28,17)
+        c.fillStyle='#81898a';c.fillRect(x+3,y+59,20,10)
+      }else if(style===2){
+        c.fillStyle=pick(['#467180','#7498a4','#577d92']);c.fillRect(x+3,y,90,88)
+        c.fillStyle='#b7cfd5';c.fillRect(x+46,y,4,88)
+      }else if(style===3){
+        c.fillStyle='#baab94';c.fillRect(x,y,23,96);c.fillRect(x+73,y,23,96)
+        c.fillStyle='#824b36';c.fillRect(x,y+83,96,8)
+      }else if(k===1||k===2){
+        c.fillStyle='#4b5962';c.fillRect(x,y+51,96,4)
+        for(let a=3;a<96;a+=10)c.fillRect(x+a,y+55,2,20)
+      }
     }
   })
-  const block=new T.BoxGeometry(1,1,1),mat=new T.MeshLambertMaterial({map:facade})
-  const towers=[]
-  for(let i=5;i<(ring?n:231);i+=ring?23:16){
-    if(ring&&(i<438||tunnel(2*i)))continue
+  facade.wrapS=facade.wrapT=T.RepeatWrapping
+  const mat=new T.MeshLambertMaterial({map:facade,side:T.DoubleSide,vertexColors:true})
+  mat.userData.windows=true;return mat
+  })
+  if(ring)streetBlocks(scene,space,materials)
+  const skyline=new Batch(),walls=materials.map(()=>new Batch())
+  const plots=[]
+  for(let i=5;i<(ring?n:219);i+=ring?23:16){
+    if(ring&&(i<460||tunnel(2*i))||!ring&&i<32)continue
     for(let j=0;j<(ring?4:2);j++){
       const p=points[i],side=ring?1:(j?1:-1)
       const dist=ring?75+rnd()*65+j*92:22+rnd()*12
       const [x,y,z]=offset(p,dist*side)
       const size=ring?16+rnd()*17:13+rnd()*9
-      const h=ring?28+rnd()*60:15+rnd()*22
-      const obj=new T.Object3D()
-      obj.position.set(x,ring?-97+h*.5:y+h*.5-5,z)
-      obj.rotation.y=-p.yaw;obj.scale.set(size,h,size*.76);obj.updateMatrix()
-      towers.push(obj.matrix)
+      if(ring&&riverDistance(x,z)<80||plots.some(a=>(x-a.x)**2+(z-a.z)**2<(.7*(size+a.size))**2))continue
+      plots.push({x,z,size})
+      const floors=ring?9+Math.floor(rnd()*15):3+Math.floor(rnd()*9)
+      const style=Math.floor(rnd()*4),h=floors*3.13
+      const base=ring?-85:y-.15
+      const roof={...p,x,y:base+h,z,bank:0}
+      const tint=col(pick([0xf4eee2,0xd6dedc,0xe3c2a4,0xc4d3e2]))
+      const V=(x,y,a)=>vertex(roof,x,y,a)
+      for(const k of [-1,1]){
+        const w=k*size*.5,d=k*size*.38
+        walls[style].quad(V(w,-h,d),V(-w,-h,d),V(-w,0,d),V(w,0,d),tint,0,0,Math.round(size/3.4)/4,floors/8)
+        walls[style].quad(V(w,-h,d),V(w,-h,-d),V(w,0,-d),V(w,0,d),tint,0,0,Math.round(size/4.1)/4,floors/8)
+      }
+      cube(skyline,roof,0,-h-13,size+.55,14,size*.76+.52,col(0x84796b))
+      if(!ring){
+        const x=-side*size*.5
+        cube(skyline,roof,x,-h+.16,.27,2.92,size*.7,col(0x334851))
+        cube(skyline,roof,x,-h+3.06,2,.38,size*.79,col([0x894439,0x477375,0x485058,0x7b704d][style]))
+        for(let j=-2;j<=2;j++)cube(skyline,roof,x-side*.24,-h+.1,.36,3,.27,col(0xccc2aa),j*size*.145)
+        if(style!==2)for(let j=2;j<floors;j++)cube(skyline,roof,x,-h+j*3.13,1.32,.21,size*.47,col(0xdad3c8))
+        // Match the changing width and camber of the actual sidewalk at each end.
+        const apron=col(0x938e85),extent=size*.38
+        const link=(a,drop)=>{
+          const m=Math.max(68,2*i+a)
+          return offset(at(m),side*(widthAt(m)+5.05),.145-drop)
+        }
+        const porch=(a,drop)=>V(-side*(size*.5-.08),-h+.12-drop,a)
+        for(let j=0;j<8;j++){
+          const a=extent*(j/4-1),b=a+extent*.25
+          skyline.quad(link(a,0),link(b,0),porch(b,0),porch(a,0),apron)
+        }
+        for(const a of [-extent,extent])skyline.quad(link(a,0),porch(a,0),porch(a,3),link(a,3),apron)
+        space.block({...roof,x:p.x+side*p.c*dist*.64,z:p.z+side*p.s*dist*.64,y:base-.39},dist*.72,size*.76)
+      }
+      cube(skyline,roof,0,-.39,size+.65,.73,size*.76+.65,col(0xc5c4bd))
+      cube(skyline,roof,0,.32,size*.4,2.74,size*.28,col(0x92938b))
+      cube(skyline,roof,0,3.05,size*.4+.48,.28,size*.28+.48,col(0xc8c6bd))
+      space.block({...roof,y:base},size,size*.76)
     }
   }
-  const city=new T.InstancedMesh(block,mat,towers.length)
-  towers.forEach((m,i)=>{city.setMatrixAt(i,m);city.setColorAt(i,col(pick([0xf4eee2,0xd6dedc,0xe3c2a4,0xc4d3e2])))})
-  city.castShadow=true;city.receiveShadow=true;scene.add(city)
-  if(ring){
-    const water=new T.Mesh(new T.PlaneGeometry(84,380),new T.MeshPhongMaterial({color:0x448fa0}))
-    water.rotation.set(-Math.PI/2,0,.54);water.position.set(-2360,-78,-1560);scene.add(water)
-  }else{
-    // Huangsha Bridge railings and transverse expansion joints.
-    const bridge=new Batch()
-    for(let i=1;i<34;i++){
-      const p=points[i]
-      for(const s of [-1,1])cube(bridge,p,s*4.12,-.28,.3,1.32,2.13,col(0xb2b8bc))
-      if(i%8===0)cube(bridge,p,0,.009,7.2,.009,.135,col(0x3c3f41))
-    }
-    bridge.draw(scene,vc(),true)
-  }
+  skyline.draw(scene,vc(),true)
+  walls.forEach((b,i)=>b.draw(scene,materials[i],true))
 }
 function details(scene,tiles){
   const mat=vc(),posts=new Batch()
@@ -588,27 +659,20 @@ function details(scene,tiles){
       c.font='600 49px Microsoft YaHei';c.fillText(cap,256,254,443)
       c.fillRect(32,179,448,5)
     })
-    const post=(current.halfWidth+1.32)*d
-    cube(posts,p,post,-.61,.12,3.65,.12,col(0x858889))
+    const post=(widthAt(m)+1.32)*d
+    cube(posts,p,post,-.61,.104,2.6,.104,col(0x858889))
     const g=new T.Group()
     const board=new T.Mesh(new T.BoxGeometry(2,.14+1.11,.09),new T.MeshLambertMaterial({color:0x747a7a}))
     const print=new T.Mesh(new T.PlaneGeometry(2,1.25),new T.MeshBasicMaterial({map:tex}))
-    print.position.z=.047;g.add(board,print)
+    print.position.z=.064;g.add(board,print)
     g.position.set(...offset(p,post,2.59));g.rotation.y=-p.yaw+(d<0?Math.PI:0)
     board.castShadow=true;scene.add(g);signs.push(g)
   }
   for(let i=0;i<n;i+=125){
     const p=points[i]
     if(p.side>.26||ring||xiane&&i*2>length-221)continue
-    cube(posts,p,current.halfWidth+1.02,-.4,.23,1.55,.23,col(0xefe8d6))
-    cube(posts,p,current.halfWidth+1.02,.91,.24,.12,.24,col(0xba2315))
-  }
-  for(const p of [points[2],points[n-3]]){
-    for(let i=0;i<12;i++){
-      const segment=(current.halfWidth+.3)/6,u=(i-5.5)*segment
-      cube(posts,p,u,-.08,segment,.71,.4,col(i%2?0xf6f1df:0xcf3325))
-      cube(posts,p,u,.63,segment,.22,.27,col(i%2?0xf6f1df:0xcf3325))
-    }
+    cube(posts,p,widthAt(i*2)+1.02,-.4,.23,1.55,.23,col(0xefe8d6))
+    cube(posts,p,widthAt(i*2)+1.02,.91,.24,.12,.24,col(0xba2315))
   }
   posts.draw(scene,mat,true)
   // Leaf litter is batched with the nearby road, keeping draw distance bounded.
@@ -616,7 +680,9 @@ function details(scene,tiles){
   for(let i=0;i<tiles.length;i++){
     const layer=new Batch()
     for(let j=0;j<[150,42,550,340][season];j++){
-      const p=at(i*160+rnd()*160)
+      const m=i*160+rnd()*160
+      if(m>length||ring&&tunnel(m))continue
+      const p=at(m)
       const lane=(rnd()<.5?-1:1)*(current.halfWidth+.38-Math.pow(rnd(),3)*(season===3?.55:current.halfWidth+.14))
       const [x,y,z]=offset(p,lane,.019),r=.018+rnd()*.046
       const angle=rnd()*tau,s=Math.sin(angle)*r,c=Math.cos(angle)*r
@@ -629,21 +695,37 @@ function details(scene,tiles){
 export function world(scene,settings={},stage){
   seed=83294;season=settings.season??2;ring=current.key==='ring';xiane=current.key==='xiane';driving=stage.dir
   const {sun,sky}=atmosphere(scene)
-  const clock=terrain(scene),tiles=roads(scene),woods=forest(scene);homes(scene)
-  const signs=details(scene,tiles)
-  return (car,cam,t,quality)=>{
+  const space=clearings()
+  villages(scene,season,space)
+  endings(scene,space,driving)
+  waterways(scene)
+  const beforeCity=seed
+  homes(scene,space)
+  seed=beforeCity
+  const grade=grading(space,driving)
+  const water=terrain(scene,grade),tiles=roads(scene,space)
+  warnings(scene,driving)
+  landmarks(scene,season,space,driving,water)
+  if(xiane)dam(scene,water)
+  const lite=settings.quality===0
+  sun.castShadow=!lite
+  if(lite)tiles.asphalt.map.anisotropy=2
+  const woods=forest(scene,space,grade,lite)
+  const signs=details(scene,tiles),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
+  return (car,cam,t,quality,gl)=>{
     sky.position.copy(cam.position);sky.material.uniforms.time.value=t
-    if(clock)clock.value=t
+    updateSky(car,t,quality)
+    water?.draw(gl,cam,car,t,quality)
     const {x,z}=car,y=car.road.y
     tiles.signTex.repeat.x=car.stage.dir
     tiles.signTex.offset.x=car.stage.dir<0?1:0
     sun.target.position.set(x,y,z);sun.position.set(x-62,y+66,z+32)
-    for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<430**2
-    for(const tile of tiles)tile.group.visible=(tile.p.x-x)**2+(tile.p.z-z)**2<510**2
+    for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<(quality?430:315)**2
+    for(const tile of tiles)tile.group.visible=(tile.p.x-x)**2+(tile.p.z-z)**2<(quality?510:390)**2
     for(const tile of woods.values()){
       const dist=(tile.x-x)**2+(tile.z-z)**2
-      const high=tile.hi.length&&dist<(quality?171:103)**2
-      tile.lo.visible=!high&&dist<(quality?865:526)**2
+      const high=tile.hi.length&&dist<(quality?171:94)**2
+      tile.lo.visible=!high&&dist<(quality?865:480)**2
       for(const m of tile.hi)m.visible=!!high
     }
   }

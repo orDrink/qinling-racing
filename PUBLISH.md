@@ -9,7 +9,11 @@ npm ci
 npm run build
 npm test
 npm run test:cars
+npm run test:weather
+npm run test:clearance
 ```
+
+The clearance check samples the generated road deck at five offsets per metre and checks village plots against the terrain. It shares the full pass geometry with the north stage and tests the mirrored ring road separately. It cannot detect every intersection. On Windows with Edge, `npm run test:mobile` reports draw calls and triangles at six fixed viewpoints in Smooth mode. Measure frame rate separately on a physical device.
 
 Open `index.html` in a browser with WebGL 2. On Windows with Edge, `npm run test:browser` exercises the game. With the JDK on PATH and the .NET Framework compiler installed, `npm run test:rooms` connects the two native transports over loopback using browser clients. It also tests release selection against a simulated GitHub response.
 
@@ -27,7 +31,7 @@ The first build creates a signing identity under `.private/`. Keep an encrypted 
 
 1. Increment the three-part version in `package.json` and the lockfile, for example with `npm version patch --no-git-tag-version`. Run the tests and `npm run pack`.
 2. Commit the intended source files. Exclude signing material, raw reference downloads, local settings and build caches.
-3. Create a GitHub release with the corresponding tag, such as `v1.0.1`. Attach `dist/Qinling-Windows-x64.zip`, `dist/Qinling-Android.apk`, `dist/Qinling-HTML.zip` and `dist/SHA256SUMS.txt`. Keep the asset names unchanged.
+3. Create a GitHub release with the corresponding tag, such as `v1.0.2`. Attach `dist/Qinling-Windows-x64.zip`, `dist/Qinling-Android.apk`, `dist/Qinling-HTML.zip` and `dist/SHA256SUMS.txt`. Keep the asset names unchanged.
 4. Publish as the latest stable release. Check the tag and asset digests in the [latest release response](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). Test an upgrade from a previous installation when available.
 
 The updater checks GitHub's SHA-256 digest and the native signature before applying an update. Android prompts for installation approval. Windows stores verified versions under `%LOCALAPPDATA%\QinlingRacing\Versions`.

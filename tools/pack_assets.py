@@ -1,5 +1,5 @@
 """Package the game icon and the two archive formats without external ZIP tools."""
-import sys
+import sys,os
 from pathlib import Path
 from zipfile import ZipFile,ZIP_DEFLATED
 if sys.argv[1]=='icon':
@@ -16,9 +16,10 @@ if sys.argv[1]=='icon':
     im.save('.build/res/drawable-nodpi/icon.png')
 if sys.argv[1]=='win':
     root=Path('.build/windows')
-    with ZipFile('dist/Qinling-Windows-x64.zip','w',ZIP_DEFLATED,compresslevel=9) as z:
+    output=Path(os.environ.get('QINLING_OUTPUT','dist'))
+    with ZipFile(output/'Qinling-Windows-x64.zip','w',ZIP_DEFLATED,compresslevel=9) as z:
         for name in sys.argv[2:]:z.write(root/name,name)
-    with ZipFile('dist/Qinling-HTML.zip','w',ZIP_DEFLATED,compresslevel=9) as z:
+    with ZipFile(output/'Qinling-HTML.zip','w',ZIP_DEFLATED,compresslevel=9) as z:
         z.write('index.html','index.html')
 if sys.argv[1]=='dex':
     with ZipFile('.build/raw.apk','a',ZIP_DEFLATED) as z:z.write('.build/classes.dex','classes.dex')

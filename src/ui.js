@@ -46,7 +46,7 @@ export function refreshUI(){
   for(const s of document.querySelectorAll('.brush'))s.toggleAttribute('hidden',s.getAttribute('aria-label')!==current.name)
   $('.place strong').textContent=current.ref
   $('#screen').setAttribute('aria-label',current.name+'赛道')
-  $('#width').textContent=(current.halfWidth*2).toFixed(1)
+  $('#width').textContent=current.key==='lake'?'7.2–14.0':(current.halfWidth*2).toFixed(1)
   $('#courseNote').textContent={
    lake:'黄沙桥经黄沙岭旧路越岭，在岭底大桥北面的二龙山水库岸边冲线。沿途可见松栎混交林与河谷杨树。',
    xiane:'从二龙山水库坝底折返上坡，沿仙娥湖东岸穿过村落，绕过库湾，到黄沙岭旧路口。中段依据影像和地形估绘，路名与等级待核实。库区曾有水源地限行措施。',

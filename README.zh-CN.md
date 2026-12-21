@@ -1,5 +1,15 @@
 # 秦岭竞速 · 商洛四季计时赛
 
+![雨夜驶过黄沙桥](preview.jpg)
+
+**v1.0.2** 加入动态天气、昼夜变化、自选车漆和个人最佳幽灵车，调整了村屋进出道路、桥面、隧道和护栏。安卓默认使用流畅模式，简化树木、关闭实时阴影并减少同时照明的灯光。
+
+| 夏日仙娥湖 | 秋季西施坡隧道 |
+| --- | --- |
+| ![仙娥湖](screenshots/lakeside.jpg) | ![北环路](screenshots/tunnel.jpg) |
+| **老秦岭雪景** | **个人最佳幽灵车** |
+| ![老秦岭](screenshots/snow.jpg) | ![计时挑战](screenshots/ghost.jpg) |
+
 在 [GitHub Releases](https://github.com/orDrink/qinling-racing/releases/latest) 下载 Windows x64 压缩包或 Android 10 及以上的 APK。Windows 请先完整解压，再双击 `Qinling.exe`，需要 Edge WebView2 运行时。安卓横屏操作。两端都能离线计时或开好友房。浏览器单机版请下载 `index.html`，使用支持 WebGL 2 且已开启硬件加速的 Edge 或 Chrome 打开。
 
 ## Mac 与浏览器单机版
@@ -10,7 +20,7 @@
 
 ## 好友房间与更新
 
-1. 两到四人使用同一版本，先选好车。房主选好赛段、方向和季节，点「好友房间」输入昵称，再点「创建房间」。
+1. 两到四人使用同一版本，先选好车。房主选好赛段、方向、季节、天气和时段，点「好友房间」输入昵称，再点「创建房间」。
 2. 核对好友能访问的 IPv4 地址，点「复制邀请」，把包含房间密钥的整行邀请私发给朋友。好友在「好友房间」粘贴后点「加入房间」和「准备」，房主点「全员发车」。
 3. 同一局域网最方便。房主使用 TCP 38107，跨网需要朋友能直连的地址。没有公共大厅、转发服务器或自动内网穿透。请保持游戏在前台，联机暂停时计时继续。车辆互不碰撞，房主离开会解散房间。
 
@@ -35,7 +45,14 @@
 
 蓝色提示加速，绿色提示保持，红色提示减速。前方箭头预告制动位置，屏幕下方显示建议时速。算法在路面宽度内平滑走线，根据曲率、坡度、抓地力、制动力与加速能力计算参考速度，不会自动操控车辆，也不保证理论最短用时。
 
-游戏按四等分记录分段用时。第二版按赛段、方向、车型独立保存个人最佳。第一版记录保留在原浏览器存储键下，不计入加长赛段。季节只改变景观、光色和积雪表现，路面均按干燥柏油计算。浏览器隐私模式、清除数据、更换路径或浏览器都可能导致记录不可见。画面卡顿时可切换到流畅模式。
+游戏按四等分记录分段用时。从 v1.0.2 起按赛段、方向、车型、天气分开存储成绩，单人和好友房分开记录。动态天气按雨、雪分别计时。道路平滑和物理更新后，旧版成绩保留在原存储键中，不参与新版排名。浏览器隐私模式、清除数据、更换路径或浏览器都可能导致记录不可见。画面卡顿时可切换到流畅模式。
+
+## 天气、车漆与幽灵车
+
+- 在主菜单点击季节按钮，可切换晴天、雨天、降雪与动态天气，时段可选白昼、黄昏、夜间或昼夜循环。动态天气以比赛时间为准，120 秒内从晴转雨再转晴，冬天对应降雪。昼夜循环用时 240 秒。雨天和雪天抓地系数分别为干燥时的 76.5% 和 56%，为游戏调校值。辅助线会按当前抓地力更新。
+- 在车型菜单用色块或取色器修改当前车型，支持恢复原色。五款车采用独立的合成声音参数。好友房使用房主的天气与时段，需两端使用相同的正式版本。
+- 单机完赛创下最佳时，游戏会在本机保存轨迹。下次用同赛段、方向、车型和天气发车就能追逐幽灵车。通过「游戏设置」开关显示。幽灵车无碰撞，在重叠或距离太远时隐藏。清除浏览器存储会一并删除轨迹。
+- `node tools/conditions.mjs` 检查湿滑制动、动态天气、正反向速度建议与幽灵轨迹插值。测试数值仅表示游戏行为。
 
 ## 赛道和比例
 
@@ -51,11 +68,15 @@
 
 仙娥湖从二龙山水库坝下折返上坡，经过东岸村落、库湾和近岭底的跨水路段。前约 1.09 km 参考 [坝下接线](https://www.openstreetmap.org/way/1093992649)和[上坝路](https://www.openstreetmap.org/way/470409754)，末段约 0.60 km 参考 [159520403](https://www.openstreetmap.org/way/159520403)、[159520416](https://www.openstreetmap.org/way/159520416) 和 [159520498](https://www.openstreetmap.org/way/159520498)。中间约 5.65 km 缺少连续的公开道路中心线，按 Esri World Imagery 可见路迹和地形估绘，林下弯道、村间岔路有推断。未确认正式路名、乡道编号或当前通行状况。2018 年曾有[水源地限行报道](https://www.sohu.com/a/244714109_119659)，涉及大坝下与岭底村。请勿按游戏路线实地驾驶。
 
-水岸与岛屿参考 [OSM 二龙山水库轮廓](https://www.openstreetmap.org/relation/2135422)，大坝外形参考[水库资料](https://bkso.baidu.com/item/二龙山水库/13874829)，水面高度与坝下河道为场景估算。沿湖路按约 5.4 米宽的干燥硬化路面制作，不画中央分道线。弯道辅助线随路宽收窄，直道建议速度最高约 83 km/h，不限制玩家车速。
+水岸与岛屿参考 [OSM 二龙山水库轮廓](https://www.openstreetmap.org/relation/2135422)，大坝外形参考[水库资料](https://bkso.baidu.com/item/二龙山水库/13874829)，水面高度与坝下河道为场景估算。沿湖路按约 5.4 米宽的硬化路面制作，不画中央分道线。弯道辅助线随路宽收窄，直道建议速度最高约 83 km/h，不限制玩家车速。
 
-黄沙岭从[北新街黄沙桥路口](https://h5.newaircloud.com/detailArticle/21215612_20371_shangluorb.html)出发，沿 G242 接旧 S307，绕开黄沙岭隧道。翻岭后接[岭底大桥与二龙山水库](https://eslrb.slrbs.com/slrb/20200111/html/content_20200111003006.htm)一带的沿湖公路。主段取自 OpenStreetMap 的 [159520341](https://www.openstreetmap.org/way/159520341)、[159520348](https://www.openstreetmap.org/way/159520348) 和 [1093721180](https://www.openstreetmap.org/way/1093721180)。南北接线来自 1093721179 和 159520368。计时起终点外各留 24 米缓冲。路线按 2 米采样，紧弯局部圆滑、加宽。
+黄沙岭从[北新街黄沙桥路口](https://h5.newaircloud.com/detailArticle/21215612_20371_shangluorb.html)出发，沿 G242 接旧 S307，绕开黄沙岭隧道。翻岭后接[岭底大桥与二龙山水库](https://eslrb.slrbs.com/slrb/20200111/html/content_20200111003006.htm)一带的沿湖公路。主段取自 OpenStreetMap 的 [159520341](https://www.openstreetmap.org/way/159520341)、[159520348](https://www.openstreetmap.org/way/159520348) 和 [1093721180](https://www.openstreetmap.org/way/1093721180)。南北接线来自 1093721179 和 159520368。参考 [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer) 和 [G242 线位](https://www.openstreetmap.org/way/1093721179)，黄沙桥起步段暂按 14 米双向四车道估建，约 306 至 450 米处收窄至 7.2 米。影像中树影和建筑遮挡较多，车道数、河渠宽度、桥下标高和匝道均未实测。路线按 2 米采样，弯道进行局部平滑与插值，计时端点外增加延伸路和锥桶。
 
-老秦岭选用[原 312 国道、现 S101](https://www.sxdaily.com.cn/2021-08/01/content_9161810.html)商州侧。北环路依据[商洛日报的桥隧与绿化介绍](https://eslrb.slrbs.com/slrb/20160119/mhtml/page_08_content_20160119009001.htm)重建双向四车道、丹江桥、西施坡隧道、路灯与银杏行道树。北环计时使用单侧双车道，反向用相同路线镜像布置对向车道。城市建筑、桥隧断面与具体绿化位置采用程序生成。
+老秦岭选用[原 312 国道、现 S101](https://www.sxdaily.com.cn/2021-08/01/content_9161810.html)商州侧，村镇铺面取材于[商州区旅游线路介绍](https://www.sxslnews.com/wap/article/index/470350)里的黑龙口豆腐干。北环路依据[商洛日报的桥隧与绿化介绍](https://eslrb.slrbs.com/slrb/20160119/mhtml/page_08_content_20160119009001.htm)重建双向四车道、丹江桥、西施坡双洞隧道、路灯与银杏行道树。北环计时使用单侧双车道，反向用相同路线镜像布置对向车道。
+
+北环西段的 164 栋建筑用公开轮廓拟合朝向和占地。黄沙岭沿线可见的北环高架、宁西铁路和岭底大桥参考 [G312 桥线](https://www.openstreetmap.org/way/357428869)、[跨库铁路桥](https://www.openstreetmap.org/way/159520665)和[岭底公路桥](https://www.openstreetmap.org/way/1093721183)。其余楼群、村屋位置、垭口石刻、闸门、桥墩、标志、限速及防护设施均按游戏场景设计。楼高、桥面高程、隧道断面与坝体细部不具备测绘精度。
+
+在「游戏设置」中切到高画质，能看到山体、桥梁和坝体随视角变化的水面倒影。流畅模式只计算波纹。季节控制植被和底色，实际抓地力由天气控制。
 
 山林参考[商洛市生物多样性保护专项规划](https://www.shangluo.gov.cn/_mediafile/lyj/ueditor/file/20210111/1610335511746485.pdf)和[商州区本地植被资料](https://www.shangluo.gov.cn/_mediafile/zrzyj/ueditor/20220527/1653618278552806.pdf)。海拔、空间斑块和河谷环境决定松柏、栎类及杨树分布。春日有花树与嫩叶，盛夏林冠浓绿，金秋保留常绿林与彩叶林，冬季有落叶枝干、松冠覆雪和积雪坡地。
 
@@ -79,7 +100,8 @@ npm.cmd run test:browser
 - `src/models.js` 配置车辆和转向预设，`src/guide.js` 计算走线及速度并绘制路面箭头。
 - `src/main.js` 管理倒计时、比赛、暂停、结算和记录。赛段配置见 `src/track.js`。
 - `src/physics.js` 使用 120 Hz 固定步长，简化单轨动力学模型计算侧偏、轴荷转移、手刹、坡度阻力和护栏碰撞。以键盘可控性为目标，带随速转向限制和侧滑辅助。
-- `src/world.js` 生成山地、分级植被、路面、标线、护栏、标志与村屋。`src/car.js` 构造原创车模。`src/view.js` 控制镜头和轮胎痕迹。声音由 Web Audio 实时合成。
+- `src/world.js` 生成地形与道路。`src/villages.js`、`src/landmarks.js`、`src/roadside.js` 与 `src/reservoir.js` 分别负责村镇、地标、道路设施和水岸。`src/car.js` 构造车模。`src/view.js` 控制镜头和轮胎痕迹。声音由 Web Audio 实时合成。
+- 准备好下述 OSM 文件和北环路地形后，运行 `python tools/structures.py` 可再生成 `src/data/structures.json`。构建单文件游戏直接使用已保存的数据。运行 `node tools/pack.mjs --preview` 可将同版本试用包输出到 `dist/preview/`，保留 `dist/` 根目录的发行包。
 - `tools/drive.mjs` 用程序化转向和油门跑完五个赛段的正反向，并测试漂移与倒车。`tools/play.mjs` 使用本机 Edge 无头运行，测试键盘、设置、暂停和成绩持久化。加速完赛使用独立测试版本，正式游戏不提供自动驾驶。
 - 仙娥湖需另存 [reservoir.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.891,33.889,109.952,33.946) 到 reference 目录并安装 Matplotlib。估绘点位在 `tools/xiane.csv`，水岸处理见 `tools/reservoir.py`。运行 `python tools/bake.py xiane` 生成路线和地形，`python tools/shore_map.py` 生成赛段图。
 - 重新生成地形时，将 [OSM 区域数据](https://api.openstreetmap.org/api/0.6/map?bbox=109.918,33.88,110.025,33.97) 和 [高程栅格](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N33_00_E109_00_DEM/Copernicus_DSM_COG_10_N33_00_E109_00_DEM.tif) 放在 `reference/area.osm` 和 `reference/N33E109.tif`。还需在 reference 目录中放入 [city.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.881,33.852,110.018,33.898)、[ridge.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.593,34.006,109.727,34.091) 和 [N34E109.tif](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N34_00_E109_00_DEM/Copernicus_DSM_COG_10_N34_00_E109_00_DEM.tif)。安装 Python、NumPy、SciPy、Pillow 后分别执行 `python tools/bake.py lake`、`python tools/bake.py qin`、`python tools/bake.py ring`。选线见 `tools/courses.py`。标题路径由 `tools/title.py` 使用 fontTools 和 Ma Shan Zheng 字体生成。
@@ -87,7 +109,7 @@ npm.cmd run test:browser
 
 ## 署名
 
-道路数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，依据 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。源坐标在 `src/data/{lake,qin,ring,xiane}/centerline.json`，处理过程在 `tools/bake.py`。道路衍生数据库按相同许可提供。
+道路、部分建筑轮廓与桥梁数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，依据 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。`src/data/{lake,qin,ring,xiane}/centerline.json` 与 `src/data/structures.json` 等衍生地理数据按相同许可提供。处理过程见 `tools/bake.py` 和 `tools/structures.py`。
 
 Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 

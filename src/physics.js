@@ -1,4 +1,5 @@
-import {at,locate,clamp,mix,wrap,activate} from './track.js'
+import {conditions} from './weather.js'
+import {widthAt,at,locate,clamp,mix,wrap,activate} from './track.js'
 import {models,steering} from './models.js'
 
 // Single-track model. Local forward and right velocities in m/s, yaw clockwise
@@ -9,6 +10,7 @@ export class Car {
   constructor(stage,m=stage.from,lateral=0,settings={}){
     activate(stage.course)
     this.settings=settings
+    this.weather=conditions(settings);this.time=0
     this.model=models[settings.model||0]
     this.stage=stage
     this.reset(m,lateral)
@@ -28,7 +30,7 @@ export class Car {
     const speed=Math.abs(this.u),forward=this.u>=0?1:-1
     const delta=wrap(this.yaw-this.road.yaw)
     const slope=this.road.grade*Math.cos(delta)+this.road.bank*Math.sin(delta)
-    const halfWidth=this.stage.course.halfWidth
+    const halfWidth=widthAt(this.m),traction=this.weather.traction
     const gravel=clamp((Math.abs(this.offset)-halfWidth+.95)*2,0,1)
     if(key.down&&this.u<.25) this.reverseWait+=dt
     else this.reverseWait=0
@@ -47,7 +49,7 @@ export class Car {
     const lock=this.hand*clamp((speed-1)/6,0,1)
     const angle=this.steer+slip*assist*(.37+.21*lock)
     const load=clamp(-this.ax*.5/(wheelbase*g),-.115,.16)
-    const mu=spec.grip-.34*gravel
+    const mu=(spec.grip-.34*gravel)*traction
     const ff=mass*g*(rear/wheelbase+load)*mu*(1-.13*this.brake)*(spec.fwd?1-.13*this.throttle:1)
     const fr=mass*g*(front/wheelbase-load)*mu*(1-.80*lock)*(1-.09*this.brake)*(spec.fwd?1:1-.055*this.throttle*lock)
     const denom=Math.max(3.8,speed)
@@ -74,9 +76,9 @@ export class Car {
     this.rpm=mix(this.rpm,clamp(rev,spec.ev?0:930+this.throttle*1100,7700),dt*14)
     const drive=reverse? -3.6*clamp((9-speed)*.65,0,1):
       Math.min(spec.accel,spec.power/Math.max(speed,1))*(this.shift?.35:1)*clamp((spec.top-speed)/2,0,1)
-    const force=drive*this.throttle*(1-.75*this.hand)*(1-.26*gravel)-g*slope
+    const force=drive*traction*this.throttle*(1-.75*this.hand)*(1-.26*gravel)-g*slope
     const drag=.13+.00052*speed*speed+gravel*1.4+(1-this.throttle)*speed*(spec.ev?.041:.022)
-    const loss=drag+this.brake*spec.brake+this.hand*4.4+Math.abs(fyFront*Math.sin(angle))/mass
+    const loss=drag+(this.brake*spec.brake+this.hand*4.4)*traction+Math.abs(fyFront*Math.sin(angle))/mass
     let u=approach(this.u+(force+this.r*this.v)*dt,0,loss*dt)
     if(!key.up&&!reverse&&speed<.18)u=0
     this.ax=mix(this.ax,clamp((u-this.u)/dt,-12,8),dt*10)
@@ -92,7 +94,10 @@ export class Car {
     const road=locate(this.x,this.z,this.m)
     this.road=road;this.m=road.m;this.offset=road.offset
     const a=wrap(this.yaw-road.yaw),sa=Math.sin(a),ca=Math.cos(a)
-    const edge=halfWidth+.42-(.925*spec.scale[0]*Math.abs(ca)+1.94*spec.scale[2]*Math.abs(sa))
+    // The tunnel kerbs and the divided road's median sit inside the painted edge.
+    const ring=this.stage.course.key==='ring',inside=ring&&road.m>4496&&road.m<5032
+    const barrier=inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+.4
+    const edge=barrier-(.96*spec.scale[0]*Math.abs(ca)+2.4*spec.scale[2]*Math.abs(sa))
     if(Math.abs(road.offset)>edge){
       const side=Math.sign(road.offset), lateral=(u*sa+this.v*ca)*side
       this.offset=edge*side

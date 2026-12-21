@@ -1,5 +1,6 @@
+import {ghostView} from './ghost.js'
 import * as T from 'three'
-import {at,points,clamp,wrap,mix,offset} from './track.js'
+import {widthAt,at,points,clamp,wrap,mix,offset} from './track.js'
 import {makeCar,canvasMap} from './car.js'
 import {world,rnd} from './world.js'
 import {makeGuide} from './guide.js'
@@ -76,9 +77,10 @@ function particles(scene){
 
 export function createView(canvas,settings){
   const gl=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
-  gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap
+  gl.info.autoReset=false
+  gl.shadowMap.type=T.PCFSoftShadowMap
   const cam=new T.PerspectiveCamera(45,1,.09,8300)
-  let scene,drawWorld,car,finish,fx,guide,layout,vehicle,drawPeers
+  let ghost,scene,drawWorld,car,finish,fx,guide,layout,vehicle,drawPeers
   function release(group){
     const gone=new Set()
     function dispose(o){if(o&&!gone.has(o)){gone.add(o);o.dispose()}}
@@ -91,10 +93,11 @@ export function createView(canvas,settings){
     group.removeFromParent()
   }
   function refresh(a){
-    const course=a.stage.course,key=course.key+settings.season+(course.key==='ring'?a.stage.dir:0)
+    const course=a.stage.course,key=course.key+settings.season+":"+settings.quality+":"+(course.key==='ring'?a.stage.dir:0)
     if(layout!==key){
       if(scene)release(scene)
       scene=new T.Scene()
+      ghost=ghostView(scene,release)
       drawPeers=opponents(scene,settings,release)
       drawWorld=world(scene,settings,a.stage)
       finish=finishLine(scene,course.halfWidth);guide=makeGuide(scene);fx=particles(scene)
@@ -102,19 +105,23 @@ export function createView(canvas,settings){
     }
     if(!car||vehicle!==settings.model){
       if(car)release(car.root)
-      vehicle=settings.model;car=makeCar(vehicle);scene.add(car.root)
+      vehicle=settings.model;car=makeCar(vehicle,settings.season);scene.add(car.root)
     }
   }
   let dir=0,old=null,clock=0,lean=0
   function resize(){
-    gl.setPixelRatio(Math.min(settings.quality?1.5:1,window.devicePixelRatio,Math.sqrt((settings.quality?2650000:970000)/(innerWidth*innerHeight))))
+    gl.shadowMap.enabled=!!settings.quality
+    gl.setPixelRatio(Math.min(settings.quality?1.5:1,window.devicePixelRatio,Math.sqrt((settings.quality?2650000:720000)/(innerWidth*innerHeight))))
     gl.setSize(innerWidth,innerHeight,false)
     cam.aspect=innerWidth/innerHeight
     cam.updateProjectionMatrix()
   }
   resize();window.addEventListener('resize',resize)
-  return {resize,draw(a,dt,menu,peers=[],showAngle=0){
+  return {resize,stats:()=>({...gl.info.render}),draw(a,dt,menu,peers=[],showAngle=0){
+    gl.info.reset()
     refresh(a)
+    car.paint.color.set(settings.paints?.[vehicle]??a.model.paint)
+    ghost(a,!menu&&settings.ghost)
     drawPeers(a,peers,dt)
     guide(a,!menu&&settings.guide&&!!a.guide)
     clock+=dt
@@ -128,12 +135,13 @@ export function createView(canvas,settings){
     car.body.rotation.z=clamp(a.ay*.006,-.06,.06)
     car.body.rotation.x=a.ax*.004
     car.body.position.y=.002*Math.sin(clock*32)*Math.min(1,a.speed/12)
-    car.animate(a.speed,a.brake>.1||a.hand>.12,a.gear<0,dt)
+    car.animate(a.speed,a.brake>.1||a.hand>.12,a.gear<0,dt,p,a.stage.course.key==='ring'?a.m:0)
     for(const hub of car.uprights)hub.rotation.y=hub.position.z<0?-a.steer:0
     for(const wheel of car.wheels){
       wheel.rotation.x=-a.wheelSpin*.327/car.radius
     }
     const end=at(a.stage.to)
+    finish.scale.x=widthAt(a.stage.to)/a.stage.course.halfWidth
     finish.visible=!menu;finish.position.set(end.x,end.y,end.z)
     finish.rotation.set(0,-end.yaw+(a.stage.dir<0?Math.PI:0),a.stage.dir*end.bank,'YXZ')
     let shake=a.hit*.042
@@ -161,7 +169,7 @@ export function createView(canvas,settings){
     }
     cam.updateProjectionMatrix()
     fx(a,root,dt,!menu)
-    drawWorld(a,cam,clock,settings.quality)
+    drawWorld(a,cam,clock,settings.quality,gl)
     gl.render(scene,cam)
     old=a
   }}

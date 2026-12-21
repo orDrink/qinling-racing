@@ -1,3 +1,11 @@
+// Timbre, tonal ratios and cabin wind levels for each powertrain.
+const voices=[
+ [1,[.5,1,2,3.01,4.02,6.04],[.152,.174,.076,.054,.026,.012],1],
+ [.105,[.5,1,1.504,2.01,3.04,4.9],[.071,.054,.018,.024,.011,.004],.71],
+ [.92,[.5,1,1.99,2.5,3.01,4.02],[.2,.135,.087,.046,.031,.022],.9],
+ [.087,[.5,1,1.33,2.005,2.67,4.01],[.063,.061,.028,.011,.007,.002],.82],
+ [.074,[.5,1,1.501,2.01,3.5,5.01],[.093,.046,.021,.014,.004,.002],.61]
+]
 export class Sound{
   start(){
     if(!window.AudioContext)return
@@ -21,6 +29,7 @@ export class Sound{
       const src=ctx.createBufferSource();src.buffer=buffer;src.loop=true
       return voice(src,0,filter)
     }
+    this.rain=noise(2900,.65);this.motor=noise(202,.78)
     this.rush=noise(510,.48);this.skid=noise(1640,5);this.bump=noise(145,1.6)
   }
   beep(f,duration=.13){
@@ -37,12 +46,17 @@ export class Sound{
     this.master.gain.setTargetAtTime(on?.49:0,t,.048)
     if(!on)return
     const set=(g,v)=>g.gain.setTargetAtTime(v,t,.046)
-    this.bank.forEach(({o,k,g},i)=>{
-      const ev=a.model.ev
-      o.frequency.setTargetAtTime((ev?64+a.rpm*.098:a.rpm/30+Math.sin(t*29)*.47)*k,t,.032)
-      set(g,ev?Math.min(1,a.speed/5)*(.21+a.throttle*.75)*[.067,.037,.022,.008,.002,.001][i]:(.46+a.throttle*.63)*[.153,.18,.071,.057,.024,.013][i])
+    const [pitch,ratio,level,wind]=voices[a.settings.model||0]
+    const ev=a.model.ev,load=a.throttle,cut=a.shift?.4:1
+    this.bank.forEach(({o,g},i)=>{
+      const hz=ev?48+a.rpm*pitch:a.rpm/30*pitch+Math.sin(t*29)*.47
+      o.frequency.setTargetAtTime(hz*ratio[i],t,.032)
+      const power=ev?Math.min(1,a.speed/5)*(.24+load*.74+a.brake*.32):(.4+load*.67)*cut
+      set(g,power*level[i])
     })
-    set(this.rush,Math.min(.3,a.speed*.005))
+    set(this.rain,(a.weather?.rain||0)*(.07+.002*a.speed))
+    set(this.motor,ev?.007:load*.12*cut)
+    set(this.rush,Math.min(.3,a.speed*.005*wind))
     set(this.skid,a.slide*.6);set(this.bump,a.hit*1.64)
   }
 }

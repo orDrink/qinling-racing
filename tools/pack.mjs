@@ -4,6 +4,8 @@ import {randomBytes,createHash} from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 const env=process.env
+const output=process.argv.includes('--preview')?'dist/preview':'dist'
+env.QINLING_OUTPUT=output
 const jdk=env.JAVA_HOME||fs.readdirSync('C:/Program Files/Java').map(n=>'C:/Program Files/Java/'+n).find(p=>fs.existsSync(p+'/bin/keytool.exe'))
 const run=(cmd,...args)=>execFileSync(cmd,cmd.endsWith('csc.exe')?args.map(v=>v.startsWith('/')?'/'+v.slice(1).replaceAll('/','\\'):v.replaceAll('/','\\')):args,{stdio:'inherit',windowsHide:true})
 const java=(...args)=>run(jdk+'/bin/java.exe','-Dfile.encoding=UTF-8',...args)
@@ -18,7 +20,7 @@ if(!/^\d+\.\d+\.\d+$/.test(version)||major>2000||minor>999||patch>999)throw Erro
 const code=String(major*1000000+minor*1000+patch)
 const hashFile=f=>createHash('sha256').update(fs.readFileSync(f)).digest('hex')
 for(const d of [B,web,sdk])if(!fs.existsSync(d))throw Error('Missing build input '+d+' (see PUBLISH.md)')
-for(const dir of ['.private','dist',win+'/game','.build/res/drawable-nodpi','.build/classes','.build/assets'])fs.mkdirSync(dir,{recursive:true})
+for(const dir of ['.private',output,win+'/game','.build/res/drawable-nodpi','.build/classes','.build/assets'])fs.mkdirSync(dir,{recursive:true})
 run(process.execPath,'build.mjs')
 run('python','tools/pack_assets.py','icon')
 const ks='.private/release.p12',passwd='.private/signing-password.txt'
@@ -49,11 +51,11 @@ run(jdk+'/bin/jar.exe','cf','.build/code.jar','-C','.build/classes','.')
 java('-cp',B+'/lib/d8.jar','com.android.tools.r8.D8','--release','--min-api','29','--lib',sdk,'--output','.build','.build/code.jar')
 run('python','tools/pack_assets.py','dex')
 run(B+'/zipalign.exe','-f','4','.build/raw.apk','.build/aligned.apk')
-const apk='dist/Qinling-Android.apk'
+const apk=output+'/Qinling-Android.apk'
 java('-jar',B+'/lib/apksigner.jar','sign','--ks',ks,'--ks-pass','env:QINLING_KEY_PASS','--v4-signing-enabled','false','--out',apk,'.build/aligned.apk')
 java('-jar',B+'/lib/apksigner.jar','verify','--verbose',apk)
 run(B+'/zipalign.exe','-c','4',apk)
 run(B+'/aapt.exe','dump','badging',apk)
-fs.writeFileSync('dist/SHA256SUMS.txt',['Qinling-Windows-x64.zip','Qinling-Android.apk','Qinling-HTML.zip'].map(x=>hashFile('dist/'+x)+'  '+x+'\n').join(''))
-console.log('Built release v'+version)
+fs.writeFileSync(output+'/SHA256SUMS.txt',['Qinling-Windows-x64.zip','Qinling-Android.apk','Qinling-HTML.zip'].map(x=>hashFile(output+'/'+x)+'  '+x+'\n').join(''))
+console.log('Built v'+version+' in '+output)
 

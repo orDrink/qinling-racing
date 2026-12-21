@@ -14,22 +14,38 @@ export function canvasMap(w,h,draw){
   tex.anisotropy=4
   return tex
 }
-function lacquer(color,strength,shininess){
+function lacquer(color,strength,shininess,environment){
   const m=new T.MeshPhongMaterial({color,shininess,specular:0x999088,side:T.DoubleSide})
   m.customProgramCacheKey=()=>String(strength)
   m.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,environment)
+    s.vertexShader='varying vec3 bodyPosition;\n'+s.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\nbodyPosition=(modelMatrix*vec4(transformed,1.)).xyz;')
+    s.fragmentShader='varying vec3 bodyPosition;uniform vec4 centreline;uniform vec2 forwardXZ;uniform vec3 vegetation;\n'+s.fragmentShader
     s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition), normal),viewMatrix);
       float ridge=.12+.062*sin(8.*refl.x+2.*refl.z)+.035*cos(25.*refl.z)+.018*cos(64.*refl.x);
       float fres=pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);
       float sky=smoothstep(ridge-.028,ridge+.025,refl.y);
-      vec3 panorama=mix(vec3(.046,.033,.024)*(1.+.6*sin(35.*refl.z)),mix(vec3(1.,.93,.78),vec3(.19,.38,.61),refl.y),sky);
+      vec3 panorama=mix(vegetation*(1.+.48*sin(35.*refl.z)),mix(vec3(1.,.93,.78),vec3(.19,.38,.61),refl.y),sky);
+      // Intersect the reflected ray with the two rows of lamps at 5.59 m.
+      // Distances along the bore stay fixed as the car accelerates or reverses.
+      if(centreline.w>4485.&&centreline.w<5043.){
+        vec3 v=bodyPosition-centreline.xyz;
+        vec2 hit=v.xz+refl.xz*((5.59-v.y)/max(.025,refl.y));
+        float crossRoad=abs(dot(hit,vec2(-forwardXZ.y,forwardXZ.x)));
+        float along=dot(hit,forwardXZ)+centreline.w;
+        float lamp=(1.-smoothstep(.105,.39,abs(crossRoad-2.33)))*
+          (1.-smoothstep(1.75,2.14,abs(mod(along+3.,6.)-3.)))*step(.07,refl.y);
+        float inside=smoothstep(4497.,4506.,centreline.w)*(1.-smoothstep(5022.,5031.,centreline.w));
+        panorama=mix(panorama,vec3(.085,.119,.134)+vec3(1.7,1.78,1.61)*lamp,inside);
+      }
       outgoingLight+=panorama*(.18+.63*fres)*${strength.toFixed(2)};
       #include <opaque_fragment>`)
   }
   return m
 }
-export function makeCar(model=0){
+export function makeCar(model=0,season=2){
   const spec=models[model]
   const root=new T.Group(), body=new T.Group()
   root.add(body)
@@ -40,7 +56,9 @@ export function makeCar(model=0){
   const rear=spec.base/sz/2+shape.shift,front=rear-spec.base/sz
   const axles=[front,rear]
   const radius=shape.radius
-  const paint=lacquer(spec.paint,.79,72), glass=lacquer(0x09121c,1.13,130)
+  const environment={centreline:{value:new T.Vector4()},forwardXZ:{value:new T.Vector2()},
+    vegetation:{value:new T.Color([0x344328,0x243522,0x472e1c,0x787f88][season])}}
+  const paint=lacquer(spec.paint,.79,72,environment), glass=lacquer(0x09121c,1.13,130,environment)
   const mat=(color,shininess=9)=>new T.MeshPhongMaterial({color,shininess,side:T.DoubleSide,specular:0x272524})
   const trim=mat(0x14171c),black=mat(0x08090c),grey=mat(0x393f43),alloy=mat(0x9a9fa2,55),tire=mat(0x17191c,3)
   const red=mat(0x750615),lamp=new T.MeshBasicMaterial({color:0xff3120,side:T.DoubleSide}),white=new T.MeshBasicMaterial({color:0xe1f5ff,side:T.DoubleSide})
@@ -122,13 +140,22 @@ export function makeCar(model=0){
     w.scale.set(1,radius/.344,radius/.344)
     wheels.push(w);uprights.push(pivot)
     const ring=(m,x,r,tube)=>mesh(new T.TorusGeometry(r,tube,6,32),m,side*x,0,0,w).rotation.y=Math.PI/2
-    cyl(tire,0,0,0,.344,.191,'x',w,32)
-    cyl(tire,side*.094,0,0,.326,.034,'x',w,32)
-    ring(tire,.094,.324,.019)
+    // Revolve a rounded sidewall, shoulder and three recessed rain channels.
+    const tread=[[.251,-.109],[.307,-.113],[.334,-.102],[.344,-.082]]
+    for(const x of [-.047,0,.047])tread.push([.344,x-.006],[.337,x-.003],[.337,x+.003],[.344,x+.006])
+    tread.push([.344,.082],[.334,.102],[.307,.113],[.251,.109])
+    const tyre=new T.LatheGeometry(tread.map(([r,x])=>new T.Vector2(r,x)),36)
+    mesh(tyre.rotateZ(Math.PI*.5),tire,0,0,0,w)
+    ring(tire,.111,.308,.0025)
     ring(trim,.109,.286,.004)
     cyl(black,side*.111,0,0,.265,.009,'x',w,32)
     cyl(grey,side*.117,0,0,.202,.009,'x',w,28)
     ring(grey,.122,.178,.006)
+    ring(alloy,.122,.196,.0024)
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8
+      cyl(black,side*.122,.165*Math.cos(a),.165*Math.sin(a),.006,.002,'x',w,6)
+    }
     ring(model===0?grey:alloy,.129,.248,.012)
     box(caliper,side*.126,.01,z<0?.153:-.153,.018,.154,.061,.009,pivot)
     const n=[6,5,7,5,10][model]
@@ -160,7 +187,11 @@ export function makeCar(model=0){
     merge(w)
   }
   let lift=0,extended=false
-  function animate(speed,brake,back,dt){
+  function animate(speed,brake,back,dt,road,m=0){
+    if(road){
+      environment.centreline.value.set(road.x,road.y,road.z,m)
+      environment.forwardXZ.value.set(road.s,-road.c)
+    }
     lamp.color.set(brake?0xffac86:0xff2d19)
     red.emissive.set(brake?0xf21908:0x470109)
     reverse.visible=back;stop.visible=brake
@@ -180,5 +211,5 @@ export function makeCar(model=0){
   ao.rotation.x=-Math.PI/2
   // Keep the contact shadow out of the light's shadow map.
   root.traverse(o=>{if(o.material?.transparent)o.castShadow=o.receiveShadow=false})
-  return {root,body,wheels,uprights,animate,radius,wing,stop,reverse}
+  return {root,body,paint,wheels,uprights,animate,radius,wing,stop,reverse}
 }

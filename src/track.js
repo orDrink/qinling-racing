@@ -4,6 +4,11 @@ import ring from './data/ring/road.bin'
 import xiane from './data/xiane/road.bin'
 export const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)), mix=(a,b,t)=>a+(b-a)*t
 export function wrap(a){return Math.atan2(Math.sin(a),Math.cos(a))}
+export function widthAt(m,course=current){
+  if(course.key!=='lake')return course.halfWidth
+  const t=clamp((m-306)/144,0,1)
+  return 7-3.4*t*t*(3-2*t)
+}
 function decode(bytes,width=7.2){
 const a=new Float32Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/4)
 const n=a.length/6, length=2*(n-1), points=[]
@@ -13,6 +18,23 @@ for(let i=0;i<n;i++){
   points.push({x:a[j],z:a[j+1],y:a[j+2]-800,bank:a[j+3],bend:a[j+4],side:a[j+5],
     grade:(a[c+2]-a[b+2])*3/(c-b),yaw,s:Math.sin(yaw),c:Math.cos(yaw)})
 }
+// Smooth the surveyed polyline in metres, retaining fixed timing stations.
+for(let pass=0;pass<2;pass++){
+  const old=points.map(p=>[p.x,p.z])
+  for(let i=3;i<n-3;i++){
+    let x=0,z=0
+    for(let j=-3;j<=3;j++){
+      const w=[20,15,6,1][Math.abs(j)]/64
+      x+=w*old[i+j][0];z+=w*old[i+j][1]
+    }
+    Object.assign(points[i],{x,z})
+  }
+}
+for(let i=1;i<n-1;i++){
+  const a=points[i-1],b=points[i+1],yaw=Math.atan2(b.x-a.x,a.z-b.z)
+  Object.assign(points[i],{yaw,c:Math.cos(yaw),s:Math.sin(yaw)})
+}
+for(let i=1;i<n-1;i++)points[i].bend=wrap(points[i+1].yaw-points[i-1].yaw)/4
 const peak=points.reduce((best,p,i)=>p.y>points[best].y?i:best,0)*2
 return {points,n,length,peak,halfWidth:width/2}
 }
@@ -41,7 +63,8 @@ activate(courses[0])
 export function at(m){
   const d=clamp(m/2,0,n-1),i=Math.min(n-2,Math.floor(d)),t=d-i,p=points[i],q=points[i+1]
   const yaw=p.yaw+t*wrap(q.yaw-p.yaw)
-  return {x:mix(p.x,q.x,t),y:mix(p.y,q.y,t),z:mix(p.z,q.z,t),s:Math.sin(yaw),c:Math.cos(yaw),yaw,
+  const a=t*(1-t)*(1-t)*2,b=-t*t*(1-t)*2,v=t*t*(3-2*t)
+  return {x:mix(p.x,q.x,v)+a*p.s+b*q.s,y:mix(p.y,q.y,v)+a*p.grade+b*q.grade,z:mix(p.z,q.z,v)-a*p.c-b*q.c,s:Math.sin(yaw),c:Math.cos(yaw),yaw,
     grade:mix(p.grade,q.grade,t),bank:mix(p.bank,q.bank,t),bend:mix(p.bend,q.bend,t)}
 }
 export function locate(x,z,m){
