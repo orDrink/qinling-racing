@@ -1,4 +1,5 @@
 import {fitSlopes} from './embankments.js'
+import {tunnelSlopes} from './tunnelSlopes.js'
 import {region,relief,lithology,localSites} from './provinces.js'
 import {visibleRelief} from './mobile.js'
 import {inBore,onSpan,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
@@ -146,6 +147,7 @@ function terrain(scene,grade,space,lite){
   })
   ground.map.wrapS=ground.map.wrapT=T.RepeatWrapping
   fitSlopes(scene,space,g,season,lite,ground)
+  tunnelSlopes(scene,space,g,ground,season,driving)
   const mesh=new T.Mesh(g,ground);mesh.name="terrain";mesh.receiveShadow=true;scene.add(mesh)
   if(current.key==='nan')return lakeSurface(scene,g,season,attr)
   if(current.key==='lake'||xiane){
@@ -273,7 +275,7 @@ function roads(scene,space){
       else ribbon(road,-hw,hw,0,0,xiane?col(0xfff6e7).multiplyScalar(i%8<4?1.48:1.54):col(bore?0xb9bac2:0xe5e7ee))
       const town=onHuangsha()&&i<225
       const small=crossing(2*i),culvert=isCulvert(i*2)
-      if(bore&&!ring)gallery(rail,p,q,i*2,season)
+      if(bore&&!ring)gallery(rail,p,q,i*2)
       if(culvert)headwall(rail,ribbon,p,2*i,hw)
       if(town&&hw>5.45&&i%5<3)for(const side of [-1,1]){
         ribbon(marks,side*3.42,side*3.54,.02,.02,white)

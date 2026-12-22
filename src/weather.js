@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {clamp,mix,at,widthAt} from './track.js'
+import {clamp,mix,at,widthAt,current} from './track.js'
 import {canvasMap} from './car.js'
 
 export const skies=['晴朗','雨天','降雪','动态']
@@ -81,37 +81,45 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
   rain.frustumCulled=flakes.frustumCulled=false;scene.add(rain,flakes)
   const seeds=Float32Array.from({length:count*3},(_,i)=>Math.sin(i*92.034)*499.6)
   const colour=new T.Color()
+  // Changing the number of visible lights recompiles every lit material.
+  // Keep a fixed light budget on tunnel routes, fading intensities instead.
+  const bores=ring?[[4500,5028]]:current.tunnel||[]
+  const stable=bores.length>0
   return (a,t,quality)=>{
     const {daylight:day,dusk,rain:r,snow:s}=a.weather||conditions(a.settings,t)
-    const bore=ring?a.m>=4500&&a.m<5028:a.stage.course.tunnel?.some(([lo,hi])=>a.m>=lo&&a.m<hi)??false,storm=r+s
+    let depth=-Infinity
+    for(const [lo,hi] of bores)depth=Math.max(depth,Math.min(a.m-lo,hi-a.m))
+    const bore=depth>=0,storm=r+s
+    const fade=clamp((depth+12)/20,0,1),inside=fade*fade*(3-2*fade)
     const night=1-day
     env.set(day,dusk,bore?0:r,bore?0:s)
     sun.color.copy(baseSun).lerp(colour.set(0xff9345),dusk).lerp(colour.set(0x829fc5),night)
     sun.intensity=(season===3?1.8:2.44)*(.075+.925*day)*(1-storm*.81)
-    hemi.intensity=bore?1.07:.24+day*1.28
+    hemi.intensity=mix(.24+day*1.28,1.07,inside)
     hemi.color.set(0xfff8f2).lerp(colour.set(0x839bca),night)
     scene.fog.color.copy(fog).lerp(colour.set(0xf09d6b),dusk).lerp(colour.set(0x19263c),night)
     scene.fog.density=density+storm*.0023+night*.001
-    const power=Math.max(night,dusk*.48,storm*.45,bore?.68:0)
+    const exterior=Math.max(night,dusk*.48,storm*.45)
+    const power=Math.max(exterior,inside*.68)
     const c=Math.cos(a.yaw),v=Math.sin(a.yaw),y=a.road.y+a.offset*a.road.bank
     for(const head of lights){
       const {light}=head,side=quality?head.side:0
-      light.visible=power>.02&&(!!quality||head.side===1)
+      light.visible=(stable||power>.02)&&(!!quality||head.side===1)
       if(!light.visible)continue
       light.angle=quality?.28:.34
       light.intensity=power*(quality?585:1070)
       light.position.set(a.x+v*2.16+side*c*.68,y+.76,a.z-c*2.16+side*v*.68)
       light.target.position.set(a.x+v*23+c*side*1.8,y+a.road.grade*a.stage.dir*23-.79,a.z-c*23+v*side*1.8)
     }
-    lamp.visible=power>.07;lamp.material.opacity=power
+    lamp.visible=lamps.length>0&&(stable||exterior>.07);lamp.material.opacity=exterior
     for(let i=0;i<pools.length;i++){
       if(!quality&&(i===0||i===3)){pools[i].visible=false;continue}
       const m=32*(Math.round(a.m/32)+(i-1)*a.stage.dir)
       const o=pools[i],p=at(m),active=m>=0&&m<a.stage.course.length&&(ring?m<4500||m>=5028:a.stage.course.key==='lake'&&m<960)
-      o.visible=power>.02&&(active||bore)
-      o.intensity=bore?36:active?power*135:0
-      const u=bore?0:a.stage.dir*(widthAt(m)-1.1)
-      o.position.set(p.x+p.c*u,p.y+(bore?5.23:6.9),p.z+p.s*u)
+      o.visible=stable||power>.02&&active
+      o.intensity=mix(active?exterior*135:0,36,inside)
+      const u=(1-inside)*a.stage.dir*(widthAt(m)-1.1)
+      o.position.set(p.x+p.c*u,p.y+mix(6.9,5.23,inside),p.z+p.s*u)
     }
     rain.visible=r>.01&&!bore;flakes.visible=s>.01&&!bore
     if(!rain.visible&&!flakes.visible)return

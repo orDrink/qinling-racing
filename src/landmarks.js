@@ -229,25 +229,8 @@ function transmitter(scene,space){
   for(let i=0;i<6;i++)cube(b,q,0,41.55+i*2,.45,2.02,.45,i%2?pale:red,-2)
   b.draw(scene,vc(),true)
 }
-export function portals(scene,driving,season,space){
+export function portals(scene,driving){
   const b=new Batch()
-  const bank=col([0x73864c,0x526a3a,0x887247,0xdde2e3][season])
-  // Continuous terrain shell along the actual tunnel axis. Tie both mouths
-  // to the arch ring, feather the sides below the DEM and plant the crest.
-  space.canopy??=[]
-  const cover=(m,t)=>{
-    const p=at(m),edge=Math.min(m-4500,5028-m)
-    const f=Math.min(1,edge/56),r=Math.abs(t)
-    const base=9.13-Math.max(0,r-10)*.77
-    const rise=17+5*Math.sin(m*.043+t*.053)+2*Math.cos(m*.11-t*.13)
-    const h=base+rise*f*(1-Math.min(1,r/49))
-    return vertex(p,t-4.265*driving,h,edge===0?(m===4500?.8:-.8):0)
-  }
-  for(let m=4500;m<5028;m+=4)for(let x=-54;x<54;x+=3){
-    const a=cover(m,x)
-    b.quad(a,cover(m,x+3),cover(m+4,x+3),cover(m+4,x),bank.clone().multiplyScalar(.92+.11*Math.sin(m+x*7)))
-    if(Math.abs(x)<23&&m>4501&&m<5027&&Math.cos(x*35+m*7)>.05)space.canopy.push(a)
-  }
   for(const [m,d] of [[4500,1],[5028,-1]]){
     const p=at(m),u=-4.265*driving
     const box=(x,y,w,h,l,c,a)=>cube(b,p,x,y,w,h,l,c,a*d)
@@ -467,5 +450,5 @@ export function summit(scene,season,space){
 export function landmarks(scene,season,space,driving,water){
   if(current.key==='lake'||current.key==='xiane')water.include(viaducts(scene,space).geometry)
   else if(current.key==='song')viaducts(scene,space)
-  if(current.key==='ring')portals(scene,driving,season,space)
+  if(current.key==='ring')portals(scene,driving)
 }

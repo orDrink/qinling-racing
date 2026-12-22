@@ -31,11 +31,10 @@ export function terrace(space,p,w,d,reach,front=0,opening=0,frontReach=reach,til
   }
 }
 
-export function fitSlopes(scene,space,g,season,lite,ground){
-  if(!space.slopes?.length)return
+export function sampleTerrain(g,slopes){
   const bins=new Map(),cell=x=>Math.floor(x/12)
   const pos=g.attributes.position.array,tint=g.attributes.color.array,idx=g.index.array
-  for(const {sections} of space.slopes)for(const section of sections){
+  for(const {sections} of slopes)for(const section of sections){
     const [x,,z]=section[1],id=cell(x)+4096*cell(z)
     if(!bins.has(id))bins.set(id,[])
     bins.get(id).push(section)
@@ -63,6 +62,11 @@ export function fitSlopes(scene,space,g,season,lite,ground){
       }
     }
   }
+}
+
+export function fitSlopes(scene,space,g,season,lite,ground){
+  if(!space.slopes?.length)return
+  sampleTerrain(g,space.slopes)
   const batches=new Map(),soil=col(season===3?0xcad0ca:0x89755d),rock=col(0x756d60)
   space.banks??=[]
   for(const {sections,tile} of space.slopes){

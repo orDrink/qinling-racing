@@ -32,10 +32,10 @@ function clip(poly,h,side){
 
 // A shallow foot, a grassy bank and a rounded lip lead into the planted bed.
 // Each pair is a fraction of the vertical interval and the added soil depth.
-const full=[[0,0],[.085,.075],[.255,.49],[.35,.565],[1,0]]
-const small=[[0,0],[.26,.46],[.36,.54],[1,0]]
+const full=[[0,0],[.035,.055],[.135,.73],[.19,.8],[1,0]]
+const small=[[0,0],[.14,.72],[.2,.79],[1,0]]
 export function contours(faces,id,lite,emit){
-  const levels=lite?small:full,step=(lite?1.78:1.43)+.09*Math.sin(id)
+  const levels=lite?small:full,step=(lite?1.92:1.72)+.12*Math.sin(id)
   const verts=[],keys=new Map(),boundary=new Set(),cells=[]
   function vertex([x,y,z],gain){
     const key=Math.round(x*100)+Math.round(z*100)*1e7
@@ -46,7 +46,7 @@ export function contours(faces,id,lite,emit){
     }
     const i=verts.length
     keys.set(key,i)
-    const phase=(y+.36*Math.sin(x*.073+z*.052)+.21*Math.cos(z*.11-x*.046))/step
+    const phase=(y+.26*Math.sin(x*.061+z*.044)+.13*Math.cos(z*.09-x*.042))/step
     verts.push([x,y,z,phase,gain])
     return i
   }
@@ -55,7 +55,7 @@ export function contours(faces,id,lite,emit){
     if(!boundary.delete(key))boundary.add(key)
   }
   for(const {v,slope} of faces){
-    const gain=clamp((slope-.055)/.09)*clamp((.66-slope)/.19)
+    const gain=clamp((slope-.055)/.053)*clamp((.66-slope)/.13)
     refine(...v,lite?324:121,(a,b,c)=>{
       const i=vertex(a,gain),j=vertex(b,gain),k=vertex(c,gain)
       if(i===j||j===k||k===i)return
@@ -83,8 +83,8 @@ export function contours(faces,id,lite,emit){
         const put=p=>{
           const t=p[3]-k,f=clamp((t-start)/(end-start))
           const soil=step*p[4]*(h0+(h1-h0)*f)
-          const grass=clamp(Math.min(t/.09,(.36-t)/.105))
-          emit(p,soil,grass,k)
+          const bank=end<=.2
+          emit(p,soil,bank?clamp(1-t*2.25):0,k,bank)
         }
         for(let i=2;i<poly.length;i++){put(poly[0]);put(poly[i-1]);put(poly[i])}
       }

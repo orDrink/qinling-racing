@@ -13,6 +13,8 @@ export function lakeSurface(scene,g,season,attr){
   shoreline(scene,g,season,false,true)
   const structure=scene.getObjectByName('local scenery')
   if(structure)surface.include(structure.geometry)
+  const hillside=scene.getObjectByName('tunnel hillside')
+  if(hillside)surface.include(hillside.geometry)
   const geom=new T.BufferGeometry()
   geom.setAttribute('position',attr(lake.verts.flatMap(([x,z])=>[x,lake.level,z]),3))
   scene.add(new T.Mesh(geom,surface.material))
@@ -85,12 +87,12 @@ export function valleys(scene,season,space,lite){
   if(beds.pos.length)beds.draw(scene,vc()).name='riverbank'
 }
 
-// Swept single-bore vaults on the two short lake spurs. The concrete shell
-// and rocky mantle share the bank and tangent of each road cross section.
-export function gallery(b,p,q,m,season){
+// The single bore and portal ring use the same banked cross section.
+export function gallery(b,p,q,m){
   const finish=col(0xadaea5),stripe=col(0xf0b833),w=widthAt(m)+.88
   const slice=(u,h,v,k,t)=>b.quad(offset(p,u,h),offset(q,u,h),offset(q,v,k),offset(p,v,k),t)
-  const portal=current.tunnel.some(([a,z])=>m===a||m+2===z)
+  const [start,end]=current.tunnel.find(([a,z])=>m>=a&&m<z)
+  const portal=m===start||m+2===end,face=m===start?p:q,dir=m===start?1:-1
   for(const s of [-1,1]){
     const x=s*w
     slice(x,-2,x,.72,col(0x696a65))
@@ -101,9 +103,13 @@ export function gallery(b,p,q,m,season){
       const arc=(t,r)=>[s*(w+r)*Math.cos(t),3.3+(3.15+r)*Math.sin(t)]
       const A=arc(a,0),C=arc(c,0)
       slice(...A,...C,col(portal?0xc6c1b2:i===0?0x869694:0x525757))
-      if(portal)for(const r of [p,q]){
-        const v=pair=>offset(r,...pair)
-        b.quad(v(A),v(C),v(arc(c,1.15)),v(arc(a,1.15)),finish)
+      if(portal){
+        const v=(pair,d)=>vertex(face,...pair,dir*d)
+        const O=arc(a,.67),P=arc(c,.67)
+        b.quad(v(A,-.78),v(C,-.78),v(C,.22),v(A,.22),finish)
+        b.quad(v(A,-.78),v(C,-.78),v(P,-.78),v(O,-.78),col(i%2?0xc0bdaf:0xded8c6))
+        b.quad(v(O,-.78),v(P,-.78),v(P,-.62),v(O,-.62),finish)
+        b.quad(v(O,-.62),v(P,-.62),v([P[0],7.46],-.62),v([O[0],7.46],-.62),col(0x958f82))
       }
     }
     if(m%8===0){
@@ -111,19 +117,20 @@ export function gallery(b,p,q,m,season){
       cube(b,p,s*(w-.06),1.1,.09,.22,.18,col(0xffde75))
     }
     if(portal){
-      cube(b,p,x+s*.62,-5,1.28,8.31,2.04,finish,1)
-      for(let i=0;i<6;i++)cube(b,p,x+s*.34,.12+i*.31,.63,.31,2.12,col(i%2?0x303237:0xffc01b),1)
-    }
-    const [a,z]=current.tunnel.find(([a,z])=>m>=a&&m<z)
-    const profile=j=>{
-      const f=Math.max(0,Math.min(j-a,z-j)/((z-a)/2))
-      const h=7.65+f*14+.36*Math.sin(j*.83)*f
-      const r=j===m?p:q
-      return [[0,h],[s*3.4,h-1.15],[s*6.1,h-4.35],[s*(10+13*f),-7],[s*29,-14]].map(([u,y])=>offset(r,u,y))
-    }
-    const left=profile(m),right=profile(m+2)
-    for(let k=0;k<4;k++){
-      b.quad(left[k],right[k],right[k+1],left[k+1],col(k<2?(season===3?0xe1e2df:season===2?0x918046:0x596840):0x796f60))
+      const box=(u,y,a,h,d,t)=>cube(b,face,s*u,y,a,h,d,t)
+      box(w+.4,-3,.82,6.32,1.72,finish)
+      box(w+1.16,-3,1.06,10.5,1.58,col(0x958f82))
+      box(w+1.16,-1,1.46,2.1,2.5,finish)
+      for(let j=0;j<4;j++){
+        const h=7.93-j*1.69,back=-dir*(.8+1.25*j),u=s*(6.37+j*.81)
+        cube(b,face,u,-3,.86,h+3,1.48,col(j%2?0xa5a195:0xb4ae9e),back)
+        cube(b,face,u,h,.98,.18,1.58,finish,back)
+      }
+      for(let i=0;i<6;i++)box(w+.32,.12+i*.31,.63,.31,1.91,col(i%2?0x303237:0xffc01b))
+      if(s===1){
+        box(0,7.22,12.2,.69,1.7,finish)
+        box(0,7.86,12.7,.28,2.05,col(0xe2ddcc))
+      }
     }
   }
 }

@@ -46,12 +46,12 @@ export function parcelsAlongRoad(scene,space,season,ground,lite){
       current.key==='wen'?col([0xc89951,0x968049,0xbf983c][id%3]):
       current.key==='nan'?col([0x94aa50,0xcb9c50,0x89703c][id%3]):palette[id%3]
     const scale=current.key==='tian'?.64:current.key==='wen'?1.6:1
-    const bank=soil.clone().lerp(trim,.64),tint=new T.Color()
-    // Share normals across each curved bank. Split only at the UV wrap and
-    // at the edge of the field so the adjacent crop keeps its own colour.
+    const bank=soil.clone().lerp(trim,.37).multiplyScalar(.77),tint=new T.Color()
+    // Keep a crisp break between the planted tread and its earthen riser.
+    // The two surfaces share positions but have separate shading and UVs.
     const shared=[new Map(),new Map(),new Map()]
-    function emit([x,y,z,phase,gain],lift,grass,k){
-      const cache=shared[k===null?0:phase-k>.999999?2:1]
+    function emit([x,y,z,phase,gain],lift,grass,k,riser=false){
+      const cache=shared[k===null?0:riser?2:1]
       const key=Math.round(x*1000)+Math.round(z*1000)*1e8
       const existing=cache.get(key)
       if(existing!==undefined){indices.push(existing);return}
@@ -62,7 +62,8 @@ export function parcelsAlongRoad(scene,space,season,ground,lite){
       tints.push(tint.r,tint.g,tint.b)
       // The first patch of the atlas contains fine crop rows. Turn them
       // along the contour on stepped ground, retaining the flat field pattern.
-      if(k!==null)uv.push(.012+.202*(phase-k),.227+.16*Math.sin((x*s+z*c)*.029))
+      if(riser)uv.push(.083,.04+.5*(phase-k))
+      else if(k!==null)uv.push(.012+.202*(phase-k),.227+.16*Math.sin((x*s+z*c)*.029))
       else uv.push((x*c-z*s)/(56*scale),(x*s+z*c)/(74*scale))
     }
     for(let i=start;i<end;i+=solar?4:1){

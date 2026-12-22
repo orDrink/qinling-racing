@@ -4,9 +4,21 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
-![The winding G211 through autumn forest near Huanghualing](preview.jpg)
+![Autumn terraces along the Tianzhu Mountain road](screenshots/tianzhu.jpg)
 
-## 43 time trials in v1.0.6
+## v1.0.7 · Terraced fields and mountain tunnels
+
+Follow the river on X212 to the stepped fields near the 12 km mark. The planted beds follow curved contours, with a distinct earthen bank between levels. Along the Nanqin Lake, Wengongling and Tianzhu routes, 27 riverside yards now leave room for the water and the drive up from the road.
+
+| Nanqin Lake · Hillside | North Ring Road · Xishipo Tunnel |
+| --- | --- |
+| ![Road entering the forested spur by Nanqin Lake](screenshots/nanqin-spur.jpg) | ![The twin portals on the North Ring Road](screenshots/tunnel.jpg) |
+| **Nanqin Lake · Approach** | **Nanqin Lake · Inside the tunnel** |
+| ![Portal on G242](screenshots/nanqin-portal.jpg) | ![Driving toward daylight](screenshots/nanqin-bore.jpg) |
+
+Both short tunnels by Nanqin Lake and the twin bore on the North Ring Road now meet the surrounding hillsides. Headlights and overhead lights fade in as you approach. Keeping the same set of light sources through the crossing avoids a burst of shader compilation at the portal.
+
+## 43 time trials
 
 Pick your car on the home screen, then open **选择地图**. Browse all 17 routes or filter by difficulty. Ten longer routes now include 26 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 86 timed choices.
 
@@ -22,6 +34,8 @@ Choose the distance, direction, season, time and weather, then select **开始�
 
 ![Time trial along Nanqin Lake](screenshots/lakeside.jpg)
 
+![A riverside village on the Nanqin route](screenshots/nanqin-village.jpg)
+
 Follow the village signs to Heilongkou and Faguan. Look for shop awnings, market stalls and six new roadside parking areas. These are scenic details outside the timed road. Shop names and parking layouts are illustrative.
 
 **Updates** — Connection status, automatic retries and download progress are available on Windows and Android. The offline HTML edition opens the release page in your browser.
@@ -34,7 +48,7 @@ Follow the river past Manchuanguan, climb through the exposed rock of Dafu Gorge
 | --- | --- |
 | ![Timber gateway at Muwang](screenshots/muwang.jpg) | ![Riverside houses on G242](screenshots/manchuan.jpg) |
 | **Fields along the Tianzhu Mountain road** | **The dam at Nanqin Lake** |
-| ![Farms and river along X212](screenshots/tianzhu.jpg) | ![Autumn on the shore of Nanqin Lake](screenshots/nanqin.jpg) |
+| ![Stepped fields on X212](screenshots/terraces.jpg) | ![Autumn on the shore of Nanqin Lake](screenshots/nanqin.jpg) |
 | **The road to Xiong'er Mountain** | **The turn for Daiyun Mountain** |
 | ![Xianshenzhai Square and the rocky hillside](screenshots/xionger.jpg) | ![The left turn at Huangshaling](screenshots/fork.jpg) |
 

@@ -2,9 +2,21 @@
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [安卓 APK](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [Mac 和浏览器 HTML 包](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [English](README.md)
 
-![牛背梁黄花岭附近的秋日回头弯](preview.jpg)
+![天竺山公路沿河梯田](screenshots/tianzhu.jpg)
 
-## v1.0.6 · 17 条基础路线，26 个短赛段，86 个计时方向
+## v1.0.7 · 河谷梯田与穿山隧道
+
+沿天竺山公路跑到约 12 公里处，可以看见河对岸的梯田。每一级都有较平的种植面和更陡的土坎，田埂顺着山坡弯曲。南秦湖、文公岭和天竺山的 27 处沿河院落也重新选了位置，给岸坡和入户路留出空间。
+
+| 南秦湖 · 库岸山脊 | 北环路 · 西施坡隧道 |
+| --- | --- |
+| ![南秦湖公路穿过山脊](screenshots/nanqin-spur.jpg) | ![西施坡双洞入口](screenshots/tunnel.jpg) |
+| **南秦湖 · 入洞** | **南秦湖 · 出洞前** |
+| ![洞门与两侧边坡](screenshots/nanqin-portal.jpg) | ![洞内照明与出口](screenshots/nanqin-bore.jpg) |
+
+南秦湖两座短隧道和北环路双洞上方的山坡向两侧延伸，接入原有地形。接近洞口时，车灯与洞内照明逐渐过渡，减少进出隧道瞬间编译着色器造成的卡顿。
+
+## 17 条基础路线，26 个短赛段，86 个计时方向
 
 在主界面点车型名称选车，再点「选择地图」。全部地图可以连续翻页，也可以按入门、进阶、挑战筛选。10 条长路线增加了 2 到 3 段短赛，每段都有独立起终点、计时和幽灵车。
 
@@ -20,6 +32,8 @@
 
 南秦水库重新处理库湾与岸坡，缩小倒影绘制范围。天竺山等路段新增分层梯田，河岸点缀碎石。漫川古镇的马头墙、木构立面和石基连在一起。车身、碰撞范围和道路宽度也做了调整，旧成绩和幽灵车单独保留。Windows 和安卓端增加更新连接状态、自动重试与下载进度条。
 
+![南秦湖赛道沿河村居](screenshots/nanqin-village.jpg)
+
 村镇入口新增地名牌。经过黑龙口、法官镇和漫川关时，可以看到沿街门面、檐棚、货摊和步道。新增六处路边停车区，属于计时路线外的场景，店铺和车位均为估绘。
 
 ![漫川临河民居](screenshots/river-homes.jpg)
@@ -32,7 +46,7 @@
 | --- | --- |
 | ![木王山景区入口](screenshots/muwang.jpg) | ![漫川关河湾与村落](screenshots/manchuan.jpg) |
 | **天竺山 · 河谷田垄** | **南秦湖 · 沿库岸翻殿岭** |
-| ![黄漫路沿岸农田](screenshots/tianzhu.jpg) | ![南秦水库大坝](screenshots/nanqin.jpg) |
+| ![黄漫路沿岸梯田](screenshots/terraces.jpg) | ![南秦水库大坝](screenshots/nanqin.jpg) |
 | **熊耳山 · 显神寨广场** | **黄沙岭 · 戴云山岔口** |
 | ![广场与岩坡](screenshots/xionger.jpg) | ![向左登峰，主路向右下山](screenshots/fork.jpg) |
 

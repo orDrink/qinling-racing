@@ -117,7 +117,7 @@ export function createView(canvas,settings){
     cam.updateProjectionMatrix()
   }
   resize();window.addEventListener('resize',resize)
-  return {resize,stats:()=>({...gl.info.render}),draw(a,dt,menu,peers=[],showAngle=0){
+  return {resize,stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0){
     gl.info.reset()
     refresh(a)
     car.paint.color.set(settings.paints?.[vehicle]??a.model.paint)
