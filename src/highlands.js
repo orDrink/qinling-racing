@@ -15,12 +15,16 @@ export function lakeSurface(scene,g,season,attr){
   return surface
 }
 const stoneBank=col(0x776e64),foam=col(0xa5c5b6)
-export function valleys(scene,season){
+export function valleys(scene,season,space,lite){
+  space.banks??=[]
   const b=new Batch(),beds=new Batch()
   const key=current.key
   const fast=['mu','luo','niu'].includes(key),wide=key==='man'
   const water=col(wide?0x527e72:key==='tian'?0x307765:fast?0x3b8588:0x397773)
   const gravel=col(season===3?0xd8dfda:fast?0x928677:0xb09b7a)
+  const grass=col([0x819648,0x637d3e,0x9c8044,0xdbe2dd][season])
+  const shallow=water.clone().lerp(gravel,.24)
+  const wet=gravel.clone().multiplyScalar(.59)
   for(const line of current.streams){
     for(let i=0;i<line.length-1;i++){
       const pos=(j,s,y=0)=>{
@@ -30,11 +34,21 @@ export function valleys(scene,season){
         return [x+u*s*flow,h+y,z+v*s*flow]
       }
       const strip=(a,c,tint,h=0)=>b.quad(pos(i,a,h),pos(i,c,h),pos(i+1,c,h),pos(i+1,a,h),tint)
-      strip(-1,1,water)
+      const center=j=>.17*Math.sin(j*.19)
+      const shore=j=>.76+.07*Math.sin(j*.37)
+      b.quad(pos(i,-shore(i)),pos(i,shore(i)),pos(i+1,shore(i+1)),pos(i+1,-shore(i+1)),water)
       for(const side of [-1,1]){
-        const A=j=>pos(j,.96*side,.015),D=j=>pos(j,side*(1.39+.18*Math.sin(j*.32)),.66)
-        beds.quad(A(i),D(i),D(i+1),A(i+1),gravel)
-        beds.quad(D(i),pos(i,side*1.9,-2.3),pos(i+1,side*1.9,-2.3),D(i+1),stoneBank)
+        const A=j=>pos(j,.96*side,.015)
+        const B=j=>pos(j,side*(1.12+.065*Math.cos(j*.7)),.24+.08*Math.sin(j*.47))
+        const D=j=>pos(j,side*(1.38+.16*Math.sin(j*.32+side)),.65+.13*Math.cos(j*.46))
+        b.fade(pos(i,side*shore(i)),pos(i+1,side*shore(i+1)),pos(i+1,side),pos(i,side),water,shallow)
+        beds.fade(A(i),A(i+1),B(i+1),B(i),wet,gravel)
+        beds.fade(B(i),B(i+1),D(i+1),D(i),gravel,grass)
+        beds.fade(D(i),D(i+1),pos(i+1,side*1.9,-2.3),pos(i,side*1.9,-2.3),grass,stoneBank)
+        if(i%(lite?5:3)===0&&Math.sin(i*.35+side)>.04){
+          const a=B(i),d=D(i),[x,y,z]=d.map((v,j)=>v*.72+a[j]*.28)
+          if(!space.occupied(x,z))space.banks.push([x,y,z,i%4?3:4])
+        }
         if(fast&&i%3===0){
           const pt=pos(i,side*.88,.05)
           const rock=(a,r,h)=>[pt[0]+Math.cos(a)*r,pt[1]+h,pt[2]+Math.sin(a)*r]
@@ -47,10 +61,9 @@ export function valleys(scene,season){
         }
       }
       for(const side of [-1,1]){
-        strip(side*.81,side,col(season===3?0x97aea2:0x527e70),.014)
-        if(i%4===0)strip(side*.86,side*.91,foam,.023)
+        if(fast&&i%4===0)strip(side*.86,side*.88,foam,.023)
       }
-      if(i%7<2)strip(.42*Math.sin(i),.42*Math.sin(i)+.023,col(0x759f92),.04)
+      if(i%7<2)strip(center(i),center(i)+.012,col(0x759f92),.024)
     }
   }
   const surface=b.draw(scene,new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:41,specular:0x406066}))

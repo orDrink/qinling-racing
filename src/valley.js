@@ -1,5 +1,5 @@
 import {at,offset} from './track.js'
-import {cube,col} from './geometry.js'
+import {cube,col,vertex} from './geometry.js'
 
 // Eastbound G344. The fields, red roofs and access road lie beyond the
 // southern hairpin. The channel and span are inferred under canopy.
@@ -48,14 +48,31 @@ export function valley(b,front,space,season,farmhouse,rand){
     b.quad(lip(m),lip(m+2),end(m+2),end(m),lane)
   }
   path(3363.8,3368.2,1779,1872)
-  path(3337,3363.8,1803.4,1807.6,.028)
-  path(3335,3358,1803.38,1807.62,.078,cap)
-  for(const z of [1803.45,1807.55]){
-    const p=basis(3346.5,z,level(z))
-    cube(b,p,0,-.52,23,.59,.31,stone)
-    cube(b,p,0,.8,23,.11,.13,iron)
-    for(let i=-11;i<=11;i+=2)cube(b,p,i,.05,.16,.84,.16,cap)
+  // Approach slabs stop at the abutments. Leave the stream open below.
+  path(3352,3363.8,1803.4,1807.6,.028)
+  const bridge=basis(3345.5,1805.5,level(1805.5))
+  cube(b,bridge,0,-.54,13.5,.61,4.37,stone)
+  cube(b,bridge,0,.07,13.55,.06,4.3,lane)
+  for(const s of [-1,1]){
+    cube(b,bridge,s*6.2,-4,1.03,3.5,4.8,stone)
+    cube(b,bridge,0,.08,13.51,.19,.32,cap,s*2.08)
+    for(const h of [.56,1.07])cube(b,bridge,0,h,13.46,.09,.12,iron,s*2.08)
+    for(let i=-3;i<=3;i++)cube(b,bridge,i*2.15,.18,.21,.99,.21,cap,s*2.08)
+    for(const j of [-1,1]){
+      const v=(x,z,y)=>vertex(bridge,s*x,y,j*z)
+      b.quad(v(5.9,2.2,-3),v(7.8,4.5,-3),v(7.8,4.5,-.18),v(5.9,2.2,.21),stone)
+    }
   }
+  // Low concrete homes at the western edge of the bend, facing a short lane.
+  path(3315,3318.7,1771,1804)
+  path(3315,3337,1802,1805.5,.007)
+  for(const [x,z] of [[3306,1772],[3308,1792]]){
+    const house=basis(x,z,level(z)+.14)
+    space.block({...house,y:house.y-.35},18,18)
+    farmhouse(b,front,house,-1,0,1,rand,season===3,false,true)
+    path(x+5,3316,z-1.9,z+1.9,.058)
+  }
+  space.clear(basis(3316,1789,0),0,36,51)
   // Houses face their own lane. Alternate low tiled roofs, dormitories and
   // walled yards on the two terraces, leaving the bridge entry clear.
   for(const [x,z,s,floors,gate] of [
@@ -65,7 +82,7 @@ export function valley(b,front,space,season,farmhouse,rand){
     [3377,1851,1,2,3368],[3356,1861,-1,1,3364]
   ]){
     const base=basis(x,z,level(z)+.15)
-    farmhouse(b,front,base,s,0,floors,rand,season===3,false)
+    farmhouse(b,front,base,s,0,floors,rand,season===3,false,x===3330||z===1791||z===1830)
     const A=x-s*5.2
     b.quad(pt(A,z-2,.18),pt(A,z+2,.18),pt(gate,z+2,.026),pt(gate,z-2,.026),lane)
   }

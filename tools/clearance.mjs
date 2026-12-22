@@ -77,12 +77,7 @@ function inspect(stage,season=2,quality=1){
   }
   const pads=new Set([...plots.pads.values()].flat())
   for(const p of pads){
-    const side=Math.sign(p.access)
-    for(let j=-2;j<=2;j++){
-      const a=offset(at(p.m+j*2),widthAt(p.m)*side,.012)
-      const b=globalThis.urbanTest.vertex({...at(p.m),bank:0,y:p.y},p.access-side*6,.042,j*1.44)
-      for(let i=0;i<=12;i++)addProbe(a.map((v,k)=>v+(b[k]-v)*i/12),p.m,'driveway')
-    }
+    for(let j=-2;j<=2;j++)for(let i=0;i<=15;i++)addProbe(p.drive(j,i/15),p.m,'driveway')
     for(const a of [-5,0,5])for(const b of [-5,0,5]){
       const [x,y,z]=offset(p,a)
       const point={x:x+p.s*b,y,z:z-p.c*b,plot:true,m:p.m}

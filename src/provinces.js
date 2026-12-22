@@ -1,3 +1,4 @@
+import {terrace,embankment} from './embankments.js'
 import {current,at,offset,widthAt,clamp} from './track.js'
 import {Batch,col,vertex,cube,vc} from './geometry.js'
 
@@ -31,7 +32,14 @@ export function region(){
     }
     return f
   }
-  return {key,pine,height,patch,tint:col(tint),rock:col(rock),fields:['xiong','nan','tian'].includes(key)}
+  const summit=key==='xiong'?at(current.length-24):null
+  const scree=summit?(x,z)=>{
+    const dx=x-summit.x,dz=z-summit.z
+    const a=dx*summit.s-dz*summit.c,u=dx*summit.c+dz*summit.s
+    const shoulder=clamp((Math.abs(u)-21)/21,0,1)*clamp((a+66)/34,0,1)
+    return Math.max(shoulder,clamp((a-18)/27,0,1))*clamp((185-Math.abs(u+20*Math.sin(a*.03)))/115,0,1)
+  }:null
+  return {key,pine,height,patch,scree,tint:col(tint),rock:col(rock),fields:['xiong','nan','tian'].includes(key)}
 }
 
 // Change the continuous terrain before grading yards and computing normals.
@@ -62,7 +70,8 @@ export function relief(region){
   }
 }
 
-export function lithology(ground,land,region,season){
+export function lithology(ground,land,region,season,space){
+  const slate=col(0x867f75)
   if(!region)return
   const {key,rock,patch}=region
   const {position:p,normal:n,color:colors}=ground.attributes
@@ -77,6 +86,14 @@ export function lithology(ground,land,region,season){
     c.fromBufferAttribute(colors,i)
     c.lerp(rock,exposed*intensity).multiplyScalar(1+.084*wobble)
     if(quarry&&cover>.25)c.lerp(rock,.72).multiplyScalar(.85+.16*Math.sin(y*.46))
+    if(region.scree){
+      const f=region.scree(x,z)
+      c.lerp(slate,f*.88).multiplyScalar(1+f*.19*wobble)
+      if(f>.25&&d<350&&!space.occupied(x,z)&&i%2===0){
+        space.banks??=[]
+        space.banks.push([x,y,z,4,2.5+f*(3.2+1.35*wobble)])
+      }
+    }
     if(season===3)c.lerp(snow,.52*(1-slope))
     colors.setXYZ(i,c.r,c.g,c.b)
   }
@@ -89,6 +106,11 @@ function foundation(b,space,p,w,d,cap=stone){
   b.sites.push({p,w,d})
   const margin=current.key==='mu'?40:w>30?29:6
   space.block({...p,y:p.y-(current.key==='mu'?2.2:.48)},w+margin,d+margin)
+  const key=current.key
+  if(key==='niu')terrace(space,p,w,d,7.4,-1,12,1.03)
+  if(key==='mu')terrace(space,p,w,d,6.4,-1,12,3)
+  if(key==='man')terrace(space,p,w,d,3.3,1,0,5.6)
+  if(key==='wen')terrace(space,p,w,d,7,-1,6)
   cube(b,p,0,-17,w,17,d,stone)
   cube(b,p,0,-.11,w+.12,.19,d+.1,cap)
 }
@@ -104,6 +126,14 @@ function access(b,space,m,side,extent,target){
   }
   for(const i of [-extent,extent]){
     const a=v(i),q=target(i)
+    const p=at(m+i),dir=Math.sign(i),row=[]
+    const n=Math.ceil(Math.hypot(q[0]-a[0],q[2]-a[2])/1.6)
+    for(let j=0;j<=n;j++){
+      const t=j/n,A=a.map((x,k)=>x+(q[k]-x)*t)
+      const w=dir*Math.min(1,t*6)*(extent===6?4.6:1.3)
+      row.push([A,[A[0]+w*p.s,A[1],A[2]-w*p.c]])
+    }
+    embankment(space,row)
     b.quad(a,q,[q[0],q[1]-5,q[2]],[a[0],a[1]-5,a[2]],stone)
   }
 }
@@ -139,7 +169,7 @@ function riverTown(b,space,season){
   // The settlement on the east bank faces back towards the G242.
   for(let j=0;j<13;j++){
     const m=15312+j*14,p=plot(m,-(j<6?83:86),-4.2+Math.sin(j*.73)*.7)
-    const w=10+(j%3),l=12.7,h=5.3+(j*7%3)*2.4
+    const w=9+(j%4),l=11.8,h=5.4+([1,0,2,0,1,1,0,2,0,0,0,1,0][j])*2.4
     foundation(b,space,p,19,14.4)
     if(j===3||j===8||j===9){
       space.canopy??=[]
@@ -147,31 +177,53 @@ function riverTown(b,space,season){
       for(let k=0;k<8;k++)cube(b,p,8+k*.54,-k*.28-.2,.6,.32,8,stone)
       continue
     }
-    cube(b,p,0,.08,w,h,l,j%4===1?col(0xcabcd0):j%3===1?col(0xb49c7d):plaster)
-    const roof=season===3?white:tile
+    const flat=[2,5,10].includes(j),gabled=[0,6,11].includes(j)
+    const wall=col([0xebdfc8,0xc6aa83,0xd1cebb,0xf1ebdd][j%4])
+    cube(b,p,0,.08,w,h,l,wall)
+    const roof=season===3?white:j===4?col(0x854c36):tile
+    if(flat){
+      cube(b,p,0,h,w+.65,.28,l+.58,white)
+      cube(b,p,-1.5,h+.28,3,1.9,3.5,wall,2)
+      cube(b,p,-1.5,h+2.18,3.3,.17,3.9,steel,2)
+    }
     for(const s of [-1,1]){
+      if(flat){
+        cube(b,p,0,h+.28,w,.53,.19,stone,s*l*.5)
+        cube(b,p,s*w*.5,h+.28,.19,.53,l,stone)
+        continue
+      }
       const V=(u,y,z)=>vertex(p,u,y,z)
-      b.quad(V(0,h+2,-7),V(0,h+2,7),V(s*(w/2+1),h,7),V(s*(w/2+1),h,-7),roof)
-      for(let k=0;k<3;k++){
-        cube(b,p,0,0,w-3*k,h+.25+k,.23,plaster,s*6.4)
-        cube(b,p,0,h+.25+k,w+.4-3*k,.14,.39,roof,s*6.4)
+      const end=gabled?l*.5:l*.5+.55
+      b.quad(V(0,h+2,-end),V(0,h+2,end),V(s*(w/2+.44),h,end),V(s*(w/2+.44),h,-end),roof)
+      if(!gabled){
+        b.quad(V(-w*.5,h,s*l*.5),V(w*.5,h,s*l*.5),V(0,h+2,s*l*.5),V(0,h+2,s*l*.5),wall)
+      }else for(let k=0;k<3;k++){
+        const h0=k===0?h-.1:h+.88+(k-1)*.81
+        cube(b,p,0,h0,w+.9-k*w*.32,k===0?1:.83,.29,plaster,s*(l*.5+.14))
+        cube(b,p,0,h+.89+k*.81,w+1.1-k*w*.32,.14,.47,roof,s*(l*.5+.14))
       }
     }
     for(let y=1;y<h-1;y+=2.47)for(let k=-2;k<=2;k++){
       cube(b,p,w*.5,y,.26,1.55,1.56,timber,k*2.35)
       cube(b,p,w*.5+.15,y+.13,.07,1.28,1.28,dark,k*2.35)
     }
-    cube(b,p,w*.5,2.98,2.5,.21,l,tile)
-    for(let k=-2;k<=2;k++)cube(b,p,w*.5+1,2.24,.43,.63,.43,red,k*2.39)
+    cube(b,p,w*.5,2.98,2.5,.21,l,flat?white:tile)
+    if(gabled)for(let k=-2;k<=2;k++)cube(b,p,w*.5+1,2.24,.43,.63,.43,red,k*2.39)
     cube(b,p,9,.11,.37,.49,14.4,stone)
     for(let n=-3;n<=3;n++)cube(b,p,9,.56,.39,.49,.36,plaster,n*2)
   }
 }
 function reservoirDam(b,space){
   // Crest follows the mapped northeast bank of OSM way 159520695.
-  const a=[2059,-5594],v=[107,-63],w=Math.hypot(...v)
-  const p={x:a[0]+v[0]/2,z:a[1]+v[1]/2,y:-26,s:v[0]/w,c:-v[1]/w,bank:0}
-  foundation(b,space,p,10,w)
+  const a=[2059,-5594],v=[107,-63],len=Math.hypot(...v),w=len+58
+  const p={x:a[0]+v[0]/2,z:a[1]+v[1]/2,y:-26,s:v[0]/len,c:-v[1]/len,bank:0}
+  // Embed both abutments into the natural hills beyond the water polygon.
+  cube(b,p,0,-29,10,29,w,stone)
+  cube(b,p,0,0,10,.09,w,steel)
+  space.clear(p,0,15,w)
+  for(const side of [-1,1])for(let j=0;j<5;j++){
+    cube(b,p,0,-22,16+j*3,22+j*.47,6.8,stone,side*(len/2+3+j*6))
+  }
   for(const s of [-1,1]){
     for(let j=0;j<4;j++){
       const A=(d,n)=>vertex(p,s*(5+n*4),-n*4,d)
@@ -215,10 +267,6 @@ export function localSites(scene,space,season){
     foundation(b,space,p,9,28)
     access(b,space,m,1,10,j=>vertex(p,-4.5,.094,j*1.2))
     for(const side of [-1,1]){
-      for(let j=0;j<10;j++){
-        const r=(u,k)=>vertex(p,u,-k*.67,side*(14+.51*k))
-        b.quad(r(-4.5,j),r(4.5,j),r(4.5,j+1),r(-4.5,j+1),j%2?col(0x776f5d):col(0x847c68))
-      }
       cube(b,p,0,.08,8.8,.41,.91,stone,side*13.37)
       for(let k=-4;k<=4;k++)cube(b,p,k,.49,.97,.58,.81,col(k%2?0x405734:0x52602f),side*13.37)
     }

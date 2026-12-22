@@ -1,3 +1,4 @@
+import {terrace} from './embankments.js'
 import {valley} from './valley.js'
 import * as T from 'three'
 import {current,widthAt,fork,onHuangsha,points,offset,at} from './track.js'
@@ -63,12 +64,14 @@ const lines={
   xiane:[[110,420,1],[1680,2260,1],[2590,3540,1],[4690,5310,1],[6550,6910,1]]
 }
 
-function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
+function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false){
   const w=6+rand()*1.6,d=8.5+rand()*2.7,h=levels*3.05
   const wall=col([0xf4eada,0xe0d8c5,0xd5b994,0xd9d3c2][Math.floor(rand()*4)])
   const tiles=[0x465158,0x333b40,0x81473a,0x46505e][Math.floor(rand()*4)]
   const oldTown=current.key==='man',hamlet=current.key==='xiong',industrial=current.key==='wen'
-  if(oldTown)wall.set(0xf3f0e5)
+  const style=Math.abs(Math.round(p.x+p.z+u))%7
+  const flat=flatRoof||oldTown&&style<3,stepped=oldTown&&style>=5
+  if(oldTown)wall.set([0xe2d4bc,0xbcbdb4,0xe6d5ac,0xf3f0e5,0xdbbf93,0xedece2,0xf3f0e5][style])
   if(hamlet)wall.set(rand()<.5?0xc49768:0xe9d2a5)
   const roof=col(winter?0xdce4e9:oldTown?0x34383b:hamlet?0x654435:industrial&&rand()<.4?0x356c92:tiles)
   const face=u-s*w/2
@@ -85,9 +88,11 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
     box(face-s*3,.01,far,.31,1.26,.34,mortar)
     box(face-s*3,1.25,far,.43,.13,.44,roof)
     // Plastered gable ends and the vent under each ridge.
-    const V=(a,y)=>vertex(p,u+a,y,sign*d*.5)
-    b.quad(V(-w*.5,h-.01),V(w*.5,h-.01),V(0,h+1.55),V(0,h+1.55),wall)
-    box(u,h+.23,sign*(d*.5+.012),.82,.43,.05,steel)
+    if(!flat&&!stepped){
+      const V=(a,y)=>vertex(p,u+a,y,sign*d*.5)
+      b.quad(V(-w*.5,h-.01),V(w*.5,h-.01),V(0,h+1.55),V(0,h+1.55),wall)
+      box(u,h+.23,sign*(d*.5+.012),.82,.43,.05,steel)
+    }
     for(let floor=0;floor<levels;floor++){
       const y=floor*3.05+1.05
       box(u,y,sign*(d*.5+.035),1.74,1.37,.09,glass)
@@ -95,17 +100,24 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
       box(u,y,sign*(d*.5+.09),.07,1.37,.04,trim)
     }
     // Roof planes project beyond the plaster with a separate fascia and ridge.
-    const e=sign*(w*.5+.56)
-    const V2=(x,y,k)=>vertex(p,u+x,y,k*(d*.5+.46))
+    if(flat){
+      box(u,h+.2,sign*d*.5,w,.48,.16,wall)
+      box(u+sign*w*.5,h+.2,0,.16,.48,d,wall)
+      continue
+    }
+    const e=sign*(w*.5+.56),overhang=stepped?0:.46
+    const V2=(x,y,k)=>vertex(p,u+x,y,k*(d*.5+overhang))
     b.quad(V2(0,h+1.57,-1),V2(e,h-.1,-1),V2(e,h-.1,1),V2(0,h+1.57,1),roof)
-    box(u+e,h-.24,0,.15,.17,d+.97,tile)
+    box(u+e,h-.24,0,.15,.17,d+2*overhang,tile)
     for(const k of [-1,1])b.quad(V2(0,h+1.57,k),V2(e,h-.1,k),V2(e,h-.25,k),V2(0,h+1.4,k),tile)
+    if(stepped)continue
     for(let z=-d*.5;z<=d*.5;z+=.63){
       const A=(x,y,a)=>vertex(p,u+x,y,z+a)
       b.quad(A(0,h+1.593,0),A(e,h-.079,0),A(e,h-.079,.047),A(0,h+1.593,.047),winter?trim:steel)
     }
   }
-  box(u,h+1.48,0,.29,.24,d+1.25,tile)
+  if(flat)box(u,h,0,w+.51,.21,d+.5,trim)
+  else box(u,h+1.48,0,.29,.24,d+(stepped?0:1.25),tile)
   for(let f=0;f<levels;f++){
     if(f)box(u,3.05*f-.13,0,w+.24,.18,d+.25,mortar)
     for(let j=-1;j<=1;j++){
@@ -125,11 +137,11 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
       }
     }
   }
-  if(oldTown)for(const k of [-1,1]){
+  if(stepped)for(const k of [-1,1]){
     for(let j=0;j<3;j++){
-      const l=w+.32-j*w*.25
-      box(u,h-.38,k*(d*.5+.19),l,.85+j*.67,.24,wall)
-      box(u,h+.47+j*.67,k*(d*.5+.19),l+.18,.14,.49,roof)
+      const l=w+1.12-j*w*.32
+      box(u,h-.04+j*.72,k*(d*.5+.15),l,.73,.30,wall)
+      box(u,h+.68+j*.72,k*(d*.5+.15),l+.18,.12,.39,roof)
     }
     box(face-s*.65,2.62,k*2.15,1.33,.12,1.3,wood)
     box(face-s*.9,1.93,k*2.15,.51,.64,.51,red)
@@ -145,7 +157,10 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
     const V=(a,y)=>vertex(p,x-s*.12,y,-a*s)
     front.quad(V(-3.3,2.51),V(3.3,2.51),V(3.3,3.3),V(-3.3,3.3),col(0xffffff))
   }
-  if(rand()<.56){
+  if(flat){
+    box(u-.45,h+.21,1.1,2.1,.88,1.27,steel)
+    box(u-.45,h+1.09,1.1,2.14,.08,1.31,trim)
+  }else if(rand()<.56){
     box(u+.82,h+.75,-d*.31,.59,1.79,.73,col(0x825340))
     box(u+.82,h+2.49,-d*.31,.75,.2,.94,stone)
   }else{
@@ -157,6 +172,7 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
       b.quad(V(-.61,1.82,0),V(-2.45,.72,0),V(-2.45,.72,.18),V(-.61,1.82,.18),col(0x2e485c))
     }
   }
+  return {w:w+3.8,d:d+1.6}
 }
 
 function powerLine(tiles,lo,hi,s,space){
@@ -233,19 +249,33 @@ export function villages(scene,season,space){
     space.clear(base,u-s*1.3,17,19)
     space.clear(base,u*.55,Math.abs(u),7)
     const b=groups[Math.floor(m/160)],lane=hw*s
+    const shop=key==='qin'&&m<4200&&plots.length%5===1
+    const yard=farmhouse(b,front,base,s,u,shop||rand()>.53?2:1,rand,season===3,shop)
+    const [cx,,cz]=vertex(base,u-s*1.45,0)
+    const gap=Math.abs(u)-1.45-yard.w/2-hw
+    terrace(space,{...base,x:cx,z:cz},yard.w,yard.d,2.45,-s,2.25,Math.max(.1,Math.min(1.9,(gap-.55)*.65)),Math.floor(m/160))
+    // Widen the entrance at the shoulder and ease into the level courtyard.
+    pad.drive=(j,t)=>{
+      const a=offset(points[index+j],lane,.012),v=t*t*(3-2*t)
+      const z=j*(1.12+.88*(1-t)**3)
+      const x=vertex(base,u-s*(1.45+yard.w/2-.16),.039,z)
+      return [a[0]+t*(x[0]-a[0])+base.s*(z-2*j)*(1-t),
+        a[1]+v*(x[1]-a[1]),a[2]+t*(x[2]-a[2])-base.c*(z-2*j)*(1-t)]
+    }
+    const color=t=>col(0x827e74).lerp(mortar,t)
     for(let j=-2;j<2;j++){
       space.gates.add((index+j)*2+(s>0))
-      const road=k=>offset(points[index+k],lane,.012)
-      const drive=k=>vertex(base,u-s*6,.042,k*1.44)
-      const L=drive(j),R=drive(j+1),a=road(j),e=road(j+1)
-      b.quad(a,e,R,L,col(0xb1aba0))
-      if(j===-2||j===1){
-        const P=j<0?a:e,Q=j<0?L:R
-        b.quad(P,Q,[Q[0],Q[1]-4,Q[2]],[P[0],P[1]-4,P[2]],stone)
+      for(let k=0;k<5;k++){
+        const t=k/5,v=(k+1)/5
+        const a=pad.drive(j,t),e=pad.drive(j+1,t),L=pad.drive(j,v),R=pad.drive(j+1,v)
+        b.fade(a,e,R,L,color(t),color(v))
+        if(j===-2||j===1){
+          const P=j<0?a:e,Q=j<0?L:R
+          const toe=(p,t)=>[p[0]+base.s*j*t*.5,p[1]-1.25,p[2]-base.c*j*t*.5]
+          b.fade(P,Q,toe(Q,v),toe(P,t),stone,col(0x69633b))
+        }
       }
     }
-    const shop=key==='qin'&&m<4200&&plots.length%5===1
-    farmhouse(groups[Math.floor(m/160)],front,base,s,u,shop||rand()>.53?2:1,rand,season===3,shop)
   }
   if(key==='arrow')valley(groups[Math.floor(9490/160)],front,space,season,farmhouse,rand)
   for(const span of lines[key]??settlements.filter(([a,b])=>b-a>265).map(([a,b])=>[a,b,1]))powerLine(groups,...span,space)

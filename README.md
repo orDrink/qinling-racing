@@ -6,21 +6,31 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 ![The winding G211 through autumn forest near Huanghualing](preview.jpg)
 
-## 17 timed stages in v1.0.4
+## Choose your stage in v1.0.5
 
-Start at Huangsha Bridge and take the left fork at the pass. The yellow centerline continues toward the reservoir, while a narrow concrete road climbs through the trees to the TV tower on Songduo Peak. The combined run takes you all the way up on a single clock.
+Browse all 17 stages with the arrows, swipe across a photo or pick a thumbnail. Each card shows an in-game view, the route's location in or around Shangluo, distance and elevation change. Choose a season, time of day and weather, then confirm to save those settings for both directions of that stage.
 
-The eight new mountain stages add 136.792 km of roads. Follow the river past Manchuanguan, climb through the exposed rock of Dafu Gorge or tackle the unmarked switchbacks on Xiong'er Mountain. Each stage runs in both directions.
+![Xiong'er Mountain selected for a downhill run from Xianshenzhai Square](screenshots/highlands.jpg)
 
-| Spring at the Muwang entrance | Along the Jinqian River near Manchuanguan |
+For a downhill start, select **新山路 → 熊耳山 → 反向**. Leave Xianshenzhai Square beside the exposed rock and descend 5.306 km to the village. The revised Daiyun, combined, Manchuanguan and Xiong'er routes have separate personal bests and ghosts. Earlier records stay in local storage.
+
+Start at Huangsha Bridge and take the left fork before the summit marker. The yellow centerline continues toward the reservoir, while a narrow concrete road climbs through the trees to the TV tower on Songduo Peak. The combined run takes you all the way up on a single clock.
+
+The eight stages under 新山路 cover 135.056 km of roads. Follow the river past Manchuanguan, climb through the exposed rock of Dafu Gorge or tackle the unmarked switchbacks on Xiong'er Mountain. Each stage runs in both directions.
+
+| The Muwang entrance | Along the Jinqian River near Manchuanguan |
 | --- | --- |
-| ![Muwang forest road and creek](screenshots/muwang.jpg) | ![Riverside houses on G242](screenshots/manchuan.jpg) |
-| **Fields along the Tianzhu Mountain road** | **Autumn on Nanqin Lake** |
+| ![Timber gateway at Muwang](screenshots/muwang.jpg) | ![Riverside houses on G242](screenshots/manchuan.jpg) |
+| **Fields along the Tianzhu Mountain road** | **The dam at Nanqin Lake** |
 | ![Farms and river along X212](screenshots/tianzhu.jpg) | ![The lakeside road near Dianling](screenshots/nanqin.jpg) |
 | **Dafu Gorge from the driver's chase camera** | **The descent to Huanglongpu** |
 | ![Rocky slopes on the Luofu climb](screenshots/dafu.jpg) | ![Hillside housing on the second half of Huajin Road](screenshots/wengong.jpg) |
 | **The road to Xiong'er Mountain** | **The turn for Daiyun Mountain** |
-| ![Narrow switchbacks in spring](screenshots/xionger.jpg) | ![The left turn at Huangshaling](screenshots/fork.jpg) |
+| ![Xianshenzhai Square and the rocky hillside](screenshots/xionger.jpg) | ![The left turn at Huangshaling](screenshots/fork.jpg) |
+
+| The village at the Jianganling hairpin | The entrance to Manchuanguan |
+| --- | --- |
+| ![The stream, bridge and village lanes](screenshots/village.jpg) | ![Gateway to the old town](screenshots/old-town.jpg) |
 
 The overhead images use a free camera in the game engine. [See the racing HUD](screenshots/driving.jpg) or [browse the new stage menu](screenshots/highlands.jpg).
 
@@ -61,22 +71,22 @@ Huangshaling North is the descent from the summit on the full Huangshaling stage
 | Old Qinling Highway | Xiaoshangyuan ↔ Qinlingtou | 17.348 km |
 | Shangzhou North Ring Road | Dan River west bank ↔ eastern ramp | 6.940 km |
 | Xian'e Lake | Foot of the dam ↔ Huangshaling foothills | 7.340 km |
-| Daiyun Mountain · From the pass | Huangshaling summit ↔ Songduo Peak TV tower | 4.054 km |
+| Daiyun Mountain · From the fork | Huangshaling fork ↔ Songduo Peak TV tower | 3.988 km |
 | Majieling | South portal ↔ Majie town | 7.120 km |
 | Jianganling · Tiesuoguan | Gaoyao ↔ East slope of the pass | 11.894 km |
-| Huangshaling + Daiyun Mountain | Huangsha Bridge ↔ Songduo Peak TV tower | 9.622 km |
+| Huangshaling + Daiyun Mountain | Huangsha Bridge ↔ Songduo Peak TV tower | 9.456 km |
 | Niubeiliang · G211 | Western valley ↔ Huanghualing | 18.362 km |
 | Muwang Forest Park · G345 | North portal approach ↔ Eastern valley | 15.768 km |
-| Manchuanguan · G242 | Jinqian River valley ↔ West of the old town | 15.830 km |
+| Manchuanguan · G242 | Jinqian River valley ↔ West of the old town | 15.808 km |
 | Tianzhu Mountain · X212 | North of Manchuanguan ↔ Scenic area approach | 23.222 km |
 | Nanqin Lake · G242 | Nanqin Reservoir ↔ South slope of Dianling | 18.710 km |
 | Huajin Road I · G242 | Luofu ↔ Upper Dafu Gorge | 17.620 km |
 | Huajin Road II · G242 | Upper Dafu Gorge ↔ Huanglongpu area via Wengongling | 20.260 km |
-| Xiong'er Mountain | Northwest of Jinlingsi ↔ Upper village road | 7.020 km |
+| Xiong'er Mountain | Northwest of Jinlingsi ↔ Xianshenzhai Square | 5.306 km |
 
-The **新山路** tab contains the eight new stages. The two halves of the Luofu climb share a timing location and have separate timers. X212 follows the valley toward Tianzhu Mountain. The G242 stage ends at the western edge of the old town. The Xiong'er village road is an estimate based on visible switchbacks. Its finish is on the upper approach. The Huanglongpu endpoint is approximate. See the [route notes](ROUTES.zh-CN.md) for sources and reconstruction limits.
+The **新山路** tab contains the eight mountain stages. The two halves of the Luofu climb share a timing location and have separate timers. X212 follows the valley toward Tianzhu Mountain. The G242 stage ends at the western edge of the old town. The Xiong'er village road is an estimate based on visible switchbacks. The plaza at the top is an interpretation of the clearing seen in imagery. The Huanglongpu endpoint is approximate. See the [route notes](ROUTES.zh-CN.md) for sources and reconstruction limits.
 
-Choose the short climb or the combined stage before starting. Both turn left at the summit junction onto a narrow concrete road with no lane markings. Press **L** to toggle the racing line. The combined run uses one timer from bridge to tower. Each direction has its own record and ghost. The updated climb and combination require the same game version for all players in a private room.
+Choose the short climb or the combined stage before starting. Both turn left just below the pass onto a narrow concrete road with no lane markings. Press **L** to toggle the racing line. The combined run uses one timer from bridge to tower. Each direction has its own record and ghost. The updated climb and combination require the same game version for all players in a private room.
 
 The TV tower access road is estimated from imagery and terrain, particularly under forest cover and near the summit. Majieling and Jianganling follow mapped road alignments. The North Ring Road includes simulated hillside terraces and side streets for scenery. See the [Chinese notes](README.zh-CN.md) for data sources.
 

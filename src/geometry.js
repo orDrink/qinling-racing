@@ -12,6 +12,13 @@ export class Batch{
     }
     this.uv.push(u,v,u1,v,u1,v1,u,v1)
   }
+  // Two colours across a strip, interpolated on the existing vertices.
+  fade(a,b,c,d,inner,outer,left=inner,foot=outer){
+    this.quad(a,b,c,d,inner)
+    const k=this.color.length-6
+    left.toArray(this.color,k-6)
+    outer.toArray(this.color,k);foot.toArray(this.color,k+3)
+  }
   draw(scene,material,cast=false){
     const count=this.pos.length/3
     if(!count)return

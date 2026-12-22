@@ -97,6 +97,10 @@ if xiane or mountain:
         pts=resample(pts,1)
 height=gaussian_filter1d(sample(pts),54 if key in ('song','xiong') else 82,mode='nearest')
 if survey:
+    if key=='man':
+        from valleys import valley_level
+        base=valley_level(np.arange(len(height)))+6.5
+        height=base+gaussian_filter1d(np.clip(height-base,-1.8,3.5),94)
     spans=survey['spans']
     for kind,u,v in spans:
         a,b=cKDTree(pts).query((np.array([u,v])-origin)*units)[1]
@@ -117,6 +121,10 @@ if ring:
 grade=np.gradient(height)
 correction=gaussian_filter1d(np.cumsum(grade-np.clip(grade,-.091,.091)),240)
 height=np.cumsum(np.clip(grade,-.091,.091))+height[0]+correction
+if key=='xiong':
+    # The last 24 m are runoff on the far side of the parking area.
+    t=np.clip((np.arange(len(height))-len(height)+122)/72,0,1)
+    height+=(height[-40]-height)*t*t*(3-2*t)
 pts3=resample(np.c_[pts,height],2)
 if key in ('luo','wen'):
     split=np.linalg.norm(pts3[:,:2]-joinxy,axis=1).argmin()
@@ -127,7 +135,7 @@ if key=='song':
     # Both summit stages share the exact first leg of the Huangsha alignment.
     # Keep the signed junction and the TV tower in Huangsha's coordinate frame.
     trunk=np.fromfile('src/data/lake/road.bin','<f4').reshape(-1,6)
-    fork=5630
+    fork=5540
     start=trunk[fork//2,:2].astype(float)
     forward=trunk[fork//2+1,:2]-trunk[fork//2-1,:2]
     forward/=np.linalg.norm(forward)
@@ -136,7 +144,7 @@ if key=='song':
     turn=np.linspace(0,2.48,120)
     arc=start+radius*(np.outer(np.sin(turn),forward)+np.outer(1-np.cos(turn),normal))
     # Tangent join to the first exposed section beyond the tree line.
-    join=58
+    join=82
     v=arc[-1]-arc[-2];v/=np.linalg.norm(v)
     w=p[join+1]-p[join-1];w/=np.linalg.norm(w)
     a=np.linspace(0,1,200)[:,None]
@@ -188,7 +196,8 @@ if survey:
     if key=='nan':
         import shapely as sh
         coast=sh.Polygon((np.array(survey['shore'])-origin)*units).buffer(0)
-        x.append(sh.get_coordinates(sh.segmentize(coast,7)))
+        for distance in [-8,0,6,18,36]:
+            x.append(sh.get_coordinates(sh.segmentize(coast.buffer(distance,quad_segs=3),8)))
     import valleys
     beds,rings=valleys.prepare(key,origin,p,h,tree,structures,sample,out)
     x.extend(rings)
@@ -219,8 +228,11 @@ if key=='arrow':
     x.append(np.c_[gx.ravel(),gz.ravel()])
     gx,gz=np.meshgrid(np.arange(3330,3357,2),np.arange(1560,1740,2))
     x.append(np.c_[gx.ravel(),gz.ravel()])
+if key=='xiong':
+    gx,gz=np.meshgrid(np.arange(-87,88,4),np.arange(-87,88,4))
+    x.append(p[-13]+np.c_[gx.ravel(),gz.ravel()])
 if key=='song':
-    gx,gz=np.meshgrid(np.arange(966,1100,3),np.arange(-835,-760,3))
+    gx,gz=np.meshgrid(np.arange(start[0]-62,start[0]+72,3),np.arange(start[1]-64,start[1]+62,3))
     x.append(np.c_[gx.ravel(),gz.ravel()])
     gx,gz=np.meshgrid(np.arange(-75,76,3),np.arange(-75,76,3))
     x.append(p[-1]+np.c_[gx.ravel(),gz.ravel()])
@@ -246,7 +258,11 @@ road=h[k]+bank[k]*np.clip(lat,-4,4)-.19
 y=road+(ground-road)*w+cut*(1-w)
 y+=rng.normal(0,.34,len(y))*np.clip((d-edge)/4,0,1)*np.clip((d-10)*-.012+1,.15,1)
 if survey:
-    valleys.carve(beds,x,y,d)
+    if key=='man':
+        verge=np.maximum(d-6,0)
+        natural=np.clip(y,road-7-verge*.23,road+verge*.51)
+        y+=(natural-y)*np.clip((155-d)/70,0,1)
+    valleys.carve(beds,x,y,d,key)
     for a,b in structures['bridge']:
         mask=np.clip(np.minimum(k*2-a,b-k*2)/8,0,1)*np.clip((45-d)/25,0,1)
         y+=mask*(np.minimum(y,road-4.8)-y)
@@ -254,9 +270,19 @@ if survey:
         inside=sh.contains_xy(coast,x[:,0],x[:,1])
         level=float(np.floor(h[:1100].min())-5)
         print('lake level',level)
-        y[inside & (d>7)]=np.minimum(y[inside & (d>7)],level-2)
+        # Anchor both banks to one level. Bury the water perimeter under
+        # dry land so the silhouette follows the relief at every azimuth.
+        near=np.flatnonzero((x[:,0]>80)&(x[:,0]<2270)&(x[:,1]<-4900)&(x[:,1]>-6500))
+        separation=sh.distance(coast.boundary,sh.points(x[near]))
+        signed=separation*np.where(inside[near],-1,1)
+        bench=level+np.clip(signed*.34,-4,11)
+        blend=np.clip((36-separation)/29,0,1)*np.clip((d[near]-6)/5,0,1)
+        y[near]+=(bench-y[near])*blend
+        y[inside & (d>8)]=np.minimum(y[inside & (d>8)],level-.45)
+        rim=near[(signed>4)&(signed<29)&(d[near]>8)]
+        y[rim]=np.maximum(y[rim],level+1.1)
         holes=sh.LineString(p[:2300]).buffer(6.8)
-        patch=sh.constrained_delaunay_triangles(coast.difference(holes))
+        patch=sh.constrained_delaunay_triangles(coast.buffer(13,quad_segs=3).difference(holes))
         verts=np.array([sh.get_coordinates(t)[:3] for t in sh.get_parts(patch)])
         (out/'lake.json').write_text(json.dumps(dict(level=level-800,verts=verts.round(2).reshape(-1,2).tolist())))
 if key=='lake':

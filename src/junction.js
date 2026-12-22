@@ -1,3 +1,4 @@
+import {embankment} from './embankments.js'
 import * as T from 'three'
 import {canvasMap} from './car.js'
 import {Batch,col,cube,vc} from './geometry.js'
@@ -29,6 +30,7 @@ export function junction(scene,space){
       return a*r*r*r+3*r*r*t*(a+reach*f*v)+3*r*t*t*(D[i]-reach*g)+D[i]*t*t*t
     })
   }
+  const lips=[[],[]]
   for(let m=start;m<end;m+=2){
     space.gates.add(m+(side>0))
     for(let j=0;j<12;j++){
@@ -41,7 +43,11 @@ export function junction(scene,space){
       }
       const [P,Q,X,Y]=m===start?[a,u,d,v]:[d,v,a,u]
       const U=outer(P,X),V=outer(Q,Y)
-      b.quad(P,Q,V,U,edge);skirt(U,V)
+      b.fade(P,Q,V,U,edge,col(0x857157));skirt(U,V)
+      const lip=lips[+(m!==start)]
+      const section=(p,q)=>[q,[q[0]+(q[0]-p[0])*3.6,q[1],q[2]+(q[2]-p[2])*3.6]]
+      if(!j)lip.push(section(P,U))
+      lip.push(section(Q,V))
       // Carry the outside barrier around the uninterrupted mountain road.
       if(uphill&&m===start){
         const r=(t,h)=>{
@@ -60,10 +66,33 @@ export function junction(scene,space){
       }
     }
   }
+  for(const row of lips)embankment(space,row)
+  // The open corner on the active side also borders the lowered terrain.
+  for(const s of [-1,1]){
+    let row=[]
+    for(let m=fork-44;m<=fork+68;m+=2){
+      if(s===side&&m>start&&m<end){
+        if(row.length>1)embankment(space,row)
+        row=[]
+        continue
+      }
+      const p=at(m),w=widthAt(m)
+      row.push([offset(p,s*(w+.83),-.06),offset(p,s*(w+3.6+.46*Math.cos(m*.41)))])
+    }
+    if(row.length>1)embankment(space,row)
+  }
   const junctionMid=arm(fork+14)
   space.block({...junctionMid,y:junctionMid.y-1},34,35)
   // Continue around the next bend and return the surface to the terrain.
   const reach=uphill?268:232
+  for(const s of [-1,1]){
+    const row=[]
+    for(let m=join;m<=fork+reach;m+=2){
+      const p=arm(m),v=3.5+.6*Math.sin(m*.34)
+      row.push([offset(p,s*(w+.83),m===join?0:-.06),offset(p,s*(w+v),0)])
+    }
+    embankment(space,row)
+  }
   for(let m=join;m<fork+reach;m+=2){
     const p=arm(m),q=arm(m+2)
     if((m-join)%8===0)space.block({...p,y:p.y-.65},2*w+5,12)
@@ -75,8 +104,9 @@ export function junction(scene,space){
     for(const s of [-1,1]){
       if(uphill)ribbon(s*(w-.3),s*(w-.168),.014,.014,paint)
       const x=s*(w+.83),u=s*(w+.5)
-      ribbon(s*w,x,0,m===join?0:-.06,edge)
-      skirt(offset(p,x),offset(q,x),18)
+      const A=offset(p,x,m===join?0:-.06),B=offset(q,x,-.06)
+      b.fade(offset(p,s*w),offset(q,s*w),B,A,edge,col(0x796449))
+      skirt(A,B,18)
       if(m%4===0)cube(rail,p,u,-.16,.14,.91,.14,zinc)
       ribbon(u,u,.43,.72,zinc)
     }
@@ -99,7 +129,8 @@ export function junction(scene,space){
     cube(rail,p,s*(w+.5),.65,.23,.2,.25,yellow)
   }
   // The blue destination boards stand on the island, outside both carriageways.
-  const pole={x:1010,z:-802,y:at(fork).y,bank:0,yaw:at(fork-14).yaw,c:at(fork-14).c,s:at(fork-14).s}
+  const [x,y,z]=offset(huangsha.points[fork/2+10],-7.1)
+  const pole={...at(fork-14),x,y,z,bank:0}
   cube(rail,pole,0,-6,.16,8.85,.16,zinc,.19)
   const map=canvasMap(768,384,(c,w,h)=>{
     c.fillStyle='#12508a';c.fillRect(0,0,w,h)
@@ -151,7 +182,8 @@ export function mainRoadPaint(road,apron,marks,white,yellow){
         batch.color[i+1]*=1+1.47*f
         batch.color[i+2]*=1+1.12*f
       }
-      batch.uv[i/3*2]=.5+u/7.2
+      // Do not repeat the main road's four tyre grooves across the turn.
+      batch.uv[i/3*2]=.5+Math.max(-3.75,u)/7.2+Math.min(0,u+3.75)*.006
       batch.uv[i/3*2+1]=station/10
     }
     for(let i=0;i<a.length;i+=12){

@@ -1,3 +1,4 @@
+import {selector,weatherOf} from './selector.js'
 import {loadMap} from './maps.js'
 import {conditions,skies,times} from './weather.js'
 import {encode,decode,sample} from './ghost.js'
@@ -10,13 +11,18 @@ import {Sound} from './sound.js'
 import {createRooms} from './rooms.js'
 import {initUpdates} from './updates.js'
 import {platform,listen} from './platform.js'
-import {$,km,format,icon,hud,initUI,overview,refreshUI} from './ui.js'
+import {$,km,format,icon,hud,initUI,refreshUI} from './ui.js'
 
 const storage={
   get(key){try{return JSON.parse(localStorage.getItem('qinling.v1.'+key))}catch{return null}},
   save(key,v){try{localStorage.setItem('qinling.v1.'+key,JSON.stringify(v))}catch{}}
 }
 const options={weather:0,hour:0,ghost:true,paints:{},quality:platform==='Android'?0:1,camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
+options.byStage??={}
+const baseWeather=weatherOf(options)
+for(const {id} of stages)options.byStage[id>>1]??={...baseWeather}
+function saveClimate(){options.byStage[stage.id>>1]=weatherOf(options);preferences();best()}
+let picker
 const audio=new Sound()
 let poster,rooms
 let showAngle=0
@@ -55,11 +61,12 @@ function best(){
   document.querySelectorAll('.best').forEach(o=>o.textContent=format(record?.time))
 }
 function recordKey(){
-  const revision=stage.course.key==='song'?'v5':stage.course.key==='qin'?'v4':'v3'
+  const revision=['song','xiong','man'].includes(stage.course.key)?'v6':stage.course.key==='qin'?'v4':'v3'
   return revision+(rooms?.active?'.room.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')
 }
 let loading
-function choose(s){
+function choose(s,local=true){
+  if(local)Object.assign(options,options.byStage[s.id>>1]??baseWeather)
   const pending=loading=loadMap(s.course.key)
   if(view||pending)$('#load').hidden=!pending
   if(pending)pending.then(()=>{
@@ -79,28 +86,6 @@ function choose(s){
   $('#routename').textContent=s.course.name+' · '+s.name
   document.title=s.course.name+' · 秦岭竞速'
   best();preferences()
-}
-function routeGroup(extra){
-  $('#classic').classList.toggle('selected',!extra)
-  $('#highland').classList.toggle('selected',extra)
-  for(const b of document.querySelectorAll('#routes button'))b.hidden=b.classList.contains('extra')!==extra
-  $('#backdrop article').scrollTop=0
-}
-function listRoutes(reverse,extra=!!stage.course.title){
-  $('#routes').replaceChildren()
-  $('#outward').classList.toggle('selected',!reverse)
-  $('#inward').classList.toggle('selected',reverse)
-  for(const s of stages.filter(x=>x.dir===(reverse?-1:1))){
-    const b=document.createElement('button')
-    b.classList.toggle('selected',s===stage)
-    b.classList.toggle('extra',!!s.course.title)
-    if((s.id>>1)===8)b.classList.add('combined')
-    const title=s.course.title??['黄沙岭 · 全程','黄沙岭 · 北坡','老秦岭国道','商州北环路','仙娥湖 · 沿湖路','戴云山 · 岭顶线','麻街岭 · 老国道','箭杆岭 · 铁锁关','黄沙岭 + 戴云山 · 组合线'][s.id>>1]
-    b.innerHTML='<canvas width="220" height="156"></canvas><div>'+title+'<small>'+s.route+'</small></div><b>'+km(s)+' KM</b>'
-    overview(b.firstChild,s);b.onclick=()=>{choose(s);open()}
-    $('#routes').appendChild(b)
-  }
-  routeGroup(extra)
 }
 function open(id=''){
   panel=id;$('#backdrop').hidden=!id
@@ -263,11 +248,10 @@ function toggleSound(){
 function camera(){options.camera=1-options.camera;preferences()}
 function line(){options.guide=!options.guide;preferences()}
 const actions={start,again:start,resume,retry:start,quit:home,return:home,close,pause,
-  settings:()=>open('setup'),configure:()=>open('setup'),info:()=>open('about'),route:()=>{listRoutes(stage.dir<0);open('stagePanel')},
-  classic:()=>routeGroup(false),highland:()=>routeGroup(true),
-  outward:()=>listRoutes(false,$('#highland').classList.contains('selected')),inward:()=>listRoutes(true,$('#highland').classList.contains('selected')),reverse:()=>choose(stages[stage.id^1]),
-  weather(){options.weather=(options.weather+1)%4;preferences();best()},
-  hour(){options.hour=(options.hour+1)%4;preferences()},
+  settings:()=>open('setup'),configure:()=>open('setup'),info:()=>open('about'),route:()=>{open('stagePanel');picker.begin(stage)},
+  reverse:()=>choose(stages[stage.id^1]),
+  weather(){options.weather=(options.weather+1)%4;saveClimate()},
+  hour(){options.hour=(options.hour+1)%4;saveClimate()},
   ghost(){options.ghost=!options.ghost;preferences()},
   factory(){delete options.paints[options.model];preferences()},
   garage:()=>open('cars'),season:()=>open('climate'),line,
@@ -293,7 +277,8 @@ function bind(){
     drag=null;showroom.classList.remove('turning')
   }
   showroom.ondblclick=e=>{if(e.target===showroom){showAngle=0;dirty=true}}
-  rooms=createRooms({$,open,storage,options,choose,start,home})
+  picker=selector(options,s=>{choose(s);open()})
+  rooms=createRooms({$,open,storage,options,choose:s=>choose(s,false),start,home})
   initUpdates({$,open,storage})
   listen(e=>{if(e.type==='back'){if(panel)close();else if(roll)showResult();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
   for(const [id,f] of Object.entries(actions))$('#'+id).onclick=f
@@ -319,7 +304,7 @@ function bind(){
   for(const [i,name] of seasons.entries()){
     const b=document.createElement('button')
     b.innerHTML='<i></i><div>'+name+'<small>'+['嫩绿新叶与河谷花树','浓荫阔叶与山地松林','金黄栎叶与常绿松柏','落叶枝干与积雪松冠'][i]+'</small></div>'
-    b.onclick=()=>{options.season=i;preferences();best();open()}
+    b.onclick=()=>{options.season=i;saveClimate();open()}
     $('#seasons').appendChild(b)
   }
   $('#backdrop').onclick=e=>{if(e.target===$('#backdrop')&&panel!=='results')close()}
@@ -329,7 +314,8 @@ function bind(){
     const k=e.code
     if(roll&&['Escape','Space','Enter'].includes(k)){e.preventDefault();if(!e.repeat)showResult();return}
     if(k==='Escape'&&!e.repeat){if(panel)close();else pause();return}
-    if(e.target instanceof HTMLInputElement)return
+    if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
+    if(panel==='stagePanel'&&!(k==='Enter'&&e.target.closest?.('button'))&&picker.key(k)){e.preventDefault();return}
     if(k==='KeyM'&&!e.repeat){toggleSound();return}
     if(k==='KeyL'&&!e.repeat){line();return}
     if(document.activeElement?.tagName==='BUTTON'&&e.key==='Enter')return

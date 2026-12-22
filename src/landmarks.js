@@ -1,5 +1,6 @@
+import {terrace} from './embankments.js'
 import * as T from 'three'
-import {current,widthAt,passStation,onHuangsha,offset,points,at,peak} from './track.js'
+import {current,widthAt,passStation,huangsha,onHuangsha,offset,points,at,peak} from './track.js'
 import {Batch,col,vertex,vc,cube} from './geometry.js'
 import {canvasMap} from './car.js'
 import structures from './data/structures.json'
@@ -123,8 +124,8 @@ export function reservoirWorks(scene,origin,b){
 }
 
 function crest(scene,season,space){
-  const qin=current.key==='qin',m=qin?current.length-182:onHuangsha()?passStation+17:current.key==='niu'?8610:peak+17,s=qin?1:-1
-  const road=at(m),u=s*(widthAt(m)+4.95),p={...road,y:road.y+road.bank*u,bank:0}
+  const qin=current.key==='qin',m=qin?current.length-182:onHuangsha()?passStation+16:current.key==='niu'?8610:peak+17,s=qin?1:-1
+  const road=onHuangsha()?huangsha.points[m/2]:at(m),u=s*((onHuangsha()?3.6:widthAt(m))+4.95),p={...road,y:road.y+road.bank*u,bank:0}
   const b=new Batch()
   space.clear(p,u,9,17)
   const [X,Y,Z]=offset(p,u)
@@ -304,6 +305,7 @@ function wayside(scene,space,season,m,side,title){
   const r=at(m),w=widthAt(m),p={...r,y:r.y+r.bank*w*side,bank:0}
   const b=new Batch(),u=side*(w+11),[x,y,z]=offset(p,u)
   space.block({...p,x,y:y-.6,z},25,47)
+  terrace(space,{...p,x,y,z},16,38,4.8,-side,10.5,1.5)
   const plaster=col(0xe1d6c3),timber=col(0x783b25),roof=season===3?cap:col(0x34413e)
   const box=(a,h,d,W,H,D,c)=>cube(b,p,u+side*a,h,W,H,D,c,d)
   box(0,-12,0,16,12,38,stone);box(0,0,0,16,.09,38,concrete)
@@ -319,6 +321,43 @@ function wayside(scene,space,season,m,side,title){
     box(0,.09,d*1.51,15,.54,.31,stone)
   }
   box(3,.09,0,6,.32,12,stone)
+  // A road-facing entrance in front of the visitor building. Timber brackets
+  // carry the curved eaves. The clear centre leads onto the stepped forecourt.
+  const forest=current.key==='mu',old=current.key==='man'
+  const beam=col(forest?0x563820:old?0x4b3430:0x862f21),trim=col(forest?0xd7b17a:0xe9c177)
+  const height=forest?5.65:old?6.1:6.95
+  const V=(a,y,d)=>vertex(p,u+side*a,y,d)
+  for(let j=0;j<3;j++)box(-2.86+j*.49,.09+j*.108,0,.51,.12,7.28,j%2?stone:plaster)
+  for(const k of [-1,1]){
+    for(const d of [4.15,7.55]){
+      box(-2.55,.09,k*d,1.21,.54,1.24,stone)
+      box(-2.55,.62,k*d,.96,.31,1,plaster)
+      box(-2.55,.91,k*d,.55,height-1.45,.54,beam)
+      for(let j=0;j<3;j++)box(-2.55,height-1.13+j*.21,k*d,.76+j*.38,.19,.72+j*.48,j===1?trim:beam)
+      box(-2.55,1.15,k*d,.61,.12,.61,trim)
+      box(-2.55,height-1.68,k*d,.61,.12,.61,trim)
+    }
+    for(const z of [3.42,6.77]){
+      box(-3.36,height-2,z*k,.06,1.37,.06,beam)
+      box(-3.36,height-2.3,z*k,.41,.65,.41,forest?trim:col(0xcb3924))
+      for(const h of [-2.34,-1.68])box(-3.36,height+h,z*k,.36,.08,.36,trim)
+    }
+    box(-2.55,1.05,k*5.85,.3,.28,3.07,beam)
+    for(let j=0;j<7;j++)box(-2.55,.23,k*(4.58+j*.423),.16,.88,.12,beam)
+    if(k===1)box(-2.55,height-.62,0,1.13,.21,16.6,beam)
+    const canopy=(t,z,h=0)=>V(-2.55+k*t,height+.82-.93*t+.19*t*t+
+      (forest?.1:.46)*Math.max(0,(Math.abs(z)-6.6)/2)**2+h,z)
+    for(let j=-20;j<20;j++){
+      const z=j*.43
+      for(const a of [0,.96])b.quad(canopy(a,z),canopy(a,z+.43),canopy(a+.96,z+.43),canopy(a+.96,z),roof)
+      b.quad(canopy(1.92,z),canopy(1.92,z+.43),canopy(1.92,z+.43,-.2),canopy(1.92,z,-.2),beam)
+      b.quad(canopy(0,z,.045),canopy(0,z+.05,.045),canopy(1.94,z+.05,.045),canopy(1.94,z,.045),stone)
+    }
+  }
+  box(-2.55,height+.78,0,.29,.24,15.7,roof)
+  box(-3.15,height-1.89,0,.23,1.54,6.66,trim)
+  const [sx,sy,sz]=V(-3.28,height-1.12,0)
+  letters(scene,{x:sx,y:sy,z:sz,bank:0,yaw:p.yaw+side*Math.PI/2,c:0,s:1},0,0,1,6.5,1.39,title,'#ffe0a1',forest?'#24483e':old?'#452b23':'#792c20')
   const pavilion=current.key==='tian',town=current.key==='man'
   if(!pavilion)box(4,.4,0,3.5,3.7,10,town?cap:plaster)
   else{
@@ -346,12 +385,13 @@ function wayside(scene,space,season,m,side,title){
   }
   for(const s of [-1,1]){
     const V=(a,d)=>vertex(p,u+side*(3+s*a),5.74-.36*a+.32*Math.max(0,Math.abs(d)-5),d)
-    for(let j=-6;j<6;j++)b.quad(V(0,j),V(0,j+1),V(4.6,j+1),V(4.6,j),roof)
-    box(3+s*4.53,3.89,0,.16,.25,12,timber)
+    const span=town?5:6
+    for(let j=-span;j<span;j++)b.quad(V(0,j),V(0,j+1),V(4.6,j+1),V(4.6,j),roof)
+    box(3+s*4.53,3.89,0,.16,.25,span*2,timber)
     box(-3,.09,6*s,4,.42,1.17,stone)
     box(-3,.51,6*s,4.17,.1,1.22,timber)
   }
-  box(3,5.72,0,.28,.2,12.5,roof)
+  box(3,5.72,0,.28,.2,town?10:12.5,roof)
   if(pavilion){
     for(const d of [-3,3]){
       box(3,4.62,d,.54,3,.54,stone)
@@ -367,7 +407,57 @@ function wayside(scene,space,season,m,side,title){
   }
   b.draw(scene,vc(),true)
 }
+// The last paved clearing is the timing point. The higher scree is on foot.
+function square(scene,season,space){
+  const finish=current.length-24,p={...at(finish),bank:0},b=new Batch()
+  const stone=col(0x918878),wood=col(0x834027),roof=season===3?cap:col(0x424942)
+  const box=(u,z,y,w,d,h,t)=>cube(b,p,u,y,w,h,d,t,z)
+  space.block({...p,y:p.y-.7},51,58)
+  terrace(space,{...p,c:p.s,s:-p.c},47,39,6,-1,6)
+  box(0,0,-13,39,47,12.94,stone)
+  for(const side of [-1,1]){
+    for(let m=-26;m<24;m+=2){
+      const section=d=>{
+        const lip=offset(at(finish+d),side*2.4)
+        return [lip,vertex(p,side*(19.5-16*Math.max(0,(-d-18)/8)**2),-.018,d)]
+      }
+      const [a,c]=section(m),[b1,d]=section(m+2)
+      b.quad(a,b1,d,c,col((m+26)%6===0?0xb6b1a5:0xbab6ac))
+    }
+    for(let j=-4;j<=5;j++){
+      box(19*side,4*j,-.17,.35,.38,1.18,cap)
+      if(j<5)for(const y of [.42,.87])box(19*side,4*j+2,y,.12,4,.1,stone)
+    }
+    for(const j of [-1,1])box(side*13,j*13,.02,9,.14,.026,cap)
+    for(let k=0;k<=4;k++)box(side*(9+k*2.2),-10,.024,.1,5.9,.025,cap)
+    box(12*side,21,.03,14,.5,.77,stone)
+  }
+  // Open timber lookout facing back down the concrete lane.
+  for(const s of [-1,1])for(const j of [-1,1]){
+    box(-12+s*2.9,6+j*2.9,0,.42,.42,4.25,wood)
+    box(-12+s*2.9,6+j*2.9,0,.69,.69,.55,stone)
+    const v=(x,z,h)=>vertex(p,-12+x*s,h,6+z*j)
+    b.quad(v(0,0,6.7),v(4.3,0,4.17),v(4.3,4.3,4.65),v(0,4.3,4.17),roof)
+    b.quad(v(0,0,6.84),v(4.3,4.3,4.73),v(4.2,4.1,4.38),v(0,0,6.56),stone)
+  }
+  box(-12,6,.01,7.8,7.8,.28,stone)
+  box(-12,6,3.92,6.43,6.43,.38,wood)
+  box(-12,6,6.55,.4,.4,.84,stone)
+  box(11,6,0,8,2.1,.54,stone)
+  box(11,6,.54,7.45,1.4,2.86,col(0x694735))
+  for(const d of [-1,1]){
+    const [x,,z]=vertex(p,0,0,6-d*.72)
+    letters(scene,{...p,x,z},11,1.98,d,6.89,1.7,'显神寨广场','#f5d69c','#694735')
+  }
+  for(let j=-4;j<=4;j++){
+    box(j*1.2,19,0,.48,.48,.1,dark)
+    for(let i=0;i<4;i++)box(j*1.2,19,.1+i*.16,.37-i*.07,.37-i*.07,.16,i===2?cap:col(0xfa692b))
+  }
+  b.draw(scene,vc(),true).name='summit square'
+}
+
 export function summit(scene,season,space){
+  if(current.key==='xiong')square(scene,season,space)
   if(current.key==='mu')wayside(scene,space,season,5912,1,'木王国家森林公园')
   if(current.key==='tian')wayside(scene,space,season,22672,1,'秦岭天竺山')
   if(current.key==='man')wayside(scene,space,season,15226,-1,'漫 川 古 镇')

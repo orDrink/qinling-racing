@@ -1,0 +1,137 @@
+import {stages} from './track.js'
+import {seasons} from './models.js'
+import {skies,times} from './weather.js'
+import {$,overview,km} from './ui.js'
+import covers from './data/covers.json'
+import boundaries from './data/prefecture.json'
+
+// One location per timed pair. Regional coordinates follow the road's own
+// projection. Draw course geometry separately so short runs stay legible.
+const cards=[
+ ['黄沙岭','商州区 · 城北','黄沙岭 · 全程','从黄沙桥连过两座桥，穿过岭顶岔口，一路下坡到二龙山水库。'],
+ ['北坡','商州区 · 二龙山','黄沙岭 · 北坡','从垭口直下水库。林间短直道连着收紧的山弯，下坡记得提前制动。'],
+ ['老秦岭','商州区 · 黑龙口','老秦岭国道','沿老 312 国道从小商塬穿过黑龙口，在松林和连续发卡弯之间翻上秦岭头。'],
+ ['北环路','商州区 · 城区北缘','商州北环路','从丹江西岸驶上高架，穿过山腰街区与西施坡隧道。宽阔的双车道路段适合高速过弯。'],
+ ['仙娥湖','商州区 · 二龙山水库','仙娥湖 · 沿湖路','从坝底绕上东岸，沿着库湾和山村之间的窄路驶向黄沙岭脚下。'],
+ ['戴云山','商州区 · 黄沙岭南坡','戴云山 · 岔口线','从岭顶石碑下方的岔口前起步，左转接入无标线水泥村道，经松林和光伏场登上松朵峰。'],
+ ['麻街岭','商州区 · 麻街镇','麻街岭 · 老国道','从隧道南口附近转上旧国道，绕过山脊再下到麻街镇。注意下坡回头弯。'],
+ ['箭杆岭','洛南县 · 高耀镇','箭杆岭 · 铁锁关','沿 G344 翻越陕豫交界的铁锁关。临近山口，溪桥和村屋散落在连续折返弯下。'],
+ ['双岭连爬','商州区 · 黄沙桥至松朵峰','黄沙岭 ＋ 戴云山','一段连续计时，两种路面。从黄沙桥上山，抵达黄沙岭石碑前向左转，继续爬升到电视塔。'],
+ ['牛背梁','柞水西缘 · 黄花岭'],
+ ['木王山','镇安县 · 木王山'],
+ ['漫川关','山阳县 · 漫川关镇'],
+ ['天竺山','山阳县 · 黄漫路'],
+ ['南秦湖','商州区 · 南秦水库'],
+ ['罗敷峪','渭南华阴 · 商洛以北'],
+ ['文公岭','渭南南部至洛南县'],
+ ['熊耳山','商州区 · 金陵寺镇']
+]
+const origins={lake:[109.94,33.91],song:[109.94,33.91],qin:[109.686,34.044],ring:[109.938,33.876],xiane:[109.926,33.913],ma:[109.852,33.929],arrow:[110.578,33.94],
+  niu:[108.848018,33.777706],mu:[108.670951,33.448057],man:[110.011868,33.26283],tian:[110.071591,33.317406],nan:[109.829812,33.809077],luo:[109.961472,34.485233],wen:[109.995461,34.392634],xiong:[109.786922,33.910166]}
+function locate(stage){
+  const c=$('#locator').getContext('2d'),{points,key}=stage.course
+  c.clearRect(0,0,360,252)
+  const xy=(x,y)=>[15+131*(x-108.57),12+150*(34.53-y)]
+  for(const [name,coords] of boundaries){
+    c.beginPath()
+    coords.forEach(([x,y])=>c.lineTo(...xy(x,y)))
+    if(name!=='商洛市'){c.fillStyle='#324956';c.fill()}
+    c.lineWidth=name==='商洛市'?3:1.6;c.strokeStyle=name==='商洛市'?'#98aebe':'#648090';c.stroke()
+  }
+  const [lon,lat]=origins[key]
+  const geo=p=>xy(lon+p.x/(key==='qin'?92336:92484),lat-p.z/110921)
+  const [x,y]=geo(points[ Math.round((stage.from+stage.to)/4) ])
+  c.fillStyle='#e1e9ed';c.font='bold 25px Microsoft YaHei';c.fillText('商洛市',141,167)
+  c.beginPath();c.arc(x,y,17,0,7);c.fillStyle='#ffcd273e';c.fill()
+  c.beginPath();c.arc(x,y,8,0,7);c.fillStyle='#ffcf32';c.fill();c.lineWidth=3;c.strokeStyle='#10161c';c.stroke()
+  c.beginPath()
+  for(let i=Math.min(stage.from,stage.to)/2;i<=Math.max(stage.from,stage.to)/2;i+=20)c.lineTo(...geo(points[i]))
+  c.strokeStyle='#ffcf32';c.lineWidth=4;c.stroke()
+}
+const settings=[['season','#localSeason',seasons],['hour','#localHour',times],['weather','#localWeather',skies]]
+export const weatherOf=o=>({season:o.season,hour:o.hour,weather:o.weather})
+export function selector(options,apply){
+  let index=0,reverse=false,drag,drafts
+  const list=$('#routes'),hero=$('.stagePhoto')
+  const set=(key,value)=>$(key).textContent=value
+  const selected=(el,yes)=>{
+    el.classList.toggle('selected',yes)
+    el.setAttribute('aria-pressed',String(yes))
+  }
+  function show(i){
+    index=(i+cards.length)%cards.length
+    const stage=stages[index*2+Number(reverse)],course=stage.course
+    const [name,region,title,desc]=cards[index],extra=index>=9
+    selected($('#highland'),extra);selected($('#classic'),!extra)
+    selected($('#inward'),reverse);selected($('#outward'),!reverse)
+    const [start,end]=[course.points[stage.from/2],course.points[stage.to/2]]
+    const rise=Math.round(end.y-start.y)
+    set('#stageIndex',String(index+1).padStart(2,'0')+' / '+cards.length)
+    set('#roadRef',course.ref);set('#regionName',region)
+    set('#stageTitle',title??course.title)
+    set('#stagePath',stage.route)
+    set('#description',desc??course.note)
+    set('#stageKm',km(stage))
+    set('#stageRise',(rise<0?'净下降 ':'净爬升 ')+Math.abs(rise)+' m')
+    const img=$('#cover')
+    if(img.getAttribute('src')!==covers[index]){
+      img.src=covers[index];img.alt=name+'实机画面'
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)img.animate([{opacity:.45,transform:'scale(1.035)'},{opacity:1,transform:'scale(1)'}],{duration:240})
+    }
+    locate(stage)
+    const trace=$('#trace')
+    trace.width=220
+    overview(trace,stage)
+    drafts[index]??=weatherOf(options.byStage[index]??options)
+    for(const [key,id] of settings)$(id).value=drafts[index][key]
+    for(const [j,b] of [...list.children].entries()){
+      b.hidden=(j>=9)!==extra
+      selected(b,j===index)
+    }
+    centerThumbnail()
+  }
+  function centerThumbnail(){
+    const item=list.children[index]
+    if(item&&list.clientWidth)list.scrollLeft=item.offsetLeft-(list.clientWidth-item.offsetWidth)/2
+  }
+  new ResizeObserver(centerThumbnail).observe(list)
+  for(const [j,[name]] of cards.entries()){
+    const b=document.createElement('button')
+    b.style.backgroundImage='linear-gradient(0deg,#08121cdc,transparent),url('+covers[j]+')'
+    b.textContent=name
+    b.onclick=()=>show(j)
+    list.appendChild(b)
+  }
+  for(const [key,id,values] of settings){
+    values.forEach((v,i)=>$(id).add(new Option(v,i)))
+    $(id).onchange=()=>drafts[index][key]=Number($(id).value)
+  }
+  $('#stagePrev').onclick=()=>show(index-1)
+  $('#stageNext').onclick=()=>show(index+1)
+  $('#classic').onclick=()=>show(index>=9?0:index)
+  $('#highland').onclick=()=>show(index<9?9:index)
+  $('#outward').onclick=()=>{reverse=false;show(index)}
+  $('#inward').onclick=()=>{reverse=true;show(index)}
+  $('#confirmStage').onclick=()=>{
+    Object.assign(options.byStage,drafts)
+    apply(stages[index*2+Number(reverse)])
+  }
+  hero.onpointerdown=e=>{
+    if(e.target.closest('button')||!e.isPrimary)return
+    drag=[e.clientX,e.clientY];hero.setPointerCapture(e.pointerId)
+  }
+  hero.onpointerup=e=>{
+    if(!drag)return
+    const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=null
+    if(Math.abs(dx)>32&&Math.abs(dx)>Math.abs(dy))show(index-Math.sign(dx))
+  }
+  hero.onpointercancel=()=>drag=null
+  return {
+    begin(stage){drafts={};reverse=stage.dir<0;show(stage.id>>1)},
+    key(code){
+      if(code==='ArrowLeft'||code==='ArrowRight'){show(index+(code==='ArrowLeft'?-1:1));return true}
+      if(code==='Enter'){ $('#confirmStage').click();return true }
+      return false
+    }
+  }
+}

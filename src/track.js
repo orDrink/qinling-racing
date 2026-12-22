@@ -71,10 +71,10 @@ for(const route of expansion){
 // Append the combination after the original eight pairs to preserve IDs.
 for(const [index,course] of roster.entries()){
   const pairs=[[24,course.length-24,course.start,course.end]]
-  if(course===climbing&&index===courses.indexOf(climbing))pairs[0]=[passStation,course.length-24,'黄沙岭顶',course.end]
+  if(course===climbing&&index===courses.indexOf(climbing))pairs[0]=[fork-48,course.length-24,'黄沙岭岔口',course.end]
   if(!index)pairs.push([course.peak,course.length-24,'垭口',course.end])
   for(const [from,to,start,end] of pairs)for(const dir of [1,-1]){
-    const id=stages.length,name=['全程越岭','反向越岭','北坡下山','北坡爬山','老国道上山','老国道下山','北环东行','北环西行','沿湖往岭底','沿湖回坝底','岭顶登峰','回黄沙岭顶','旧道往麻街','旧道回南口','东越铁锁关','西返高耀','双岭连爬','双岭下山'][id]??(dir>0?course.outward:course.inward)
+    const id=stages.length,name=['全程越岭','反向越岭','北坡下山','北坡爬山','老国道上山','老国道下山','北环东行','北环西行','沿湖往岭底','沿湖回坝底','岔口登峰','回黄沙岭岔口','旧道往麻街','旧道回南口','东越铁锁关','西返高耀','双岭连爬','双岭下山'][id]??(dir>0?course.outward:course.inward)
     stages.push({course,id,name,dir,from:dir>0?from:to,to:dir>0?to:from,len:to-from,
       route:dir>0?start+' → '+end:end+' → '+start})
   }

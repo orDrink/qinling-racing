@@ -19,6 +19,10 @@ export function grading(space,driving){
     }
   }
   return (x,z,h)=>{
+    if(current.key==='arrow'&&x>3292&&x<3338&&z>1758&&z<1815){
+      const blend=clamp(Math.min(x-3292,3338-x,z-1758,1815-z)/7,0,1)
+      h=mix(h,173.06+(z-1778)*.019,blend)
+    }
     if(current.key==='arrow'&&x>3351&&x<3377&&z>1760&&z<1784){
       // The outside of the southern bend meets a narrow, level village lane.
       h=Math.min(h,173.02)
@@ -105,6 +109,7 @@ export function endings(scene,space,driving){
   for(const dir of [-1,1]){
     const p=dir===1?points[points.length-1]:points[0],hw=widthAt(dir===1?length:0)
     const lanes=ring?[0,-8.53*driving]:[0]
+    if(dir>0&&current.key==='xiong')continue
     if(dir>0&&current.key==='song'){
       // A summit turning court, with the reverse start behind the cones.
       space.ends.push({...p,dir,turnaround:true})

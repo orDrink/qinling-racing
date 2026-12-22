@@ -44,6 +44,7 @@ async function client(mobile){
  await p.click('#route')
  await p.click('#highland')
  await p.click(mobile?'#routes button:nth-child(17)':'#routes button:nth-child(14)')
+ await p.click('#confirmStage')
  await p.click('#friends')
  await p.fill('#nick',mobile?'安卓车手':'电脑车手')
  return p
@@ -69,7 +70,7 @@ try{
    await a.screenshot({path:'.build/lobby.jpg'})
    await a.click('#ready')
    await g.waitForSelector('#hud')
-   assert.match(await g.innerText('#distance'),a===win?/18\.71/:/7\.02/)
+   assert.match(await g.innerText('#distance'),a===win?/18\.71/:/5\.31/)
    await g.keyboard.down('ArrowUp')
    await g.waitForFunction(()=>Number(document.querySelector('#speed').innerText)>35,null,{timeout:25000})
    await a.waitForFunction(()=>document.querySelectorAll('#order div').length===2&&/0\.0[1-9]|0\.[1-9]/.test(document.querySelector('#order').innerText))

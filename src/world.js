@@ -1,3 +1,4 @@
+import {fitSlopes} from './embankments.js'
 import {region,relief,lithology,localSites} from './provinces.js'
 import {visibleRelief} from './mobile.js'
 import {inBore,onSpan,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
@@ -126,7 +127,7 @@ function terrain(scene,grade,space,lite){
   const idx=new U(tri.buffer,tri.byteOffset,tri.byteLength/U.BYTES_PER_ELEMENT)
   g.setIndex(new T.BufferAttribute(idx,1));g.computeVertexNormals()
   g.setAttribute('uv',attr(uv,2))
-  lithology(g,a,space.region,season)
+  lithology(g,a,space.region,season,space)
   const ground=vc()
   let state=1781
   const rand=()=>((state=Math.imul(state,16807)>>>0)/4294967296)
@@ -139,6 +140,7 @@ function terrain(scene,grade,space,lite){
     }
   })
   ground.map.wrapS=ground.map.wrapT=T.RepeatWrapping
+  fitSlopes(scene,space,g,season,lite,ground)
   const mesh=new T.Mesh(g,ground);mesh.name="terrain";mesh.receiveShadow=true;scene.add(mesh)
   if(current.key==='nan')return lakeSurface(scene,g,season,attr)
   if(current.key==='lake'||xiane){
@@ -229,6 +231,7 @@ function roads(scene,space){
   const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt
   const cement=(current.key==='song'||current.key==='xiong')?new T.MeshLambertMaterial({map:cementTexture(),vertexColors:true,side:T.DoubleSide}):null
   if(cement){cement.userData.asphalt=true;tiles.cement=cement}
+  const verge=col([0x808b47,0x676e3d,0x8d7949,0xd4ddd9][season]),soil=col(season===3?0xc2c2b6:0x89765a)
   const crossing=m=>current.bridge?onSpan(m):current.key==='arrow'?m>=9480&&m<9500:xiane?m>=7168&&m<7196:onHuangsha()&&(m<68||m>=9778&&m<9824)
   const masonry=vc()
   masonry.map=canvasMap(512,256,(c,w,h)=>{
@@ -244,6 +247,7 @@ function roads(scene,space){
   for(let start=0;start<n-1;start+=80){
     const group=new T.Group();scene.add(group)
     space.houses?.(tiles.length,group)
+    space.drawSlopes?.(tiles.length,group)
     const slabs=new Batch(),road=new Batch(),marks=new Batch(),rail=new Batch(),signs=new Batch(),wallFace=new Batch()
     for(let i=start;i<Math.min(start+80,n-1);i++){
       let p=points[i],q=points[i+1]
@@ -345,8 +349,10 @@ function roads(scene,space){
         }
       }
       for(const side of [-1,1]){
+        if(current.key==='xiong'&&i*2>=length-50)continue
         if(!rural&&!mouth)ribbon(marks,(hw-.3)*side,(hw-(xiane?.21:.168))*side,.014,.014,white)
-        if(rural)ribbon(marks,hw*side,(hw+.83)*side,0,-.06,col(0x95876c))
+        if(rural&&mouth&&space.gates.has(i*2+(side>0)))ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(0xe5e7ee))
+        else if(rural)ribbon(marks,hw*side,(hw+.83)*side,0,-.06,col(0x95876c))
         else ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(mouth&&space.gates.has(i*2+(side>0))?0xe5e7ee:0xffe4be))
         if(!rural&&!mouth&&i%5===0){
           const u=(hw-.095)*side
@@ -361,24 +367,46 @@ function roads(scene,space){
           if(i%3===0)drain(marks,p,hw,side,false)
           continue
         }
-        ribbon(marks,(hw+.82)*side,(hw+.95)*side,-.054,-.95,col(0x776551))
+        if(ring)ribbon(marks,(hw+.82)*side,(hw+.95)*side,-.054,-.95,col(0x776551))
+        else if(!onHuangsha()||i*2<fork-44||i*2>=fork+68){
+          const edge=(p,w,j)=>{
+            const v=.93+.16*Math.sin(j*.51+side)+.11*Math.sin(j*1.73)
+            return offset(p,(w+.83+v)*side,-.54-.19*v)
+          }
+          const A=offset(p,(hw+.83)*side,-.06),B=offset(q,(hw+dw+.83)*side,-.06)
+          const C=edge(q,hw+dw,i+1),D=edge(p,hw,i)
+          marks.fade(A,B,C,D,soil,verge)
+          if(current.bridge?.some(([a,b])=>2*i>a-21&&2*i<b+21)){
+            marks.quad(D,C,[C[0],C[1]-6,C[2]],[D[0],D[1]-6,D[2]],soil)
+          }
+        }
         const u=(hw+.49)*side
         const wall=!ring&&p.side*side>.265
         if(wall){
           outcrop(rail,i,side,hw,season===3)
-          const top=(4.58-inset)*side,back=(5.75-inset)*side,lip=(4.44-inset)*side
-          wallFace.quad(offset(p,u,-.16),offset(q,u,-.16),offset(q,top,1.53),offset(p,top,1.53),col(0x948e85),i*.5,0,(i+1)*.5,1)
-          ribbon(rail,top,back,1.53,-.5,col(0x887966))
-          ribbon(rail,lip,lip,1.45,1.58,col(0xadaba2))
-          ribbon(rail,lip,lip+.35*side,1.58,1.58,col(0xb6b2a9))
+          // Step down into the next guardrail over three sections, keeping
+          // the cap, backfill and masonry on the same shared cross sections.
+          const wallAt=j=>points[j]?.side*side>.265&&!space.gates.has(j*2+(side>0))
+          const height=j=>{
+            for(let k=0;k<3;k++)if(!wallAt(j-1-k)||!wallAt(j+k))return .75+.27*k
+            return 1.58
+          }
+          const section=(p,w,h)=>{
+            const v=(x,y)=>offset(p,side*(w+x),y)
+            return [v(.49,-.16),v(.98,h-.05),v(.84,h-.13),v(.84,h),v(1.19,h),v(2.25,-.57)]
+          }
+          const h=height(i),k=height(i+1)
+          const A=section(p,hw,h),B=section(q,hw+dw,k)
+          wallFace.quad(A[0],B[0],B[1],A[1],col(0x948e85),i*.5,0,(i+1)*.5,1)
+          rail.fade(A[4],B[4],B[5],A[5],soil,verge)
+          rail.quad(A[2],B[2],B[3],A[3],col(0xadaba2))
+          rail.quad(A[3],B[3],B[4],A[4],col(0xb6b2a9))
           ribbon(rail,hw*side,u,-.002,-.025,col(0x787970))
           ribbon(rail,u,u+side*.085,.045,.185,steel)
-          if(i%4===0)drain(marks,p,hw,side)
-          if(i%8===0)cube(rail,p,u+side*.247,.92,.14,.16,.24,white)
-          for(const [end,neighbor] of [[p,points[i-1]],[q,points[i+1]]]){
-            if(!neighbor||neighbor.side*side<=.265)
-              rail.quad(offset(end,u,-.16),offset(end,lip,1.58),offset(end,lip+.35*side,1.58),offset(end,back,-.5),col(0x857b67))
-          }
+          if(i%4===0)drain(marks,p,hw,side,false)
+          if(i%8===0&&h>1.2)cube(rail,p,u+side*.247,.92,.14,.16,.24,white)
+          for(const end of [A,B])if(end===A?!wallAt(i-1):!wallAt(i+1))
+            rail.quad(end[0],end[3],end[4],end[5],col(0x857b67))
         }else{
           // Double-wave rolled steel with a folded upper lip.
           const fold=u-.073*side
@@ -504,6 +532,7 @@ function forest(scene,space,grade,lite){
     if(lite&&(d>510||d>80&&i%12===0||d>29&&i%28===0))continue
     if(space.occupied(x,z)||space.cultivated(x,z)||ring&&riverDistance(x,z)<51||onHuangsha()&&d<12&&z>3240)continue
     const bio=space.region,cover=bio?.patch(x,z)??0
+    if(bio?.scree&&bio.scree(x,z)>.19)continue
     if(cover>.08&&!bio.fields&&d>35||cover>.18&&Math.abs(Math.sin(x*38.124+z*7.13))<.44)continue
     const ground=grade(x,z,y)
     if(ground<y-1.2)continue
@@ -525,9 +554,9 @@ function forest(scene,space,grade,lite){
       else if(v>(lite?.67:.18))tile.buckets[3].push([x+.55,y-.04,z-.73,1.31+1.6*v,z,colors[3+Math.floor(v*6)]])
     }
   }
-  for(const [x,y,z,k] of space.banks||[]){
+  for(const [x,y,z,k,h] of space.banks||[]){
     const scale=.52+Math.abs(Math.sin(7*x+z))*.77
-    section(x,z).buckets[k].push([x,y-.1,z,scale,z, k===4?col(0x817a69):colors[3+Math.floor(scale*3)]])
+    section(x,z).buckets[k].push([x,y-.1,z,h??scale,z, k===4?col(0x817a69):colors[3+Math.floor(scale*3)]])
   }
   for(const [x,y,z] of space.canopy||[]){
     const t=section(x,z)
@@ -550,7 +579,7 @@ function forest(scene,space,grade,lite){
       }
       continue
     }
-    if(xiane&&j*2>length-220)continue
+    if(xiane&&j*2>length-220||current.key==='xiong'&&j*2>=length-54)continue
     for(const side of [-1,1])for(let t=0;t<(lite?1:2);t++){
       const [x,y,z]=offset(p,side*(widthAt(j*2)+1.23+rnd()*.55),-.29)
       if(space.occupied(x,z)||space.cultivated(x,z)||space.gates.has(j*2+(side>0)))continue
@@ -718,14 +747,14 @@ function homes(scene,space,driving){
 }
 function details(scene,tiles){
   const mat=vc(),posts=new Batch()
-  const labels=current.title?destinationBoards():current.key==='song'?[[56,1,'黄沙桥','HUANGSHA'],[1830,1,'黄沙岭','S307'],[5500,1,'黄沙岭','垭口'],[fork-20,1,'戴云山','左转上山'],[fork+72,-1,'黄沙桥','右转下山'],[fork+715,1,'林区窄路','减速慢行'],[length-264,1,'电视塔','松朵峰'],[length-74,-1,'黄沙岭','下山慢行']]:
+  const labels=current.title?destinationBoards():current.key==='song'?[[56,1,'黄沙桥','HUANGSHA'],[1830,1,'黄沙岭','S307'],[fork-112,1,'黄沙岭','垭口'],[fork-20,1,'戴云山','左转上山'],[fork+72,-1,'黄沙桥','右转下山'],[fork+715,1,'林区窄路','减速慢行'],[length-264,1,'电视塔','松朵峰'],[length-74,-1,'黄沙岭','下山慢行']]:
   current.key==='ma'?[[65,1,'麻街岭','老 G312'],[peak-205,1,'麻街岭','连续弯道'],[length-286,1,'麻街镇','减速慢行'],[length-62,-1,'麻街岭','老 G312']]:
   current.key==='arrow'?[[58,1,'高耀镇','G344'],[4470,1,'箭杆岭','铁锁关'],[9180,1,'连续弯道','减速慢行'],[peak-210,1,'铁锁关','箭杆岭'],[length-68,-1,'高耀镇','G344']]:
   xiane?[[55,1,'仙娥湖','水库坝底'],[188,1,'急弯上坡','减速慢行'],[679,1,'二龙山水库','仙娥湖'],[808,-1,'坝底','连续下坡'],[1800,1,'村庄','减速慢行'],[3450,-1,'村庄','减速慢行'],[4900,1,'连续弯道','减速慢行'],[5310,-1,'连续弯道','减速慢行'],[7130,1,'黄沙岭底','前方路口'],[length-67,-1,'仙娥湖','沿湖路']]:
   ring?[[68,1,'北环路','G312'],[325,1,'丹江','一号大桥'],[4360,1,'西施坡','隧道'],[5170,-1,'西施坡','隧道'],[6830,-1,'北环路','G312']]:
   current.key==='qin'?[[80,1,'小商塬','S101'],[3290,1,'黑龙口','HEILONGKOU'],[11100,1,'上坡急弯','减速慢行'],[15670,1,'连续弯道','减速慢行'],[length-70,-1,'秦岭头','S101'],[length-470,1,'秦岭头','分水岭'],[12670,-1,'下坡急弯','减速慢行']]:
   [[56,1,'黄沙桥','HUANGSHA'],[1830,1,'黄沙岭','S307'],[3660,1,'连续弯道','减速慢行'],
-   [5500,1,'黄沙岭','垭口'],[fork-20,1,'二龙山水库','靠右下坡'],[5730,-1,'黄沙岭','垭口'],[5790,1,'急弯下坡','注意减速'],[6930,-1,'急弯陡坡','注意减速'],
+   [fork-112,1,'黄沙岭','垭口'],[fork-28,1,'二龙山水库','沿主路'],[5730,-1,'黄沙岭','垭口'],[5790,1,'急弯下坡','注意减速'],[6930,-1,'急弯陡坡','注意减速'],
    [8410,1,'岭底','LINGDI'],[9890,-1,'连续弯道','减速慢行'],[10430,1,'二龙山水库','仙娥湖'],[10985,-1,'仙娥湖','二龙山水库']]
   const signs=[]
   for(const [m,d,label,cap] of labels){
@@ -781,7 +810,7 @@ export function world(scene,settings={},stage){
   villages(scene,season,space)
   endings(scene,space,driving)
   waterways(scene)
-  if(current.streams)valleys(scene,season)
+  if(current.streams)valleys(scene,season,space,settings.quality===0)
   const beforeCity=seed
   homes(scene,space,driving)
   seed=beforeCity
