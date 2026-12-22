@@ -1,13 +1,18 @@
+import {region,relief,lithology,localSites} from './provinces.js'
+import {visibleRelief} from './mobile.js'
+import {inBore,onSpan,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
+import {junction,mainRoadPaint} from './junction.js'
 import {districts} from './districts.js'
 import {climate} from './weather.js'
 import * as T from 'three'
+import {parcelsAlongRoad} from './parcels.js'
 import {endings,grading,waterways,riverDistance} from './site.js'
-import {widthAt,clamp,mix,at,points,offset,n,current,length,peak} from './track.js'
+import {widthAt,onHuangsha,onConcrete,fork,clamp,mix,at,points,offset,n,current,length,peak} from './track.js'
 import {canvasMap} from './car.js'
 import {Batch,cube,vc,col,vertex} from './geometry.js'
 import {clearings,streetBlocks,villages} from './villages.js'
-import {landmarks,reservoirWorks} from './landmarks.js'
-import {drain,joint,outcrop,parapet,warnings} from './roadside.js'
+import {landmarks,reservoirWorks,summit} from './landmarks.js'
+import {isCulvert,headwall,drain,joint,outcrop,parapet,warnings} from './roadside.js'
 import {reservoirSurface,shoreline} from './reservoir.js'
 import lakeLand from './data/lake/land.bin'
 import lakeTri from './data/lake/tri.bin'
@@ -46,7 +51,7 @@ const tau=2*Math.PI
 let seed=83294
 export const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
 const pick=arr=>arr[Math.floor(rnd()*arr.length)]
-const attr=(a,k)=>new T.Float32BufferAttribute(a,k)
+const attr=(a,k)=>a instanceof Float32Array?new T.BufferAttribute(a,k):new T.Float32BufferAttribute(a,k)
 export function atmosphere(scene){
   const sun=new T.DirectionalLight([0xffefd4,0xfff6e2,0xffe1b1,0xf4f9ff][season],season===3?1.8:2.44)
   sun.position.set(-37,51,21)
@@ -93,29 +98,35 @@ export function atmosphere(scene){
 }
 
 const patch=(x,z)=>Math.sin(x*.017+z*.009)+Math.sin(z*.031+x*.021)+Math.sin(x*.046-z*.025)*.58+Math.sin(z*.121+x*.083)*.35
-function terrain(scene,grade){
-  const [land,tri]=fields[current.key]
+function terrain(scene,grade,space,lite){
+  const [land,tri]=current.terrain??fields[current.key]
   const palette=plants[season].slice(2).map(col)
   const a=new Int16Array(land.buffer,land.byteOffset,land.length/2)
-  const g=new T.BufferGeometry(),pos=[],colors=[],uv=[]
+  const count=a.length/4
+  const g=new T.BufferGeometry(),pos=new Float32Array(count*3),colors=new Float32Array(count*3),uv=new Float32Array(count*2)
+  const earth=col(0x41533e),snow=col(0xe4edf4),sand=col(0x947960),grass=col([0x7a8836,0x586436,0x907443,0xd9e2e9][season])
+  const scratch=new T.Color(),shape=relief(space.region)
   for(let i=0;i<a.length;i+=4){
-    const x=a[i]*.25,z=a[i+1]*.25,y=grade(x,z,a[i+2]*.05),d=a[i+3]*.1
-    pos.push(x,y,z)
-    uv.push(x/26,z/26)
+    const x=a[i]*.25,z=a[i+1]*.25,d=a[i+3]*.1,h=a[i+2]*.05
+    const y=grade(x,z,shape?shape(x,z,h,d):h)
+    const j=i/4*3
+    pos[j]=x;pos[j+1]=y;pos[j+2]=z
+    uv[i/2]=x/26;uv[i/2+1]=z/26
     const v=patch(x,z)+rnd()*1.2-.6
-    const c=palette[clamp(Math.round(4.4+v*1.4),0,7)].clone()
-    c.lerp(col(0x41533e),clamp((d-90)/510,.09,.88)).multiplyScalar(.67+rnd()*.39)
-    if(d<15)c.lerp(col(d<6?0x947960:[0x7a8836,0x586436,0x907443,0xd9e2e9][season]),clamp((16-d)*.085,0,1))
-    if(season===3)c.lerp(col(0xe4edf4),clamp(.91-d*.00058,.38,.95))
+    const c=scratch.copy(palette[clamp(Math.round(4.4+v*1.4),0,7)])
+    c.lerp(earth,clamp((d-90)/510,.09,.88)).multiplyScalar(.67+rnd()*.39)
+    if(d<15)c.lerp(d<6?sand:grass,clamp((16-d)*.085,0,1))
+    if(season===3)c.lerp(snow,clamp(.91-d*.00058,.38,.95))
     if(ring&&d<16)c.set(0x747570)
     if(xiane&&y< -36&&y> -42&&d>5)c.lerp(col(0x9d9273),.75)
-    colors.push(c.r,c.g,c.b)
+    colors[j]=c.r;colors[j+1]=c.g;colors[j+2]=c.b
   }
   g.setAttribute('position',attr(pos,3));g.setAttribute('color',attr(colors,3))
   const U=a.length/4>=65536?Uint32Array:Uint16Array
   const idx=new U(tri.buffer,tri.byteOffset,tri.byteLength/U.BYTES_PER_ELEMENT)
   g.setIndex(new T.BufferAttribute(idx,1));g.computeVertexNormals()
   g.setAttribute('uv',attr(uv,2))
+  lithology(g,a,space.region,season)
   const ground=vc()
   let state=1781
   const rand=()=>((state=Math.imul(state,16807)>>>0)/4294967296)
@@ -129,6 +140,7 @@ function terrain(scene,grade){
   })
   ground.map.wrapS=ground.map.wrapT=T.RepeatWrapping
   const mesh=new T.Mesh(g,ground);mesh.name="terrain";mesh.receiveShadow=true;scene.add(mesh)
+  if(current.key==='nan')return lakeSurface(scene,g,season,attr)
   if(current.key==='lake'||xiane){
     shoreline(scene,g,season,xiane)
     const surface=reservoirSurface(g,season),water=surface.material
@@ -171,6 +183,35 @@ function asphaltTexture(){
   })
   tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=8;return tx
 }
+// Cast-in-place cement slabs with broom texture, gravel and expansion joints.
+// A separate material keeps lane paint and the blacktop wheel ruts off this road.
+function cementTexture(){
+  const tx=canvasMap(512,1024,(c,w,h)=>{
+    let seed=1329
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+    const data=c.createImageData(w,h)
+    for(let y=0;y<h;y++){
+      const band=(random()-.5)*5+2.6*Math.sin(y*.84)
+      for(let x=0;x<w;x++){
+        const i=4*(y*w+x),u=x/w
+        const wear=9*Math.exp(-((Math.abs(u-.5)-.18)**2)/.003)
+        const base=168+band+(random()-.5)*25-wear-18*Math.pow(Math.abs(2*u-1),7)+2*Math.sin(x*.034+y*.018)
+        data.data.set([base+4,base+2,base-5,255],i)
+      }
+    }
+    c.putImageData(data,0,0)
+    for(let i=0;i<1800;i++){
+      c.fillStyle=i%3?'#726a5b40':'#fffce962'
+      c.fillRect(random()*w,random()*h,random()*2.6+1,random()*1.5+.6)
+    }
+    for(let y=0;y<h;y+=512){
+      c.fillStyle='#49463e9a';c.fillRect(0,y,w,2)
+      c.fillStyle='#fff9e280';c.fillRect(0,y+2,w,1)
+    }
+  })
+  tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=4
+  return tx
+}
 function roads(scene,space){
   const asphalt=new T.MeshLambertMaterial({map:asphaltTexture(),vertexColors:true,side:T.DoubleSide})
   asphalt.userData.asphalt=true
@@ -186,7 +227,9 @@ function roads(scene,space){
   })
   const chevrons=new T.MeshLambertMaterial({map:signTex,side:T.DoubleSide})
   const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt
-  const crossing=m=>xiane?m>=7168&&m<7196:current.key==='lake'&&(m<68||m>=9778&&m<9824)
+  const cement=(current.key==='song'||current.key==='xiong')?new T.MeshLambertMaterial({map:cementTexture(),vertexColors:true,side:T.DoubleSide}):null
+  if(cement){cement.userData.asphalt=true;tiles.cement=cement}
+  const crossing=m=>current.bridge?onSpan(m):current.key==='arrow'?m>=9480&&m<9500:xiane?m>=7168&&m<7196:onHuangsha()&&(m<68||m>=9778&&m<9824)
   const masonry=vc()
   masonry.map=canvasMap(512,256,(c,w,h)=>{
     c.fillStyle='#837d73';c.fillRect(0,0,w,h)
@@ -201,7 +244,7 @@ function roads(scene,space){
   for(let start=0;start<n-1;start+=80){
     const group=new T.Group();scene.add(group)
     space.houses?.(tiles.length,group)
-    const road=new Batch(),marks=new Batch(),rail=new Batch(),signs=new Batch(),wallFace=new Batch()
+    const slabs=new Batch(),road=new Batch(),marks=new Batch(),rail=new Batch(),signs=new Batch(),wallFace=new Batch()
     for(let i=start;i<Math.min(start+80,n-1);i++){
       let p=points[i],q=points[i+1]
       const hw=widthAt(2*i),inset=3.6-hw,dw=widthAt(2*i+2)-hw
@@ -214,18 +257,22 @@ function roads(scene,space){
           layer.quad(e,f,c,d,color,0,(i+.5)/5,1,(i+1)/5)
         }else layer.quad(a,b,c,d,color,0,i/5,1,(i+1)/5)
       }
-      const bore=ring&&tunnel(i*2),span=ring&&onBridge(i*2)
-      ribbon(road,-hw,hw,0,0,xiane?col(0xfff6e7).multiplyScalar(i%8<4?1.48:1.54):col(bore?0xb9bac2:0xe5e7ee))
-      const town=current.key==='lake'&&i<225
-      const small=crossing(2*i)
+      const bore=ring?tunnel(i*2):inBore(i*2),span=ring&&onBridge(i*2)
+      const rural=onConcrete(i*2),mouth=onHuangsha()&&i*2>=fork-8&&i*2<fork+24
+      if(rural)ribbon(slabs,-hw,hw,0,0,col([0xf9f9f8,0xf1f1ed,0xf5f5f3,0xfffdf8][Math.floor(i/2.5)%4]))
+      else ribbon(road,-hw,hw,0,0,xiane?col(0xfff6e7).multiplyScalar(i%8<4?1.48:1.54):col(bore?0xb9bac2:0xe5e7ee))
+      const town=onHuangsha()&&i<225
+      const small=crossing(2*i),culvert=isCulvert(i*2)
+      if(bore&&!ring)gallery(rail,p,q,i*2,season)
+      if(culvert)headwall(rail,ribbon,p,2*i,hw)
       if(town&&hw>5.45&&i%5<3)for(const side of [-1,1]){
         ribbon(marks,side*3.42,side*3.54,.02,.02,white)
       }
-      if(small)parapet(ribbon,rail,p,hw,i,town)
+      if(small)parapet(ribbon,rail,p,hw,i,town,current.key==='arrow')
       if(small!==crossing(2*i-2)||small&&i%14===0||ring&&span!==onBridge(2*i-2))joint(marks,p,hw)
       if(xiane){
         if(i%2===0)cube(marks,p,0,.004,hw*2,.004,.027,col(0x655f57))
-      }else if(town||i%6<3||Math.abs(p.bend)>.012)ribbon(marks,-.072,.072,.013,.013,ring?white:yellow)
+      }else if(!rural&&!mouth&&(town||i%6<3||Math.abs(p.bend)>.012))ribbon(marks,-.072,.072,.013,.013,ring?white:yellow)
       if(ring){
         const s=driving,u=-8.53*s
         // Seal the deck beneath the centre barrier between the two bores.
@@ -282,7 +329,7 @@ function roads(scene,space){
           }
         }
       }
-      if((ring&&!bore||current.key==='lake'&&i<480)&&i%16===0){
+      if((ring&&!bore||onHuangsha()&&i<480)&&i%16===0){
         for(const side of [-1,1]){
           if(ring&&side>0&&space.gates.has(2*i+1))continue
           const u=side*(ring&&side!==driving?12.8:hw+.89)
@@ -298,13 +345,14 @@ function roads(scene,space){
         }
       }
       for(const side of [-1,1]){
-        ribbon(marks,(hw-.3)*side,(hw-(xiane?.21:.168))*side,.014,.014,white)
-        ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(0xffe4be))
-        if(i%5===0){
+        if(!rural&&!mouth)ribbon(marks,(hw-.3)*side,(hw-(xiane?.21:.168))*side,.014,.014,white)
+        if(rural)ribbon(marks,hw*side,(hw+.83)*side,0,-.06,col(0x95876c))
+        else ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(mouth&&space.gates.has(i*2+(side>0))?0xe5e7ee:0xffe4be))
+        if(!rural&&!mouth&&i%5===0){
           const u=(hw-.095)*side
           cube(rail,p,u,.013,.105,.027,.137,ring&&side!==driving?yellow:white)
         }
-        if(space.gates.has(i*2+(side>0))||bore||small||ring&&side!==driving)continue
+        if(space.gates.has(i*2+(side>0))||bore||small||culvert||ring&&side!==driving)continue
         if(town){
           const x=side*(hw+.53),end=side*(hw+5.1)
           ribbon(rail,x,x,-.1,.15,zinc)
@@ -356,11 +404,14 @@ function roads(scene,space){
         }
       }
     }
+    if(onHuangsha()&&start*2<=fork-8&&(start+80)*2>=fork+24)mainRoadPaint(road,space.apron,marks,white,yellow)
     if(wallFace.pos.length)wallFace.draw(group,masonry,true)
+    if(slabs.pos.length)slabs.draw(group,cement)
     road.draw(group,asphalt);marks.draw(group,plain);rail.draw(group,plain,true)
     if(signs.pos.length)signs.draw(group,chevrons,true)
     tiles.push({p:points[Math.min(n-1,start+40)],group})
   }
+  if(space.apron)space.apron.draw(scene,asphalt).name='junction pavement'
   tiles.signTex=signTex
   return tiles
 }
@@ -381,7 +432,7 @@ function model(parts){
   geo.computeVertexNormals();return geo
 }
 function forest(scene,space,grade,lite){
-  const trees=fields[current.key][2],winter=season===3
+  const trees=(current.terrain??fields[current.key])[2],winter=season===3
   const data=new Int16Array(trees.buffer,trees.byteOffset,trees.length/2)
   const trunk=[new T.CylinderGeometry(.014,.031,.64,5),0,.18,0,1,1,1,col(0x574437)]
   let oak=[trunk],pine=[trunk],brush=[]
@@ -450,23 +501,33 @@ function forest(scene,space,grade,lite){
   }
   for(let i=0;i<data.length;i+=4){
     let x=data[i]*.25,z=data[i+1]*.25,y=data[i+2]*.05,d=data[i+3]*.1
-    if(space.occupied(x,z)||ring&&riverDistance(x,z)<51||current.key==='lake'&&d<12&&z>3240)continue
+    if(lite&&(d>510||d>80&&i%12===0||d>29&&i%28===0))continue
+    if(space.occupied(x,z)||space.cultivated(x,z)||ring&&riverDistance(x,z)<51||onHuangsha()&&d<12&&z>3240)continue
+    const bio=space.region,cover=bio?.patch(x,z)??0
+    if(cover>.08&&!bio.fields&&d>35||cover>.18&&Math.abs(Math.sin(x*38.124+z*7.13))<.44)continue
     const ground=grade(x,z,y)
     if(ground<y-1.2)continue
     y=ground
     const tile=section(x,z)
     const idx=clamp(Math.floor(5.1+patch(x,z)*2.25+(rnd()-.5)*5),0,10)
-    const conifer=idx>=8||rnd()<(current.key==='song'?.64:clamp(.07+(y-70)/1420,.035,.48))
+    const conifer=idx>=8||rnd()<(bio?clamp(bio.pine+(y-410)/2650,.035,.62):current.key==='song'&&z<0?.64:clamp(.07+(y-70)/1420,.035,.48))
     const poplar=!conifer&&y<48&&idx%3===0
-    const h=(conifer?6+rnd()*8:poplar?7+rnd()*6:4+rnd()*6)*clamp(.6+d*.005,.77,1.81)
+    const h=(bio?.height??1)*(conifer?6+rnd()*8:poplar?7+rnd()*6:4+rnd()*6)*clamp(.6+d*.005,.77,1.81)
     const shade=season===0&&(y>215||idx<2&&x%5<2)?Math.max(2,idx):idx
     const color=(conifer?colors[8+Math.floor(rnd()*3)]:colors[shade]).clone().multiplyScalar(.72+rnd()*.56)
+    if(bio&&!winter)color.lerp(bio.tint,season===2?.065:.14)
     tile.buckets[poplar?5:+conifer].push([x,y,z,h,rnd()*tau,color])
-    if(d<52){
+    if(bio?.key==='niu'&&d<20&&idx%4===0)tile.buckets[5].push([x+.65,y-.32,z,5.4+idx*.5,x,colors[season===2?3:5]])
+    if(d<(lite?30:52)){
       const v=Math.abs(Math.sin(x*10+z*2.84))
-      if(v<.32)tile.buckets[4].push([x,y,z,1.03+4.25*v,x,col(0x80766b)])
-      if(v>.18)tile.buckets[3].push([x+.55,y-.04,z-.73,1.31+1.6*v,z,colors[3+Math.floor(v*6)]])
+      if(v<(lite?.14:.32))tile.buckets[4].push([x,y,z,1.03+4.25*v,x,col(0x80766b)])
+      if(current.key==='mu'&&season===0&&v<.64)tile.buckets[3].push([x,y,z,1.33+v,z,col(v<.22?0xc95565:0xeb9dab)])
+      else if(v>(lite?.67:.18))tile.buckets[3].push([x+.55,y-.04,z-.73,1.31+1.6*v,z,colors[3+Math.floor(v*6)]])
     }
+  }
+  for(const [x,y,z,k] of space.banks||[]){
+    const scale=.52+Math.abs(Math.sin(7*x+z))*.77
+    section(x,z).buckets[k].push([x,y-.1,z,scale,z, k===4?col(0x817a69):colors[3+Math.floor(scale*3)]])
   }
   for(const [x,y,z] of space.canopy||[]){
     const t=section(x,z)
@@ -475,12 +536,13 @@ function forest(scene,space,grade,lite){
   }
   for(let j=0;j<n;j++){
     let p=points[j]
-    if(ring||current.key==='lake'&&j<225){
+    if(ring||onHuangsha()&&j<225){
       const street=ring?!onBridge(j*2)&&!tunnel(j*2):j>36
       if(j%7===0&&street)for(const side of [-1,1]){
         if(ring&&side>0&&space.gates.has(2*j+1))continue
         const u=side*(ring?(side===driving?6.6:14.2):widthAt(j*2)+2.69)
         const [x,y,z]=offset(p,u,ring?-.29:.14)
+        if(space.occupied(x,z))continue
         const tile=section(x,z)
         const shade=col([0x9ccc4b,0x6a9337,0xffbd19,0xbdb4a2][season]).multiplyScalar(.75+rnd()*.43)
         tile.buckets[6].push([x,y,z,(ring?7.6:5.9)+rnd()*1.6,j,shade])
@@ -489,9 +551,9 @@ function forest(scene,space,grade,lite){
       continue
     }
     if(xiane&&j*2>length-220)continue
-    for(const side of [-1,1])for(let t=0;t<2;t++){
-      const [x,y,z]=offset(p,side*(current.halfWidth+1.23+rnd()*.55),-.29)
-      if(space.occupied(x,z)||space.gates.has(j*2+(side>0)))continue
+    for(const side of [-1,1])for(let t=0;t<(lite?1:2);t++){
+      const [x,y,z]=offset(p,side*(widthAt(j*2)+1.23+rnd()*.55),-.29)
+      if(space.occupied(x,z)||space.cultivated(x,z)||space.gates.has(j*2+(side>0)))continue
       let tile=sections.get(Math.floor(x/size)+Math.floor(z/size)*1000)
       if(tile){
         // Use one distance along the tangent, so brush never drifts across the shoulder.
@@ -564,7 +626,7 @@ function dam(scene,water){
 }
 function homes(scene,space,driving){
   if(xiane)return
-  if(!ring&&current.key!=='lake')return
+  if(!ring&&!onHuangsha())return
   const materials=[0,1,2,3].map(style=>{
   const facade=canvasMap(384,768,(c,w,h)=>{
     c.fillStyle=['#ddd8cc','#e5c19e','#b0bfc3','#eeded1'][style];c.fillRect(0,0,w,h)
@@ -656,14 +718,14 @@ function homes(scene,space,driving){
 }
 function details(scene,tiles){
   const mat=vc(),posts=new Batch()
-  const labels=current.key==='song'?[[64,1,'戴云山','松朵峰'],[715,1,'林区窄路','减速慢行'],[length-264,1,'电视塔','松朵峰'],[length-74,-1,'黄沙岭','下山慢行']]:
+  const labels=current.title?destinationBoards():current.key==='song'?[[56,1,'黄沙桥','HUANGSHA'],[1830,1,'黄沙岭','S307'],[5500,1,'黄沙岭','垭口'],[fork-20,1,'戴云山','左转上山'],[fork+72,-1,'黄沙桥','右转下山'],[fork+715,1,'林区窄路','减速慢行'],[length-264,1,'电视塔','松朵峰'],[length-74,-1,'黄沙岭','下山慢行']]:
   current.key==='ma'?[[65,1,'麻街岭','老 G312'],[peak-205,1,'麻街岭','连续弯道'],[length-286,1,'麻街镇','减速慢行'],[length-62,-1,'麻街岭','老 G312']]:
   current.key==='arrow'?[[58,1,'高耀镇','G344'],[4470,1,'箭杆岭','铁锁关'],[9180,1,'连续弯道','减速慢行'],[peak-210,1,'铁锁关','箭杆岭'],[length-68,-1,'高耀镇','G344']]:
   xiane?[[55,1,'仙娥湖','水库坝底'],[188,1,'急弯上坡','减速慢行'],[679,1,'二龙山水库','仙娥湖'],[808,-1,'坝底','连续下坡'],[1800,1,'村庄','减速慢行'],[3450,-1,'村庄','减速慢行'],[4900,1,'连续弯道','减速慢行'],[5310,-1,'连续弯道','减速慢行'],[7130,1,'黄沙岭底','前方路口'],[length-67,-1,'仙娥湖','沿湖路']]:
   ring?[[68,1,'北环路','G312'],[325,1,'丹江','一号大桥'],[4360,1,'西施坡','隧道'],[5170,-1,'西施坡','隧道'],[6830,-1,'北环路','G312']]:
   current.key==='qin'?[[80,1,'小商塬','S101'],[3290,1,'黑龙口','HEILONGKOU'],[11100,1,'上坡急弯','减速慢行'],[15670,1,'连续弯道','减速慢行'],[length-70,-1,'秦岭头','S101'],[length-470,1,'秦岭头','分水岭'],[12670,-1,'下坡急弯','减速慢行']]:
   [[56,1,'黄沙桥','HUANGSHA'],[1830,1,'黄沙岭','S307'],[3660,1,'连续弯道','减速慢行'],
-   [5500,1,'黄沙岭','垭口'],[5730,-1,'黄沙岭','垭口'],[5790,1,'急弯下坡','注意减速'],[6930,-1,'急弯陡坡','注意减速'],
+   [5500,1,'黄沙岭','垭口'],[fork-20,1,'二龙山水库','靠右下坡'],[5730,-1,'黄沙岭','垭口'],[5790,1,'急弯下坡','注意减速'],[6930,-1,'急弯陡坡','注意减速'],
    [8410,1,'岭底','LINGDI'],[9890,-1,'连续弯道','减速慢行'],[10430,1,'二龙山水库','仙娥湖'],[10985,-1,'仙娥湖','二龙山水库']]
   const signs=[]
   for(const [m,d,label,cap] of labels){
@@ -700,9 +762,9 @@ function details(scene,tiles){
     const layer=new Batch()
     for(let j=0;j<[150,42,550,340][season];j++){
       const m=i*160+rnd()*160
-      if(m>length||ring&&tunnel(m))continue
+      if(m>length||ring&&tunnel(m)||inBore(m))continue
       const p=at(m)
-      const lane=(rnd()<.5?-1:1)*(current.halfWidth+.38-Math.pow(rnd(),3)*(season===3?.55:current.halfWidth+.14))
+      const lane=(rnd()<.5?-1:1)*(widthAt(m)+.38-Math.pow(rnd(),3)*(season===3?.55:widthAt(m)+.14))
       const [x,y,z]=offset(p,lane,.019),r=.018+rnd()*.046
       const angle=rnd()*tau,s=Math.sin(angle)*r,c=Math.cos(angle)*r
       layer.quad([x-c*.7,y,z-s*.7],[x+s,y+.011,z-c],[x+c*.59,y,z+s*.59],[x-s,y+.004,z+c],pick(leaves))
@@ -715,25 +777,35 @@ export function world(scene,settings={},stage){
   seed=83294;season=settings.season??2;ring=current.key==='ring';xiane=current.key==='xiane';driving=stage.dir
   const {sun,sky}=atmosphere(scene)
   const space=clearings()
+  space.region=region()
   villages(scene,season,space)
   endings(scene,space,driving)
   waterways(scene)
+  if(current.streams)valleys(scene,season)
   const beforeCity=seed
   homes(scene,space,driving)
   seed=beforeCity
+  summit(scene,season,space)
+  junction(scene,space)
+  localSites(scene,space,season)
   const grade=grading(space,driving)
-  const water=terrain(scene,grade),tiles=roads(scene,space)
+  const lite=settings.quality===0
+  const water=terrain(scene,grade,space,lite),tiles=roads(scene,space)
   warnings(scene,driving)
   landmarks(scene,season,space,driving,water)
   if(xiane)dam(scene,water)
-  const lite=settings.quality===0
   sun.castShadow=!lite
-  if(lite)tiles.asphalt.map.anisotropy=2
+  if(lite){tiles.asphalt.map.anisotropy=2;if(tiles.cement)tiles.cement.map.anisotropy=1}
+  const farms=parcelsAlongRoad(scene,space,season,scene.getObjectByName('terrain').geometry,lite)
+  const cull=lite?visibleRelief(scene.getObjectByName('terrain').geometry):null
   const woods=forest(scene,space,grade,lite)
   const signs=details(scene,tiles),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
+  if(tiles.cement)tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
   return (car,cam,t,quality,gl)=>{
     sky.position.copy(cam.position);sky.material.uniforms.time.value=t
     updateSky(car,t,quality)
+    cull?.(cam)
+    farms?.(cam)
     water?.draw(gl,cam,car,t,quality)
     const {x,z}=car,y=car.road.y
     tiles.signTex.repeat.x=car.stage.dir
@@ -743,7 +815,7 @@ export function world(scene,settings={},stage){
     for(const tile of tiles)tile.group.visible=(tile.p.x-x)**2+(tile.p.z-z)**2<(quality?510:390)**2
     for(const tile of woods.values()){
       const dist=(tile.x-x)**2+(tile.z-z)**2
-      const high=tile.hi.length&&dist<(quality?171:94)**2
+      const high=tile.hi.length&&dist<(quality?171:84)**2
       tile.lo.visible=!high&&dist<(quality?865:480)**2
       for(const m of tile.hi)m.visible=!!high
     }

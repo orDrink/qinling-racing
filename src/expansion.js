@@ -1,0 +1,98 @@
+import niuroad from './data/niu/road.bin'
+import niuland from './data/niu/land.bin'
+import niutri from './data/niu/tri.bin'
+import niutrees from './data/niu/trees.bin'
+import niufields from './data/niu/fields.bin'
+import niuspans from './data/niu/spans.json'
+import niustreams from './data/niu/streams.json'
+import niusettlements from './data/niu/settlements.json'
+import muroad from './data/mu/road.bin'
+import muland from './data/mu/land.bin'
+import mutri from './data/mu/tri.bin'
+import mutrees from './data/mu/trees.bin'
+import mufields from './data/mu/fields.bin'
+import muspans from './data/mu/spans.json'
+import mustreams from './data/mu/streams.json'
+import musettlements from './data/mu/settlements.json'
+import manroad from './data/man/road.bin'
+import manland from './data/man/land.bin'
+import mantri from './data/man/tri.bin'
+import mantrees from './data/man/trees.bin'
+import manfields from './data/man/fields.bin'
+import manspans from './data/man/spans.json'
+import manstreams from './data/man/streams.json'
+import mansettlements from './data/man/settlements.json'
+import tianroad from './data/tian/road.bin'
+import tianland from './data/tian/land.bin'
+import tiantri from './data/tian/tri.bin'
+import tiantrees from './data/tian/trees.bin'
+import tianfields from './data/tian/fields.bin'
+import tianspans from './data/tian/spans.json'
+import tianstreams from './data/tian/streams.json'
+import tiansettlements from './data/tian/settlements.json'
+import nanroad from './data/nan/road.bin'
+import nanland from './data/nan/land.bin'
+import nantri from './data/nan/tri.bin'
+import nantrees from './data/nan/trees.bin'
+import nanfields from './data/nan/fields.bin'
+import nanspans from './data/nan/spans.json'
+import nanstreams from './data/nan/streams.json'
+import nansettlements from './data/nan/settlements.json'
+import luoroad from './data/luo/road.bin'
+import luoland from './data/luo/land.bin'
+import luotri from './data/luo/tri.bin'
+import luotrees from './data/luo/trees.bin'
+import luofields from './data/luo/fields.bin'
+import luospans from './data/luo/spans.json'
+import luostreams from './data/luo/streams.json'
+import luosettlements from './data/luo/settlements.json'
+import wenroad from './data/wen/road.bin'
+import wenland from './data/wen/land.bin'
+import wentri from './data/wen/tri.bin'
+import wentrees from './data/wen/trees.bin'
+import wenfields from './data/wen/fields.bin'
+import wenspans from './data/wen/spans.json'
+import wenstreams from './data/wen/streams.json'
+import wensettlements from './data/wen/settlements.json'
+import xiongroad from './data/xiong/road.bin'
+import xiongland from './data/xiong/land.bin'
+import xiongtri from './data/xiong/tri.bin'
+import xiongtrees from './data/xiong/trees.bin'
+import xiongfields from './data/xiong/fields.bin'
+import xiongspans from './data/xiong/spans.json'
+import xiongstreams from './data/xiong/streams.json'
+import xiongsettlements from './data/xiong/settlements.json'
+
+const routes=[
+ ['niu','牛背梁','G211','西坡谷口','黄花岭村附近','牛背梁 · 黄花岭','东越黄花岭','西下黄花岭',7,28,8600,
+ '取广货街与营盘间的黄花岭越岭段。穿过西坡密集回头弯，从分水岭下到乾佑河上游。'],
+ ['mu','木王山','G345','隧道北口','东侧河谷','木王森林公园 · 林谷','穿越木王山','西上木王山',7,26,5820,
+ '从北侧隧道出口沿 G345 下山，经过木王山景区入口、停车场和连续溪桥。春季林下可见杜鹃。'],
+ ['man','漫川关','G242','金钱河谷','漫川古镇西侧','漫川古镇 · 金钱河','沿河到漫川','溯金钱河',7.2,32,15110,
+ '沿甘钦线进入漫川关镇，最后一段贴着金钱河绕到古镇西侧。镇内街巷不计入赛段。'],
+ ['tian','天竺山','X212','漫川关北','天竺山景区路口附近','天竺山 · 黄漫路','北上天竺山','南返漫川关',6.6,25,22650,
+ '从漫川关北侧沿黄漫路往天竺山方向，循河谷经法官一带，终点设在景区接线附近。该段路网标注为 X212。'],
+ ['nan','南秦湖','G242','南秦水库','殿岭南坡','南秦湖 · 殿岭','南越殿岭','回南秦湖',7.2,26,790,
+ '穿过南秦水库南岸两座短隧道，沿库湾转入山谷，经松树咀翻越殿岭。'],
+ ['luo','罗敷峪','G242','罗敷南口','大敷峪上段','罗敷 · 华金公路 上','深入大敷峪','下山回罗敷',6.8,27,4180,
+ '原 S202 北段。从罗敷镇南侧进大敷峪，循罗敷河向秦岭深处爬升。下一段从同一处接续。'],
+ ['wen','文公岭','G242','大敷峪上段','黄龙铺村一带','文公岭 · 华金公路 下','翻岭到黄龙铺','北返大敷峪',6.8,27,12480,
+ '接续罗敷峪，爬上文公岭，再沿南坡发卡弯下到洛南石门镇黄龙铺矿区附近。村界终点为估计位置。'],
+ ['xiong','熊耳山','村道','金陵寺镇西北','熊耳山高处','熊耳山 · 盘山村道','攀登熊耳山','下山回村',4.8,17,4370,
+ '从金陵寺镇西北的村口进入无标线窄路，绕过坡地院落与连续折返弯。按影像估绘，林下走向、路面和终点均为近似。']
+]
+const assets={
+ niu:[niuroad,niuland,niutri,niutrees,niufields,niuspans,niustreams,niusettlements],
+ mu:[muroad,muland,mutri,mutrees,mufields,muspans,mustreams,musettlements],
+ man:[manroad,manland,mantri,mantrees,manfields,manspans,manstreams,mansettlements],
+ tian:[tianroad,tianland,tiantri,tiantrees,tianfields,tianspans,tianstreams,tiansettlements],
+ nan:[nanroad,nanland,nantri,nantrees,nanfields,nanspans,nanstreams,nansettlements],
+ luo:[luoroad,luoland,luotri,luotrees,luofields,luospans,luostreams,luosettlements],
+ wen:[wenroad,wenland,wentri,wentrees,wenfields,wenspans,wenstreams,wensettlements],
+ xiong:[xiongroad,xiongland,xiongtri,xiongtrees,xiongfields,xiongspans,xiongstreams,xiongsettlements]
+}
+export const expansion=routes.map(([key,name,ref,start,end,title,outward,inward,width,guideCeiling,photo,note])=>{
+  const [road,land,tri,trees,fields,spans,streams,settlements]=assets[key]
+  return {key,name,ref,start,end,title,outward,inward,width,guideCeiling,photo,note,
+    road,terrain:[land,tri,trees],fields,...spans,streams,...settlements}
+})

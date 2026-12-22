@@ -1,13 +1,23 @@
+import {expansion} from './expansion.js'
 import lake from './data/lake/road.bin'
 import qin from './data/qin/road.bin'
 import ring from './data/ring/road.bin'
 import xiane from './data/xiane/road.bin'
+import junction from './data/song/junction.json'
 import song from './data/song/road.bin'
 import ma from './data/ma/road.bin'
 import arrow from './data/arrow/road.bin'
 export const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)), mix=(a,b,t)=>a+(b-a)*t
 export function wrap(a){return Math.atan2(Math.sin(a),Math.cos(a))}
+export const {fork,summit:passStation}=junction
+export function onHuangsha(course=current){return course.key==='lake'||course.key==='song'}
+export function onConcrete(m,course=current){return course.key==='xiong'||course.key==='song'&&m>=fork+14}
 export function widthAt(m,course=current){
+  if(course.key==='song'){
+    const f=clamp((m-fork)/20,0,1)
+    if(m>=fork)return 3.6-1.1*f*f*(3-2*f)
+    return widthAt(m,courses[0])
+  }
   if(course.key!=='lake')return course.halfWidth
   const t=clamp((m-306)/144,0,1)
   return 7-3.4*t*t*(3-2*t)
@@ -46,16 +56,25 @@ export const courses=[
  {key:'qin',name:'老秦岭',ref:'S101',start:'小商塬',end:'秦岭头',photo:14220,...decode(qin)},
  {key:'ring',name:'北环路',ref:'G312',start:'丹江西岸',end:'东段匝道',photo:3300,...decode(ring)},
  {key:'xiane',name:'仙娥湖',ref:'沿湖路',start:'水库坝底',end:'黄沙岭底',photo:5750,guideCeiling:23,...decode(xiane,5.4)},
- {key:'song',name:'松朵峰',ref:'戴云山',start:'黄沙岭岔口',end:'电视塔',photo:3964,guideCeiling:19,...decode(song,5.0)},
+ {key:'song',name:'松朵峰',ref:'戴云山',start:'黄沙桥',end:'松朵峰电视塔',photo:song.byteLength/12-72,limitAt:m=>m>=fork?19:41,...decode(song,5.0)},
  {key:'ma',name:'麻街岭',ref:'老 G312',start:'隧道南口',end:'麻街镇',photo:2220,guideCeiling:26,...decode(ma,6.4)},
  {key:'arrow',name:'箭杆岭',ref:'G344',start:'高耀镇',end:'铁锁关东坡',photo:10400,guideCeiling:26,...decode(arrow,7)}
 ]
 export const stages=[]
-for(const [index,course] of courses.entries()){
+export const climbing=courses.find(c=>c.key==='song')
+export const huangsha=courses[0]
+const roster=[...courses,climbing]
+for(const route of expansion){
+  const course={...route,...decode(route.road,route.width)}
+  courses.push(course);roster.push(course)
+}
+// Append the combination after the original eight pairs to preserve IDs.
+for(const [index,course] of roster.entries()){
   const pairs=[[24,course.length-24,course.start,course.end]]
+  if(course===climbing&&index===courses.indexOf(climbing))pairs[0]=[passStation,course.length-24,'黄沙岭顶',course.end]
   if(!index)pairs.push([course.peak,course.length-24,'垭口',course.end])
   for(const [from,to,start,end] of pairs)for(const dir of [1,-1]){
-    const id=stages.length,name=['全程越岭','反向越岭','北坡下山','北坡爬山','老国道上山','老国道下山','北环东行','北环西行','沿湖往岭底','沿湖回坝底','松林登顶','松林下山','旧道往麻街','旧道回南口','东越铁锁关','西返高耀'][id]
+    const id=stages.length,name=['全程越岭','反向越岭','北坡下山','北坡爬山','老国道上山','老国道下山','北环东行','北环西行','沿湖往岭底','沿湖回坝底','岭顶登峰','回黄沙岭顶','旧道往麻街','旧道回南口','东越铁锁关','西返高耀','双岭连爬','双岭下山'][id]??(dir>0?course.outward:course.inward)
     stages.push({course,id,name,dir,from:dir>0?from:to,to:dir>0?to:from,len:to-from,
       route:dir>0?start+' → '+end:end+' → '+start})
   }

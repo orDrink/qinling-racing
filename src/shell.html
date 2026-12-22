@@ -51,6 +51,10 @@
     <div><button data-key="hand">漂移</button><button data-key="down">制动</button><button data-key="up">油门</button></div>
   </div>
 </section>
+<button id="flag" hidden aria-label="查看完赛成绩">
+  <span><small></small><strong>赛段完成</strong><b></b></span>
+  <em>点击查看成绩</em>
+</button>
 <div id="backdrop" hidden>
   <article role="dialog" aria-modal="true">
     <button id="close" aria-label="关闭" data-i="close"></button>
@@ -87,7 +91,7 @@
       <div id="updateStatus" class="help" role="status"></div>
       <div class="help">仅检查指定仓库的正式 Release。更新需要你的确认，单机和好友房间可独立运行。</div>
     </div>
-    <div id="stagePanel" hidden><h2>选择赛段</h2><div class="directions"><button id="outward">正向</button><button id="inward">反向</button></div><div id="routes"></div></div>
+    <div id="stagePanel" hidden><h2>选择赛段</h2><div class="directions"><button id="classic">经典 · 9</button><button id="highland">新山路 · 8</button><button id="outward">正向</button><button id="inward">反向</button></div><div id="routes"></div></div>
     <div id="cars" hidden><h2>车型与车漆</h2><div class="paints"><label>当前车漆<input id="paint" type="color"></label><div id="swatches"></div><button id="factory">原色</button></div><div id="models"></div><div class="help">在主菜单左右拖动车身可旋转查看，双击复位。个人最佳按车型、赛段和方向分别保存。</div></div>
     <div id="climate" hidden><h2>季节与天气</h2><div class="forecast"><button id="weather"></button><button id="hour"></button></div><div id="seasons"></div><div class="help">点击上方按钮切换天气和时段。雨雪降低抓地力。动态天气每两分钟一轮，冬季降雪，其他季节降雨。昼夜循环每四分钟一轮。</div></div>
     <div id="setup" hidden><h2>游戏设置</h2>
@@ -96,14 +100,15 @@
       <button id="ghost"><span>个人最佳幽灵车</span><b></b></button>
       <button id="quality"><span>画面质量</span><b></b></button>
       <button id="camera"><span>第三人称视角</span><b></b></button>
-      <button id="audio"><span>引擎与环境音</span><b></b></button>
+      <button id="audio"><span>游戏总声音　M</span><b></b></button>
+      <button id="music"><span>驾驶音乐</span><b></b></button>
       <button id="updateSettings">版本更新</button>
       <div class="help"><strong class="blue">蓝色加速</strong>　<strong class="green">绿色保持</strong>　<strong class="red">红色减速</strong><br>方向键或 WASD 驾驶，按住刹车至停车后倒车。入弯前减速，转向时轻点空格，松开后反打修正。<br>R 复位并加时 3 秒，C 切换视角，Esc 暂停。</div>
     </div>
     <div id="about" hidden><h2>赛道资料</h2>
       <canvas id="profile" width="900" height="310"></canvas>
       <p id="courseNote"></p>
-      <p>道路参考 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 与 Esri World Imagery，地形来自 <a href="https://registry.opendata.aws/copernicus-dem/" target="_blank" rel="noopener">Copernicus GLO-30</a>。弯道与坡度已平滑，可驾驶路面按 <span id="width">7.2</span> 米估算。沿线植被、建筑与桥隧均为艺术重建。</p>
+      <p>道路参考 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 与 Esri World Imagery，地形来自 <a href="https://registry.opendata.aws/copernicus-dem/" target="_blank" rel="noopener">Copernicus GLO-30</a>。弯道与坡度已平滑，可驾驶路面按 <span id="width">7.2</span> 米估算。沿路农田、光伏场参考公开地块边界，部分村屋参考影像估绘。箭杆岭村口的水道、桥位及沿线建筑细节为艺术重建。</p>
       <p>秋色参考<a href="https://eslrb.slrbs.com/slrb/20191203/html/content_20191203015001.htm" target="_blank" rel="noopener">《商洛日报》</a>。模拟封闭赛段，里程和成绩仅供游戏使用。</p>
       <small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a><br>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</small>
     </div>

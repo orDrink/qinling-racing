@@ -23,7 +23,8 @@ export function plan(stage,spec,traction=1,previous){
     const prev=line.slice()
     for(let i=2;i<n-2;i++)line[i]=(prev[i-2]+prev[i-1]+prev[i]*2+prev[i+1]+prev[i+2])/6
   }
-  for(let i=0;i<n;i++)line[i]*=clamp(Math.min((i-start)*dir,(end-i)*dir)/16,0,1)
+  // Keep smoothing from carrying a wide-road offset into a narrowing turn.
+  for(let i=0;i<n;i++)line[i]=clamp(line[i],-boundary[i],boundary[i])*clamp(Math.min((i-start)*dir,(end-i)*dir)/16,0,1)
   }
   const path=previous?.path||p.map((q,i)=>offset(q,line[i],.047))
   const speed=new Float32Array(n),turns=new Float32Array(n)
@@ -34,7 +35,7 @@ export function plan(stage,spec,traction=1,previous){
     const bend=Math.max(Math.abs(turn),Math.abs(p[j].bend)*.68,.001)
     turns[j]=bend
     const grip=7.1*spec.grip*traction-9.81*p[j].bank*Math.sign(turn)
-    speed[j]=Math.min(stage.course.guideCeiling??(stage.course.key==='ring'?55:41),spec.top*.93,Math.sqrt(grip/bend))
+    speed[j]=Math.min(stage.course.limitAt?.(j*2)??stage.course.guideCeiling??(stage.course.key==='ring'?55:41),spec.top*.93,Math.sqrt(grip/bend))
   }
   // Work backwards from each apex so braking starts before the corner,
   // then constrain corner exits by the selected car's available acceleration.

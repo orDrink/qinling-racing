@@ -1,3 +1,4 @@
+import {score} from './music.js'
 // Timbre, tonal ratios and cabin wind levels for each powertrain.
 const voices=[
  [1,[.5,1,2,3.01,4.02,6.04],[.152,.174,.076,.054,.026,.012],1],
@@ -11,6 +12,7 @@ export class Sound{
     if(!window.AudioContext)return
     if(this.ctx){this.ctx.resume().catch(()=>{});return}
     const ctx=this.ctx=new AudioContext()
+    this.score=score(ctx)
     this.master=ctx.createGain();this.master.gain.value=0;this.master.connect(ctx.destination)
     const voice=(source,gain,filter)=>{
       const g=ctx.createGain();g.gain.value=gain

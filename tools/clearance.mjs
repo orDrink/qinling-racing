@@ -14,11 +14,11 @@ new Function(code)()
 const [T,world,stages,activate,at,widthAt,offset,villages,clearings]=globalThis.testWorld
 const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},{get:(o,k)=>o[k]??(()=>ctx)})
 globalThis.document={createElement:()=>({getContext:()=>ctx})}
-function inspect(stage){
+function inspect(stage,season=2,quality=1){
   const {course}=stage
   activate(course)
   const scene=new T.Scene()
-  world(scene,{season:2,quality:1},stage)
+  world(scene,{season,quality},stage)
   scene.updateMatrixWorld(true)
   const grid=new Map(),issues=new Map(),samples=[]
   const cell=n=>Math.floor(n/8),key=(x,z)=>cell(z)*65536+cell(x)
@@ -38,9 +38,51 @@ function inspect(stage){
     }
   }
   const plots=clearings()
-  villages(new T.Scene(),2,plots)
+  villages(new T.Scene(),season,plots)
+  let extra=0
+  function addProbe([x,y,z],m,plot){
+    if(!Number.isFinite(x+y+z))throw Error('Invalid coordinates: '+plot)
+    const k=key(x,z)
+    if(!grid.has(k))grid.set(k,[])
+    grid.get(k).push({x,y,z,m,plot})
+    extra++
+  }
+  scene.traverse(o=>{
+    for(const {p,w,d} of o.userData.sites||[]){
+      const n=Math.ceil(w/3),l=Math.ceil(d/3)
+      for(let i=0;i<=n;i++)for(let j=0;j<=l;j++)
+        addProbe(globalThis.urbanTest.vertex(p,w*(i/n-.5),.08,d*(j/l-.5)),Math.round(p.x),'local site')
+    }
+    if(o.name!=='solar')return
+    const P=o.geometry.attributes.position
+    for(let i=0;i<P.count;i+=4){
+      const corners=[]
+      for(let j=i;j<i+4;j++){
+        const p=[P.getX(j),P.getY(j),P.getZ(j)]
+        addProbe(p,i/4,'solar');corners.push(p)
+      }
+      addProbe(corners[0].map((x,k)=>(x+corners[2][k])*.5),i/4,'solar')
+    }
+  })
+  if(course.key==='arrow'){
+    for(let z=1779;z<=1872;z++)for(const x of [3364,3366,3368])
+      addProbe([x,173.48+(z-1778)*.019,z],z,'village lane')
+    for(let x=3337;x<=3363;x++)addProbe([x,174,1805],x,'village bridge')
+    for(let z=1580;z<1878;z++)for(const d of [-1,0,1])
+      addProbe([3345+2*Math.sin((z-1773)*.056)+d,171.03+(z-1773)*.016,z],z,'stream')
+    for(let m=9502;m<=9512;m+=2){
+      const p=offset(at(m),4.33,-.045),q=[3363.8+(m-9502)*.44,173.499,1779]
+      for(let i=0;i<=16;i++)addProbe(p.map((v,k)=>v+(q[k]-v)*i/16),m,'village turnoff')
+    }
+  }
   const pads=new Set([...plots.pads.values()].flat())
   for(const p of pads){
+    const side=Math.sign(p.access)
+    for(let j=-2;j<=2;j++){
+      const a=offset(at(p.m+j*2),widthAt(p.m)*side,.012)
+      const b=globalThis.urbanTest.vertex({...at(p.m),bank:0,y:p.y},p.access-side*6,.042,j*1.44)
+      for(let i=0;i<=12;i++)addProbe(a.map((v,k)=>v+(b[k]-v)*i/12),p.m,'driveway')
+    }
     for(const a of [-5,0,5])for(const b of [-5,0,5]){
       const [x,y,z]=offset(p,a)
       const point={x:x+p.s*b,y,z:z-p.c*b,plot:true,m:p.m}
@@ -99,7 +141,7 @@ function inspect(stage){
           if(l<-.0003||r<-.0003||l+r>1.0003)continue
           const h=P.getY(a)*(1-l-r)+P.getY(b)*l+P.getY(c)*r-p.y
           if(p.plot){
-            if(tag==='terrain'&&h>0)hit(p.plot==='street'?'buried street':'buried yard',p.m,h)
+            if(tag==='terrain'&&h>0)hit('buried '+(p.plot===true?'yard':p.plot),p.m,h)
             continue
           }
           if(deck&&Math.abs(h)<.06)p.deck=true
@@ -109,11 +151,16 @@ function inspect(stage){
     }
   })
   for(const p of samples)if(!p.deck)hit('missing deck',p.m,1)
-  console.log(stage.name,samples.length,'samples',pads.size,'yards',issues.size,'flags')
+  console.log(stage.name,samples.length,'samples',pads.size,'yards',extra,'extra probes',issues.size,'flags')
   for(const [name,list] of issues){
     const m=[...list.keys()].sort((a,b)=>a-b)
     console.log(name,m.length,'stations',m.slice(0,12).join(','),'...',m.at(-1),'peak',Math.max(...list.values()).toFixed(3))
     process.exitCode=1
   }
 }
-for(const s of stages)if(s.dir>0&&s.id!==2||s.course.key==='ring')inspect(s)
+const courseFilter=process.argv.find(a=>a.startsWith('--course='))?.slice(9)
+for(const s of stages){
+  if(courseFilter&&s.course.key!==courseFilter)continue
+  if(process.argv.includes('--all'))inspect(s,s.dir>0?2:3,s.dir>0?1:0)
+  else if(s.dir>0&&s.id!==2||s.course.key==='ring')inspect(s)
+}

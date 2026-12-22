@@ -1,4 +1,4 @@
-import {points,at,peak,clamp,wrap,n,length,current} from './track.js'
+import {points,fork,climbing,huangsha,onHuangsha,clamp,wrap,n,current} from './track.js'
 import {guideHint} from './guide.js'
 export const $=s=>document.querySelector(s)
 const icons={
@@ -42,35 +42,39 @@ export function initUI(){
   }
   for(const id of ['#revBack','#rev'])$(id).setAttribute('d','M'+path.join(' L'))
 }
-export function refreshUI(){
+export function refreshUI(stage){
+  const begin=Math.min(stage.from,stage.to),end=Math.max(stage.from,stage.to)
   for(const s of document.querySelectorAll('.brush'))s.toggleAttribute('hidden',s.getAttribute('aria-label')!==current.name)
   $('.place strong').textContent=current.ref
   $('#screen').setAttribute('aria-label',current.name+'赛道')
-  $('#width').textContent=current.key==='lake'?'7.2–14.0':(current.halfWidth*2).toFixed(1)
-  $('#courseNote').textContent={
+  $('#width').textContent=current.key==='song'?(begin>24?'5.0–7.2':'5.0–14.0'):current.key==='lake'?'7.2–14.0':(current.halfWidth*2).toFixed(1)
+  $('#courseNote').textContent=current.note??{
    lake:'黄沙桥经黄沙岭旧路越岭，在岭底大桥北面的二龙山水库岸边冲线。沿途可见松栎混交林与河谷杨树。',
    xiane:'从二龙山水库坝底折返上坡，沿仙娥湖东岸穿过村落，绕过库湾，到黄沙岭旧路口。中段依据影像和地形估绘，路名与等级待核实。库区曾有水源地限行措施。',
    qin:'沿老 312 国道（现 S101）从小商塬往秦岭头，越过黑龙口和连续回头弯，越往高处松林越密。',
    ring:'商州北环路西起丹江西岸，经一号大桥、金凤山一带和西施坡隧道。双向四车道，计时赛使用其中一侧。',
-   song:'从黄沙岭垭口附近转入戴云山，穿过松林爬向松朵峰电视塔。乡道参考影像和地形估绘，林下及峰顶弯道为游戏重建。',
+   song:(begin>24?'岭顶线从黄沙岭顶起计。':'组合线从黄沙桥起计，沿原黄沙岭赛道爬升至垭口。')+'上山方向在垭口岔路左转，进入无标线水泥路，经过光伏场和松林到达松朵峰电视塔。岔口、林下和峰顶线位依据影像与地形估绘。',
    ma:'从麻街岭隧道南口附近转上老 312 国道，越过山脊后沿旧路下行至麻街镇。注意下坡连续回头弯。',
    arrow:'沿原 S307、今 G344 从洛南高耀镇向东，沿山谷爬升，经箭杆岭铁锁关至陕豫交界东坡。'
   }[current.key]
   const c=$('#profile').getContext('2d')
   c.fillStyle='#0c161f';c.fillRect(0,0,900,310)
   c.font='25px Microsoft YaHei';c.fillStyle='#ffca28';c.textAlign='center'
-  const x=clamp(peak/length*820+40,150,750),lo=Math.min(...points.map(p=>p.y)),hi=at(peak).y
+  const profile=points.slice(begin/2,end/2+1).map(p=>p.y)
+  if(stage.dir<0)profile.reverse()
+  const lo=Math.min(...profile),hi=Math.max(...profile),x=clamp(profile.indexOf(hi)/(profile.length-1)*820+40,150,750)
   c.fillText('最高  '+Math.round(hi+800)+' m',x,41)
   c.beginPath()
-  for(let i=0;i<n;i++)c.lineTo(40+i/(n-1)*820,245-(points[i].y-lo)*175/(hi-lo))
+  profile.forEach((y,i)=>c.lineTo(40+i/(profile.length-1)*820,245-(y-lo)*175/(hi-lo)))
   c.strokeStyle='#ffca28';c.lineWidth=5;c.stroke()
   c.lineTo(860,257);c.lineTo(40,257);c.fillStyle='#ffca2825';c.fill()
-  c.fillStyle='#f1f2f4';c.textAlign='left';c.fillText(current.start,38,292);c.textAlign='right';c.fillText(current.end,862,292)
+  c.fillStyle='#f1f2f4';c.textAlign='left';c.fillText(stage.route.split(' → ')[0],38,292);c.textAlign='right';c.fillText(stage.route.split(' → ')[1],862,292)
   computeBends()
 }
 export function overview(canvas,stage){
   let ctx=canvas.getContext('2d')
-  const {points,length}=stage.course
+  const begin=Math.min(stage.from,stage.to),end=Math.max(stage.from,stage.to)
+  const points=stage.course.points.slice(begin/2,end/2+1)
   const angle= -Math.atan2(points.at(-1).z-points[0].z,points.at(-1).x-points[0].x)
   const coords=points.map(p=>[p.x*Math.cos(angle)-p.z*Math.sin(angle),p.x*Math.sin(angle)+p.z*Math.cos(angle)])
   const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1])
@@ -86,9 +90,8 @@ export function overview(canvas,stage){
     }
     ctx.strokeStyle=color;ctx.stroke()
   }
-  path(0,length,'#ffffff40')
-  path(Math.min(stage.from,stage.to),Math.max(stage.from,stage.to),'#ffca28')
-  const p=coords[stage.from/2]
+  path(0,stage.len,'#ffca28')
+  const p=coords[(stage.from-begin)/2]
   ctx.beginPath();ctx.arc(p[0]*scale,p[1]*scale,8,0,7);ctx.fillStyle='#fff';ctx.fill()
 }
 function minimap(a){
@@ -103,6 +106,17 @@ function minimap(a){
       if(p)c.lineTo((p.x-a.x)*1.32,(p.z-a.z)*1.32)
     }
     c.lineJoin='round';c.lineCap='round';c.lineWidth=w;c.strokeStyle=color;c.stroke()
+  }
+  if(onHuangsha()&&Math.abs(a.m-fork)<390){
+    const other=current===climbing?huangsha:climbing
+    c.beginPath()
+    for(let j=fork/2;j<=fork/2+160;j++){
+      const p=other.points[j]
+      c.lineTo((p.x-a.x)*1.32,(p.z-a.z)*1.32)
+    }
+    c.lineCap='round';c.lineJoin='round'
+    c.strokeStyle='#0612219c';c.lineWidth=16;c.stroke()
+    c.strokeStyle='#acbbc7';c.lineWidth=7;c.stroke()
   }
   section(-109,235,23,'#0c141b96')
   section(-105,0,11,'#b5c1ccaa')
@@ -153,8 +167,14 @@ export function hud(a,time){
     $('#advice span').textContent=['加速','保持','减速'][hint.action]
     $('#advice b').textContent=Math.round(hint.speed*3.6)
   }
-  $('#cue').hidden=!next&&!wrong
+  const approach=(fork-a.m)*d,turn=onHuangsha()&&approach>0&&approach<100
+  $('#cue').hidden=!next&&!wrong&&!turn
   if(wrong){$('#arrow').textContent='↶';$('#turn').textContent='方向相反'}
+  else if(turn){
+    const hill=current===climbing
+    $('#arrow').textContent=d<0?(hill?'↷':'↰'):(hill?'↶':'↱')
+    $('#turn').textContent=(d<0?(a.stage.to===24?'黄沙桥':'黄沙岭顶'):hill?'戴云山':'二龙山水库')+'  '+Math.ceil(approach)+' m'
+  }
   else if(next){
     const sharp=Math.abs(next.angle)>1.84,positive=next.angle*d>0
     $('#arrow').textContent=sharp?(positive?'↷':'↶'):(positive?'↱':'↰')

@@ -1,6 +1,7 @@
+import {loadMap} from './maps.js'
 import {conditions,skies,times} from './weather.js'
 import {encode,decode,sample} from './ghost.js'
-import {stages,peak,at,clamp,activate} from './track.js'
+import {stages,peak,at,clamp,activate,wrap as yawDelta} from './track.js'
 import {steering,models,seasons} from './models.js'
 import {plan} from './guide.js'
 import {createView} from './view.js'
@@ -15,7 +16,7 @@ const storage={
   get(key){try{return JSON.parse(localStorage.getItem('qinling.v1.'+key))}catch{return null}},
   save(key,v){try{localStorage.setItem('qinling.v1.'+key,JSON.stringify(v))}catch{}}
 }
-const options={weather:0,hour:0,ghost:true,paints:{},quality:platform==='Android'?0:1,camera:0,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
+const options={weather:0,hour:0,ghost:true,paints:{},quality:platform==='Android'?0:1,camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
 const audio=new Sound()
 let poster,rooms
 let showAngle=0
@@ -32,6 +33,7 @@ function preferences(){
   if(poster)poster.weather=conditions(options)
   $('#quality b').textContent=options.quality?'高画质':'流畅'
   $('#camera b').textContent=options.camera?'近距离':'标准'
+  $('#music b').textContent=['关闭','轻柔','标准'][options.music]+'  ›'
   $('#audio b').textContent=options.sound?'开启':'关闭'
   $('#line b').textContent=options.guide?'开启':'关闭'
   $('#steering b').textContent=steering[options.steering].name+'  ›'
@@ -53,14 +55,24 @@ function best(){
   document.querySelectorAll('.best').forEach(o=>o.textContent=format(record?.time))
 }
 function recordKey(){
-  const revision=stage.course.key==='qin'?'v4':'v3'
+  const revision=stage.course.key==='song'?'v5':stage.course.key==='qin'?'v4':'v3'
   return revision+(rooms?.active?'.room.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')
 }
+let loading
 function choose(s){
+  const pending=loading=loadMap(s.course.key)
+  if(view||pending)$('#load').hidden=!pending
+  if(pending)pending.then(()=>{
+    if(loading!==pending)return
+    loading=null;dirty=true;prev=performance.now()
+    if(view)$('#load').hidden=true
+  },()=>{
+    if(loading===pending)$('#load span').textContent='本地赛道读取失败，请重新打开游戏。'
+  })
   stage=s;options.stage=s.id
   activate(s.course)
-  poster=new Car(s,s.course.photo,s.course.key==='xiane'?-.91:s.dir*1.42,options)
-  refreshUI()
+  poster=new Car(s,s.course.photo,s.course.key==='xiane'?-.91:s.dir*Math.min(1.42,s.course.halfWidth-1.4),options)
+  refreshUI(stage)
   $('#routeText').textContent=s.route
   $('#km').textContent=km(s)
   $('#elevation').textContent=Math.round(at(peak).y+800)
@@ -68,18 +80,27 @@ function choose(s){
   document.title=s.course.name+' · 秦岭竞速'
   best();preferences()
 }
-function listRoutes(reverse){
+function routeGroup(extra){
+  $('#classic').classList.toggle('selected',!extra)
+  $('#highland').classList.toggle('selected',extra)
+  for(const b of document.querySelectorAll('#routes button'))b.hidden=b.classList.contains('extra')!==extra
+  $('#backdrop article').scrollTop=0
+}
+function listRoutes(reverse,extra=!!stage.course.title){
   $('#routes').replaceChildren()
   $('#outward').classList.toggle('selected',!reverse)
   $('#inward').classList.toggle('selected',reverse)
   for(const s of stages.filter(x=>x.dir===(reverse?-1:1))){
     const b=document.createElement('button')
     b.classList.toggle('selected',s===stage)
-    const title=['黄沙岭 · 全程','黄沙岭 · 北坡','老秦岭国道','商州北环路','仙娥湖 · 沿湖路','戴云山 · 松朵峰','麻街岭 · 老国道','箭杆岭 · 铁锁关'][s.id>>1]
+    b.classList.toggle('extra',!!s.course.title)
+    if((s.id>>1)===8)b.classList.add('combined')
+    const title=s.course.title??['黄沙岭 · 全程','黄沙岭 · 北坡','老秦岭国道','商州北环路','仙娥湖 · 沿湖路','戴云山 · 岭顶线','麻街岭 · 老国道','箭杆岭 · 铁锁关','黄沙岭 + 戴云山 · 组合线'][s.id>>1]
     b.innerHTML='<canvas width="220" height="156"></canvas><div>'+title+'<small>'+s.route+'</small></div><b>'+km(s)+' KM</b>'
     overview(b.firstChild,s);b.onclick=()=>{choose(s);open()}
     $('#routes').appendChild(b)
   }
+  routeGroup(extra)
 }
 function open(id=''){
   panel=id;$('#backdrop').hidden=!id
@@ -98,7 +119,13 @@ function close(){
   else if(mode==='pause')open('paused')
   else open()
 }
+let roll=null
+function clearFlag(){
+  roll=null;$('#flag').hidden=true
+  audio.score?.stop()
+}
 function home(){
+  clearFlag()
   rooms?.stop()
   $('#updateSettings').hidden=false
   mode='home';dirty=true;keys={}
@@ -106,6 +133,7 @@ function home(){
   open();best()
 }
 function start(){
+  clearFlag()
   if(options.sound)audio.start()
   mode='count';open()
   $('#home').hidden=true;$('#hud').hidden=false
@@ -129,7 +157,7 @@ function pause(){
   $('#pausedTitle').textContent=rooms.active?'联机中 · 计时继续':'比赛暂停'
   $('#again').hidden=$('#updateSettings').hidden=rooms.active
   $('#quit').textContent=rooms.active?'退出房间':'返回主菜单'
-  phaseBeforePause=mode;mode='pause';keys={};audio.update(car,false);open('paused')
+  phaseBeforePause=mode;mode='pause';audio.score?.stop();keys={};audio.update(car,false);open('paused')
 }
 function resume(){
   mode=phaseBeforePause;open();prev=performance.now();acc=0
@@ -149,7 +177,7 @@ function reset(){
   penalty+=3;elapsed+=3;flash('车辆复位  +3.000 s')
 }
 function finish(){
-  mode='results';keys={};audio.update(car,false)
+  mode='results';keys={}
   let pb=!record||elapsed<record.time
   if(pb){
     const key=recordKey(),entry={time:elapsed,splits}
@@ -162,7 +190,39 @@ function finish(){
   $('#record').textContent=pb?(storage.get(recordKey())?.time===elapsed?'新的个人最佳':'个人最佳未保存 · 空间不足'):'个人最佳  '+format(record.time)
   $('#resultTime').textContent=format(elapsed)
   $('#summary').innerHTML=stage.name+'　'+km(stage)+' km　最高车速 '+Math.round(maximum*3.6)+' km/h<br>四段用时　'+[...splits,elapsed].map((t,i)=>(t-(splits[i-1]||0)).toFixed(2)+'s').join('　')+(penalty?'<br>已计入复位加时 '+penalty+' 秒':'')
+  // Save and notify the room on the finish tick. Only the camera car coasts.
+  $('#hud').hidden=true
+  $('#flag small').textContent=stage.course.name+'   /   '+km(stage)+' KM'
+  $('#flag b').textContent=format(elapsed)
+  $('#flag strong').textContent=pb&&storage.get(recordKey())?.time===elapsed?'新的个人最佳':'赛段完成'
+  $('#flag').hidden=false
+  if(options.sound)audio.score?.finish(pb)
+  roll={age:0,preview:Object.assign(Object.create(Car.prototype),car,{guide:null,ghost:null})}
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)showResult()
+}
+function showResult(){
+  if(!roll)return
+  roll=null;$('#flag').hidden=true
+  audio.update(car,false)
   open('results')
+}
+function coast(delta){
+  roll.age+=delta
+  const a=roll.preview,t=Math.min(1,roll.age/2.35),fade=(1-t)**2
+  const d=Math.min(11,car.speed*.71)*(1-fade)
+  const p=at(car.m+d*stage.dir)
+  a.offset=car.offset*(.55+.45*fade)
+  a.m=car.m+d*stage.dir;a.road=p
+  a.x=p.x+p.c*a.offset;a.z=p.z+p.s*a.offset
+  const target=p.yaw+(stage.dir<0?Math.PI:0)
+  a.yaw=target+yawDelta(car.yaw-target)*fade
+  a.u=car.u*fade;a.v=car.v*fade;a.wheelSpin=car.wheelSpin+d/.327
+  a.throttle=a.hit=a.slide=a.hand=0;a.brake=.42;a.steer=car.steer*fade
+  a.rpm=880+(car.rpm-880)*fade;a.ax=-2*fade;a.ay=0
+  a.coast=1-fade
+  audio.update(a,options.sound&&t<.75&&!document.hidden)
+  if(t>=1)showResult()
+  return a
 }
 function step(){
   if(mode==='count'){
@@ -197,20 +257,22 @@ function step(){
   }
 }
 function toggleSound(){
-  options.sound=!options.sound;if(options.sound)audio.start()
+  options.sound=!options.sound;if(options.sound)audio.start();else audio.score?.stop()
   preferences();audio.update(car,options.sound&&(mode==='race'||mode==='count'))
 }
 function camera(){options.camera=1-options.camera;preferences()}
 function line(){options.guide=!options.guide;preferences()}
 const actions={start,again:start,resume,retry:start,quit:home,return:home,close,pause,
   settings:()=>open('setup'),configure:()=>open('setup'),info:()=>open('about'),route:()=>{listRoutes(stage.dir<0);open('stagePanel')},
-  outward:()=>listRoutes(false),inward:()=>listRoutes(true),reverse:()=>choose(stages[stage.id^1]),
+  classic:()=>routeGroup(false),highland:()=>routeGroup(true),
+  outward:()=>listRoutes(false,$('#highland').classList.contains('selected')),inward:()=>listRoutes(true,$('#highland').classList.contains('selected')),reverse:()=>choose(stages[stage.id^1]),
   weather(){options.weather=(options.weather+1)%4;preferences();best()},
   hour(){options.hour=(options.hour+1)%4;preferences()},
   ghost(){options.ghost=!options.ghost;preferences()},
   factory(){delete options.paints[options.model];preferences()},
   garage:()=>open('cars'),season:()=>open('climate'),line,
   steering(){options.steering=(options.steering+1)%steering.length;preferences()},
+  flag:showResult,music(){options.music=(options.music+1)%3;preferences()},
   audio:toggleSound,camera,quality(){options.quality=1-options.quality;preferences();view.resize()}}
 function bind(){
   const showroom=$('#home')
@@ -233,7 +295,7 @@ function bind(){
   showroom.ondblclick=e=>{if(e.target===showroom){showAngle=0;dirty=true}}
   rooms=createRooms({$,open,storage,options,choose,start,home})
   initUpdates({$,open,storage})
-  listen(e=>{if(e.type==='back'){if(panel)close();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
+  listen(e=>{if(e.type==='back'){if(panel)close();else if(roll)showResult();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
   for(const [id,f] of Object.entries(actions))$('#'+id).onclick=f
   for(const o of document.querySelectorAll('.sound'))o.onclick=toggleSound
   const full=$('.full')
@@ -263,8 +325,9 @@ function bind(){
   $('#backdrop').onclick=e=>{if(e.target===$('#backdrop')&&panel!=='results')close()}
   const controls={KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Space:'hand'}
   window.addEventListener('keydown',e=>{
-    if(!view||e.ctrlKey||e.altKey||e.metaKey)return
+    if(!view||loading||e.ctrlKey||e.altKey||e.metaKey)return
     const k=e.code
+    if(roll&&['Escape','Space','Enter'].includes(k)){e.preventDefault();if(!e.repeat)showResult();return}
     if(k==='Escape'&&!e.repeat){if(panel)close();else pause();return}
     if(e.target instanceof HTMLInputElement)return
     if(k==='KeyM'&&!e.repeat){toggleSound();return}
@@ -293,33 +356,37 @@ function bind(){
     b.onpointerup=b.onlostpointercapture=b.onpointercancel=()=>{keys[b.dataset.key]=false}
   }
   window.addEventListener('blur',pause)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();audio.score?.stop();audio.update(car,false)}})
   window.addEventListener('resize',()=>dirty=true)
 }
 let prev=performance.now()
 function frame(now){
+  if(loading){requestAnimationFrame(frame);return}
   const delta=Math.min(.25,Math.max(0,(now-prev)/1000))
   prev=now
   const active=mode==='count'||mode==='race'
   if(active){
     acc+=delta
     while(acc>=dt){step();acc-=dt}
-    audio.update(car,options.sound&&mode!=='results')
+    if(!roll)audio.update(car,options.sound&&mode!=='results')
     hud(car,elapsed)
   }
   if(rooms.active){
     if(mode==='pause')elapsed=Math.max(0,rooms.phase())+penalty
     rooms.tick(car,elapsed,mode==='results')
   }
+  if(mode==='race')audio.score?.play(options.sound&&!document.hidden?[0,.205,.36][options.music]:0)
+  const preview=roll&&coast(delta)
   ticker+=delta
-  if(active||dirty||mode==='home'&&ticker>.12){
-    view.draw(mode==='home'?poster:car,Math.min(.08,ticker),mode==='home',rooms.opponents,showAngle);dirty=false;ticker=0
+  if(preview||active||dirty||mode==='home'&&ticker>.12){
+    view.draw(mode==='home'?poster:preview||car,Math.min(.08,ticker),mode==='home',rooms.opponents,showAngle);dirty=false;ticker=0
   }
   requestAnimationFrame(frame)
 }
-function init(){
+async function init(){
   try{
     initUI();bind();choose(stages[options.stage]||stages[0])
+    if(loading)await loading
     view=createView($('#screen'),options)
     view.draw(poster,0,true)
     $('#load').hidden=true;home();requestAnimationFrame(frame)

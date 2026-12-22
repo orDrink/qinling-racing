@@ -83,7 +83,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
   const colour=new T.Color()
   return (a,t,quality)=>{
     const {daylight:day,dusk,rain:r,snow:s}=a.weather||conditions(a.settings,t)
-    const bore=ring&&a.m>=4500&&a.m<5028,storm=r+s
+    const bore=ring?a.m>=4500&&a.m<5028:a.stage.course.tunnel?.some(([lo,hi])=>a.m>=lo&&a.m<hi)??false,storm=r+s
     const night=1-day
     env.set(day,dusk,bore?0:r,bore?0:s)
     sun.color.copy(baseSun).lerp(colour.set(0xff9345),dusk).lerp(colour.set(0x829fc5),night)

@@ -167,6 +167,13 @@ export function createView(canvas,settings){
       cam.position.set(a.x-dist*x+shake*(rnd()-.5),y+(close?1.91:2.78)-pitch*dist+shake*rnd(),a.z+z*dist)
       cam.lookAt(a.x+8*x,y+.79+pitch*8,a.z-8*z);cam.rotateZ(lean)
     }
+    if(a.coast){
+      const f=a.coast,x=Math.sin(a.yaw),z=Math.cos(a.yaw)
+      cam.position.y+=1.36*f
+      cam.position.x-=x*f*1.45;cam.position.z+=z*f*1.45
+      const aim=8-5*f
+      cam.lookAt(a.x+x*aim,y+.79+pitch*aim,a.z-z*aim)
+    }
     cam.updateProjectionMatrix()
     fx(a,root,dt,!menu)
     drawWorld(a,cam,clock,settings.quality,gl)

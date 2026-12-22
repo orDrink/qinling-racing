@@ -21,7 +21,7 @@ for(const s of stages){
     const p=at(a.m+s.dir*ahead)
     const angle=wrap(Math.atan2(p.x-a.x,a.z-p.z)-a.yaw)
     const command=Math.atan2(5.22*Math.sin(angle),ahead)
-    let target=Math.min(30,s.course.guideCeiling??Infinity)
+    let target=Math.min(30,s.course.limitAt?.(a.m)??s.course.guideCeiling??Infinity)
     for(let d=0;d<130;d+=3){
       const bend=Math.abs(at(a.m+d*s.dir).bend)
       target=Math.min(target,Math.sqrt(5.3/Math.max(.001,bend)+2*5.3*Math.max(0,d-5)))

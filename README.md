@@ -4,21 +4,27 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
-![Autumn switchbacks on the Old Qinling Highway, seen from above in the game](preview.jpg)
+![The winding G211 through autumn forest near Huanghualing](preview.jpg)
 
-## Explore eight stages in v1.0.3
+## 17 timed stages in v1.0.4
 
-Three new roads take you beyond Huangshaling. Follow a narrow forest road to the TV tower on Songduo Peak, take the old G312 over Majieling, or climb G344 to Tiesuoguan. Run any stage in reverse to turn the climb into a descent.
+Start at Huangsha Bridge and take the left fork at the pass. The yellow centerline continues toward the reservoir, while a narrow concrete road climbs through the trees to the TV tower on Songduo Peak. The combined run takes you all the way up on a single clock.
 
-| Songduo Peak, looking out over the TV tower | Through the forest on the old G312 |
+The eight new mountain stages add 136.792 km of roads. Follow the river past Manchuanguan, climb through the exposed rock of Dafu Gorge or tackle the unmarked switchbacks on Xiong'er Mountain. Each stage runs in both directions.
+
+| Spring at the Muwang entrance | Along the Jinqian River near Manchuanguan |
 | --- | --- |
-| ![Songduo Peak above the valley](screenshots/songduo.jpg) | ![Taking a bend on Majieling](screenshots/majieling.jpg) |
-| **Autumn on the way to Tiesuoguan** | **New hillside streets along the North Ring Road** |
-| ![Jianganling on G344](screenshots/tiesuoguan.jpg) | ![Crosswalks and side streets below the hills](screenshots/north-ring.jpg) |
-| **Xian'e Lake in summer** | **Choosing a stage and direction** |
-| ![A red GT follows the shore](screenshots/lakeside.jpg) | ![Eight stages in the selection menu](screenshots/stages.jpg) |
+| ![Muwang forest road and creek](screenshots/muwang.jpg) | ![Riverside houses on G242](screenshots/manchuan.jpg) |
+| **Fields along the Tianzhu Mountain road** | **Autumn on Nanqin Lake** |
+| ![Farms and river along X212](screenshots/tianzhu.jpg) | ![The lakeside road near Dianling](screenshots/nanqin.jpg) |
+| **Dafu Gorge from the driver's chase camera** | **The descent to Huanglongpu** |
+| ![Rocky slopes on the Luofu climb](screenshots/dafu.jpg) | ![Hillside housing on the second half of Huajin Road](screenshots/wengong.jpg) |
+| **The road to Xiong'er Mountain** | **The turn for Daiyun Mountain** |
+| ![Narrow switchbacks in spring](screenshots/xionger.jpg) | ![The left turn at Huangshaling](screenshots/fork.jpg) |
 
-The 17.348 km Old Qinling Highway now has smoother bends. Its new times and ghosts are stored separately from earlier runs. On the North Ring Road, terraced building lots, side streets and intersections now follow the hillside.
+The overhead images use a free camera in the game engine. [See the racing HUD](screenshots/driving.jpg) or [browse the new stage menu](screenshots/highlands.jpg).
+
+Android now loads terrain and trees for the selected course from local files. Smooth mode skips terrain blocks outside the camera view and thins distant trees. All three editions include an optional instrumental soundtrack, a finish camera and a separate sound for personal bests.
 
 ## Play
 
@@ -44,7 +50,7 @@ Drag horizontally on the car in the main menu to turn it around. Double-click th
 
 The host listens on TCP port 38107 while the room is open. Use a shared LAN or a directly reachable host address. There is no public lobby, relay or automatic NAT traversal. Cars can pass through each other. The clock keeps running during multiplayer pauses, and the room closes when the host leaves.
 
-## Eight stages, sixteen directions
+## Stage guide · 17 stages, 34 directions
 
 Huangshaling North is the descent from the summit on the full Huangshaling stage. Both have their own timing and personal bests.
 
@@ -55,15 +61,32 @@ Huangshaling North is the descent from the summit on the full Huangshaling stage
 | Old Qinling Highway | Xiaoshangyuan ↔ Qinlingtou | 17.348 km |
 | Shangzhou North Ring Road | Dan River west bank ↔ eastern ramp | 6.940 km |
 | Xian'e Lake | Foot of the dam ↔ Huangshaling foothills | 7.340 km |
-| Songduo Peak | Huangshaling junction ↔ TV tower | 3.986 km |
+| Daiyun Mountain · From the pass | Huangshaling summit ↔ Songduo Peak TV tower | 4.054 km |
 | Majieling | South portal ↔ Majie town | 7.120 km |
 | Jianganling · Tiesuoguan | Gaoyao ↔ East slope of the pass | 11.894 km |
+| Huangshaling + Daiyun Mountain | Huangsha Bridge ↔ Songduo Peak TV tower | 9.622 km |
+| Niubeiliang · G211 | Western valley ↔ Huanghualing | 18.362 km |
+| Muwang Forest Park · G345 | North portal approach ↔ Eastern valley | 15.768 km |
+| Manchuanguan · G242 | Jinqian River valley ↔ West of the old town | 15.830 km |
+| Tianzhu Mountain · X212 | North of Manchuanguan ↔ Scenic area approach | 23.222 km |
+| Nanqin Lake · G242 | Nanqin Reservoir ↔ South slope of Dianling | 18.710 km |
+| Huajin Road I · G242 | Luofu ↔ Upper Dafu Gorge | 17.620 km |
+| Huajin Road II · G242 | Upper Dafu Gorge ↔ Huanglongpu area via Wengongling | 20.260 km |
+| Xiong'er Mountain | Northwest of Jinlingsi ↔ Upper village road | 7.020 km |
 
-The TV tower access road is estimated from imagery and terrain, particularly under forest cover and near the summit. The other two courses follow mapped road alignments. The North Ring Road includes simulated hillside terraces and side streets for scenery. See the [Chinese notes](README.zh-CN.md) for data sources.
+The **新山路** tab contains the eight new stages. The two halves of the Luofu climb share a timing location and have separate timers. X212 follows the valley toward Tianzhu Mountain. The G242 stage ends at the western edge of the old town. The Xiong'er village road is an estimate based on visible switchbacks. Its finish is on the upper approach. The Huanglongpu endpoint is approximate. See the [route notes](ROUTES.zh-CN.md) for sources and reconstruction limits.
+
+Choose the short climb or the combined stage before starting. Both turn left at the summit junction onto a narrow concrete road with no lane markings. Press **L** to toggle the racing line. The combined run uses one timer from bridge to tower. Each direction has its own record and ghost. The updated climb and combination require the same game version for all players in a private room.
+
+The TV tower access road is estimated from imagery and terrain, particularly under forest cover and near the summit. Majieling and Jianganling follow mapped road alignments. The North Ring Road includes simulated hillside terraces and side streets for scenery. See the [Chinese notes](README.zh-CN.md) for data sources.
 
 The stages combine mapped roads, elevation data and hand-built scenery. About 5.65 km of the [lakeside route](仙娥湖赛段.png) was estimated from imagery and terrain. Road widths, structures and handling are gameplay approximations. Never use the course as a real-world navigation guide.
 
 ## Updates and development
+
+Choose **驾驶音乐** in Settings for off, soft or standard volume. **M** mutes all audio. The clock stops at the line. Tap or press Space to skip the camera sequence.
+
+After rebaking terrain, run `python tools/parcels.py` with Shapely 2.1 or later to reproject nearby fields and solar arrays. Use `node tools/clearance.mjs --all` to sample all 34 directions.
 
 The game checks the latest stable GitHub release on startup. You can turn this off under **更新** (Updates). Downloads require confirmation. Both native builds verify the package before applying an update.
 
@@ -71,8 +94,8 @@ Run `npm ci` and `npm run build` in the source directory to generate the standal
 
 ## Credits
 
-Roads, selected building footprints and bridge alignments © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The derived geographic data in `src/data`, including `structures.json`, is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Building heights, facades, bridge supports and roadside equipment are artistic approximations.
+Roads, land use, selected building footprints and bridge alignments © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The derived geographic data in `src/data`, including `structures.json`, is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Building heights, facades, bridge supports and roadside equipment are artistic approximations.
 
 Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
 
-Three.js is distributed under the MIT License. Barlow Condensed and Ma Shan Zheng are distributed under the SIL Open Font License 1.1. The standalone HTML includes the license texts.
+Three.js and fflate are distributed under the MIT License. Barlow Condensed and Ma Shan Zheng are distributed under the SIL Open Font License 1.1. The standalone HTML includes the license texts.

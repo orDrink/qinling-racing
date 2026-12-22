@@ -1,5 +1,6 @@
+import {valley} from './valley.js'
 import * as T from 'three'
-import {current,points,offset,at} from './track.js'
+import {current,widthAt,fork,onHuangsha,points,offset,at} from './track.js'
 import {Batch,col,vertex,vc,cube} from './geometry.js'
 import {canvasMap} from './car.js'
 import shoreLand from './data/xiane/land.bin'
@@ -12,7 +13,8 @@ export function clearings(){
     urban:new Map(),
     block(p,w,d){
       const pad={...p,w:w*.5+1,d:d*.5+1}
-      for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      const radius=Math.max(2,Math.ceil((Math.hypot(pad.w,pad.d)+7)/32))
+      for(let i=-radius;i<=radius;i++)for(let j=-radius;j<=radius;j++){
         const key=Math.floor(p.x/32)+i+(Math.floor(p.z/32)+j)*2048
         if(!this.urban.has(key))this.urban.set(key,[])
         this.urban.get(key).push(pad)
@@ -33,14 +35,28 @@ const steel=col(0x586168),tile=col(0x454748),mortar=col(0xb4afa0),stone=col(0x82
 const wood=col(0x57352c),trim=col(0xe2ddd0),red=col(0xa21e13),glass=col(0x385565)
 const wire=col(0x262329)
 const sites={
-  song:[[840,990],[1210,1380]],ma:[[90,360],[5120,5620],[6030,6990]],
-  arrow:[[72,740],[1300,1740],[3230,3880],[4880,5370],[7180,7410]],
+  niu:[[95,280],[17280,17690],[18020,18300]],mu:[[5710,5780],[6240,6790],[9030,9180]],
+  luo:[[90,622]],xiong:[[80,495],[873,1490],[2370,2910],[3260,3760]],
+  song:[[485,815],[1140,1680],[1870,2480],[fork+840,fork+990],[fork+1210,fork+1380]],ma:[[90,360],[5120,5620],[6030,6990]],
+  arrow:[[72,740],[1300,1740],[3230,3880],[4880,5370],[7180,7410],[8920,9130],[9170,9260]],
   lake:[[485,815],[1140,1680],[1870,2480],[5480,5710],[10012,10208],[10510,10960]],
   qin:[[45,760],[1150,2450],[2750,3660],[4150,4800],[5720,6060],[8200,8400]],
   xiane:[[1720,2140],[2590,3380],[4760,5190],[6590,6820]]
 }
+// Approximate road stations and side of the closest roof clusters visible
+// in the valley imagery. Setbacks fit the graded scenery, not property lines.
+const clusters={
+  arrow:[[3346,17],[3650,-16],[3672,-17],[3714,-18],[3766,-17],[3856,18],[3876,17],[3890,-18],
+         [3938,-16],[3966,-17],[4016,-18],[4058,-17],[4284,-18],[9240,-17]],
+  lake:[[1314,-17],[1384,-18],[1436,-17],[1468,-16],[1508,-16],[1546,-17],[1582,-13],[1632,-13],
+        [1716,-14],[1882,-15],[1910,-17],[1892,16],[1970,17],[2010,17],[1984,-16],[2082,-18],
+        [2056,17],[2192,-16],[2220,-17],[2250,-17]],
+  qin:[[2920,17],[2962,16],[3024,17],[3122,17],[3154,17],[3254,16],[3288,16],[3328,16],
+       [3534,15],[3560,14],[3598,15],[3630,13],[3668,16],[3710,13],[3748,13],[3930,-13]],
+  xiane:[[2606,-13],[2724,-13],[2850,13],[2942,14],[2992,-13]]
+}
 const lines={
-  song:[[620,1560,1]],ma:[[90,440,1],[5130,7020,-1]],
+  song:[[411,1790,1],[1820,2490,-1],[fork+620,fork+1560,1]],ma:[[90,440,1],[5130,7020,-1]],
   arrow:[[80,1850,-1],[3210,4120,1],[4830,5670,1],[6900,7630,-1]],
   lake:[[411,1790,1],[1820,2490,-1],[5400,5810,1],[9920,10260,1],[10468,11003,1]],
   qin:[[55,1060,1],[1220,2350,-1],[2580,4520,1],[5730,6700,1],[8030,8715,-1],[17020,17360,1]],
@@ -51,7 +67,10 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
   const w=6+rand()*1.6,d=8.5+rand()*2.7,h=levels*3.05
   const wall=col([0xf4eada,0xe0d8c5,0xd5b994,0xd9d3c2][Math.floor(rand()*4)])
   const tiles=[0x465158,0x333b40,0x81473a,0x46505e][Math.floor(rand()*4)]
-  const roof=col(winter?0xdce4e9:tiles)
+  const oldTown=current.key==='man',hamlet=current.key==='xiong',industrial=current.key==='wen'
+  if(oldTown)wall.set(0xf3f0e5)
+  if(hamlet)wall.set(rand()<.5?0xc49768:0xe9d2a5)
+  const roof=col(winter?0xdce4e9:oldTown?0x34383b:hamlet?0x654435:industrial&&rand()<.4?0x356c92:tiles)
   const face=u-s*w/2
   const box=(x,y,a,width,height,depth,c)=>cube(b,p,x,y,width,height,depth,c,a)
   // Level stone plinth, gate and yard on the road-facing side.
@@ -106,6 +125,19 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
       }
     }
   }
+  if(oldTown)for(const k of [-1,1]){
+    for(let j=0;j<3;j++){
+      const l=w+.32-j*w*.25
+      box(u,h-.38,k*(d*.5+.19),l,.85+j*.67,.24,wall)
+      box(u,h+.47+j*.67,k*(d*.5+.19),l+.18,.14,.49,roof)
+    }
+    box(face-s*.65,2.62,k*2.15,1.33,.12,1.3,wood)
+    box(face-s*.9,1.93,k*2.15,.51,.64,.51,red)
+    box(face-s*.9,1.73,k*2.15,.09,.21,.09,col(0xdd9e36))
+  }
+  if(hamlet){
+    for(let j=0;j<8;j++)box(face-s*1.42,.06+j*.24,-d*.36,1.62,.19,.92,col(j%2?0x926039:0xba8c5d))
+  }
   if(shop){
     const x=face-s*.44
     box(x,2.49,0,.22,.84,6.8,red)
@@ -128,10 +160,10 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
 }
 
 function powerLine(tiles,lo,hi,s,space){
-  const width=current.halfWidth
+  const width=widthAt(lo)
   let last=[]
   for(let m=lo;m<Math.min(hi,current.length);m+=38){
-    if(space.gates.has(2*Math.round(m/2)+(s>0)))continue
+    if(space.gates.has(2*Math.round(m/2)+(s>0))||current.bridge?.some(([a,b])=>m>a-10&&m<b+10))continue
     const b=tiles[Math.floor(m/160)],p=at(m),u=s*(width+2.03)
     cube(b,p,u,-1.95,.235,11.05,.235,mortar)
     cube(b,p,u,8.62,2.52,.13,.13,steel)
@@ -163,31 +195,44 @@ function steepShore(x,z,y){
 }
 export function villages(scene,season,space){
   const key=current.key
-  if(!sites[key])return
+  const settlements=sites[key]??current.villages
+  if(!settlements)return
   let seed=8461
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
   const groups=Array.from({length:Math.ceil(points.length/80)},()=>new Batch()),front=new Batch(),plots=[]
-  for(const [lo,hi] of sites[key])for(let m=lo;m<hi;m+=22+rand()*18){
+  function* candidates(){
+    const fixed=current.anchors??clusters[onHuangsha()?'lake':key]??[]
+    yield* fixed
+    for(const [lo,hi] of settlements)for(let m=lo;m<hi;m+=22+rand()*18){
+      if(!fixed.some(([station])=>Math.abs(station-m)<49))yield [m]
+    }
+  }
+  for(const [m,anchor] of candidates()){
+    if(key==='tian'&&Math.abs(m-22672)<62||key==='mu'&&Math.abs(m-5912)<65||key==='man'&&Math.abs(m-15226)<48)continue
+    if(current.bridge?.some(([a,b])=>m>a-22&&m<b+22))continue
     const index=Math.floor(m/2),p=points[index]
-    if(key==='lake'&&(m>5400&&m<5800||m<570))continue
-    if(Math.abs(p.bend)>.019||Math.abs(p.side)>(key==='xiane'?.38:.23))continue
-    const s=key==='xiane'||key==='lake'&&m>10000?1:rand()>.5?1:-1
-    const u=s*(current.halfWidth+8.7+rand()*3.2)
+    if(onHuangsha()&&(m>5400&&m<5800||m<570))continue
+    if(Math.abs(p.bend)>.019||Math.abs(p.side)>(key==='xiane'?.38:anchor?.31:.23))continue
+    const s=anchor?Math.sign(anchor):key==='arrow'&&m>9160?-1:key==='xiane'||key==='lake'&&m>10000?1:rand()>.5?1:-1
+    const hw=widthAt(index*2)
+    const u=anchor??s*(hw+8.7+rand()*3.2)
     const [x,,z]=offset(p,u)
     // Leave clearance to both legs of switchbacks and to adjacent plots.
+    if(key==='wen'&&s>0&&Math.abs(m-17600)<24)continue
     if(plots.some(q=>(q.x-x)**2+(q.z-z)**2<16**2))continue
-    if(points.some(q=>(q.x-x)**2+(q.z-z)**2<(current.halfWidth+8.3)**2))continue
+    if(points.some(q=>(q.x-x)**2+(q.z-z)**2<(hw+8.3)**2))continue
     if(key==='xiane'&&steepShore(x,z,p.y))continue
     plots.push({x,z})
-    const base={...p,bank:0,y:p.y+s*p.bank*current.halfWidth+.18}
-    const pad={...base,m:index*2,x:x-p.c*s*1.25,z:z-p.s*s*1.25,w:6,d:7.5}
+    const base={...p,bank:0,y:p.y+s*p.bank*hw+.18}
+    const pad={...base,access:u,m:index*2,x:x-p.c*s*1.25,z:z-p.s*s*1.25,w:6,d:7.5}
     for(let j=index-16;j<=index+16;j++){
       if(!space.pads.has(j))space.pads.set(j,[])
       space.pads.get(j).push(pad)
     }
-    space.clear(base,u-s*1.3,14,16)
+    if(current.title)space.block({...pad,y:pad.y-.86},23,23)
+    space.clear(base,u-s*1.3,17,19)
     space.clear(base,u*.55,Math.abs(u),7)
-    const b=groups[Math.floor(m/160)],lane=current.halfWidth*s
+    const b=groups[Math.floor(m/160)],lane=hw*s
     for(let j=-2;j<2;j++){
       space.gates.add((index+j)*2+(s>0))
       const road=k=>offset(points[index+k],lane,.012)
@@ -202,7 +247,8 @@ export function villages(scene,season,space){
     const shop=key==='qin'&&m<4200&&plots.length%5===1
     farmhouse(groups[Math.floor(m/160)],front,base,s,u,shop||rand()>.53?2:1,rand,season===3,shop)
   }
-  for(const span of lines[key])powerLine(groups,...span,space)
+  if(key==='arrow')valley(groups[Math.floor(9490/160)],front,space,season,farmhouse,rand)
+  for(const span of lines[key]??settlements.filter(([a,b])=>b-a>265).map(([a,b])=>[a,b,1]))powerLine(groups,...span,space)
   const mat=vc()
   space.houses=(i,g)=>groups[i].draw(g,mat,true)
   if(front.pos.length){

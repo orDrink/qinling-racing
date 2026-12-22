@@ -49,10 +49,10 @@ export function shoreline(scene,geo,season,xiane){
 
 // A single small colour pass for the reflected landscape. Reuse the actual
 // ground, viaduct and dam geometry, excluding cars, UI, particles and shadows.
-export function reservoirSurface(land,season){
+export function reservoirSurface(land,season,level=-40.65){
   const mirror=new T.Scene(),target=new T.WebGLRenderTarget(384,216)
   mirror.background=col(0xadcbde)
-  const plane={value:-40.65}
+  const plane={value:level}
   const reflected=new T.ShaderMaterial({
     uniforms:{level:plane},vertexColors:true,side:T.DoubleSide,
     vertexShader:`uniform float level;
@@ -119,10 +119,10 @@ export function reservoirSurface(land,season){
     uniforms.time.value=t
     uniforms.rain.value=car.weather?.rain||0
     uniforms.brightness.value=.094+.906*(car.weather?.daylight??1)
-    const near=car.stage.course.key==='xiane'||car.m>8200
+    const near=car.stage.course.key==='nan'?car.m<3400:car.stage.course.key==='xiane'||car.m>8200
     uniforms.hasMirror.value=!!(quality&&near)
     if(!uniforms.hasMirror.value)return
-    plane.value=car.z>1336&&car.stage.course.key==='xiane'?-78.6:-40.65
+    plane.value=car.z>1336&&car.stage.course.key==='xiane'?-78.6:level
     if(t-last<1/24&&lastLevel===plane.value&&car.speed<12)return
     last=t;lastLevel=plane.value
     gl.setRenderTarget(target)

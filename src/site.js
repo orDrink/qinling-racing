@@ -1,12 +1,13 @@
+import {isCulvert} from './roadside.js'
 import {levelDistrict} from './districts.js'
 import * as T from 'three'
 import {Batch,vc,col,cube,vertex} from './geometry.js'
-import {current,points,offset,widthAt,clamp,mix,at,length} from './track.js'
+import {current,onHuangsha,points,offset,widthAt,clamp,mix,at,length} from './track.js'
 
 // Level the immediate corridor and terrace occupied plots. The same elevation
 // query is used for terrain vertices and vegetation roots.
 export function grading(space,driving){
-  const grid=new Map(),ring=current.key==='ring',lake=current.key==='lake'
+  const grid=new Map(),ring=current.key==='ring',lake=onHuangsha()
   const margin=current.key==='xiane'?8:6
   const key=(x,z)=>Math.floor(x/32)+Math.floor(z/32)*2048
   for(let i=0;i<points.length;i+=3){
@@ -18,6 +19,10 @@ export function grading(space,driving){
     }
   }
   return (x,z,h)=>{
+    if(current.key==='arrow'&&x>3351&&x<3377&&z>1760&&z<1784){
+      // The outside of the southern bend meets a narrow, level village lane.
+      h=Math.min(h,173.02)
+    }
     if(ring){
       h=levelDistrict(space,x,z,h)
       const river=riverDistance(x,z)
@@ -33,6 +38,7 @@ export function grading(space,driving){
       const p=points[index],dx=x-p.x,dz=z-p.z,along=p.s*dx-p.c*dz
       const u=p.c*dx+p.s*dz,m=index*2+along,y=p.y+p.grade*along+p.bank*u
       const edge=widthAt(m)
+      if(isCulvert(m)&&Math.abs(u)<11)h=Math.min(h,y-1.94)
       if(lake&&m<70&&m>0){
         const w=Math.abs(m-31)
         h=mix(Math.min(h,y-4.7),h,clamp((w-9)/13,0,1))
@@ -45,6 +51,12 @@ export function grading(space,driving){
           const dx=x-pad.x,dz=z-pad.z
           const f=Math.max(Math.abs(dx*pad.c+dz*pad.s)-pad.w,Math.abs(dx*pad.s-dz*pad.c)-pad.d,0)
           if(f<4)h=mix(pad.y-.26,h,f*.25)
+          // Cut a shallow apron right back to the shoulder even for long drives.
+          const across=(dx*pad.c+dz*pad.s)*Math.sign(pad.access)
+          const along=Math.abs(dx*pad.s-dz*pad.c)
+          if(across<0&&across> -Math.abs(pad.access)&&along<7){
+            ceiling=Math.min(ceiling,pad.y-.64+Math.max(0,along-5))
+          }
           // A single coarse DEM face extends beyond the corners of a plot.
           if(f<29){
             const ramp=pad.y-.58+Math.max(0,f-margin)*.89
@@ -121,15 +133,15 @@ export function endings(scene,space,driving){
     const strip=(x,u,d,t,h,c)=>b.quad(V(x,d,h),V(u,d,h),V(u,t,h),V(x,t,h),c)
     for(const centre of lanes){
       const edge=ring?4.265:hw
-      strip(centre-edge,centre+edge,0,155,0,grey)
+      strip(centre-edge,centre+edge,0,155,0,current.key==='xiong'?col(0xa6a29a):grey)
       for(const k of [-1,1]){
         const x=centre+k*edge
-        strip(x-k*.32,x-k*.19,0,153,.012,white)
+        if(current.key!=='xiong')strip(x-k*.32,x-k*.19,0,153,.012,white)
         b.quad(V(x,0,-14),V(x,155,-14),V(x,155,.52),V(x,0,.52),col(0x959087))
         for(let j=0;j<148;j+=6)cube(b,p,x,j*p.grade*dir,.15,.96,.17,white,j*dir)
         if(hw>5)for(let j=0;j<152;j+=10)strip(3.42*k,3.55*k,j,j+5,.02,white)
       }
-      for(let j=0;j<151;j+=10)strip(centre-.065,centre+.065,j,j+6,.015,ring?white:yellow)
+      if(current.key!=='xiong')for(let j=0;j<151;j+=10)strip(centre-.065,centre+.065,j,j+6,.015,ring?white:yellow)
     }
     // A low offset row leaves the continuation of the road in view.
     const q=at(dir>0?length-6:6)
@@ -146,7 +158,7 @@ export function endings(scene,space,driving){
   paint.draw(scene,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
 }
 export function waterways(scene){
-  const lake=current.key==='lake'
+  const lake=onHuangsha()
   if(!lake&&current.key!=='ring')return
   const b=new Batch(),walls=new Batch()
   const p=at(31)

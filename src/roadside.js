@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {current,points,n,at} from './track.js'
+import {current,widthAt,onHuangsha,fork,points,n,at} from './track.js'
 import {Batch,col,vc,vertex,cube} from './geometry.js'
 import {canvasMap} from './car.js'
 
@@ -13,23 +13,49 @@ export function outcrop(b,i,side,hw,winter){
     const band=.79+.22*Math.sin(j*.135)+.31*Math.cos(j*.053)+.1*Math.sin(j*.417)
     const edge=Math.min(1,Math.max(0,(slope-.35)*6))*Math.max(0,band)
     const seam=.5+.31*Math.sin(j*.217)+.2*Math.cos(j*.731)
-    const h=edge*(2.65+1.6*seam+.76*Math.sin(j*1.71+seam*4))
+    const cliff=current.key==='luo',quarry=current.key==='wen'
+    const h=edge*(cliff?10+6.4*seam:quarry?4.5+2.6*seam:2.65+1.6*seam+.76*Math.sin(j*1.71+seam*4))
     const V=(x,t)=>vertex(p,side*(hw+x),-.27+h*t)
     return [V(1.46,0),V(1.81+.28*seam,.36+seam*.2),V(2.7+.33*seam,.54+seam*.22),V(2.62+.2*seam,.63+seam*.16),
       V(3.47+seam*.66,1),V(4.96+seam*.66,.88),V(6.18,0)]
   }
   if(Math.max(points[i].side*side,points[i+1].side*side)<=.35)return
   const a=section(i),q=section(i+1)
-  const palette=[0x827364,0xab9679,0x615847,0x8a7e6f,winter?0xe8eef1:0x978568,0x756951]
+  const palette=current.key==='luo'?[0x5d5756,0x88807c,0xbbb8ad,0x716961,winter?0xe3ebef:0xb0aca3,0x888375]:
+    current.key==='wen'?[0xab8258,0xb48a62,0x92744d,0x9f8661,winter?0xe8eef1:0xc29f77,0x846d51]:
+    [0x827364,0xab9679,0x615847,0x8a7e6f,winter?0xe8eef1:0x978568,0x756951]
   for(let k=0;k<palette.length;k++){
     const c=col(palette[k]).multiplyScalar(.88+.11*Math.sin(i*.81+k)+.1*Math.cos(i*3.84))
     b.quad(a[k],q[k],q[k+1],a[k+1],c)
   }
 }
-export function parapet(ribbon,b,p,hw,i,ornamental){
+// Stations projected from OSM stream crossings tagged tunnel=culvert.
+const drains=[11066,11432,14212,14526,17276]
+export const isCulvert=m=>current.key==='qin'&&drains.some(d=>m>=d-4&&m<d+4)
+export function headwall(b,ribbon,p,m,hw){
+  for(const s of [-1,1]){
+    const edge=(hw+.52)*s
+    ribbon(b,edge,edge,-1.72,.58,cream)
+    ribbon(b,edge-s*.17,edge+s*.28,.58,.58,white)
+    ribbon(b,edge+s*.28,edge+s*.28,.58,-1.65,steel)
+    cube(b,p,edge,.58,.19,.29,.2,cream)
+    cube(b,p,edge-s*.103,.65,.02,.13,.15,amber)
+    if(!drains.includes(m))continue
+    // Dark opening, lintel and splayed concrete wing walls.
+    const x=edge+s*.32
+    cube(b,p,x,-1.58,.065,1.24,2.13,black)
+    cube(b,p,x,-.34,.46,.25,2.52,cream)
+    for(const sign of [-1,1]){
+      const V=(r,y)=>vertex(p,x+s*r,y,sign*(1.08+.42*r))
+      b.quad(V(0,-1.88),V(2.5,-1.88),V(2.5,-.69),V(0,-.1),cream)
+    }
+  }
+}
+export function parapet(ribbon,b,p,hw,i,ornamental,short=false){
+  const bottom=short?-.78:-2.35
   for(const side of [-1,1]){
     const x=side*(hw+.56)
-    ribbon(b,x,x,-2.35,.45,cream)
+    ribbon(b,x,x,bottom,.45,cream)
     ribbon(b,x-side*.16,x+side*.15,.45,.45,white)
     ribbon(b,x,x,.88,1.05,ornamental?cream:steel)
     ribbon(b,x-side*.1,x+side*.11,1.05,1.05,white)
@@ -41,8 +67,8 @@ export function parapet(ribbon,b,p,hw,i,ornamental){
     }
     for(let k=0;k<3;k++)cube(b,p,x,.41,.096,.48,.097,ornamental?cream:steel,.34+.65*k)
   }
-  ribbon(b,-hw-.56,hw+.56,-2.35,-2.35,steel)
-  if(i%13===0)cube(b,p,0,-17,2.3,15,2.14,col(0x9f9a90))
+  ribbon(b,-hw-.56,hw+.56,bottom,bottom,steel)
+  if(!short&&i%13===0)cube(b,p,0,-17,2.3,15,2.14,col(0x9f9a90))
 }
 export function joint(b,p,half){
   for(const [a,width,color] of [[0,.094,black],[-.073,.042,steel],[.073,.042,steel]])
@@ -111,7 +137,8 @@ function symbols(){
 export function warnings(scene,dir){
   const b=new Batch(),boards=new Batch(),hw=current.halfWidth,ring=current.key==='ring'
   const sign=(m,d,id)=>{
-    const p=at(m),u=(hw+.92)*d
+    if(onHuangsha()&&Math.abs(m-fork)<36)return
+    const p=at(m),u=(widthAt(m)+.92)*d
     const size=ring?1.34:1.11
     cube(b,p,u,-.62,.108,3.42,.108,steel)
     for(const s of [1,-1]){
@@ -136,14 +163,14 @@ export function warnings(scene,dir){
       }
       prev=i
     }
-    const rock=current.key==='xiane'?[1300,3850,5680,6290]:current.key==='lake'?[2940,4870,6610,8050]:[7660,11010,14150,16200]
+    const rock=current.key==='xiane'?[1300,3850,5680,6290]:current.key==='song'?[2940,4870]:current.key==='lake'?[2940,4870,6610,8050]:[7660,11010,14150,16200]
     for(const m of rock)if(m<current.length-55)sign(m,1,2)
     // Textured bands warn of the narrow crossing and the village approaches.
-    for(const m of current.key==='lake'?[987,1815,9720]:current.key==='xiane'?[1700,7030]:current.key==='ma'?[245,6240]:current.key==='arrow'?[480,3600,5070]:current.key==='song'?[780]:[1030,3020]){
+    for(const m of current.title?({niu:[17110],mu:[5390,6120],man:[14120],nan:[3840,10290],tian:[3960,10470],luo:[740],wen:[4510,16800],xiong:[]})[current.key]:current.key==='lake'?[987,1815,9720]:current.key==='xiane'?[1700,7030]:current.key==='ma'?[245,6240]:current.key==='arrow'?[480,3600,5070]:current.key==='song'?[987,1815]:[1030,3020]){
       sign(m-33,1,3)
       for(const t of [0,1.25,2.5,5,6.25,7.5]){
         const p=at(m+t)
-        cube(b,p,0,.018,(hw-.4)*2,.004,.21,cream)
+        cube(b,p,0,.018,(widthAt(m)-.4)*2,.004,.21,cream)
       }
     }
   }

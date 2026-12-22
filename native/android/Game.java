@@ -38,6 +38,11 @@ public final class Game extends Activity {
                     try{return new WebResourceResponse("text/html","UTF-8",getAssets().open("index.html"));}
                     catch(IOException ex){return new WebResourceResponse("text/plain","UTF-8",null);}
                 }
+                String prefix="https://racing.qinling.invalid/";
+                if(!r.isForMainFrame()&&url.startsWith(prefix)&&url.substring(prefix.length()).matches("[a-z]+[.]qmap")){
+                    try{return new WebResourceResponse("application/octet-stream",null,getAssets().open(url.substring(prefix.length())));}
+                    catch(IOException ex){return new WebResourceResponse("text/plain","UTF-8",null);}
+                }
                 if(!r.isForMainFrame()&&url.startsWith("https://api.github.com/repos/"))return null;
                 return new WebResourceResponse("text/plain","UTF-8",null);
             }

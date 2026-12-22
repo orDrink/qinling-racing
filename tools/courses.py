@@ -2,6 +2,10 @@
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import numpy as np
+import json
+from survey import chains
+def mapped(key):
+    return json.loads(Path('tools/'+key+'.json').read_text())
 
 def readways(area):
     root=ET.parse('reference/'+area+'.osm')
@@ -10,9 +14,12 @@ def readways(area):
             for w in root.findall('way') if w.find('tag[@k="highway"]') is not None}
 
 def route(key):
+    if key in chains:
+        ll=np.array(mapped(key)['points'])
+        return ll,(ll.max(0)+ll.min(0))/2
     if key=='song':
         # Estimated mountain lane. The forest hides portions near the saddle.
-        return np.loadtxt('tools/song.csv',delimiter=','),[109.94,33.911]
+        return np.loadtxt('tools/song.csv',delimiter=','),[109.94,33.91]
     if key=='ma':
         return readways('ma')[300886161][::-1],[109.852,33.929]
     if key=='arrow':
