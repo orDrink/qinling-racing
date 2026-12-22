@@ -137,9 +137,9 @@ export function warnings(scene,dir){
       prev=i
     }
     const rock=current.key==='xiane'?[1300,3850,5680,6290]:current.key==='lake'?[2940,4870,6610,8050]:[7660,11010,14150,16200]
-    for(const m of rock)sign(m,1,2)
+    for(const m of rock)if(m<current.length-55)sign(m,1,2)
     // Textured bands warn of the narrow crossing and the village approaches.
-    for(const m of current.key==='lake'?[987,1815,9720]:current.key==='xiane'?[1700,7030]:[1030,3020]){
+    for(const m of current.key==='lake'?[987,1815,9720]:current.key==='xiane'?[1700,7030]:current.key==='ma'?[245,6240]:current.key==='arrow'?[480,3600,5070]:current.key==='song'?[780]:[1030,3020]){
       sign(m-33,1,3)
       for(const t of [0,1.25,2.5,5,6.25,7.5]){
         const p=at(m+t)

@@ -1,7 +1,8 @@
+import {districts} from './districts.js'
 import {climate} from './weather.js'
 import * as T from 'three'
 import {endings,grading,waterways,riverDistance} from './site.js'
-import {widthAt,clamp,mix,at,points,offset,n,current,length} from './track.js'
+import {widthAt,clamp,mix,at,points,offset,n,current,length,peak} from './track.js'
 import {canvasMap} from './car.js'
 import {Batch,cube,vc,col,vertex} from './geometry.js'
 import {clearings,streetBlocks,villages} from './villages.js'
@@ -22,7 +23,16 @@ import xianeTri from './data/xiane/tri.bin'
 import xianeTrees from './data/xiane/trees.bin'
 import xianeWater from './data/xiane/water.bin'
 import xianePool from './data/xiane/pool.bin'
-const fields={lake:[lakeLand,lakeTri,lakeTrees],qin:[qinLand,qinTri,qinTrees],ring:[ringLand,ringTri,ringTrees],xiane:[xianeLand,xianeTri,xianeTrees]}
+import songLand from './data/song/land.bin'
+import songTri from './data/song/tri.bin'
+import songTrees from './data/song/trees.bin'
+import maLand from './data/ma/land.bin'
+import maTri from './data/ma/tri.bin'
+import maTrees from './data/ma/trees.bin'
+import arrowLand from './data/arrow/land.bin'
+import arrowTri from './data/arrow/tri.bin'
+import arrowTrees from './data/arrow/trees.bin'
+const fields={song:[songLand,songTri,songTrees],ma:[maLand,maTri,maTrees],arrow:[arrowLand,arrowTri,arrowTrees],lake:[lakeLand,lakeTri,lakeTrees],qin:[qinLand,qinTri,qinTrees],ring:[ringLand,ringTri,ringTrees],xiane:[xianeLand,xianeTri,xianeTrees]}
 const onBridge=m=>[[365,1045],[2060,2395],[2520,2696],[3385,3554],[4060,4435],[5070,5540],[6700,6985]].some(([lo,hi])=>m>=lo&&m<=hi)
 const tunnel=m=>m>=4500&&m<5028
 const plants=[
@@ -224,7 +234,7 @@ function roads(scene,space){
         for(let edge of [-3.43,3.3])ribbon(marks,u+edge,u+edge+.13,.02,.02,white)
         if(i%6<3)ribbon(marks,u-.07,u+.07,.02,.02,white)
         if(!bore){
-          ribbon(rail,-12.55*s,-12.55*s,-.2,1.07,zinc)
+          if(s===1||!space.gates.has(2*i+1))ribbon(rail,-12.55*s,-12.55*s,-.2,1.07,zinc)
           ribbon(rail,-3.9*s,-4.13*s,-.14,.65,col(0x949387))
           ribbon(rail,-4.13*s,-4.13*s,.65,1.01,col(0xb3b1aa))
           ribbon(rail,-4.13*s,-4.43*s,1.01,1.01,white)
@@ -274,6 +284,7 @@ function roads(scene,space){
       }
       if((ring&&!bore||current.key==='lake'&&i<480)&&i%16===0){
         for(const side of [-1,1]){
+          if(ring&&side>0&&space.gates.has(2*i+1))continue
           const u=side*(ring&&side!==driving?12.8:hw+.89)
           cube(rail,p,u,-.33,.275,1.2,.275,col(0x535d60))
           cube(rail,p,u,.87,.23,.1,.23,zinc)
@@ -445,7 +456,7 @@ function forest(scene,space,grade,lite){
     y=ground
     const tile=section(x,z)
     const idx=clamp(Math.floor(5.1+patch(x,z)*2.25+(rnd()-.5)*5),0,10)
-    const conifer=idx>=8||rnd()<clamp(.07+(y-70)/1420,.035,.48)
+    const conifer=idx>=8||rnd()<(current.key==='song'?.64:clamp(.07+(y-70)/1420,.035,.48))
     const poplar=!conifer&&y<48&&idx%3===0
     const h=(conifer?6+rnd()*8:poplar?7+rnd()*6:4+rnd()*6)*clamp(.6+d*.005,.77,1.81)
     const shade=season===0&&(y>215||idx<2&&x%5<2)?Math.max(2,idx):idx
@@ -467,6 +478,7 @@ function forest(scene,space,grade,lite){
     if(ring||current.key==='lake'&&j<225){
       const street=ring?!onBridge(j*2)&&!tunnel(j*2):j>36
       if(j%7===0&&street)for(const side of [-1,1]){
+        if(ring&&side>0&&space.gates.has(2*j+1))continue
         const u=side*(ring?(side===driving?6.6:14.2):widthAt(j*2)+2.69)
         const [x,y,z]=offset(p,u,ring?-.29:.14)
         const tile=section(x,z)
@@ -550,9 +562,9 @@ function dam(scene,water){
   reservoirWorks(scene,origin,b)
   water.include(b.draw(scene,vc(),true).geometry)
 }
-function homes(scene,space){
+function homes(scene,space,driving){
   if(xiane)return
-  if(current.key==='qin')return
+  if(!ring&&current.key!=='lake')return
   const materials=[0,1,2,3].map(style=>{
   const facade=canvasMap(384,768,(c,w,h)=>{
     c.fillStyle=['#ddd8cc','#e5c19e','#b0bfc3','#eeded1'][style];c.fillRect(0,0,w,h)
@@ -585,21 +597,25 @@ function homes(scene,space){
   const mat=new T.MeshLambertMaterial({map:facade,side:T.DoubleSide,vertexColors:true})
   mat.userData.windows=true;return mat
   })
-  if(ring)streetBlocks(scene,space,materials)
+  if(ring){
+    streetBlocks(scene,space,materials)
+    districts(scene,space,materials,driving,season)
+    return
+  }
   const skyline=new Batch(),walls=materials.map(()=>new Batch())
   const plots=[]
-  for(let i=5;i<(ring?n:219);i+=ring?23:16){
-    if(ring&&(i<460||tunnel(2*i))||!ring&&i<32)continue
-    for(let j=0;j<(ring?4:2);j++){
-      const p=points[i],side=ring?1:(j?1:-1)
-      const dist=ring?75+rnd()*65+j*92:22+rnd()*12
+  for(let i=5;i<219;i+=16){
+    if(i<32)continue
+    for(let j=0;j<2;j++){
+      const p=points[i],side=j?1:-1
+      const dist=22+rnd()*12
       const [x,y,z]=offset(p,dist*side)
-      const size=ring?16+rnd()*17:13+rnd()*9
-      if(ring&&riverDistance(x,z)<80||plots.some(a=>(x-a.x)**2+(z-a.z)**2<(.7*(size+a.size))**2))continue
+      const size=13+rnd()*9
+      if(plots.some(a=>(x-a.x)**2+(z-a.z)**2<(.7*(size+a.size))**2))continue
       plots.push({x,z,size})
-      const floors=ring?9+Math.floor(rnd()*15):3+Math.floor(rnd()*9)
+      const floors=3+Math.floor(rnd()*9)
       const style=Math.floor(rnd()*4),h=floors*3.13
-      const base=ring?-85:y-.15
+      const base=y-.15
       const roof={...p,x,y:base+h,z,bank:0}
       const tint=col(pick([0xf4eee2,0xd6dedc,0xe3c2a4,0xc4d3e2]))
       const V=(x,y,a)=>vertex(roof,x,y,a)
@@ -609,7 +625,7 @@ function homes(scene,space){
         walls[style].quad(V(w,-h,d),V(w,-h,-d),V(w,0,-d),V(w,0,d),tint,0,0,Math.round(size/4.1)/4,floors/8)
       }
       cube(skyline,roof,0,-h-13,size+.55,14,size*.76+.52,col(0x84796b))
-      if(!ring){
+      {
         const x=-side*size*.5
         cube(skyline,roof,x,-h+.16,.27,2.92,size*.7,col(0x334851))
         cube(skyline,roof,x,-h+3.06,2,.38,size*.79,col([0x894439,0x477375,0x485058,0x7b704d][style]))
@@ -640,9 +656,12 @@ function homes(scene,space){
 }
 function details(scene,tiles){
   const mat=vc(),posts=new Batch()
-  const labels=xiane?[[55,1,'仙娥湖','水库坝底'],[188,1,'急弯上坡','减速慢行'],[679,1,'二龙山水库','仙娥湖'],[808,-1,'坝底','连续下坡'],[1800,1,'村庄','减速慢行'],[3450,-1,'村庄','减速慢行'],[4900,1,'连续弯道','减速慢行'],[5310,-1,'连续弯道','减速慢行'],[7130,1,'黄沙岭底','前方路口'],[length-67,-1,'仙娥湖','沿湖路']]:
+  const labels=current.key==='song'?[[64,1,'戴云山','松朵峰'],[715,1,'林区窄路','减速慢行'],[length-264,1,'电视塔','松朵峰'],[length-74,-1,'黄沙岭','下山慢行']]:
+  current.key==='ma'?[[65,1,'麻街岭','老 G312'],[peak-205,1,'麻街岭','连续弯道'],[length-286,1,'麻街镇','减速慢行'],[length-62,-1,'麻街岭','老 G312']]:
+  current.key==='arrow'?[[58,1,'高耀镇','G344'],[4470,1,'箭杆岭','铁锁关'],[9180,1,'连续弯道','减速慢行'],[peak-210,1,'铁锁关','箭杆岭'],[length-68,-1,'高耀镇','G344']]:
+  xiane?[[55,1,'仙娥湖','水库坝底'],[188,1,'急弯上坡','减速慢行'],[679,1,'二龙山水库','仙娥湖'],[808,-1,'坝底','连续下坡'],[1800,1,'村庄','减速慢行'],[3450,-1,'村庄','减速慢行'],[4900,1,'连续弯道','减速慢行'],[5310,-1,'连续弯道','减速慢行'],[7130,1,'黄沙岭底','前方路口'],[length-67,-1,'仙娥湖','沿湖路']]:
   ring?[[68,1,'北环路','G312'],[325,1,'丹江','一号大桥'],[4360,1,'西施坡','隧道'],[5170,-1,'西施坡','隧道'],[6830,-1,'北环路','G312']]:
-  current.key==='qin'?[[80,1,'小商塬','S101'],[3290,1,'黑龙口','HEILONGKOU'],[11100,1,'上坡急弯','减速慢行'],[15670,1,'连续弯道','减速慢行'],[17530,-1,'秦岭头','S101'],[17170,1,'秦岭头','分水岭'],[12670,-1,'下坡急弯','减速慢行']]:
+  current.key==='qin'?[[80,1,'小商塬','S101'],[3290,1,'黑龙口','HEILONGKOU'],[11100,1,'上坡急弯','减速慢行'],[15670,1,'连续弯道','减速慢行'],[length-70,-1,'秦岭头','S101'],[length-470,1,'秦岭头','分水岭'],[12670,-1,'下坡急弯','减速慢行']]:
   [[56,1,'黄沙桥','HUANGSHA'],[1830,1,'黄沙岭','S307'],[3660,1,'连续弯道','减速慢行'],
    [5500,1,'黄沙岭','垭口'],[5730,-1,'黄沙岭','垭口'],[5790,1,'急弯下坡','注意减速'],[6930,-1,'急弯陡坡','注意减速'],
    [8410,1,'岭底','LINGDI'],[9890,-1,'连续弯道','减速慢行'],[10430,1,'二龙山水库','仙娥湖'],[10985,-1,'仙娥湖','二龙山水库']]
@@ -700,7 +719,7 @@ export function world(scene,settings={},stage){
   endings(scene,space,driving)
   waterways(scene)
   const beforeCity=seed
-  homes(scene,space)
+  homes(scene,space,driving)
   seed=beforeCity
   const grade=grading(space,driving)
   const water=terrain(scene,grade),tiles=roads(scene,space)

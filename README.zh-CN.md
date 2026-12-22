@@ -1,16 +1,22 @@
 # 秦岭竞速 · 商洛四季计时赛
 
-![雨夜驶过黄沙桥](preview.jpg)
+[Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [安卓 APK](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [Mac 和浏览器 HTML 包](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [English](README.md)
 
-**v1.0.2** 加入动态天气、昼夜变化、自选车漆和个人最佳幽灵车，调整了村屋进出道路、桥面、隧道和护栏。安卓默认使用流畅模式，简化树木、关闭实时阴影并减少同时照明的灯光。
+![从空中看老秦岭国道的秋季回头弯](preview.jpg)
 
-| 夏日仙娥湖 | 秋季西施坡隧道 |
+**v1.0.3 新增三条山路**。从黄沙岭岔口钻进松林，一路开到松朵峰电视塔。到麻街岭，绕开隧道，沿老国道翻山。再从高耀镇出发，顺着 G344 的连续弯爬上铁锁关。八个赛段都可以反向跑，共十六个计时方向。
+
+| 戴云山下的群峰与松朵峰电视塔 | 麻街岭老国道 |
 | --- | --- |
-| ![仙娥湖](screenshots/lakeside.jpg) | ![北环路](screenshots/tunnel.jpg) |
-| **老秦岭雪景** | **个人最佳幽灵车** |
-| ![老秦岭](screenshots/snow.jpg) | ![计时挑战](screenshots/ghost.jpg) |
+| ![松朵峰电视塔](screenshots/songduo.jpg) | ![麻街岭林间弯道](screenshots/majieling.jpg) |
+| **箭杆岭 · 铁锁关** | **商州北环路的坡地街区** |
+| ![铁锁关秋景](screenshots/tiesuoguan.jpg) | ![北环路支路和街口](screenshots/north-ring.jpg) |
+| **仙娥湖沿湖路** | **选择赛段和方向** |
+| ![夏日湖畔](screenshots/lakeside.jpg) | ![八赛段选择菜单](screenshots/stages.jpg) |
 
-在 [GitHub Releases](https://github.com/orDrink/qinling-racing/releases/latest) 下载 Windows x64 压缩包或 Android 10 及以上的 APK。Windows 请先完整解压，再双击 `Qinling.exe`，需要 Edge WebView2 运行时。安卓横屏操作。两端都能离线计时或开好友房。浏览器单机版请下载 `index.html`，使用支持 WebGL 2 且已开启硬件加速的 Edge 或 Chrome 打开。
+## 下载和运行
+
+在 [GitHub Releases](https://github.com/orDrink/qinling-racing/releases/latest) 下载 Windows x64 压缩包或 Android 10 及以上的 APK。Windows 请先完整解压，再双击 `Qinling.exe`，需要 Edge WebView2 运行时。安卓横屏操作。两端都能离线计时或开好友房。
 
 ## Mac 与浏览器单机版
 
@@ -60,9 +66,18 @@
 | --- | --- | --- |
 | 黄沙岭全程 | 黄沙桥 ↔ 二龙山水库湖边 | 11.020 km |
 | 黄沙岭北坡 | 垭口 ↔ 二龙山水库湖边 | 5.452 km |
-| 老秦岭国道 | 小商塬 ↔ 秦岭头 | 17.590 km |
+| 老秦岭国道 | 小商塬 ↔ 秦岭头 | 17.348 km |
 | 商州北环路 | 丹江西岸 ↔ 东段匝道 | 6.940 km |
 | 仙娥湖 · 沿湖路 | 水库坝底 ↔ 黄沙岭底 | 7.340 km |
+| 戴云山 · 松朵峰 | 黄沙岭岔口 ↔ 电视塔 | 3.986 km |
+| 麻街岭 · 老国道 | 隧道南口 ↔ 麻街镇 | 7.120 km |
+| 箭杆岭 · 铁锁关 | 高耀镇 ↔ 铁锁关东坡 | 11.894 km |
+
+黄沙岭北坡是全程从垭口到湖边的一段，独立计时。v1.0.3 平滑了老秦岭国道的连续弯，重算后的计时长度为 17.348 km，成绩和幽灵车与旧路线分开保存。好友房请使用相同版本。
+
+- 松朵峰参考[《漫步戴云山》](https://eslrb.slrbs.com/slrb/20241116/html/content_20241116004004.htm)、影像和地形估绘。林下路段、峰顶进场线与电视塔为艺术重建。
+- 麻街岭取[旧路](https://www.openstreetmap.org/way/300886161)，绕过 G312 隧道。箭杆岭取高耀镇至铁锁关的 [G344 西段](https://www.openstreetmap.org/way/279938281)和[越岭段](https://www.openstreetmap.org/way/223884482)。山口碑位置和建筑经过游戏化处理。
+- 北环路南侧的平整地块、街坊道路和交叉口由程序生成，仅作背景。游戏路线和通行状态不能作为现实导航依据。
 
 **[仙娥湖赛段图](仙娥湖赛段.png)** 的青色线对应公开路网有记录的路段，黄色线对应影像及地形估绘部分，灰色线标出原黄沙岭赛段。两条赛段在黄沙岭底的旧 S307 路口相接，比赛分别计时。
 
@@ -102,14 +117,14 @@ npm.cmd run test:browser
 - `src/physics.js` 使用 120 Hz 固定步长，简化单轨动力学模型计算侧偏、轴荷转移、手刹、坡度阻力和护栏碰撞。以键盘可控性为目标，带随速转向限制和侧滑辅助。
 - `src/world.js` 生成地形与道路。`src/villages.js`、`src/landmarks.js`、`src/roadside.js` 与 `src/reservoir.js` 分别负责村镇、地标、道路设施和水岸。`src/car.js` 构造车模。`src/view.js` 控制镜头和轮胎痕迹。声音由 Web Audio 实时合成。
 - 准备好下述 OSM 文件和北环路地形后，运行 `python tools/structures.py` 可再生成 `src/data/structures.json`。构建单文件游戏直接使用已保存的数据。运行 `node tools/pack.mjs --preview` 可将同版本试用包输出到 `dist/preview/`，保留 `dist/` 根目录的发行包。
-- `tools/drive.mjs` 用程序化转向和油门跑完五个赛段的正反向，并测试漂移与倒车。`tools/play.mjs` 使用本机 Edge 无头运行，测试键盘、设置、暂停和成绩持久化。加速完赛使用独立测试版本，正式游戏不提供自动驾驶。
+- `tools/drive.mjs` 用程序化转向和油门跑完八个赛段的正反向，并测试漂移与倒车。`tools/play.mjs` 使用本机 Edge 无头运行，测试键盘、设置、暂停和成绩持久化。加速完赛使用独立测试版本，正式游戏不提供自动驾驶。
 - 仙娥湖需另存 [reservoir.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.891,33.889,109.952,33.946) 到 reference 目录并安装 Matplotlib。估绘点位在 `tools/xiane.csv`，水岸处理见 `tools/reservoir.py`。运行 `python tools/bake.py xiane` 生成路线和地形，`python tools/shore_map.py` 生成赛段图。
-- 重新生成地形时，将 [OSM 区域数据](https://api.openstreetmap.org/api/0.6/map?bbox=109.918,33.88,110.025,33.97) 和 [高程栅格](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N33_00_E109_00_DEM/Copernicus_DSM_COG_10_N33_00_E109_00_DEM.tif) 放在 `reference/area.osm` 和 `reference/N33E109.tif`。还需在 reference 目录中放入 [city.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.881,33.852,110.018,33.898)、[ridge.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.593,34.006,109.727,34.091) 和 [N34E109.tif](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N34_00_E109_00_DEM/Copernicus_DSM_COG_10_N34_00_E109_00_DEM.tif)。安装 Python、NumPy、SciPy、Pillow 后分别执行 `python tools/bake.py lake`、`python tools/bake.py qin`、`python tools/bake.py ring`。选线见 `tools/courses.py`。标题路径由 `tools/title.py` 使用 fontTools 和 Ma Shan Zheng 字体生成。
+- 重新生成地形时，将 [OSM 区域数据](https://api.openstreetmap.org/api/0.6/map?bbox=109.918,33.88,110.025,33.97) 和 [高程栅格](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N33_00_E109_00_DEM/Copernicus_DSM_COG_10_N33_00_E109_00_DEM.tif) 放在 `reference/area.osm` 和 `reference/N33E109.tif`。还需在 reference 目录中放入 [city.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.881,33.852,110.018,33.898)、[ridge.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.593,34.006,109.727,34.091) 和 [N34E109.tif](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N34_00_E109_00_DEM/Copernicus_DSM_COG_10_N34_00_E109_00_DEM.tif)。安装 Python、NumPy、SciPy、Pillow 后分别执行 `python tools/bake.py lake`、`python tools/bake.py qin`、`python tools/bake.py ring`。另可运行 `python tools/bake.py song`、`python tools/bake.py ma` 与 `python tools/bake.py arrow`。松朵峰线位保存在 `tools/song.csv`。麻街岭和箭杆岭的 OSM 数据分别为 [ma.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.718,33.904,109.881,34.045) 与 [arrowS.osm](https://api.openstreetmap.org/api/0.6/map?bbox=110.515,33.881,110.648,33.962)，箭杆岭使用东经 110° 的 N33E110 和 N34E110 两张高程瓦片。选线见 `tools/courses.py`。标题路径由 `tools/title.py` 使用 fontTools 和 Ma Shan Zheng 字体生成。
 - `index.html` 为打包产物，修改源文件后运行 `node build.mjs` 重新生成。
 
 ## 署名
 
-道路、部分建筑轮廓与桥梁数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，依据 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。`src/data/{lake,qin,ring,xiane}/centerline.json` 与 `src/data/structures.json` 等衍生地理数据按相同许可提供。处理过程见 `tools/bake.py` 和 `tools/structures.py`。
+道路、部分建筑轮廓与桥梁数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，依据 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。`src/data/{lake,qin,ring,xiane,ma,arrow}/centerline.json` 与 `src/data/structures.json` 等衍生地理数据按相同许可提供。处理过程见 `tools/bake.py` 和 `tools/structures.py`。
 
 Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 

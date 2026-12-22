@@ -122,10 +122,12 @@ export function reservoirWorks(scene,origin,b){
 }
 
 function crest(scene,season,space){
-  const qin=current.key==='qin',m=qin?17455:peak+17,s=qin?1:-1
+  const qin=current.key==='qin',m=qin?current.length-182:peak+17,s=qin?1:-1
   const road=at(m),u=s*(current.halfWidth+4.95),p={...road,y:road.y+road.bank*u,bank:0}
   const b=new Batch()
   space.clear(p,u,9,17)
+  const [X,Y,Z]=offset(p,u)
+  space.block({...p,x:X,y:Y,z:Z},9,17)
   cube(b,p,u,-6,8.44,6.15,15,stone)
   cube(b,p,u,.14,8.65,.17,15.1,concrete)
   for(let i=0;i<2;i++)cube(b,p,u,.29+i*.36,6.5-i*.6,.37,2.34-i*.43,stone)
@@ -139,7 +141,7 @@ function crest(scene,season,space){
   }
   for(const d of [1,-1]){
     const [x,,z]=vertex(p,0,0,-d*.681)
-    letters(scene,{...p,x,z},u,2.2,d,4.12,1.12,qin?'秦 岭 头':'黄 沙 岭','#a72f1f','#bcb7a9')
+    letters(scene,{...p,x,z},u,2.2,d,4.12,1.12,({qin:'秦 岭 头',lake:'黄 沙 岭',ma:'麻 街 岭',arrow:'铁 锁 关'})[current.key],'#a72f1f','#bcb7a9')
   }
   for(const a of [-6.7,6.7]){
     cube(b,p,u,.31,6,.86,.29,stone,a)
@@ -148,12 +150,57 @@ function crest(scene,season,space){
   b.draw(scene,vc(),true)
 }
 
+// A stylised broadcast mast on a cut-and-fill bench at the summit.
+function transmitter(scene,space){
+  const p=at(current.length-42),u=15,[x,y,z]=offset(p,u)
+  const q={...p,x,y:y+.7,z,bank:0},b=new Batch()
+  space.block({...q,y:q.y-.6},30,34)
+  // Short access apron to the transmitter behind the finish approach.
+  for(let j=-2;j<2;j++){
+    const m=current.length-42+j*2
+    space.gates.add(m+1)
+    const A=offset(at(m),current.halfWidth,.012),B=offset(at(m+2),current.halfWidth,.012)
+    const foot=i=>vertex(q,-9.92,.23,i*1.55)
+    const C=foot(j+1),D=foot(j)
+    b.quad(A,B,C,D,concrete)
+    if(j===-2||j===1){
+      const left=j===-2?A:B,right=j===-2?D:C
+      b.quad(left,right,[right[0],right[1]-6,right[2]],[left[0],left[1]-6,left[2]],stone)
+    }
+  }
+  cube(b,q,0,-13,20,13,23,stone)
+  cube(b,q,0,0,20.2,.22,23.2,concrete)
+  cube(b,q,0,.22,11,4.3,5.5,cap,7)
+  cube(b,q,0,4.52,11.5,.34,6,steel,7)
+  for(const a of [-4,-2,0,2,4])cube(b,q,a,1.43,1.5,1.8,.15,jade,4.22)
+  letters(scene,q,0,3.84,1,8,.93,'松 朵 峰   ·   戴 云 山','#942c24','#f6ebd8')
+  const red=col(0xd63d2e),pale=col(0xf3efe0)
+  for(let j=0;j<12;j++){
+    const r=3.9-j*.27,t=r-.27,h=.22+j*3.45,paint=j%4<2?red:pale
+    const pt=(a,d,k,e)=>vertex(q,a*(k?t:r),h+k*3.45+e,d*(k?t:r)-2)
+    for(const a of [-1,1])for(const d of [-1,1]){
+      const A=pt(a,d,0,0),B=pt(a,d,1,0)
+      for(const axis of [0,2]){
+        const shift=v=>v.map((x,i)=>i===axis?x+.21:x)
+        b.quad(A,B,shift(B),shift(A),paint)
+      }
+      for(const [c,f] of [[-a,d],[a,-d]]){
+        b.quad(A,pt(c,f,1,0),pt(c,f,1,.135),pt(a,d,0,.135),paint)
+      }
+      if(a===1)cube(b,q,0,h,2*r,.19,.15,paint,d*r-2)
+      if(d===1)cube(b,q,a*r,h,.15,.19,2*r,paint,-2)
+    }
+    if(j===6||j===10)cube(b,q,0,h,2*r+2,.36,2*r+2,steel,-2)
+  }
+  for(let i=0;i<6;i++)cube(b,q,0,41.55+i*2,.45,2.02,.45,i%2?pale:red,-2)
+  b.draw(scene,vc(),true)
+}
 export function portals(scene,driving,season,space){
   const b=new Batch()
   const bank=col([0x73864c,0x526a3a,0x887247,0xdde2e3][season])
   // Continuous terrain shell along the actual tunnel axis. Tie both mouths
   // to the arch ring, feather the sides below the DEM and plant the crest.
-  space.canopy=[]
+  space.canopy??=[]
   const cover=(m,t)=>{
     const p=at(m),edge=Math.min(m-4500,5028-m)
     const f=Math.min(1,edge/56),r=Math.abs(t)
@@ -220,6 +267,7 @@ export function portals(scene,driving,season,space){
 }
 export function landmarks(scene,season,space,driving,water){
   if(water)water.include(viaducts(scene,space).geometry)
-  if(current.key==='lake'||current.key==='qin')crest(scene,season,space)
+  if(['lake','qin','ma','arrow'].includes(current.key))crest(scene,season,space)
+  if(current.key==='song')transmitter(scene,space)
   if(current.key==='ring')portals(scene,driving,season,space)
 }

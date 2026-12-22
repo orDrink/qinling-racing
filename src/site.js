@@ -1,3 +1,4 @@
+import {levelDistrict} from './districts.js'
 import * as T from 'three'
 import {Batch,vc,col,cube,vertex} from './geometry.js'
 import {current,points,offset,widthAt,clamp,mix,at,length} from './track.js'
@@ -18,6 +19,7 @@ export function grading(space,driving){
   }
   return (x,z,h)=>{
     if(ring){
+      h=levelDistrict(space,x,z,h)
       const river=riverDistance(x,z)
       if(river<68)h=mix(Math.min(h,-82),h,clamp((river-39)/27,0,1))
     }
@@ -59,11 +61,23 @@ export function grading(space,driving){
     if(city)for(const pad of city){
       const dx=x-pad.x,dz=z-pad.z
       const f=Math.max(Math.abs(dx*pad.c+dz*pad.s)-pad.w,Math.abs(dx*pad.s-dz*pad.c)-pad.d,0)
-      if(f<3)h=Math.min(h,mix(pad.y+.06,h,f/3))
+      if(f<7){
+        const level=pad.y-.42
+        const target=ring?clamp(h,level-1.1,level):Math.min(h,level)
+        h=mix(target,h,clamp((f-1.5)/5.5,0,1))
+      }
     }
     for(const cut of space.ends){
       const x0=x-cut.x,z0=z-cut.z
       const a=(x0*cut.s-z0*cut.c)*cut.dir,u=x0*cut.c+z0*cut.s
+      if(cut.turnaround){
+        if(a>=0&&a<42&&Math.abs(u)<27){
+          const radius=Math.hypot(u,a-16)
+          const bench=cut.y+cut.grade*Math.min(a,10)+cut.bank*u-.46
+          h=mix(bench,h,clamp((radius-13)/11,0,1))
+        }
+        continue
+      }
       if(a>=-6&&a<185&&Math.abs(u)<cut.hw+17)h=Math.min(h,cut.y+cut.bank*u+cut.grade*a*cut.dir-1.2-Math.max(0,a-8)*.065)
     }
     return h
@@ -79,6 +93,28 @@ export function endings(scene,space,driving){
   for(const dir of [-1,1]){
     const p=dir===1?points[points.length-1]:points[0],hw=widthAt(dir===1?length:0)
     const lanes=ring?[0,-8.53*driving]:[0]
+    if(dir>0&&current.key==='song'){
+      // A summit turning court, with the reverse start behind the cones.
+      space.ends.push({...p,dir,turnaround:true})
+      space.clear(p,0,29,66)
+      const pt=(x,d,h=0)=>vertex(p,x,h+p.grade*Math.min(10,d),d)
+      for(let k=0;k<2;k++){
+        const s=k===0?-1:1
+        const profile=[[hw,0],[hw,4],[8,9],[10,14],[10,19],[8,23],[4,26],[0,27]]
+        for(let j=1;j<profile.length;j++){
+          const [a,d]=profile[j-1],[v,e]=profile[j]
+          b.quad(pt(0,d),pt(a*s,d),pt(v*s,e),pt(0,e),grey)
+          b.quad(pt(a*s,d,-7),pt(v*s,e,-7),pt(v*s,e,.48),pt(a*s,d,.48),col(0x998e7f))
+          b.quad(pt(a*s,d,.48),pt(v*s,e,.48),pt((v+.26)*s,e,.48),pt((a+.26)*s,d,.48),white)
+        }
+      }
+      const q=at(length-6)
+      for(const s of [-1,0,1]){
+        cube(b,q,s*1.56,0,.54,.12,.54,grey)
+        for(let j=0;j<4;j++)cube(paint,q,s*1.56,.12+j*.17,.4-.075*j,.17,.4-.075*j,j===2?white:col(0xff5312))
+      }
+      continue
+    }
     space.clear({...p,x:p.x+p.s*dir*80,z:p.z-p.c*dir*80},0,ring?32:hw*2+9,161)
     space.ends.push({...p,hw:ring?13:hw,dir})
     const V=(x,d,h=0)=>vertex(p,x,h+p.grade*d*dir,d*dir)

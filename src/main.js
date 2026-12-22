@@ -52,7 +52,10 @@ function best(){
   record=storage.get(recordKey())
   document.querySelectorAll('.best').forEach(o=>o.textContent=format(record?.time))
 }
-function recordKey(){return (rooms?.active?'v3.room.':'v3.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')}
+function recordKey(){
+  const revision=stage.course.key==='qin'?'v4':'v3'
+  return revision+(rooms?.active?'.room.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')
+}
 function choose(s){
   stage=s;options.stage=s.id
   activate(s.course)
@@ -72,7 +75,7 @@ function listRoutes(reverse){
   for(const s of stages.filter(x=>x.dir===(reverse?-1:1))){
     const b=document.createElement('button')
     b.classList.toggle('selected',s===stage)
-  const title=['黄沙岭 · 全程','黄沙岭 · 北坡','老秦岭国道','商州北环路','仙娥湖 · 沿湖路'][s.id>>1]
+    const title=['黄沙岭 · 全程','黄沙岭 · 北坡','老秦岭国道','商州北环路','仙娥湖 · 沿湖路','戴云山 · 松朵峰','麻街岭 · 老国道','箭杆岭 · 铁锁关'][s.id>>1]
     b.innerHTML='<canvas width="220" height="156"></canvas><div>'+title+'<small>'+s.route+'</small></div><b>'+km(s)+' KM</b>'
     overview(b.firstChild,s);b.onclick=()=>{choose(s);open()}
     $('#routes').appendChild(b)
@@ -80,6 +83,9 @@ function listRoutes(reverse){
 }
 function open(id=''){
   panel=id;$('#backdrop').hidden=!id
+  const dialog=$('#backdrop article')
+  dialog.classList.toggle('selecting',id==='stagePanel')
+  dialog.scrollTop=0
   for(const p of document.querySelectorAll('article>div'))p.hidden=p.id!==id
   $('#close').hidden=id==='results'
   $('#home').inert=!!id;$('#hud').inert=!!id

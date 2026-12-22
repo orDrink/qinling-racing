@@ -191,3 +191,14 @@ main{top:47.3%}
 #swatches button{border:2px solid #ffffff42;width:1.65rem;height:1.65rem}
 #swatches button:hover{border-color:white}
 .paints #factory{border-radius:.3rem;width:3.7rem;font-size:.92rem}
+@media(min-width:620px) and (min-aspect-ratio:106/100){
+  article.selecting{width:min(62rem,96vw)}
+  #routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.66rem}
+  #routes button{margin:0;height:5.3rem}
+  #routes canvas{flex-shrink:0}
+  #routes small{font-size:.88rem}
+}
+@media(max-height:420px) and (min-aspect-ratio:106/100){
+  article.selecting{padding:1.22rem 1.65rem}
+  #routes button{height:4.35rem}
+}

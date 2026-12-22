@@ -10,6 +10,15 @@ def readways(area):
             for w in root.findall('way') if w.find('tag[@k="highway"]') is not None}
 
 def route(key):
+    if key=='song':
+        # Estimated mountain lane. The forest hides portions near the saddle.
+        return np.loadtxt('tools/song.csv',delimiter=','),[109.94,33.911]
+    if key=='ma':
+        return readways('ma')[300886161][::-1],[109.852,33.929]
+    if key=='arrow':
+        m=readways('arrowS')
+        assert np.array_equal(m[279938281][0],m[223884482][0])
+        return np.vstack((m[279938281][::-1],m[223884482][1:])),[110.578,33.94]
     if key=='xiane':
         m=readways('reservoir')
         # The dam approach and the Lingdi junction are mapped. Between them

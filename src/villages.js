@@ -33,13 +33,17 @@ const steel=col(0x586168),tile=col(0x454748),mortar=col(0xb4afa0),stone=col(0x82
 const wood=col(0x57352c),trim=col(0xe2ddd0),red=col(0xa21e13),glass=col(0x385565)
 const wire=col(0x262329)
 const sites={
+  song:[[840,990],[1210,1380]],ma:[[90,360],[5120,5620],[6030,6990]],
+  arrow:[[72,740],[1300,1740],[3230,3880],[4880,5370],[7180,7410]],
   lake:[[485,815],[1140,1680],[1870,2480],[5480,5710],[10012,10208],[10510,10960]],
   qin:[[45,760],[1150,2450],[2750,3660],[4150,4800],[5720,6060],[8200,8400]],
   xiane:[[1720,2140],[2590,3380],[4760,5190],[6590,6820]]
 }
 const lines={
+  song:[[620,1560,1]],ma:[[90,440,1],[5130,7020,-1]],
+  arrow:[[80,1850,-1],[3210,4120,1],[4830,5670,1],[6900,7630,-1]],
   lake:[[411,1790,1],[1820,2490,-1],[5400,5810,1],[9920,10260,1],[10468,11003,1]],
-  qin:[[55,1060,1],[1220,2350,-1],[2580,4520,1],[5730,6700,1],[8030,8715,-1],[17260,17596,1]],
+  qin:[[55,1060,1],[1220,2350,-1],[2580,4520,1],[5730,6700,1],[8030,8715,-1],[17020,17360,1]],
   xiane:[[110,420,1],[1680,2260,1],[2590,3540,1],[4690,5310,1],[6550,6910,1]]
 }
 
@@ -126,7 +130,7 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop){
 function powerLine(tiles,lo,hi,s,space){
   const width=current.halfWidth
   let last=[]
-  for(let m=lo;m<hi;m+=38){
+  for(let m=lo;m<Math.min(hi,current.length);m+=38){
     if(space.gates.has(2*Math.round(m/2)+(s>0)))continue
     const b=tiles[Math.floor(m/160)],p=at(m),u=s*(width+2.03)
     cube(b,p,u,-1.95,.235,11.05,.235,mortar)
@@ -218,6 +222,7 @@ export function streetBlocks(scene,space,material){
     if(Math.abs(x+2256+(z+1659)*.36)<60)continue
     const b=walls[Math.abs(Math.round(x+z))%4]
     space.block(p,w,d)
+    cube(caps,p,0,-4,w+.86,4,d+.86,mortar)
     const h=(2+Math.floor(Math.abs(Math.sin(x*4+z))*3))*3.15
     const wall=col([0xf1ede1,0xd5c2af,0xd0d3cb][Math.abs(Math.floor(x))%3])
     for(const s of [-1,1]){

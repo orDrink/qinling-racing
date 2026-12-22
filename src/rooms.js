@@ -101,18 +101,18 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     if(host()){
       let p=players.find(p=>p.id===id)
       if(!p){
-        if(race||o.t!=='hello'||players.length>=4||o.v!==version||o.build!==2||!validName(o.name)||!safeIndex(o.model,models))return emit('drop',{id})
+        if(race||o.t!=='hello'||players.length>=4||o.v!==version||o.build!==3||!validName(o.name)||!safeIndex(o.model,models))return emit('drop',{id})
         players.push({id,name:o.name,model:o.model,paint:o.paint,ready:false})
         clearTimeout(peer.timeout)
-        peer.push({t:'welcome',build:2,id,stage:stage.id,season,weather:options.weather,hour:options.hour,v:version});lobby();return
+        peer.push({t:'welcome',build:3,id,stage:stage.id,season,weather:options.weather,hour:options.hour,v:version});lobby();return
       }
       if(o.t==='ping'&&Number.isFinite(o.at))peer.push({t:'pong',at:o.at,clock:Date.now()})
       if(o.t==='ready'&&!race){p.ready=o.value===true;lobby()}
       if(o.t==='car'&&race)ingest(p,o.f)
     }else{
-      if(o.t==='challenge'&&self<0)peer.push({t:'hello',build:2,v:version,name:nick(),model:options.model,paint:options.paints?.[options.model]})
+      if(o.t==='challenge'&&self<0)peer.push({t:'hello',build:3,v:version,name:nick(),model:options.model,paint:options.paints?.[options.model]})
       if(o.t==='welcome'&&self<0){
-        if(!safeIndex(o.stage,stages)||!safeIndex(o.season,seasons)||!Number.isInteger(o.id)||o.id<=0||o.v!==version||o.build!==2)return lost('游戏版本或赛段不匹配。')
+        if(!safeIndex(o.stage,stages)||!safeIndex(o.season,seasons)||!Number.isInteger(o.id)||o.id<=0||o.v!==version||o.build!==3)return lost('游戏版本或赛段不匹配。')
         options.weather=[0,1,2,3].includes(o.weather)?o.weather:0
         options.hour=[0,1,2,3].includes(o.hour)?o.hour:0
         self=o.id;stage=stages[o.stage];season=options.season=o.season

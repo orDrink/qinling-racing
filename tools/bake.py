@@ -19,10 +19,11 @@ xiane=key=='xiane'
 (out/'centerline.json').write_text(json.dumps(ll.tolist()))
 units=[92484. if key!='qin' else 92336.,-110921.]
 xy=(ll-origin)*units
-grid=np.vstack([np.array(Image.open('reference/N'+str(i)+'E109.tif')) for i in (34,33)])
+west=int(origin[0])
+grid=np.vstack([np.array(Image.open(f'reference/N{i}E{west}.tif')) for i in (34,33)])
 def sample(p):
     lon,lat=(p/units+origin).T
-    return map_coordinates(grid,[(35-lat)*3600,(lon-109)*3600],order=1,mode='nearest').astype(float)
+    return map_coordinates(grid,[(35-lat)*3600,(lon-west)*3600],order=1,mode='nearest').astype(float)
 def lengths(p):
     return np.r_[0,np.cumsum(np.linalg.norm(np.diff(p,axis=0),axis=1))]
 s=lengths(xy)
@@ -39,6 +40,23 @@ if xiane:
 # Smooth only the angularity from digitization, preserving the switchbacks.
 raw=np.column_stack([np.interp(np.arange(s[-1]+1),s,v) for v in xy.T])
 pts=gaussian_filter1d(raw,26 if ring else 12 if xiane else 5.5,axis=0,mode='nearest')
+mountain=key in ('qin','song','ma','arrow')
+if mountain:
+    # Blend a broad transition on long sparse chords with a tighter kernel
+    # on switchbacks. Extend the tangent so the timing ends don't recede.
+    def smooth(scale):
+        span=128
+        pad=np.arange(1,span+1)[:,None]
+        extended=np.vstack((raw[0]+pad[::-1]*(raw[0]-raw[1]),raw,
+                            raw[-1]+pad*(raw[-1]-raw[-2])))
+        return gaussian_filter1d(extended,scale,axis=0)[span:-span]
+    near=smooth(8 if key=='song' else 11)
+    broad=smooth(17 if key=='song' else 29)
+    delta=np.linalg.norm(broad-near,axis=1)
+    from scipy.ndimage import maximum_filter1d
+    limit=2.8 if key=='song' else 5.0
+    blend=gaussian_filter1d(1/(1+(maximum_filter1d(delta,57)/limit)**3),16)
+    pts=near+blend[:,None]*(broad-near)
 def resample(p,step):
     d=lengths(p)
     return np.column_stack([np.interp(np.arange(0,d[-1],step),d,v) for v in p.T])
@@ -55,7 +73,7 @@ direction=gaussian_filter1d(turn,8,axis=0)
 sign=np.sign((direction*tangent[:,::-1]*[-1,1]).sum(axis=1))
 pts-=tangent[:,::-1]*[-1,1]*gaussian_filter1d(shift*sign,6)[:,None]
 pts=resample(gaussian_filter1d(pts,2,axis=0,mode='nearest'),1)
-if xiane:
+if xiane or mountain:
     # Two digitized switchbacks at the dam need space for the rear axle
     # and the inside barrier. Only fair the immediate apex, in metre steps.
     for _ in range(10):
@@ -64,7 +82,7 @@ if xiane:
         if not mask.any():break
         pts+=gaussian_filter1d(mask,7)[:,None]*(gaussian_filter1d(pts,5,axis=0)-pts)
         pts=resample(pts,1)
-height=gaussian_filter1d(sample(pts),82,mode='nearest')
+height=gaussian_filter1d(sample(pts),54 if key=='song' else 82,mode='nearest')
 if xiane:
     from reservoir import Reservoir
     reservoir=Reservoir(origin,units,resample)
@@ -114,6 +132,14 @@ for step,near,far in [(24,44,370),(48,370,1500),(83,1500,3400),(151,3400,13000)]
     g+=rng.uniform(-.32,.32,g.shape)*step
     d,k=tree.query(g)
     x.append(g[(d>=near)&(d<far)&(np.abs(g).max(axis=1)<8030)])
+if key=='song':
+    gx,gz=np.meshgrid(np.arange(-75,76,3),np.arange(-75,76,3))
+    x.append(p[-1]+np.c_[gx.ravel(),gz.ravel()])
+if ring:
+    # Sample the urban shoulder often enough to blend retaining walls into
+    # the natural ground without a long triangle covering a side street.
+    u=np.arange(16,222,7)
+    x.append((p[::3,None,:]+right[::3,None,:]*u[None,:,None]).reshape(-1,2))
 x=np.unique(np.round(np.vstack(x)*5,0),axis=0)/5
 def distance(x):
     d,k=tree.query(x)
@@ -123,7 +149,7 @@ def distance(x):
     return d,k,lateral
 d,k,lat=distance(x)
 ground=sample(x)
-edge=14.3 if ring else 5.1 if xiane else 6.1
+edge=14.3 if ring else 5.1 if xiane or key=='song' else 6.1
 w=np.clip((d-edge)/30,0,1)**.76
 cut=np.minimum(3.3,np.maximum(0,d-edge-.1)*.74)*np.tanh(side[k]*np.sign(lat)*4)
 road=h[k]+bank[k]*np.clip(lat,-4,4)-.19

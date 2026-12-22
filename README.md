@@ -4,17 +4,23 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
-![Crossing Huangsha Bridge in the rain at night](preview.jpg)
+![Autumn switchbacks on the Old Qinling Highway, seen from above in the game](preview.jpg)
+
+## Explore eight stages in v1.0.3
+
+Three new roads take you beyond Huangshaling. Follow a narrow forest road to the TV tower on Songduo Peak, take the old G312 over Majieling, or climb G344 to Tiesuoguan. Run any stage in reverse to turn the climb into a descent.
+
+| Songduo Peak, looking out over the TV tower | Through the forest on the old G312 |
+| --- | --- |
+| ![Songduo Peak above the valley](screenshots/songduo.jpg) | ![Taking a bend on Majieling](screenshots/majieling.jpg) |
+| **Autumn on the way to Tiesuoguan** | **New hillside streets along the North Ring Road** |
+| ![Jianganling on G344](screenshots/tiesuoguan.jpg) | ![Crosswalks and side streets below the hills](screenshots/north-ring.jpg) |
+| **Xian'e Lake in summer** | **Choosing a stage and direction** |
+| ![A red GT follows the shore](screenshots/lakeside.jpg) | ![Eight stages in the selection menu](screenshots/stages.jpg) |
+
+The 17.348 km Old Qinling Highway now has smoother bends. Its new times and ghosts are stored separately from earlier runs. On the North Ring Road, terraced building lots, side streets and intersections now follow the hillside.
 
 ## Play
-
-**New in v1.0.2** — Race your personal best ghost, choose your paint, and watch the weather change as you climb. Rain and snow reduce grip and move the braking cues earlier. The new timing records are separate from older releases.
-
-| Xian'e Lake in summer | The twin tunnels on the North Ring Road |
-| --- | --- |
-| ![A red GT follows the reservoir shore](screenshots/lakeside.jpg) | ![Approaching Xishipo Tunnel in autumn](screenshots/tunnel.jpg) |
-| **Snow on the Old Qinling Highway** | **Racing a personal best at Huangsha Bridge** |
-| ![Snow near the summit marker](screenshots/snow.jpg) | ![An optional ghost shows an earlier run](screenshots/ghost.jpg) |
 
 The game interface is in Simplified Chinese. Both native versions support offline time trials and private races for two to four players. A WebGL 2 capable GPU is required.
 
@@ -38,15 +44,22 @@ Drag horizontally on the car in the main menu to turn it around. Double-click th
 
 The host listens on TCP port 38107 while the room is open. Use a shared LAN or a directly reachable host address. There is no public lobby, relay or automatic NAT traversal. Cars can pass through each other. The clock keeps running during multiplayer pauses, and the room closes when the host leaves.
 
-## Five stages, ten directions
+## Eight stages, sixteen directions
+
+Huangshaling North is the descent from the summit on the full Huangshaling stage. Both have their own timing and personal bests.
 
 | Stage | Route | Distance |
 | --- | --- | ---: |
 | Huangshaling Pass | Huangsha Bridge ↔ Erlongshan Reservoir | 11.020 km |
 | Huangshaling North | Summit ↔ Erlongshan Reservoir | 5.452 km |
-| Old Qinling Highway | Xiaoshangyuan ↔ Qinlingtou | 17.590 km |
+| Old Qinling Highway | Xiaoshangyuan ↔ Qinlingtou | 17.348 km |
 | Shangzhou North Ring Road | Dan River west bank ↔ eastern ramp | 6.940 km |
 | Xian'e Lake | Foot of the dam ↔ Huangshaling foothills | 7.340 km |
+| Songduo Peak | Huangshaling junction ↔ TV tower | 3.986 km |
+| Majieling | South portal ↔ Majie town | 7.120 km |
+| Jianganling · Tiesuoguan | Gaoyao ↔ East slope of the pass | 11.894 km |
+
+The TV tower access road is estimated from imagery and terrain, particularly under forest cover and near the summit. The other two courses follow mapped road alignments. The North Ring Road includes simulated hillside terraces and side streets for scenery. See the [Chinese notes](README.zh-CN.md) for data sources.
 
 The stages combine mapped roads, elevation data and hand-built scenery. About 5.65 km of the [lakeside route](仙娥湖赛段.png) was estimated from imagery and terrain. Road widths, structures and handling are gameplay approximations. Never use the course as a real-world navigation guide.
 

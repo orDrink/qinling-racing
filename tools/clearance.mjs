@@ -5,6 +5,9 @@ const code=(await build({stdin:{contents:`
   import {world} from './src/world.js'
   import {stages,activate,at,widthAt,offset} from './src/track.js'
   import {villages,clearings} from './src/villages.js'
+  import {districts} from './src/districts.js'
+  import {vertex} from './src/geometry.js'
+  globalThis.urbanTest={districts,vertex}
   globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset,villages,clearings]
 `,resolveDir:process.cwd()},bundle:true,loader:{'.bin':'binary'},platform:'node',write:false})).outputFiles[0].text
 new Function(code)()
@@ -46,6 +49,27 @@ function inspect(stage){
       grid.get(k).push(point)
     }
   }
+  if(course.key==='ring'){
+    const {districts,vertex}=globalThis.urbanTest
+    districts(new T.Scene(),plots,Array.from({length:4},()=>new T.MeshBasicMaterial()),stage.dir,2)
+    if(!plots.terraces.length)throw Error('No urban districts')
+    let count=0
+    const probe=([x,y,z],m)=>{
+      const k=key(x,z)
+      if(!grid.has(k))grid.set(k,[])
+      grid.get(k).push({x,y,z,m,plot:'street'})
+      count++
+    }
+    for(const {p,m} of plots.terraces){
+      for(let u=34;u<=174;u+=4)for(let d=-68;d<=68;d+=4)probe(vertex(p,u,0,d),m)
+      for(let i=-3;i<=3;i++){
+        const A=offset(at(m+2*i),stage.dir===1?4.39:12.55,stage.dir===1?-.043:.018)
+        const B=vertex(p,33,.031,1.25*i)
+        for(let j=0;j<=20;j++)probe(A.map((v,k)=>v+(B[k]-v)*j/20),m)
+      }
+    }
+    console.log(plots.terraces.length,'districts',count,'street samples')
+  }
   const pt=new T.Vector3(),matrix=new T.Matrix4()
   scene.traverse(o=>{
     if(!o.isMesh||o.geometry.type!=='BufferGeometry')return
@@ -75,7 +99,7 @@ function inspect(stage){
           if(l<-.0003||r<-.0003||l+r>1.0003)continue
           const h=P.getY(a)*(1-l-r)+P.getY(b)*l+P.getY(c)*r-p.y
           if(p.plot){
-            if(tag==='terrain'&&h>0)hit('buried yard',p.m,h)
+            if(tag==='terrain'&&h>0)hit(p.plot==='street'?'buried street':'buried yard',p.m,h)
             continue
           }
           if(deck&&Math.abs(h)<.06)p.deck=true
@@ -92,4 +116,4 @@ function inspect(stage){
     process.exitCode=1
   }
 }
-for(const id of [0,4,6,7,8])inspect(stages[id])
+for(const s of stages)if(s.dir>0&&s.id!==2||s.course.key==='ring')inspect(s)
