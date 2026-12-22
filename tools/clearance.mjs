@@ -18,7 +18,10 @@ function inspect(stage,season=2,quality=1){
   const {course}=stage
   activate(course)
   const scene=new T.Scene()
-  world(scene,{season,quality},stage)
+  const roots=[]
+  // Forest meshes now hold only the current view. Capture every placement
+  // at generation time so rear-facing and distant roots are checked too.
+  world(scene,{season,quality,inspectRoot:(x,y,z)=>roots.push(x,y,z)},stage)
   scene.updateMatrixWorld(true)
   const grid=new Map(),issues=new Map(),samples=[]
   const cell=n=>Math.floor(n/8),key=(x,z)=>cell(z)*65536+cell(x)
@@ -107,6 +110,13 @@ function inspect(stage,season=2,quality=1){
     }
     console.log(plots.terraces.length,'districts',count,'street samples')
   }
+  for(let j=0;j<roots.length;j+=3){
+    const x=roots[j],y=roots[j+1],z=roots[j+2]
+    for(const p of grid.get(key(x,z))||[]){
+      if(!p.plot&&Math.abs(y-p.y)<2&&(p.x-x)**2+(p.z-z)**2<.36)hit('roots',p.m,1)
+    }
+  }
+  if(!roots.length)throw Error('No forest anchors')
   const pt=new T.Vector3(),matrix=new T.Matrix4()
   scene.traverse(o=>{
     if(!o.isMesh||o.geometry.type!=='BufferGeometry')return

@@ -2,9 +2,25 @@
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [安卓 APK](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [Mac 和浏览器 HTML 包](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [English](README.md)
 
-![天竺山公路沿河梯田](screenshots/tianzhu.jpg)
+![天竺山公路的河谷、岩坡和区间计时](screenshots/sector-road.jpg)
+
+## v1.0.8 · 山路地形与区间计时
+
+选择全程或短赛段后，海拔图从左到右对应实际行驶方向。切换正反向，图上的起终点、累计爬升、下降和赛道线形会一起更新。短赛段和反向路线还会显示最陡连续 50 米的平均坡度。所有高度均来自游戏使用的平滑路线。
+
+![南秦湖第一段的海拔剖面](screenshots/stage-profile.jpg)
+
+赛道进度条上有三个计时点。单机有完整幽灵车记录时，计时器下方会估算你与个人最佳在同一位置的时间差。完赛后可比较四个区间各自快了多少或慢了多少。触屏上点相机图标切换远近，暂停后可复位并继续，加时 3 秒。
+
+![黄沙桥发车与个人最佳时间差](screenshots/personal-gap.jpg)
+
+弯道和坡度变化处按路面插值误差加密网格。树根、路肩和岩坡按整地后的地形面定位，山体增加岩层明暗，黄沙桥街面增加招牌与遮阳棚。赛道线位、计时点、车辆物理和原有个人最佳的存档键保持不变。店铺与边坡细节为场景估绘。
+
+在 Windows 无头 Edge 的流畅模式下，按 `npm run test:mobile` 的 18 个固定视点比较 v1.0.7 与 v1.0.8，平均每帧绘制调用从 114 次降至 86 次，三角形从 246,293 个降至 186,427 个。实际帧率取决于设备和画面设置。
 
 ## v1.0.7 · 河谷梯田与穿山隧道
+
+![天竺山公路沿河梯田](screenshots/tianzhu.jpg)
 
 沿天竺山公路跑到约 12 公里处，可以看见河对岸的梯田。每一级都有较平的种植面和更陡的土坎，田埂顺着山坡弯曲。南秦湖、文公岭和天竺山的 27 处沿河院落也重新选了位置，给岸坡和入户路留出空间。
 

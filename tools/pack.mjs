@@ -23,8 +23,14 @@ for(const d of [B,web,sdk])if(!fs.existsSync(d))throw Error('Missing build input
 for(const dir of ['.private',output,win+'/game','.build/res/drawable-nodpi','.build/classes','.build/assets'])fs.mkdirSync(dir,{recursive:true})
 run(process.execPath,'build.mjs')
 run('python','tools/pack_assets.py','icon')
-const ks='.private/release.p12',passwd='.private/signing-password.txt'
+// A restored backup may contain the original .private folder itself.
+// Never create a second identity next to an existing or partial backup.
+const dir=['.private','.private/.private'].find(d=>['release.p12','signing-password.txt'].some(f=>fs.existsSync(d+'/'+f)))||'.private'
+const ks=dir+'/release.p12',passwd=dir+'/signing-password.txt'
+if(fs.existsSync(ks)!==fs.existsSync(passwd))throw Error('Incomplete signing identity in '+dir)
+env.QINLING_KEYSTORE=ks
 if(!fs.existsSync(ks)&&!fs.existsSync(passwd)){
+  if(fs.readdirSync(dir).length)throw Error('Check the existing signing backup before creating a new identity')
   console.log('Creating a local signing identity under .private. Back up this directory privately.')
   fs.writeFileSync(passwd,randomBytes(32).toString('hex'),{flag:'wx',mode:0o600})
   env.QINLING_KEY_PASS=read(passwd).trim()

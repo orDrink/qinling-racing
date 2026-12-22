@@ -105,7 +105,7 @@ export function parcelsAlongRoad(scene,space,season,ground,lite){
       g.setAttribute(name,new T.Float32BufferAttribute(data,n))
     g.setIndex(indices)
     g.computeVertexNormals()
-    if(lite&&indices.length>30000)cull=visibleRelief(g)
+    if(indices.length>18000)cull=visibleRelief(g)
     const material=vc()
     material.map=canvasMap(1024,1024,(c,w,h)=>{
       const edges=[0,237,420,684,816,w]

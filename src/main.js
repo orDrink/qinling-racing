@@ -1,7 +1,7 @@
 import {selector,weatherOf} from './selector.js'
 import {loadMap} from './maps.js'
 import {conditions,skies,times} from './weather.js'
-import {encode,decode,sample} from './ghost.js'
+import {encode,decode,sample,referenceClock} from './ghost.js'
 import {stages,peak,at,clamp,activate,wrap as yawDelta} from './track.js'
 import {steering,models,seasons} from './models.js'
 import {plan} from './guide.js'
@@ -11,7 +11,7 @@ import {Sound} from './sound.js'
 import {createRooms} from './rooms.js'
 import {initUpdates} from './updates.js'
 import {platform,listen} from './platform.js'
-import {$,km,format,icon,hud,initUI,refreshUI} from './ui.js'
+import {$,km,format,icon,hud,initUI,refreshUI,sectorResults} from './ui.js'
 
 const storage={
   get(key){try{return JSON.parse(localStorage.getItem('qinling.v1.'+key))}catch{return null}},
@@ -51,7 +51,7 @@ function preferences(){
   $('#line b').textContent=options.guide?'开启':'关闭'
   $('#steering b').textContent=steering[options.steering].name+'  ›'
   $('#garage span').textContent=models[options.model].name
-  $('#season span').textContent=seasons[options.season]+' · '+(options.weather?skies[options.weather]:options.hour?times[options.hour]:'天气')
+  $('#season span').textContent=[seasons[options.season],times[options.hour],skies[options.weather]].join(' · ')
   $('#reverse span').textContent=stage.dir>0?'正向':'反向'
   for(const id of ['models','seasons']){
     for(const [i,b] of [...$('#'+id).children].entries())b.classList.toggle('selected',i===(id==='models'?options.model:options.season))
@@ -85,7 +85,9 @@ function choose(s,local=true){
   })
   stage=s;options.stage=s.id;showTime=0
   activate(s.course)
-  poster=new Car(s,s.course.photo,s.course.key==='xiane'?-.91:s.dir*Math.min(1.42,s.course.halfWidth-1.4),options)
+  const sceneAt=s.course.photo
+  const within=sceneAt>=Math.min(s.from,s.to)&&sceneAt<=Math.max(s.from,s.to)
+  poster=new Car(s,within?sceneAt:s.from+(s.to-s.from)*.43,s.course.key==='xiane'?-.91:s.dir*Math.min(1.42,s.course.halfWidth-1.4),options)
   refreshUI(stage)
   $('#routeText').textContent=s.route
   $('#km').textContent=km(s)
@@ -135,6 +137,7 @@ function start(){
   car.frames=[]
   if(!rooms.active){
     car.ghost=decode(record?.ghost)
+    car.reference=referenceClock(car.ghost,stage,record?.time)
     sample(car.frames,car,0)
   }
   elapsed=0;acc=0;maximum=0;penalty=0;splits=[];notice=0
@@ -147,6 +150,7 @@ function start(){
 function pause(){
   if(mode!=='race'&&mode!=='count')return
   $('#pausedTitle').textContent=rooms.active?'联机中 · 计时继续':'比赛暂停'
+  $('#recover').hidden=mode!=='race'
   $('#again').hidden=$('#updateSettings').hidden=rooms.active
   $('#quit').textContent=rooms.active?'退出房间':'返回主菜单'
   phaseBeforePause=mode;mode='pause';audio.score?.stop();keys={};audio.update(car,false);open('paused')
@@ -166,6 +170,7 @@ function reset(){
   if(mode!=='race')return
   if(!rooms.active)sample(car.frames,car,elapsed+2.99)
   car.reset(clamp(car.m,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to)))
+  car.cameraReset=true
   penalty+=3;elapsed+=3;flash('车辆复位  +3.000 s')
 }
 function finish(){
@@ -181,7 +186,8 @@ function finish(){
   }
   $('#record').textContent=pb?(storage.get(recordKey())?.time===elapsed?'新的个人最佳':'个人最佳未保存 · 空间不足'):'个人最佳  '+format(record.time)
   $('#resultTime').textContent=format(elapsed)
-  $('#summary').innerHTML=stage.name+'　'+km(stage)+' km　最高车速 '+Math.round(maximum*3.6)+' km/h<br>四段用时　'+[...splits,elapsed].map((t,i)=>(t-(splits[i-1]||0)).toFixed(2)+'s').join('　')+(penalty?'<br>已计入复位加时 '+penalty+' 秒':'')
+  $('#summary').textContent=stage.course.name+' · '+stage.name+'　'+km(stage)+' km　最高 '+Math.round(maximum*3.6)+' km/h'+(penalty?'　已加时 '+penalty+' 秒':'')
+  sectorResults([...splits,elapsed],record)
   // Save and notify the room on the finish tick. Only the camera car coasts.
   $('#hud').hidden=true
   $('#flag small').textContent=stage.course.name+'   /   '+km(stage)+' KM'
@@ -255,6 +261,7 @@ function toggleSound(){
 function camera(){options.camera=1-options.camera;preferences()}
 function line(){options.guide=!options.guide;preferences()}
 const actions={start,again:start,resume,retry:start,quit:home,return:home,close,pause,
+  switchView:camera,recover(){resume();reset()},
   settings:()=>open('setup'),configure:()=>open('setup'),info:()=>open('about'),route:()=>{open('stagePanel');picker.begin(stage)},
   reverse:()=>choose(stages[stage.id^1]),
   weather(){options.weather=(options.weather+1)%4;saveClimate()},
@@ -386,7 +393,7 @@ function frame(now){
     if(showTime>=16){showTime=0;nextBackdrop()}
   }
   ticker+=delta
-  if(preview||active||dirty||mode==='home'&&ticker>.12){
+  if(preview||active||dirty||mode==='home'&&!panel&&!document.hidden&&ticker>.12){
     view.draw(mode==='home'?poster:preview||car,Math.min(.08,ticker),mode==='home',rooms.opponents,showAngle);dirty=false;ticker=0
   }
   requestAnimationFrame(frame)

@@ -20,6 +20,33 @@ export function decode(text){
   if(!text)return
   try{return new Int16Array(Uint8Array.from(atob(text),c=>c.charCodeAt(0)).buffer)}catch{}
 }
+// First passage through each station. Ignore reversing and use the last
+// waiting sample before the car moves again (including a reset penalty).
+export function referenceClock(data,stage,finish){
+  if(!data?.length||data.length%4||!Number.isFinite(finish))return
+  const metres=[0],times=[0],depart=[0]
+  for(let i=0;i<data.length;i+=4){
+    const m=((data[i]<<16)+(data[i+1]&65535))*.001
+    const s=(m-stage.from)*stage.dir,t=i/24
+    if(t>=finish||s>=stage.len)break
+    if(s>metres.at(-1)){
+      metres.push(s);times.push(t);depart.push(t)
+    }else depart[depart.length-1]=t
+  }
+  if(stage.len-metres.at(-1)>14)return
+  metres.push(stage.len);times.push(finish)
+  return distance=>{
+    const s=clamp(distance,0,stage.len)
+    let lo=0,hi=metres.length-1
+    while(hi-lo>1){
+      const mid=(lo+hi)>>1
+      if(metres[mid]<s)lo=mid
+      else hi=mid
+    }
+    if(!s)return 0
+    return mix(depart[lo],times[hi],(s-metres[lo])/(metres[hi]-metres[lo]))
+  }
+}
 export function pose(data,t){
   if(!data||t<0||t*6>=data.length/4-1)return
   const i=Math.floor(t*6)*4,f=t*6-i/4

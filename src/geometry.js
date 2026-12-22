@@ -7,10 +7,19 @@ export const vc=()=>new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:tr
 export class Batch{
   pos=[];color=[];uv=[]
   quad(a,b,c,d,color,u=0,v=0,u1=1,v1=1){
-    for(const p of [a,b,c,d]){
-      this.pos.push(...p);this.color.push(color.r,color.g,color.b)
+    // The majority of road furniture is untextured. Only store explicit
+    // UVs, filling in unit squares for textured batches on demand.
+    if(u!==0||v!==0||u1!==1||v1!==1){
+      this.completeUV()
+      this.uv.push(u,v,u1,v,u1,v1,u,v1)
     }
-    this.uv.push(u,v,u1,v,u1,v1,u,v1)
+    this.pos.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2],d[0],d[1],d[2])
+    const {r,g,b:blue}=color
+    this.color.push(r,g,blue,r,g,blue,r,g,blue,r,g,blue)
+  }
+  completeUV(){
+    const n=this.pos.length/3*2
+    while(this.uv.length<n)this.uv.push(0,0,1,0,1,1,0,1)
   }
   // Two colours across a strip, interpolated on the existing vertices.
   fade(a,b,c,d,inner,outer,left=inner,foot=outer){
@@ -23,15 +32,34 @@ export class Batch{
     const count=this.pos.length/3
     if(!count)return
     const indices=count>65535?new Uint32Array(count*1.5):new Uint16Array(count*1.5)
+    const pos=new Float32Array(this.pos),normals=new Float32Array(pos.length)
+    const a=new T.Vector3(),ab=new T.Vector3(),ac=new T.Vector3(),ad=new T.Vector3()
     for(let i=0,j=0;i<count;i+=4){
       indices[j++]=i;indices[j++]=i+1;indices[j++]=i+2
       indices[j++]=i;indices[j++]=i+2;indices[j++]=i+3
+      // Only the endpoints of the diagonal share two face normals. This
+      // keeps Three's area weighting, even on non-planar cuts and quads
+      // with a repeated vertex, without revisiting the full index buffer.
+      const k=i*3
+      a.fromArray(pos,k)
+      ac.fromArray(pos,k+6).sub(a)
+      ab.fromArray(pos,k+3).sub(a).cross(ac)
+      ad.fromArray(pos,k+9).sub(a)
+      ac.cross(ad)
+      a.addVectors(ab,ac).normalize().toArray(normals,k)
+      a.toArray(normals,k+6)
+      ab.normalize().toArray(normals,k+3)
+      ac.normalize().toArray(normals,k+9)
     }
     const g=new T.BufferGeometry()
     g.setIndex(new T.BufferAttribute(indices,1))
-    g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3))
+    g.setAttribute('position',new T.BufferAttribute(pos,3))
     g.setAttribute('color',new T.Float32BufferAttribute(this.color,3))
-    g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2));g.computeVertexNormals()
+    if(material.map){
+      this.completeUV()
+      g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2))
+    }
+    g.setAttribute('normal',new T.BufferAttribute(normals,3))
     const m=new T.Mesh(g,material)
     m.castShadow=cast;m.receiveShadow=true;scene.add(m);return m
   }

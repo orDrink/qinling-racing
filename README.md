@@ -4,9 +4,25 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
-![Autumn terraces along the Tianzhu Mountain road](screenshots/tianzhu.jpg)
+![Tianzhu Mountain and the sector timer](screenshots/sector-road.jpg)
+
+## v1.0.8 · Mountain roads and sector times
+
+Select a full route or a short stage to see the elevation profile in driving order. Reverse the run to swap start and finish, ascent and descent. Short stages and reverse runs show the steepest 50 m average grade along the smoothed road.
+
+![The first section of the Nanqin Lake road](screenshots/stage-profile.jpg)
+
+Three timing gates divide each run into four sectors. With a complete solo ghost, the timer estimates the gap to your personal best at the same distance. Compare all four sectors at the finish. On touchscreens, tap the camera to switch views or recover from the pause menu for a three-second penalty.
+
+![Starting at Huangsha Bridge with a personal best ghost](screenshots/personal-gap.jpg)
+
+The road mesh adds samples through bends and changes in gradient. Trees, verges and rock cuts meet the graded terrain. Shopfronts and rock formations are artistic reconstructions. Routes, timing stations, driving physics and personal best keys carry over.
+
+Across the 18 fixed Smooth-mode views in `npm run test:mobile` on headless Edge for Windows, average draw calls fell from 114 to 86 and triangles from 246,293 to 186,427 compared with v1.0.7. Actual frame rates depend on the device and settings.
 
 ## v1.0.7 · Terraced fields and mountain tunnels
+
+![Autumn terraces along the Tianzhu Mountain road](screenshots/tianzhu.jpg)
 
 Follow the river on X212 to the stepped fields near the 12 km mark. The planted beds follow curved contours, with a distinct earthen bank between levels. Along the Nanqin Lake, Wengongling and Tianzhu routes, 27 riverside yards now leave room for the water and the drive up from the road.
 

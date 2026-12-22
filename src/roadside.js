@@ -5,30 +5,83 @@ import {canvasMap} from './car.js'
 
 const steel=col(0x727979),black=col(0x292f34),white=col(0xf7f7ef),amber=col(0xffb219)
 const cream=col(0xdcd7c9)
-// Follow the uphill side of a cut. Share edge positions across tile seams,
-// tapering the rock back into the relief at both ends of each exposed band.
-export function outcrop(b,i,side,hw,winter){
+// Shared cross sections bend with the surveyed width. The weathered face
+// rises out of the cut and its last ledge dies into the actual graded mesh.
+export function outcrop(b,i,side,winter,groundAt){
+  if(Math.max(points[i].side*side,points[i+1].side*side)<=.32)return
+  const slate=current.key==='luo',ochre=current.key==='wen'
   const section=j=>{
-    const p=points[j],slope=side*p.side
-    const band=.79+.22*Math.sin(j*.135)+.31*Math.cos(j*.053)+.1*Math.sin(j*.417)
-    const edge=Math.min(1,Math.max(0,(slope-.35)*6))*Math.max(0,band)
-    const seam=.5+.31*Math.sin(j*.217)+.2*Math.cos(j*.731)
-    const cliff=current.key==='luo',quarry=current.key==='wen'
-    const h=edge*(cliff?3.3+2.4*seam:quarry?4.5+2.6*seam:2.65+1.6*seam+.76*Math.sin(j*1.71+seam*4))
-    const V=(x,t)=>vertex(p,side*(hw+x),-.27+h*t)
-    return [V(1.46,0),V(1.81+.28*seam,.36+seam*.2),V(2.7+.33*seam,.54+seam*.22),V(2.62+.2*seam,.63+seam*.16),
-      V(3.47+seam*.66,1),V(4.96+seam*.66,.88),V(6.18,0)]
+    const p=points[j],w=widthAt(j*2)
+    const V=(u,h)=>vertex(p,side*(w+u),h)
+    const reach=5.9+.62*Math.sin(j*.091)+.36*Math.cos(j*.32)
+    const tip=V(reach,0),grade=groundAt(tip[0],tip[2])??tip[1]
+    const rise=grade-tip[1]
+    const exposure=Math.min(1,Math.max(0,(side*p.side-.32)*5))
+    const seam=Math.sin(j*.11+side)*.5+Math.sin(j*.46)*.25+Math.sin(j*1.71)*.11
+    const band=.79+.22*Math.sin(j*.135)+.28*Math.cos(j*.053)
+    const h=exposure*Math.max(0,band)*Math.max(1.55,Math.min(7.2,rise+.85+(slate?1.6:ochre?2.3:1.1)+seam))
+    const fracture=.5+.3*Math.sin(j*.32)+.2*Math.sin(j*.83+side)
+    const lip=1.75+.23*seam,face=2.51+.41*seam+.31*Math.sin(j*2.91)
+    const shelf=h*(.45+.19*fracture)
+    tip[1]=grade-.23
+    return [V(1.19,-.31),V(lip,.32*h-.25),V(face,shelf-.24),
+      V(face+.18-.27*fracture,shelf+.15*fracture-.21),V(face+.39,.83*h-.25),
+      V(3.63+.49*seam,h-.21),V(4.26+.5*seam,.74*h+.24*rise-.2),tip]
   }
-  if(Math.max(points[i].side*side,points[i+1].side*side)<=.35)return
   const a=section(i),q=section(i+1)
-  const palette=current.key==='luo'?[0x5d5756,0x88807c,0xbbb8ad,0x716961,winter?0xe3ebef:0xb0aca3,0x888375]:
-    current.key==='wen'?[0xab8258,0xb48a62,0x92744d,0x9f8661,winter?0xe8eef1:0xc29f77,0x846d51]:
-    [0x827364,0xab9679,0x615847,0x8a7e6f,winter?0xe8eef1:0x978568,0x756951]
-  for(let k=0;k<palette.length;k++){
-    const c=col(palette[k]).multiplyScalar(.88+.11*Math.sin(i*.81+k)+.1*Math.cos(i*3.84))
+  const colors=slate?[0x696463,0x827e79,0x554e49,0xb2a99e,0x958e8a,0x817a68,0x676849]:
+    ochre?[0x936a46,0xb38862,0x774d37,0xbd9568,0xad8051,0xa48a66,0x807849]:
+    [0x786954,0x9a805e,0x6f5947,0xb0987e,0x988066,0x938665,0x72743e]
+  const shade=Math.sin(i*.27)*.067+.09*Math.cos(i*2.63)
+  for(let k=0;k<colors.length;k++){
+    const moss=Math.min(1,Math.max(0,.34+.53*Math.cos(i*.18+side)+.24*Math.sin(i*.72)))
+    const c=col(winter&&k>3?0xd4e0e6:colors[k]).multiplyScalar(.9+shade+.1*Math.sin(i*.64+k))
+    if(k>2&&!winter)c.lerp(col(0x63703b),moss*(k-2)*.22)
     b.quad(a[k],q[k],q[k+1],a[k+1],c)
+    if(k===4&&moss>.53&&!winter){
+      const [x,y,z]=a[k+1],p=points[i]
+      const tuft=(along,h,u)=>[x+along*p.s+p.c*u*side,y+h,z-along*p.c+p.s*u*side]
+      for(let t=0;t<4;t++){
+        const j=t*.31,h=.52+.36*Math.sin(7*i+t*4)
+        b.fade(tuft(j,-.48,.1),tuft(j+.36,-.48,.1),tuft(j+.38,h,-.44),tuft(j-.11,h*.7,-.28),col(0x4c542e),col(0x91a34d))
+      }
+    }
   }
 }
+
+// A low skirt connects a fill to the terrain on the downhill side. Clusters
+// sit on the actual bank surface and share vertices with the road tile.
+export function vergeFill(b,i,side,A,B,season,groundAt,space){
+  const foot=j=>{
+    const p=points[j],t=3.54+.43*Math.sin(j*.28+side)+.35*Math.sin(j*.045)
+    const C=vertex(p,(widthAt(j*2)+t)*side,-1.12)
+    C[1]=(groundAt(C[0],C[2])??C[1])-.16
+    return C
+  }
+  const C=foot(i+1),D=foot(i)
+  const grass=col([0x819342,0x617235,0x9a773d,0xe3e8e6][season])
+  const depth=(A[1]+B[1]-C[1]-D[1])*.5
+  const factor=Math.min(1,Math.max(0,(depth-.36)*.53))
+  const bank=grass.clone().lerp(col(season===3?0xb1afa4:0x74604d),factor)
+  b.fade(A,B,C,D,grass,bank)
+  const wave=Math.sin(i*.083+side)+Math.sin(i*.347)+Math.sin(i*2.31)
+  if(season===3||depth>2.8||depth<-.72||wave<.36||space.occupied(A[0],A[2])||space.cultivated?.(A[0],A[2]))return
+  const tint=col([0xa7ba48,0x7e9b3c,0xd09d3d][season]).multiplyScalar(.86+.09*wave)
+  const dark=col([0x5d7c30,0x455e29,0x826236][season])
+  // Each root interpolates on the A-B-C triangle, independent of the DEM.
+  for(let k=0;k<3;k++){
+    const u=.12+.24*k+.074*Math.sin(i*22+k),v=.04+.08*(1+Math.sin(k*24+i))
+    const h=.42+.19*Math.sin(i*4.2+k)+.12*wave
+    const x=A[0]+u*(B[0]-A[0])+v*(C[0]-A[0]),z=A[2]+u*(B[2]-A[2])+v*(C[2]-A[2])
+    const y=A[1]+u*(B[1]-A[1])+v*(C[1]-A[1])-.08
+    const p=points[i],dx=p.s*.22,dz=-p.c*.22
+    for(const sign of [-1,1]){
+      const a=x+sign*p.c*h*.39,c=z+sign*p.s*h*.39
+      b.fade([x-dx,y,z-dz],[x+dx,y,z+dz],[a+dx*.42,y+h*.81,c+dz*.42],[a-dx*.47,y+h,c-dz*.47],dark,tint)
+    }
+  }
+}
+
 // Stations projected from OSM stream crossings tagged tunnel=culvert.
 const drains=[11066,11432,14212,14526,17276]
 export const isCulvert=m=>current.key==='qin'&&drains.some(d=>m>=d-4&&m<d+4)

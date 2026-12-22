@@ -49,6 +49,50 @@ function locate(stage){
   c.strokeStyle='#ffcf32';c.lineWidth=4;c.stroke()
 }
 const settings=[['season','#localSeason',seasons],['hour','#localHour',times],['weather','#localWeather',skies]]
+// Measure ascent on the same two-metre stations used by the driving model.
+// Sample the plot in travel order so reversing also swaps climbs and descents.
+export function elevation(stage){
+  const {course,from,to,dir}=stage,points=course.points
+  const heights=[]
+  let low=Infinity,high=-Infinity,ascent=0,descent=0
+  for(let i=from/2;;i+=dir){
+    const h=points[i].y+800
+    if(heights.length){
+      const delta=h-heights.at(-1)
+      if(delta>0)ascent+=delta
+      else descent-=delta
+    }
+    heights.push(h)
+    low=Math.min(low,h);high=Math.max(high,h)
+    if(i===to/2)break
+  }
+  return {heights,low,high,ascent,descent}
+}
+function drawProfile(stage){
+  const {heights,low,high,ascent,descent}=elevation(stage)
+  const canvas=$('#relief'),ctx=canvas.getContext('2d')
+  const {width:w,height:h}=canvas
+  $('#startAltitude').textContent='起点 '+Math.round(heights[0])+' m'
+  $('#endAltitude').textContent='终点 '+Math.round(heights.at(-1))+' m'
+  $('#ascent').textContent='累计爬升 '+Math.round(ascent)+' m · 下降 '+Math.round(descent)+' m'
+  ctx.clearRect(0,0,w,h)
+  ctx.beginPath()
+  for(let j=1;j<4;j++){ctx.moveTo(w*j/4,0);ctx.lineTo(w*j/4,h)}
+  ctx.strokeStyle='#ffffff52';ctx.lineWidth=2;ctx.stroke()
+  const Y=t=>h-14-(h-28)*(heights[Math.round(t*(heights.length-1))]-low)/Math.max(1,high-low)
+  ctx.beginPath()
+  for(let j=0;j<=440;j++)ctx.lineTo(9+(w-18)*j/440,Y(j/440))
+  ctx.strokeStyle='#ffd04b';ctx.lineWidth=4;ctx.lineJoin='round';ctx.stroke()
+  ctx.lineTo(w-9,h);ctx.lineTo(9,h)
+  const fill=ctx.createLinearGradient(0,0,0,h)
+  fill.addColorStop(0,'#ffbd207d');fill.addColorStop(1,'#ffbd2006')
+  ctx.fillStyle=fill;ctx.fill()
+  for(const j of [0,1]){
+    ctx.beginPath();ctx.arc(j?w-9:9,Y(j),8,0,7)
+    ctx.fillStyle=j?'#ffd04b':'#fff';ctx.fill()
+  }
+  return {heights,high}
+}
 export const weatherOf=o=>({season:o.season,hour:o.hour,weather:o.weather})
 export function selector(options,apply){
   let index=0,reverse=false,drag,drafts,legs
@@ -84,7 +128,16 @@ export function selector(options,apply){
     set('#roadRef',course.ref);set('#regionName',region)
     set('#stageTitle',title??course.title)
     set('#stagePath',stage.route)
-    set('#description',desc??course.note)
+    const {heights,high}=drawProfile(stage)
+    if(stage.leg||reverse){
+      let grade=0
+      for(let i=25;i<heights.length;i++){
+        const g=(heights[i]-heights[i-25])*2
+        if(Math.abs(g)>Math.abs(grade))grade=g
+      }
+      set('#description',(stage.leg?'第 '+stage.leg+' 段 · '+(reverse?'反向':'正向'):stage.name)+
+        '，最高海拔 '+Math.round(high)+' m。最陡的 50 m 为'+(grade<0?'下坡':'上坡')+'，平均坡度约 '+Math.abs(grade).toFixed(1)+'%。')
+    }else set('#description',desc??course.note)
     set('#stageKm',km(stage))
     set('#stageRise',(rise<0?'净下降 ':'净爬升 ')+Math.abs(rise)+' m')
     const img=$('#cover')
@@ -94,7 +147,6 @@ export function selector(options,apply){
     }
     locate(stage)
     const trace=$('#trace')
-    trace.width=220
     overview(trace,stage)
     drafts[index]??=weatherOf(options.byStage[index]??options)
     for(const [key,id] of settings)$(id).value=drafts[index][key]

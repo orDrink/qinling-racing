@@ -9,8 +9,9 @@ export function plan(stage,spec,traction=1,previous){
   const dir=stage.dir,start=stage.from/2,end=stage.to/2
   if(!previous){
   const boundary=p.map((q,i)=>widthAt(i*2,stage.course)-1.44)
+  const prev=new Float32Array(n)
   for(const span of [26,18,12,8,6,4,3,2])for(let pass=0;pass<10;pass++){
-    const prev=line.slice()
+    prev.set(line)
     for(let i=span;i<n-span;i++){
       const q=p[i],a=p[i-span],b=p[i+span]
       const x=(a.x+a.c*prev[i-span]+b.x+b.c*prev[i+span])*.5-q.x
@@ -20,21 +21,28 @@ export function plan(stage,spec,traction=1,previous){
     }
   }
   for(let j=0;j<4;j++){
-    const prev=line.slice()
+    prev.set(line)
     for(let i=2;i<n-2;i++)line[i]=(prev[i-2]+prev[i-1]+prev[i]*2+prev[i+1]+prev[i+2])/6
   }
   // Keep smoothing from carrying a wide-road offset into a narrowing turn.
   for(let i=0;i<n;i++)line[i]=clamp(line[i],-boundary[i],boundary[i])*clamp(Math.min((i-start)*dir,(end-i)*dir)/16,0,1)
   }
   const path=previous?.path||p.map((q,i)=>offset(q,line[i],.047))
-  const speed=new Float32Array(n),turns=new Float32Array(n)
-  for(let j=0;j<n;j++){
+  const speed=new Float32Array(n),turns=previous?.turns||new Float32Array(n)
+  const bank=previous?.bank||new Float32Array(n),steps=previous?.steps||new Float32Array(n)
+  // Geometry is invariant when the weather changes. Only re-run the grip
+  // calculation and braking/acceleration passes on the existing route.
+  if(!previous)for(let j=0;j<n;j++){
     const a=path[Math.max(0,j-3)],b=path[j],c=path[Math.min(n-1,j+3)]
     const heading=Math.atan2(c[0]-b[0],b[2]-c[2])-Math.atan2(b[0]-a[0],a[2]-b[2])
     const turn=wrap(heading)/Math.max(3,.5*(Math.hypot(c[0]-b[0],c[2]-b[2])+Math.hypot(a[0]-b[0],a[2]-b[2])))
-    const bend=Math.max(Math.abs(turn),Math.abs(p[j].bend)*.68,.001)
-    turns[j]=bend
-    const grip=7.1*spec.grip*traction-9.81*p[j].bank*Math.sign(turn)
+    turns[j]=Math.max(Math.abs(turn),Math.abs(p[j].bend)*.68,.001)
+    bank[j]=p[j].bank*Math.sign(turn)
+    const q=path[j+dir]
+    if(q)steps[j]=Math.hypot(b[0]-q[0],b[1]-q[1],b[2]-q[2])
+  }
+  for(let j=0;j<n;j++){
+    const bend=turns[j],grip=7.1*spec.grip*traction-9.81*bank[j]
     speed[j]=Math.min(stage.course.limitAt?.(j*2)??stage.course.guideCeiling??(stage.course.key==='ring'?55:41),spec.top*.93,Math.sqrt(grip/bend))
   }
   // Work backwards from each apex so braking starts before the corner,
@@ -42,14 +50,13 @@ export function plan(stage,spec,traction=1,previous){
   for(let i=end-dir;i*dir>=start*dir;i-=dir){
     const v=speed[i+dir],load=clamp(v*v*turns[i]/(9.81*spec.grip*traction),0,.95)
     const braking=spec.brake*.69*traction*Math.sqrt(1-load**2)+9.81*p[i].grade*dir
-    const step=Math.hypot(...path[i].map((x,k)=>x-path[i+dir][k]))
-    speed[i]=Math.min(speed[i],Math.sqrt(v*v+2*step*braking))
+    speed[i]=Math.min(speed[i],Math.sqrt(v*v+2*steps[i]*braking))
   }
   for(let i=start+dir;i*dir<=end*dir;i+=dir){
     const v=speed[i-dir],acc=traction*Math.min(spec.accel,spec.power/Math.max(1,v))-9.81*p[i].grade*dir
     speed[i]=Math.min(speed[i],Math.sqrt(v*v+4*acc))
   }
-  return {line,speed,traction,path}
+  return {line,speed,traction,path,turns,bank,steps}
 }
 
 export function guideHint(a){

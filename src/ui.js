@@ -2,6 +2,7 @@ import {widthAt,points,fork,climbing,huangsha,onHuangsha,clamp,wrap,n,current} f
 import {guideHint} from './guide.js'
 export const $=s=>document.querySelector(s)
 const icons={
+ view:'<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
  friends:'<circle cx="9" cy="7" r="3.5"/><path d="M2 20v-2a6 5 0 0114 0v2M16 4a3.4 3.4 0 010 6.5m2 3a5 5 0 014 5v1"/>',
  car:'<path d="M3 11l3-6h12l3 6v8h-3v-2H6v2H3v-8zM3 11h18M6 14h2m8 0h2"/>',
  leaf:'<path d="M5 18C-2 6 15 7 20 3c2 10-1 20-12 16m-5 2 12-10"/>',
@@ -44,6 +45,10 @@ export function initUI(){
 }
 export function refreshUI(stage){
   const begin=Math.min(stage.from,stage.to),end=Math.max(stage.from,stage.to)
+  const district={niu:'柞水',mu:'镇安',man:'山阳',tian:'山阳',luo:'华阴',wen:'洛南',arrow:'洛南'}[current.key]??'商州'
+  $('h1 em').textContent=district
+  $('#region').textContent=current.key==='luo'?'陕西 · 渭南':current.key==='wen'?'渭南 · 商洛':'陕西 · 商洛'
+  $('#modeName').textContent=stage.leg?'第 '+stage.leg+' 段':stage.name
   for(const s of document.querySelectorAll('.brush'))s.toggleAttribute('hidden',s.getAttribute('aria-label')!==current.name)
   $('.place strong').textContent=current.ref
   $('#screen').setAttribute('aria-label',current.name+'赛道')
@@ -78,13 +83,15 @@ export function refreshUI(stage){
 }
 export function overview(canvas,stage){
   let ctx=canvas.getContext('2d')
+  ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height)
+  ctx.scale(canvas.width/220,canvas.height/156)
   const begin=Math.min(stage.from,stage.to),end=Math.max(stage.from,stage.to)
   const points=stage.course.points.slice(begin/2,end/2+1)
   const angle= -Math.atan2(points.at(-1).z-points[0].z,points.at(-1).x-points[0].x)
   const coords=points.map(p=>[p.x*Math.cos(angle)-p.z*Math.sin(angle),p.x*Math.sin(angle)+p.z*Math.cos(angle)])
   const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1])
   const minX=Math.min(...xs),minY=Math.min(...ys),w=Math.max(...xs)-minX,h=Math.max(...ys)-minY
-  const scale=Math.min(189/w,119/h)
+  const scale=Math.min(174/w,113/h)
   ctx.translate(110-(minX+w/2)*scale,78-(minY+h/2)*scale)
   ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=5.2
   const path=(from,to,color)=>{
@@ -98,17 +105,26 @@ export function overview(canvas,stage){
   path(0,stage.len,'#ffca28')
   const p=coords[(stage.from-begin)/2]
   ctx.beginPath();ctx.arc(p[0]*scale,p[1]*scale,8,0,7);ctx.fillStyle='#fff';ctx.fill()
+  const endPoint=coords[(stage.to-begin)/2]
+  finishMarker(ctx,endPoint[0]*scale,endPoint[1]*scale,5)
 }
-function minimap(a){
+function finishMarker(ctx,x,y,r){
+  ctx.fillStyle='#071320';ctx.fillRect(x-2*r-2,y-2*r-2,4*r+4,4*r+4)
+  ctx.fillStyle='#fff'
+  for(let j=0;j<4;j++)for(let i=j%2;i<4;i+=2)ctx.fillRect(x+(i-2)*r,y+(j-2)*r,r,r)
+}
+function minimap(a,next){
   let c=$('#map').getContext('2d')
   c.clearRect(0,0,490,440);c.save();c.translate(245,272)
   c.rotate(-a.yaw)
   const i=Math.round(a.m/2),d=a.stage.dir
+  const begin=(a.stage.from/2-i)*d,finish=(a.stage.to/2-i)*d
+  const scale=1.6-.54*clamp(a.speed/39,0,1)
   const section=(start,end,w,color)=>{
     c.beginPath()
-    for(let j=start;j<=end;j++){
+    for(let j=Math.max(begin,start);j<=Math.min(finish,end);j++){
       const p=points[i+d*j]
-      if(p)c.lineTo((p.x-a.x)*1.32,(p.z-a.z)*1.32)
+      if(p)c.lineTo((p.x-a.x)*scale,(p.z-a.z)*scale)
     }
     c.lineJoin='round';c.lineCap='round';c.lineWidth=w;c.strokeStyle=color;c.stroke()
   }
@@ -117,7 +133,7 @@ function minimap(a){
     c.beginPath()
     for(let j=fork/2;j<=fork/2+160;j++){
       const p=other.points[j]
-      c.lineTo((p.x-a.x)*1.32,(p.z-a.z)*1.32)
+      c.lineTo((p.x-a.x)*scale,(p.z-a.z)*scale)
     }
     c.lineCap='round';c.lineJoin='round'
     c.strokeStyle='#0612219c';c.lineWidth=16;c.stroke()
@@ -126,9 +142,36 @@ function minimap(a){
   section(-109,235,23,'#0c141b96')
   section(-105,0,11,'#b5c1ccaa')
   section(0,235,11,'#fff')
+  if(next){
+    const k=(next.m/2-i)*d
+    section(Math.max(0,k-7),k+7,14,Math.abs(next.angle)>.9?'#ff854e':'#ffcd38')
+  }
+  if(finish<235){
+    const p=points[a.stage.to/2]
+    c.save();c.translate((p.x-a.x)*scale,(p.z-a.z)*scale);c.rotate(a.yaw)
+    finishMarker(c,0,0,9);c.restore()
+  }
   c.restore();c.save();c.translate(245,272)
   c.beginPath();c.moveTo(0,-27);c.lineTo(20,22);c.lineTo(0,12);c.lineTo(-20,22);c.closePath()
   c.lineWidth=5;c.strokeStyle='#161d23';c.stroke();c.fillStyle='#ffcc22';c.fill();c.restore()
+}
+export function sectorResults(times,record){
+  const previous=record?.splits?.length===3?[...record.splits,record.time]:null
+  $('#sectors').replaceChildren(...times.map((time,i)=>{
+    const dt=time-(times[i-1]??0)
+    const box=document.createElement('div')
+    const title=document.createElement('span'),value=document.createElement('b'),delta=document.createElement('small')
+    title.textContent='区间 '+(i+1)
+    value.textContent=format(dt)
+    if(previous){
+      const diff=dt-(previous[i]-(previous[i-1]??0))
+      delta.textContent=(diff>0?'+':'−')+Math.abs(diff).toFixed(3)+' s'
+      delta.className=diff>0?'red':'green'
+    }
+    box.append(title,value,delta)
+    return box
+  }))
+  $('#sectors').classList.toggle('compared',!!previous)
 }
 const bends=[]
 function computeBends(){
@@ -147,7 +190,17 @@ for(let i=9;i<n-9;i++){
 export function hud(a,time){
   const progress=clamp(a.progress/a.stage.len,0,1)
   $('#elapsed').textContent=format(time)
-  $('#progress i').style.width=(progress*100)+'%'
+  $('#progress i').style.transform='scaleX('+progress+')'
+  const sector=Math.min(4,Math.floor(progress*4)+1)
+  const toGate=Math.ceil(a.stage.len*(sector/4-progress))
+  $('#sector').textContent='区间 '+sector+' / 4　距'+(sector===4?'终点':'计时点')+' '+(toGate>=1000?(toGate/1000).toFixed(2)+' km':toGate+' m')
+  const gap=$('#delta')
+  gap.hidden=!a.reference||time<.5||a.progress<=0
+  if(!gap.hidden){
+    const diff=time-a.reference(a.progress)
+    gap.className=diff<=0?'green':'red'
+    gap.textContent=(diff<=0?'领先 ':'落后 ')+Math.abs(diff).toFixed(2)+' s'
+  }
   $('#distance').textContent=(progress*a.stage.len/1000).toFixed(2)+' / '+km(a.stage)+' KM'
   $('#speed').textContent=Math.round(3.6*a.speed)
   $('#gear').textContent=a.gear<0?'R':a.model.ev?'D':a.gear
@@ -185,5 +238,5 @@ export function hud(a,time){
     $('#arrow').textContent=sharp?(positive?'↷':'↶'):(positive?'↱':'↰')
     $('#turn').textContent=(positive?'右':'左')+(sharp?'发卡弯':Math.abs(next.angle)>.9?'急弯':'弯')+'  '+Math.round(dist)+' m'
   }
-  minimap(a)
+  minimap(a,next)
 }

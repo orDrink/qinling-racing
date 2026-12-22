@@ -1,6 +1,6 @@
 import {ghostView} from './ghost.js'
 import * as T from 'three'
-import {widthAt,at,points,clamp,wrap,mix,offset} from './track.js'
+import {widthAt,at,locate,clamp,wrap,mix,offset} from './track.js'
 import {makeCar,canvasMap} from './car.js'
 import {world,rnd} from './world.js'
 import {makeGuide} from './guide.js'
@@ -143,7 +143,7 @@ export function createView(canvas,settings){
     const end=at(a.stage.to)
     finish.scale.x=widthAt(a.stage.to)/a.stage.course.halfWidth
     finish.visible=!menu;finish.position.set(end.x,end.y,end.z)
-    finish.rotation.set(0,-end.yaw+(a.stage.dir<0?Math.PI:0),a.stage.dir*end.bank,'YXZ')
+    finish.rotation.set(a.stage.dir*end.grade,-end.yaw+(a.stage.dir<0?Math.PI:0),a.stage.dir*end.bank,'YXZ')
     let shake=a.hit*.042
     cam.clearViewOffset()
     if(menu){
@@ -158,14 +158,24 @@ export function createView(canvas,settings){
     }else{
       const speed=clamp(a.speed/44,0,1)
       let desired=a.yaw+Math.atan2(a.v,Math.max(4,Math.abs(a.u)))*.5
-      if(old!==a)dir=desired
+      if(old!==a||a.cameraReset){dir=desired;lean=0;a.cameraReset=false}
       dir+=wrap(desired-dir)*(1-Math.exp(-dt*8.6))
       lean=mix(lean,-a.ay*.0025,dt*5)
       const close=settings.camera===1,dist=(close?5.23:7.22)+speed*.69+(vehicle?.35:0)
       const z=Math.cos(dir),x=Math.sin(dir)
       cam.fov=(close?58:53)+speed*9+(cam.aspect<1.2?10:0)
       cam.position.set(a.x-dist*x+shake*(rnd()-.5),y+(close?1.91:2.78)-pitch*dist+shake*rnd(),a.z+z*dist)
-      cam.lookAt(a.x+8*x,y+.79+pitch*8,a.z-8*z);cam.rotateZ(lean)
+      // On hairpins, keep the chase camera on this leg of the road and
+      // clear of the retaining wall, even during a sideways slide.
+      const behind=locate(cam.position.x,cam.position.z,a.m-dist*t)
+      const limit=widthAt(behind.m)-.18
+      const push=clamp(behind.offset,-limit,limit)-behind.offset
+      cam.position.x+=behind.c*push;cam.position.z+=behind.s*push
+      cam.position.y=Math.max(cam.position.y,behind.y+behind.bank*(behind.offset+push)+1.4)
+      const forward=a.stage.dir
+      const ahead=at(a.m+forward*(9+speed*13))
+      const turn=clamp(wrap(ahead.yaw-p.yaw),-.65,.65)*clamp(a.u/16,0,1)*clamp(forward*t,0,1)
+      cam.lookAt(a.x+8*x+1.55*z*turn,y+.79+pitch*8,a.z-8*z+1.55*x*turn);cam.rotateZ(lean)
     }
     if(a.coast){
       const f=a.coast,x=Math.sin(a.yaw),z=Math.cos(a.yaw)

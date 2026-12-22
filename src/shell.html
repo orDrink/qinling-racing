@@ -14,9 +14,9 @@
     <nav><button id="friends"><i data-i="friends"></i>好友房间</button><button class="sound" aria-label="声音"></button><button id="settings" title="游戏设置" aria-label="游戏设置" data-i="gear"></button><button class="full" title="全屏" aria-label="全屏" data-i="full"></button></nav>
   </header>
   <main>
-    <div class="mode"><span data-i="flag"></span>计时赛<i></i><b>TIME TRIAL</b></div>
+    <div class="mode"><span data-i="flag"></span>计时赛<i></i><b id="modeName"></b></div>
     <h1><!--BRUSH--><em>商州</em></h1>
-    <div class="place"><strong>S307</strong>陕西 · 商洛<span></span><div id="routeText"></div></div>
+    <div class="place"><strong>S307</strong><span id="region"></span><span class="rule"></span><div id="routeText"></div></div>
     <div class="stats">
       <div><label><i data-i="road"></i>赛段长度</label><b id="km"></b> <small>KM</small></div>
       <div><label><i data-i="peak"></i>最高海拔</label><b id="elevation"></b> <small>M</small></div>
@@ -35,9 +35,9 @@
 </div>
 <section id="hud" hidden>
   <div id="order" hidden></div>
-  <div id="timer"><label><i data-i="timer"></i>赛段用时</label><div id="elapsed">00:00.000</div><div class="pb">个人最佳 <b class="best"></b></div></div>
-  <div id="progress"><span><b id="routename"></b></span><span id="distance"></span><div><i></i></div></div>
-  <nav><button class="sound" aria-label="声音"></button><button id="pause" title="暂停 (Esc)" aria-label="暂停" data-i="pause"></button></nav>
+  <div id="timer"><label><i data-i="timer"></i>赛段用时</label><div id="elapsed">00:00.000</div><div class="pb">个人最佳 <b class="best"></b></div><div id="delta" hidden></div></div>
+  <div id="progress"><span><b id="routename"></b></span><span id="distance"></span><div><i></i></div><small id="sector"></small></div>
+  <nav><button id="switchView" aria-label="切换视角" data-i="view"></button><button class="sound" aria-label="声音"></button><button id="pause" title="暂停 (Esc)" aria-label="暂停" data-i="pause"></button></nav>
   <div id="cue"><b id="arrow"></b><span id="turn"></span></div>
   <div id="message"></div><div id="split"></div>
   <div id="advice"><span></span><b></b> KM/H</div>
@@ -105,12 +105,15 @@
         <div class="stagePhoto">
           <img id="cover" alt="" draggable="false">
           <div class="stageLabel"><b id="roadRef"></b><span id="regionName"></span></div>
-          <div class="stageCaption" aria-live="polite"><h3 id="stageTitle"></h3><div id="stagePath"></div></div>
+          <div class="stageCaption" aria-live="polite"><h3 id="stageTitle"></h3><div id="stagePath"></div>
+            <div class="profileHead"><span id="startAltitude"></span><b id="ascent"></b><span id="endAltitude"></span></div>
+            <canvas id="relief" width="900" height="108" aria-label="按行驶方向绘制的海拔剖面"></canvas>
+          </div>
         </div>
         <div class="stageDetails">
           <div class="stageMaps">
             <canvas id="locator" width="360" height="252" aria-label="赛段在商洛及周边的位置"></canvas>
-            <canvas id="trace" width="220" height="156" aria-label="赛道线形，白点为起点"></canvas>
+            <canvas id="trace" width="440" height="312" aria-label="赛道线形，白点为起点，方格旗为终点"></canvas>
             <div><b id="stageKm"></b> km<br><span id="stageRise"></span></div>
           </div>
           <div id="description"></div>
@@ -146,10 +149,10 @@
       <small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a><br>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</small>
     </div>
     <div id="paused" hidden><h2 id="pausedTitle">比赛暂停</h2>
-      <button class="primary" id="resume">继续比赛</button><button id="again">重新发车</button><button id="configure">游戏设置</button><button id="quit">返回主菜单</button>
+      <button class="primary" id="resume">继续比赛</button><button id="recover">复位并继续　+3 秒</button><button id="again">重新发车</button><button id="configure">游戏设置</button><button id="quit">返回主菜单</button>
     </div>
     <div id="results" hidden><h2>赛段完成</h2><label id="record"></label><div id="resultTime"></div>
-      <div id="summary"></div><div id="ranking" hidden></div><button class="primary" id="retry">再跑一次</button><button id="return">返回主菜单</button>
+      <div id="summary"></div><div id="sectors"></div><div id="ranking" hidden></div><button class="primary" id="retry">再跑一次</button><button id="return">返回主菜单</button>
     </div>
   </article>
 </div>

@@ -7,7 +7,8 @@ class Sign {
   public static void main(String[] args)throws Exception{
     KeyStore store=KeyStore.getInstance("PKCS12");
     char[] pass=System.getenv("QINLING_KEY_PASS").toCharArray();
-    try(var in=Files.newInputStream(Path.of(".private","release.p12"))){store.load(in,pass);}
+    Path file=Path.of(System.getenv().getOrDefault("QINLING_KEYSTORE",".private/release.p12"));
+    try(var in=Files.newInputStream(file)){store.load(in,pass);}
     Files.write(Path.of(".build","signer.cer"),store.getCertificate("qinling").getEncoded());
     if(args.length==0)return;
     Path root=Path.of(args[0]);

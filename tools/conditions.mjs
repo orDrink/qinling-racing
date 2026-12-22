@@ -5,8 +5,16 @@ import {stages,at} from './src/track.js'
 import {Car} from './src/physics.js'
 import {plan} from './src/guide.js'
 import {conditions} from './src/weather.js'
-import {sample,encode,decode,pose} from './src/ghost.js'
+import {sample,encode,decode,pose,referenceClock} from './src/ghost.js'
+import {groundSampler} from './src/ground.js'
+import {elevation} from './src/selector.js'
 export function test(assert){
+  const ground=groundSampler({index:{array:[0,1,2, 3,4,5]},attributes:{position:{array:[
+    -4,1,-4, 4,5,-4, -4,9,4, 80,0,0, 880,80,0, 80,0,800
+  ]}}})
+  assert.equal(ground(-2,-2),4)
+  assert.equal(ground(480,200),40)
+  assert.equal(ground(40,0),undefined)
   const d=[]
   for(let weather=0;weather<3;weather++){
     const car=new Car(stages[0],90,0,{weather})
@@ -19,6 +27,19 @@ export function test(assert){
   const opt={weather:3,hour:3,season:3}
   assert(conditions(opt,60).snow===1&&conditions(opt,360).daylight===0&&conditions(opt,720).daylight===1)
   for(const stage of stages){
+    const outward=elevation(stage),inward=elevation(stages[stage.id^1])
+    assert(Math.abs(outward.ascent-inward.descent)<1e-5)
+    assert.equal(outward.heights[0],inward.heights.at(-1))
+    const checkpoints=[]
+    for(const m of [0,2,4,3,4,6,stage.len-1]){
+      const station=Math.round((stage.from+m*stage.dir)*1000)
+      checkpoints.push(station>>>16,station&65535,0,0)
+    }
+    const reference=referenceClock(new Int16Array(checkpoints),stage,1.15)
+    assert(Math.abs(reference(3)-.25)<1e-6)
+    assert(Math.abs(reference(5)-.75)<1e-6)
+    assert.equal(reference(stage.len),1.15)
+    assert.equal(referenceClock(new Int16Array(4),stages[0],600),undefined)
     const a=new Car(stage),frames=[]
     const dry=plan(stage,a.model)
     const snow=plan(stage,a.model,.56,dry)

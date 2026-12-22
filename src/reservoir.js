@@ -44,7 +44,7 @@ export function shoreline(scene,geo,season,xiane,nan=false){
       }
     }
   }
-  shore.draw(scene,vc())
+  if(shore.pos.length)shore.draw(scene,vc()).name='shoreline'
 }
 
 // A single small colour pass for the reflected landscape. Reuse the actual
@@ -77,13 +77,16 @@ export function reservoirSurface(land,season,level=-40.65){
   // Share the terrain attributes. Keep an independent lake-local index so
   // distant mountain passes never enter the reflection pass.
   let basin
-  if(nan){
+  {
     basin=new T.BufferGeometry()
     for(const name of ['position','normal','color'])basin.setAttribute(name,land.getAttribute(name))
     const p=land.attributes.position.array,idx=land.index.array,ids=[]
     for(let k=0;k<idx.length;k+=3){
       const j=idx[k]*3
-      if(p[j+2]<-4410&&p[j+2]>-7410&&p[j]>-680&&p[j]<3000)ids.push(idx[k],idx[k+1],idx[k+2])
+      // The main camera now streams its index on both quality settings.
+      // Reflections also need mountains above the camera's upper plane.
+      if(nan?p[j+2]<-4410&&p[j+2]>-7410&&p[j]>-680&&p[j]<3000:
+         p[j]>-6400&&p[j]<2400&&p[j+2]>-5500&&p[j+2]<3300)ids.push(idx[k],idx[k+1],idx[k+2])
     }
     basin.setIndex(ids)
   }
