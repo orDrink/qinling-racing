@@ -7,6 +7,9 @@ const code=(await build({stdin:{contents:`
   import {villages,clearings} from './src/villages.js'
   import {districts} from './src/districts.js'
   import {vertex} from './src/geometry.js'
+  import {groundSampler} from './src/ground.js'
+  import {tunnels} from './src/tunnels.js'
+  globalThis.tunnelTest={groundSampler,tunnels}
   globalThis.urbanTest={districts,vertex}
   globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset,villages,clearings]
 `,resolveDir:process.cwd()},bundle:true,loader:{'.bin':'binary'},platform:'node',write:false})).outputFiles[0].text
@@ -28,6 +31,25 @@ function inspect(stage,season=2,quality=1){
   function hit(tag,m,delta){
     const v=issues.get(tag)??new Map()
     v.set(m,Math.max(v.get(m)||0,delta));issues.set(tag,v)
+  }
+  const {groundSampler,tunnels}=globalThis.tunnelTest
+  const bores=tunnels(course)
+  if(bores.length){
+    const roof=groundSampler(scene.getObjectByName('tunnel hillside').geometry)
+    const lanes=course.key==='ring'?[0,-8.53*stage.dir]:[0]
+    for(const [lo,hi] of bores)for(let m=lo+1;m<=hi-1;m+=.5){
+      const p=at(m)
+      for(const mid of lanes){
+        for(const edge of [-4,-2,0,2,4]){
+          const [x,y,z]=offset(p,mid+edge)
+          if(!(roof(x,z)>y+7))hit('tunnel cover',m,1)
+        }
+      }
+    }
+    for(let j=0;j<roots.length;j+=3){
+      const x=roots[j],y=roots[j+1],z=roots[j+2]
+      if(roof(x,z)>y+.81)hit('plants under tunnel hillside',Math.round(x),1)
+    }
   }
   // Both directions use the same road. The ring road also mirrors the twin tunnel.
   for(let m=12;m<=course.length-12;m++){

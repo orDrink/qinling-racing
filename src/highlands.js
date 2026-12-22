@@ -113,7 +113,10 @@ export function gallery(b,p,q,m){
       }
     }
     if(m%8===0){
-      cube(b,p,s*2,5.68,.36,.095,1.9,col(0xfff8d8).multiplyScalar(2.8))
+      const light=col(0xfff8d8).multiplyScalar(2.8)
+      cube(b,p,s*2,5.68,.36,.095,1.9,light)
+      const lamp=(u,d)=>vertex(p,s*2+u,5.68,d)
+      b.quad(lamp(-.18,-.95),lamp(.18,-.95),lamp(.18,.95),lamp(-.18,.95),light)
       cube(b,p,s*(w-.06),1.1,.09,.22,.18,col(0xffde75))
     }
     if(portal){

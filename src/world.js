@@ -2,6 +2,7 @@ import {visibleForest} from './forest.js'
 import {groundSampler} from './ground.js'
 import {fitSlopes} from './embankments.js'
 import {tunnelSlopes} from './tunnelSlopes.js'
+import {tunnels,exposure} from './tunnels.js'
 import {region,relief,lithology,localSites} from './provinces.js'
 import {visibleRelief,viewWindow} from './mobile.js'
 import {inBore,onSpan,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
@@ -254,6 +255,8 @@ function cementTexture(){
 }
 function roads(scene,space,groundAt){
   const asphalt=new T.MeshLambertMaterial({map:asphaltTexture(),vertexColors:true,side:T.DoubleSide})
+  const bores=tunnels(current)
+  if(bores.length)asphalt.defines={...asphalt.defines,COVERED_ROAD:1}
   asphalt.userData.asphalt=true
   const plain=vc(), white=col(0xfaf5df),yellow=col(0xffb419),zinc=col(0xb7bfc1),steel=col(0x697478),dark=col(0x242b2c)
   const signTex=canvasMap(512,256,(c,w,h)=>{
@@ -518,7 +521,12 @@ function roads(scene,space,groundAt){
     if(onHuangsha()&&start*2<=fork-8&&(start+80)*2>=fork+24)mainRoadPaint(road,space.apron,marks,white,yellow)
     if(wallFace.pos.length)wallFace.draw(group,masonry,true)
     if(slabs.pos.length)slabs.draw(group,cement)
-    road.draw(group,asphalt);rail.draw(group,plain,true)
+    const pavement=road.draw(group,asphalt)
+    if(bores.length&&pavement){
+      const g=pavement.geometry
+      g.setAttribute('exposure',new T.BufferAttribute(exposure(g.attributes.uv,bores),1,true))
+    }
+    rail.draw(group,plain,true)
     if(signs.pos.length)signs.draw(group,chevrons,true)
     // Emit and release one tile at a time, independent of the forest seed.
     const saved=seed;seed=4354+start*7357
@@ -693,6 +701,18 @@ function forest(scene,space,groundAt,lite,inspectRoot){
         const d=rnd()+rnd()
         tile.buckets[2].push([x+p.s*d,y+p.grade*d,z-p.c*d,.3+rnd()*.85,rnd()*tau,colors[3+Math.floor(rnd()*5)]])
       }
+    }
+  }
+  // The map's original tree anchors follow the road cut under a tunnel.
+  // Only keep plants near the finished surface, including the new canopy.
+  const hillside=scene.getObjectByName('tunnel hillside')?.geometry
+  if(hillside){
+    const roof=groundSampler(hillside)
+    hillside.computeBoundingBox()
+    const {min,max}=hillside.boundingBox
+    for(const tile of sections.values()){
+      if(tile.x+size/2<min.x||tile.x-size/2>max.x||tile.z+size/2<min.z||tile.z-size/2>max.z)continue
+      tile.buckets=tile.buckets.map(list=>list.filter(([x,y,z])=>!(roof(x,z)>y+.8)))
     }
   }
   if(inspectRoot)for(const tile of sections.values())for(const list of tile.buckets)

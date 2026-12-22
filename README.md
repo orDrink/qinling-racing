@@ -6,6 +6,16 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 ![Tianzhu Mountain and the sector timer](screenshots/sector-road.jpg)
 
+## v1.0.9 · Terraces and tunnel entrances
+
+Around kilometre 17 on the outbound Nanqin Lake route, the terraces on the right now follow the contours of the slope. Grassy banks taper into the parcel edges, including narrow corners.
+
+| Nanqin Lake terraces | Entering the first tunnel in snow |
+| --- | --- |
+| ![Terraces along the road by Nanqin Lake](screenshots/terrace-bends.jpg) | ![Snow outside the portal and dry pavement inside](screenshots/portal-snow.jpg) |
+
+Both Nanqin Lake tunnels and the Xishipo twin bore on the North Ring Road have smoother hillside joins. Trees rooted under the new slopes no longer protrude through the walls. Rain and snow stop at each portal, leaving wet or snowy pavement visible outside. Paint and glass reflect both rows of lamps at Nanqin Lake. Route distances, handling, timing and existing ghosts are unchanged.
+
 ## v1.0.8 · Mountain roads and sector times
 
 Select a full route or a short stage to see the elevation profile in driving order. Reverse the run to swap start and finish, ascent and descent. Short stages and reverse runs show the steepest 50 m average grade along the smoothed road.

@@ -36,8 +36,8 @@ export function parcelsAlongRoad(scene,space,season,ground,lite){
   const panels=new Batch(),posts=new Batch(),metal=col(0xa5a9a5)
   const positions=[],tints=[],uv=[],indices=[]
   const palette=colors[season].map(col)
-  const soil=col(season===3?0xada593:0x987449)
-  const trim=col(season===3?0xd4dbdb:season===2?0x95804d:0x67823d)
+  const soil=col(season===3?0xbab4a6:0xaf895b)
+  const trim=col([0x98b552,0x80a342,0xb29654,0xd4dbdb][season])
   for(const [id,kind,start,end] of parcels[current.key]){
     const solar=kind==='solar',faces=[]
     const angle=current.key==='tian'?.72:current.key==='xiong'?.41:(id%23)*.12,c=Math.cos(angle),s=Math.sin(angle)
@@ -46,7 +46,7 @@ export function parcelsAlongRoad(scene,space,season,ground,lite){
       current.key==='wen'?col([0xc89951,0x968049,0xbf983c][id%3]):
       current.key==='nan'?col([0x94aa50,0xcb9c50,0x89703c][id%3]):palette[id%3]
     const scale=current.key==='tian'?.64:current.key==='wen'?1.6:1
-    const bank=soil.clone().lerp(trim,.37).multiplyScalar(.77),tint=new T.Color()
+    const tint=new T.Color()
     // Keep a crisp break between the planted tread and its earthen riser.
     // The two surfaces share positions but have separate shading and UVs.
     const shared=[new Map(),new Map(),new Map()]
@@ -58,12 +58,18 @@ export function parcelsAlongRoad(scene,space,season,ground,lite){
       cache.set(key,positions.length/3)
       indices.push(positions.length/3)
       positions.push(x,y+.018+lift,z)
-      tint.copy(color).lerp(bank,grass*gain).multiplyScalar(1+.067*gain*Math.sin(k*2.14))
+      tint.copy(color)
+      if(riser){
+        const cover=.48+.17*Math.sin(x*.32+z*.21)+.13*Math.sin(z*.58-x*.11)
+        tint.lerp(trim,gain).lerp(soil,gain*grass*(1-cover))
+        tint.multiplyScalar(1-.2*gain*grass)
+      }
+      tint.multiplyScalar(1+.067*gain*Math.sin(k*2.14))
       tints.push(tint.r,tint.g,tint.b)
       // The first patch of the atlas contains fine crop rows. Turn them
       // along the contour on stepped ground, retaining the flat field pattern.
-      if(riser)uv.push(.083,.04+.5*(phase-k))
-      else if(k!==null)uv.push(.012+.202*(phase-k),.227+.16*Math.sin((x*s+z*c)*.029))
+      if(riser)uv.push(.086,.04+.5*(phase-k))
+      else if(k!==null)uv.push(.012+.202*(phase-k),.13+.09*Math.sin((x*s+z*c)*.029))
       else uv.push((x*c-z*s)/(56*scale),(x*s+z*c)/(74*scale))
     }
     for(let i=start;i<end;i+=solar?4:1){

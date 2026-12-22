@@ -5,10 +5,24 @@ import {stages,at} from './src/track.js'
 import {Car} from './src/physics.js'
 import {plan} from './src/guide.js'
 import {conditions} from './src/weather.js'
+import {tunnels,tunnelDepth,exposure} from './src/tunnels.js'
 import {sample,encode,decode,pose,referenceClock} from './src/ghost.js'
 import {groundSampler} from './src/ground.js'
 import {elevation} from './src/selector.js'
 export function test(assert){
+  for(const [id,count] of [[0,0],[26,2],[27,2],[6,1],[7,1]]){
+    const bores=tunnels(stages[id].course)
+    assert.equal(bores.length,count)
+    for(const [a,b] of bores){
+      assert(tunnelDepth(bores,(a+b)/2)>0)
+      for(const [m,dir] of [[a,1],[b,-1]]){
+        const mask=exposure({count:7,getY:i=>(m+dir*(i*2-2))/10},bores)
+        assert.equal(mask[0],255)
+        assert.equal(mask[6],0)
+        assert(mask.slice(1).every((v,i)=>v<mask[i]))
+      }
+    }
+  }
   const ground=groundSampler({index:{array:[0,1,2, 3,4,5]},attributes:{position:{array:[
     -4,1,-4, 4,5,-4, -4,9,4, 80,0,0, 880,80,0, 80,0,800
   ]}}})

@@ -12,6 +12,58 @@ function refine(a,b,c,limit,add){
 }
 const length2=(a,b)=>(a[0]-b[0])**2+(a[2]-b[2])**2
 const clamp=t=>Math.max(0,Math.min(1,t))
+const ease=t=>t*t*(3-2*t)
+
+// Fit a local plane to the mapped elevations, moving the contour lines
+// only. The tread still sits on the exact graded triangle below it.
+function shape(verts,boundary,step,lite){
+  const radius=lite?23:16,margin=lite?14:10
+  const bins=new Map(),cell=x=>Math.floor(x/radius)
+  function bucket(x,z){
+    const key=x+z*8192
+    let b=bins.get(key)
+    if(!b){b={points:[],edges:[]};bins.set(key,b)}
+    return b
+  }
+  for(const p of verts)bucket(cell(p[0]),cell(p[2])).points.push(p)
+  // Distance to a whole segment matters on thin clipped parcels. An edge
+  // can pass within centimetres of a vertex even if both ends are far away.
+  for(const key of boundary){
+    const a=verts[Math.floor(key/1e6)],b=verts[key%1e6]
+    a[4]=b[4]=0
+    const x=b[0]-a[0],z=b[2]-a[2],edge={a,x,z,len:x*x+z*z}
+    for(let i=cell(Math.min(a[0],b[0])-margin);i<=cell(Math.max(a[0],b[0])+margin);i++)
+      for(let j=cell(Math.min(a[2],b[2])-margin);j<=cell(Math.max(a[2],b[2])+margin);j++)
+        bucket(i,j).edges.push(edge)
+  }
+  for(const p of verts){
+    const [x,y,z]=p,i=cell(x),j=cell(z)
+    if(p[4]){
+      let d=margin*margin
+      for(const e of bins.get(i+j*8192).edges){
+        const u=x-e.a[0],v=z-e.a[2],t=clamp((u*e.x+v*e.z)/e.len)
+        d=Math.min(d,(u-e.x*t)**2+(v-e.z*t)**2)
+      }
+      p[4]*=ease(Math.sqrt(d)/margin)
+    }
+    let w=0,sx=0,sz=0,sy=0,xx=0,xz=0,zz=0,xy=0,zy=0
+    for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++){
+      const bin=bins.get(u+v*8192)
+      if(!bin)continue
+      for(const q of bin.points){
+        const a=q[0]-x,b=q[2]-z,h=q[1]-y,f=1-(a*a+b*b)/(radius*radius)
+        if(f<=0)continue
+        const k=f*f
+        w+=k;sx+=k*a;sz+=k*b;sy+=k*h
+        xx+=k*a*a;xz+=k*a*b;zz+=k*b*b;xy+=k*a*h;zy+=k*b*h
+      }
+    }
+    const det=xx*zz-xz*xz
+    const correction=det>1e-5?(sy-(sx*(xy*zz-zy*xz)+sz*(zy*xx-xy*xz))/det)/w:0
+    const bend=.38*Math.sin(x*.061+z*.044+y*.19)+.19*Math.cos(z*.09-x*.042-y*.13)
+    p[3]=(y+Math.max(-.6,Math.min(.6,correction))+bend)/step
+  }
+}
 
 // Points store x, ground height, z, contour phase and terrace strength.
 // Interpolate all five in the same triangle to keep soil above the hillside.
@@ -32,8 +84,8 @@ function clip(poly,h,side){
 
 // A shallow foot, a grassy bank and a rounded lip lead into the planted bed.
 // Each pair is a fraction of the vertical interval and the added soil depth.
-const full=[[0,0],[.035,.055],[.135,.73],[.19,.8],[1,0]]
-const small=[[0,0],[.14,.72],[.2,.79],[1,0]]
+const full=[[0,0],[.045,.064],[.215,.64],[.275,.69],[1,0]]
+const small=[[0,0],[.205,.62],[.275,.69],[1,0]]
 export function contours(faces,id,lite,emit){
   const levels=lite?small:full,step=(lite?1.92:1.72)+.12*Math.sin(id)
   const verts=[],keys=new Map(),boundary=new Set(),cells=[]
@@ -46,8 +98,7 @@ export function contours(faces,id,lite,emit){
     }
     const i=verts.length
     keys.set(key,i)
-    const phase=(y+.26*Math.sin(x*.061+z*.044)+.13*Math.cos(z*.09-x*.042))/step
-    verts.push([x,y,z,phase,gain])
+    verts.push([x,y,z,0,gain])
     return i
   }
   function edge(i,j){
@@ -55,7 +106,7 @@ export function contours(faces,id,lite,emit){
     if(!boundary.delete(key))boundary.add(key)
   }
   for(const {v,slope} of faces){
-    const gain=clamp((slope-.055)/.053)*clamp((.66-slope)/.13)
+    const gain=clamp((slope-.055)/.053)*clamp((.66-slope)/.2)
     refine(...v,lite?324:121,(a,b,c)=>{
       const i=vertex(a,gain),j=vertex(b,gain),k=vertex(c,gain)
       if(i===j||j===k||k===i)return
@@ -63,8 +114,7 @@ export function contours(faces,id,lite,emit){
       cells.push([verts[i],verts[j],verts[k]])
     })
   }
-  // Fade into the ground at all outer edges, including holes around yards.
-  for(const key of boundary)verts[Math.floor(key/1e6)][4]=verts[key%1e6][4]=0
+  shape(verts,boundary,step,lite)
   for(const tri of cells){
     if(!tri.some(p=>p[4]>0)){
       for(const p of tri)emit(p,0,0,null)
@@ -83,8 +133,8 @@ export function contours(faces,id,lite,emit){
         const put=p=>{
           const t=p[3]-k,f=clamp((t-start)/(end-start))
           const soil=step*p[4]*(h0+(h1-h0)*f)
-          const bank=end<=.2
-          emit(p,soil,bank?clamp(1-t*2.25):0,k,bank)
+          const bank=end<1
+          emit(p,soil,bank?clamp(1-t/.275):0,k,bank)
         }
         for(let i=2;i<poly.length;i++){put(poly[0]);put(poly[i-1]);put(poly[i])}
       }

@@ -2,6 +2,7 @@ import {profiles,coachwork} from './coachwork.js'
 import {fascias} from './fascias.js'
 import * as T from 'three'
 import {models} from './models.js'
+import {tunnels,tunnelDepth,transition} from './tunnels.js'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
@@ -21,24 +22,23 @@ function lacquer(color,strength,shininess,environment){
     Object.assign(s.uniforms,environment)
     s.vertexShader='varying vec3 bodyPosition;\n'+s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nbodyPosition=(modelMatrix*vec4(transformed,1.)).xyz;')
-    s.fragmentShader='varying vec3 bodyPosition;uniform vec4 centreline;uniform vec2 forwardXZ;uniform vec3 vegetation;\n'+s.fragmentShader
+    s.fragmentShader='varying vec3 bodyPosition;uniform vec4 centreline,ceiling;uniform vec2 forwardXZ;uniform vec3 vegetation;\n'+s.fragmentShader
     s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition), normal),viewMatrix);
       float ridge=.12+.062*sin(8.*refl.x+2.*refl.z)+.035*cos(25.*refl.z)+.018*cos(64.*refl.x);
       float fres=pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);
       float sky=smoothstep(ridge-.028,ridge+.025,refl.y);
       vec3 panorama=mix(vegetation*(1.+.48*sin(35.*refl.z)),mix(vec3(1.,.93,.78),vec3(.19,.38,.61),refl.y),sky);
-      // Intersect the reflected ray with the two rows of lamps at 5.59 m.
-      // Distances along the bore stay fixed as the car accelerates or reverses.
-      if(centreline.w>4485.&&centreline.w<5043.){
+      // Ceiling stores the local exposure, lamp height, offset and pitch.
+      if(ceiling.x>0.){
         vec3 v=bodyPosition-centreline.xyz;
-        vec2 hit=v.xz+refl.xz*((5.59-v.y)/max(.025,refl.y));
+        vec2 hit=v.xz+refl.xz*((ceiling.y-v.y)/max(.025,refl.y));
         float crossRoad=abs(dot(hit,vec2(-forwardXZ.y,forwardXZ.x)));
         float along=dot(hit,forwardXZ)+centreline.w;
-        float lamp=(1.-smoothstep(.105,.39,abs(crossRoad-2.33)))*
-          (1.-smoothstep(1.75,2.14,abs(mod(along+3.,6.)-3.)))*step(.07,refl.y);
-        float inside=smoothstep(4497.,4506.,centreline.w)*(1.-smoothstep(5022.,5031.,centreline.w));
-        panorama=mix(panorama,vec3(.085,.119,.134)+vec3(1.7,1.78,1.61)*lamp,inside);
+        float halfLamp=ceiling.w==8. ? .95 : 1.955;
+        float lamp=(1.-smoothstep(.105,.39,abs(crossRoad-ceiling.z)))*
+          (1.-smoothstep(halfLamp-.2,halfLamp+.2,abs(mod(along+.5*ceiling.w,ceiling.w)-.5*ceiling.w)))*step(.07,refl.y);
+        panorama=mix(panorama,vec3(.085,.119,.134)+vec3(1.7,1.78,1.61)*lamp,ceiling.x);
       }
       outgoingLight+=panorama*(.18+.63*fres)*${strength.toFixed(2)};
       #include <opaque_fragment>`)
@@ -56,7 +56,7 @@ export function makeCar(model=0,season=2){
   const rear=spec.base/sz/2+shape.shift,front=rear-spec.base/sz
   const axles=[front,rear]
   const radius=shape.radius
-  const environment={centreline:{value:new T.Vector4()},forwardXZ:{value:new T.Vector2()},
+  const environment={centreline:{value:new T.Vector4()},forwardXZ:{value:new T.Vector2()},ceiling:{value:new T.Vector4(0,0,0,0)},
     vegetation:{value:new T.Color([0x344328,0x243522,0x472e1c,0x787f88][season])}}
   const paint=lacquer(spec.paint,.79,72,environment), glass=lacquer(0x09121c,1.13,130,environment)
   const mat=(color,shininess=9)=>new T.MeshPhongMaterial({color,shininess,side:T.DoubleSide,specular:0x272524})
@@ -187,10 +187,13 @@ export function makeCar(model=0,season=2){
     merge(w)
   }
   let lift=0,extended=false
-  function animate(speed,brake,back,dt,road,m=0){
+  function animate(speed,brake,back,dt,road,m=0,course){
     if(road){
       environment.centreline.value.set(road.x,road.y,road.z,m)
       environment.forwardXZ.value.set(road.s,-road.c)
+      const cover=course?transition(tunnelDepth(tunnels(course),m),-3,6):0
+      if(course?.key==='ring')environment.ceiling.value.set(cover,5.59,2.33,6)
+      else environment.ceiling.value.set(cover,5.68,2,8)
     }
     lamp.color.set(brake?0xffac86:0xff2d19)
     red.emissive.set(brake?0xf21908:0x470109)

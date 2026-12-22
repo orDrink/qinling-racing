@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {clamp,mix,at,widthAt,current} from './track.js'
 import {canvasMap} from './car.js'
+import {tunnels,tunnelDepth,transition} from './tunnels.js'
 
 export const skies=['晴朗','雨天','降雪','动态']
 export const times=['白昼','黄昏','夜间','昼夜循环']
@@ -21,16 +22,27 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
   const road=asphalt
   road.onBeforeCompile=s=>{
     s.uniforms.climate=uniform
-    s.vertexShader='varying vec3 roadPoint;varying vec2 laneUV;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nroadPoint=position;laneUV=uv;')
-    s.fragmentShader='varying vec3 roadPoint;varying vec2 laneUV;uniform vec4 climate;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.vertexShader=`varying vec3 roadPoint;varying vec3 laneUV;
+      #ifdef COVERED_ROAD
+        attribute float exposure;
+      #endif
+    `+s.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      roadPoint=position;
+      laneUV=vec3(uv,1.);
+      #ifdef COVERED_ROAD
+        laneUV.z=exposure;
+      #endif
+    `)
+    s.fragmentShader='varying vec3 roadPoint;varying vec3 laneUV;uniform vec4 climate;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       float noiseWet=.5+.25*sin(roadPoint.x*2.+roadPoint.z*.7)+.25*sin(roadPoint.z*4.3);
-      float wet=climate.z*(.5+.5*noiseWet);
+      float wet=climate.z*laneUV.z*(.5+.5*noiseWet);
       float rut=abs(fract(laneUV.x*2.)-.5);
       float track=smoothstep(.03,.19,abs(rut-.23));
       float grain=texture2D(map,vMapUv).g;
       float coating=clamp(.22+track*.57+.15*sin(laneUV.y*.68+laneUV.x*9.)+(grain-.14)*3.,0.,1.);
       outgoingLight=mix(outgoingLight,outgoingLight*.52+vec3(.023,.051,.071)*climate.x,wet);
-      outgoingLight+=vec3(.32,.34,.37)*climate.w*coating*(.1+climate.x*.68);
+      outgoingLight+=vec3(.32,.34,.37)*climate.w*laneUV.z*coating*(.1+climate.x*.68);
       #include <opaque_fragment>`)
   }
   sky.material.uniforms.climate=uniform
@@ -83,16 +95,17 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
   const colour=new T.Color()
   // Changing the number of visible lights recompiles every lit material.
   // Keep a fixed light budget on tunnel routes, fading intensities instead.
-  const bores=ring?[[4500,5028]]:current.tunnel||[]
+  const bores=tunnels(current)
+  const portals=bores.flatMap(([lo,hi])=>[
+    {...at(lo),m:lo,dir:1},{...at(hi),m:hi,dir:-1}
+  ])
   const stable=bores.length>0
   return (a,t,quality)=>{
     const {daylight:day,dusk,rain:r,snow:s}=a.weather||conditions(a.settings,t)
-    let depth=-Infinity
-    for(const [lo,hi] of bores)depth=Math.max(depth,Math.min(a.m-lo,hi-a.m))
-    const bore=depth>=0,storm=r+s
-    const fade=clamp((depth+12)/20,0,1),inside=fade*fade*(3-2*fade)
+    const depth=tunnelDepth(bores,a.m),storm=r+s
+    const inside=transition(depth,-12,8)
     const night=1-day
-    env.set(day,dusk,bore?0:r,bore?0:s)
+    env.set(day,dusk,r,s)
     sun.color.copy(baseSun).lerp(colour.set(0xff9345),dusk).lerp(colour.set(0x829fc5),night)
     sun.intensity=(season===3?1.8:2.44)*(.075+.925*day)*(1-storm*.81)
     hemi.intensity=mix(.24+day*1.28,1.07,inside)
@@ -115,25 +128,36 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
     for(let i=0;i<pools.length;i++){
       if(!quality&&(i===0||i===3)){pools[i].visible=false;continue}
       const m=32*(Math.round(a.m/32)+(i-1)*a.stage.dir)
-      const o=pools[i],p=at(m),active=m>=0&&m<a.stage.course.length&&(ring?m<4500||m>=5028:a.stage.course.key==='lake'&&m<960)
+      const o=pools[i],p=at(m),lampDepth=tunnelDepth(bores,m)
+      const active=m>=0&&m<a.stage.course.length&&(ring?lampDepth<0:a.stage.course.key==='lake'&&m<960)
       o.visible=stable||power>.02&&active
-      o.intensity=mix(active?exterior*135:0,36,inside)
-      const u=(1-inside)*a.stage.dir*(widthAt(m)-1.1)
-      o.position.set(p.x+p.c*u,p.y+mix(6.9,5.23,inside),p.z+p.s*u)
+      // Keep each pool attached to its fixture. Fade out before reusing
+      // the light on the other side of the car, including in Smooth mode.
+      const reach=quality?64:32,dist=(m-a.m)*a.stage.dir
+      const weight=stable?1-transition(Math.abs(dist-16),reach-11,reach):1
+      o.intensity=(lampDepth>=0?36:active?exterior*135:0)*weight
+      const u=lampDepth>=0?0:a.stage.dir*(widthAt(m)-1.1)
+      o.position.set(p.x+p.c*u,p.y+(lampDepth>=0?5.23:6.9),p.z+p.s*u)
     }
-    rain.visible=r>.01&&!bore;flakes.visible=s>.01&&!bore
+    rain.visible=r>.01&&depth<30;flakes.visible=s>.01&&depth<30
     if(!rain.visible&&!flakes.visible)return
     const total=Math.floor(count*storm*(quality?1:.38))
     rain.material.opacity=.38*r;flakes.material.opacity=.88*s
-    geo.setDrawRange(0,total*2)
+    // Clip precipitation against the actual portal plane, independently
+    // of the chase camera. The particle box has a 27.6 m half-diagonal.
+    const portal=portals.find(p=>Math.abs(a.m-p.m)<30)
+    let used=0
     const wrap=(x,w)=>x-w*Math.floor(x/w)
     for(let i=0;i<total;i++){
-      const j=i*3,k=i*6
+      const j=i*3
       const x=wrap(seeds[j]+t*(r?2:.61)+Math.sin(t+seeds[j])*.45-a.x,39)-19.5+a.x
       const z=wrap(seeds[j+1]-a.z,39)-19.5+a.z
+      if(portal&&((x-portal.x)*portal.s-(z-portal.z)*portal.c)*portal.dir>0)continue
+      const k=6*used++
       const h=y+wrap(seeds[j+2]-t*(r?21:2.1),14)-2
       field[k]=x;field[k+1]=h;field[k+2]=z;field[k+3]=x+(r?.059:.23);field[k+4]=h-(r?.5:.47);field[k+5]=z+.028
     }
-    pos.clearUpdateRanges();pos.addUpdateRange(0,total*6);pos.needsUpdate=true
+    geo.setDrawRange(0,used*2)
+    if(used){pos.clearUpdateRanges();pos.addUpdateRange(0,used*6);pos.needsUpdate=true}
   }
 }

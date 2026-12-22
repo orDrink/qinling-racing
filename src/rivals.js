@@ -34,7 +34,7 @@ export function opponents(scene,settings,release){
       if(!r.root.visible)continue
       r.root.position.set(x,y,z)
       r.root.rotation.set(road.grade*a.stage.dir,-heading,road.bank*a.stage.dir,'YXZ')
-      r.animate(Math.abs(speed),!!brake,speed<-.3,dt,road,a.stage.course.key==='ring'?station:0)
+      r.animate(Math.abs(speed),!!brake,speed<-.3,dt,road,station,a.stage.course)
       r.wheels.forEach(w=>w.rotation.x-=dt*speed/r.radius)
     }
   }

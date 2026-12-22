@@ -135,7 +135,7 @@ export function createView(canvas,settings){
     car.body.rotation.z=clamp(a.ay*.006,-.06,.06)
     car.body.rotation.x=a.ax*.004
     car.body.position.y=.002*Math.sin(clock*32)*Math.min(1,a.speed/12)
-    car.animate(a.speed,a.brake>.1||a.hand>.12,a.gear<0,dt,p,a.stage.course.key==='ring'?a.m:0)
+    car.animate(a.speed,a.brake>.1||a.hand>.12,a.gear<0,dt,p,a.m,a.stage.course)
     for(const hub of car.uprights)hub.rotation.y=hub.position.z<0?-a.steer:0
     for(const wheel of car.wheels){
       wheel.rotation.x=-a.wheelSpin*.327/car.radius
