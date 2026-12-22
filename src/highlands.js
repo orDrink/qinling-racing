@@ -3,6 +3,7 @@ import {current,at,widthAt,offset} from './track.js'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {reservoirSurface,shoreline} from './reservoir.js'
 import lake from './data/nan/lake.json'
+import {riverWidth} from './riverbank.js'
 
 export const inBore=m=>current.tunnel?.some(([a,b])=>m>=a&&m<b)
 export const onSpan=m=>current.bridge?.some(([a,b])=>m>=a&&m<b)
@@ -33,9 +34,7 @@ export function valleys(scene,season,space,lite){
       const pos=(j,s,y=0)=>{
         const [x,z,h,u,v]=line[j]
         // Keep banks fixed in world space across adjacent strips.
-        const gorge=current.key==='luo'||current.key==='wen'
-        const flow=gorge?1+.036*Math.sin(j*.24)+.02*Math.sin(j*.48):
-          1+.083*Math.sin(j*.39+x*.016)+.063*Math.sin(j*.81+z*.07)
+        const flow=riverWidth(key,line,j)
         return [x+u*s*flow,h+y,z+v*s*flow]
       }
       const strip=(a,c,tint,h=0)=>b.quad(pos(i,a,h),pos(i,c,h),pos(i+1,c,h),pos(i+1,a,h),tint)

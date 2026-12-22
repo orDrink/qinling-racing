@@ -1,4 +1,5 @@
 import {highStreet,reserved} from './streets.js'
+import {channelMask} from './riverbank.js'
 import {terrace} from './embankments.js'
 import {valley} from './valley.js'
 import * as T from 'three'
@@ -12,6 +13,7 @@ import structures from './data/structures.json'
 export function clearings(){
   const cells=new Set(),key=(x,z)=>Math.floor(x/4)+Math.floor(z/4)*8192
   return {
+    nearRiver:channelMask(current),
     urban:new Map(),
     block(p,w,d){
       const pad={...p,w:w*.5+1,d:d*.5+1}
@@ -257,10 +259,25 @@ export function villages(scene,season,space){
     const index=Math.floor(m/2),p=points[index]
     if(onHuangsha()&&(m>5400&&m<5800||m<570))continue
     if(Math.abs(p.bend)>.019||Math.abs(p.side)>(key==='xiane'?.38:anchor?.31:.23))continue
-    const s=anchor?Math.sign(anchor):key==='arrow'&&m>9160?-1:key==='xiane'||key==='lake'&&m>10000?1:rand()>.5?1:-1
+    let s=anchor?Math.sign(anchor):key==='arrow'&&m>9160?-1:key==='xiane'||key==='lake'&&m>10000?1:rand()>.5?1:-1
     if(reserved(m,s))continue
     const hw=widthAt(index*2)
-    const u=anchor??s*(hw+8.7+rand()*3.2)
+    let u=anchor??s*(hw+8.7+rand()*3.2)
+    if(current.streams?.length){
+      // Protect the plinth, sloped toes and the strip back to the shoulder.
+      // First shorten the drive, then try the other side of the same road.
+      const safe=lateral=>{
+        const extent=Math.abs(lateral)+7.8
+        const [x,,z]=offset(p,Math.sign(lateral)*(extent+hw)/2)
+        return !space.nearRiver({x,z,c:p.c,s:p.s},(extent-hw)/2,10.6)
+      }
+      if(!safe(u)){
+        const inset=s*(hw+8.8)
+        if(Math.abs(u)>Math.abs(inset)&&safe(inset))u=inset
+        else if(!reserved(m,-s)&&safe(-inset)){u=-inset;s=-s}
+        else continue
+      }
+    }
     const [x,,z]=offset(p,u)
     // Leave clearance to both legs of switchbacks and to adjacent plots.
     if(key==='wen'&&s>0&&Math.abs(m-17600)<24)continue
