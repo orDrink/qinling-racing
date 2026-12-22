@@ -22,9 +22,9 @@
       <div><label><i data-i="peak"></i>最高海拔</label><b id="elevation"></b> <small>M</small></div>
       <div><label><i data-i="timer"></i>个人最佳</label><b class="best"></b></div>
     </div>
-    <div class="actions"><button id="start" class="primary"><span data-i="go"></span>开始比赛<i></i></button><button id="route" class="secondary"><span data-i="route"></span>切换赛段</button></div>
+    <div class="actions"><button id="garage" title="选择车型" class="secondary"><i data-i="car"></i><span></span></button><button id="route" class="primary"><span data-i="route"></span>选择地图<i></i></button></div>
     <div id="quick">
-      <button id="garage" title="选择车型"><i data-i="car"></i><span></span></button>
+      <button id="start"><i data-i="go"></i>快速发车</button>
       <button id="season" title="选择季节"><i data-i="leaf"></i><span></span></button>
       <button id="reverse" title="调转起终点"><i data-i="swap"></i><span></span></button>
     </div>
@@ -88,20 +88,23 @@
       <button id="autoCheck"></button>
       <button id="check" class="primary">保存并检查更新</button>
       <button id="fetchUpdate" hidden>下载新版</button>
+      <div id="updateMeter" hidden><span></span><progress max="100"></progress></div>
       <div id="updateStatus" class="help" role="status"></div>
       <div class="help">仅检查指定仓库的正式 Release。更新需要你的确认，单机和好友房间可独立运行。</div>
     </div>
     <div id="stagePanel" hidden>
+      <button id="stagePrev" aria-label="上一地图">‹</button>
+      <button id="stageNext" aria-label="下一地图">›</button>
       <div class="stageTop">
-        <h2>选择赛段</h2>
-        <button id="classic">经典 · 9</button><button id="highland">新山路 · 8</button>
+        <h2>选择地图</h2>
+        <select id="difficulty" aria-label="难度筛选"><option value="0">全部难度</option><option value="1">入门</option><option value="2">进阶</option><option value="3">挑战</option></select>
+        <b id="gradeLabel"></b>
         <span id="stageIndex"></span>
       </div>
       <div class="stageLayout">
         <div class="stagePhoto">
           <img id="cover" alt="" draggable="false">
           <div class="stageLabel"><b id="roadRef"></b><span id="regionName"></span></div>
-          <button id="stagePrev" aria-label="上一赛段">‹</button><button id="stageNext" aria-label="下一赛段">›</button>
           <div class="stageCaption" aria-live="polite"><h3 id="stageTitle"></h3><div id="stagePath"></div></div>
         </div>
         <div class="stageDetails">
@@ -111,19 +114,19 @@
             <div><b id="stageKm"></b> km<br><span id="stageRise"></span></div>
           </div>
           <div id="description"></div>
-          <div class="stageDirection"><button id="outward">正向</button><button id="inward">反向</button></div>
+          <div class="stageDirection"><select id="leg" aria-label="比赛分段"></select><button id="outward">正向</button><button id="inward">反向</button></div>
           <div class="stageChoices">
             <label>季节<select id="localSeason"></select></label>
             <label>时段<select id="localHour"></select></label>
             <label>天气<select id="localWeather"></select></label>
           </div>
-          <button id="confirmStage" class="primary">选用此赛段 <span data-i="go"></span><i></i></button>
+          <div class="stageDirection launch"><button id="saveStage">仅保存</button><button id="confirmStage" class="primary">开始比赛 <span data-i="go"></span><i></i></button></div>
         </div>
       </div>
       <div id="routes" aria-label="赛段缩略图"></div>
     </div>
     <div id="cars" hidden><h2>车型与车漆</h2><div class="paints"><label>当前车漆<input id="paint" type="color"></label><div id="swatches"></div><button id="factory">原色</button></div><div id="models"></div><div class="help">在主菜单左右拖动车身可旋转查看，双击复位。个人最佳按车型、赛段和方向分别保存。</div></div>
-    <div id="climate" hidden><h2>季节与天气</h2><div class="forecast"><button id="weather"></button><button id="hour"></button></div><div id="seasons"></div><div class="help">点击上方按钮切换天气和时段。雨雪降低抓地力。动态天气每两分钟一轮，冬季降雪，其他季节降雨。昼夜循环每四分钟一轮。</div></div>
+    <div id="climate" hidden><h2>季节与天气</h2><div class="forecast"><button id="weather"></button><button id="hour"></button></div><div id="seasons"></div><div class="help">点击上方按钮切换天气和时段。雨雪降低抓地力。动态天气每两分钟一轮，冬季降雪，其他季节降雨。昼夜循环每十二分钟一轮。</div></div>
     <div id="setup" hidden><h2>游戏设置</h2>
       <button id="steering"><span>转向响应</span><b></b></button>
       <button id="line"><span>建议走线与速度提示　L</span><b></b></button>

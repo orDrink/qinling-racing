@@ -6,25 +6,35 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 ![The winding G211 through autumn forest near Huanghualing](preview.jpg)
 
-## Choose your stage in v1.0.5
+## 43 time trials in v1.0.6
 
-Browse all 17 stages with the arrows, swipe across a photo or pick a thumbnail. Each card shows an in-game view, the route's location in or around Shangluo, distance and elevation change. Choose a season, time of day and weather, then confirm to save those settings for both directions of that stage.
+Pick your car on the home screen, then open **选择地图**. Browse all 17 routes or filter by difficulty. Ten longer routes now include 26 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 86 timed choices.
 
-![Xiong'er Mountain selected for a downhill run from Xianshenzhai Square](screenshots/highlands.jpg)
+![Choosing a section of the Nanqin Lake road](screenshots/highlands.jpg)
 
-For a downhill start, select **新山路 → 熊耳山 → 反向**. Leave Xianshenzhai Square beside the exposed rock and descend 5.306 km to the village. The revised Daiyun, combined, Manchuanguan and Xiong'er routes have separate personal bests and ghosts. Earlier records stay in local storage.
+Choose the distance, direction, season, time and weather, then select **开始比赛** to start. Use **仅保存** to set up a private race or **快速发车** to repeat the last run. Day and night now cycle over 12 minutes. The home camera changes location on the selected road while idle.
 
-Start at Huangsha Bridge and take the left fork before the summit marker. The yellow centerline continues toward the reservoir, while a narrow concrete road climbs through the trees to the TV tower on Songduo Peak. The combined run takes you all the way up on a single clock.
+**Huajin Road** follows the Luofu River into Dafu Gorge. The road now climbs steadily past gravel banks and exposed rock. Both stages share one continuous riverbed and meet at the same elevation. The river runs under the bridge about 8.16 km into the Wengongling stage.
 
-The eight stages under 新山路 cover 135.056 km of roads. Follow the river past Manchuanguan, climb through the exposed rock of Dafu Gorge or tackle the unmarked switchbacks on Xiong'er Mountain. Each stage runs in both directions.
+![Game terrain map and elevation profile for Dafu Gorge](screenshots/luofu-valley.jpg)
+
+**Along the route** — Nanqin Lake has a reshaped shoreline and a smaller reflection pass. Look for stepped fields in the Tianzhu valley, gravel bars along the river and timber bays under the stepped gables in Manchuanguan. Vehicle body dimensions and road widths have been revised. Earlier records stay in local storage, separate from this version’s times.
+
+![Time trial along Nanqin Lake](screenshots/lakeside.jpg)
+
+Follow the village signs to Heilongkou and Faguan. Look for shop awnings, market stalls and six new roadside parking areas. These are scenic details outside the timed road. Shop names and parking layouts are illustrative.
+
+**Updates** — Connection status, automatic retries and download progress are available on Windows and Android. The offline HTML edition opens the release page in your browser.
+
+For a downhill start, select **熊耳山 → 反向** and descend 5.306 km from Xianshenzhai Square. Start at Huangsha Bridge and take the left fork before the summit marker. The yellow centerline continues toward the reservoir, while a narrow concrete road climbs through the trees to the TV tower on Songduo Peak. The combined run takes you all the way up on a single clock.
+
+Follow the river past Manchuanguan, climb through the exposed rock of Dafu Gorge or tackle the unmarked switchbacks on Xiong'er Mountain. Each stage runs in both directions.
 
 | The Muwang entrance | Along the Jinqian River near Manchuanguan |
 | --- | --- |
 | ![Timber gateway at Muwang](screenshots/muwang.jpg) | ![Riverside houses on G242](screenshots/manchuan.jpg) |
 | **Fields along the Tianzhu Mountain road** | **The dam at Nanqin Lake** |
-| ![Farms and river along X212](screenshots/tianzhu.jpg) | ![The lakeside road near Dianling](screenshots/nanqin.jpg) |
-| **Dafu Gorge from the driver's chase camera** | **The descent to Huanglongpu** |
-| ![Rocky slopes on the Luofu climb](screenshots/dafu.jpg) | ![Hillside housing on the second half of Huajin Road](screenshots/wengong.jpg) |
+| ![Farms and river along X212](screenshots/tianzhu.jpg) | ![Autumn on the shore of Nanqin Lake](screenshots/nanqin.jpg) |
 | **The road to Xiong'er Mountain** | **The turn for Daiyun Mountain** |
 | ![Xianshenzhai Square and the rocky hillside](screenshots/xionger.jpg) | ![The left turn at Huangshaling](screenshots/fork.jpg) |
 
@@ -60,7 +70,7 @@ Drag horizontally on the car in the main menu to turn it around. Double-click th
 
 The host listens on TCP port 38107 while the room is open. Use a shared LAN or a directly reachable host address. There is no public lobby, relay or automatic NAT traversal. Cars can pass through each other. The clock keeps running during multiplayer pauses, and the room closes when the host leaves.
 
-## Stage guide · 17 stages, 34 directions
+## Stage guide · 17 base routes plus 26 sections
 
 Huangshaling North is the descent from the summit on the full Huangshaling stage. Both have their own timing and personal bests.
 
@@ -80,11 +90,11 @@ Huangshaling North is the descent from the summit on the full Huangshaling stage
 | Manchuanguan · G242 | Jinqian River valley ↔ West of the old town | 15.808 km |
 | Tianzhu Mountain · X212 | North of Manchuanguan ↔ Scenic area approach | 23.222 km |
 | Nanqin Lake · G242 | Nanqin Reservoir ↔ South slope of Dianling | 18.710 km |
-| Huajin Road I · G242 | Luofu ↔ Upper Dafu Gorge | 17.620 km |
-| Huajin Road II · G242 | Upper Dafu Gorge ↔ Huanglongpu area via Wengongling | 20.260 km |
+| Huajin Road I · G242 | Luofu ↔ Upper Dafu Gorge | 17.578 km |
+| Huajin Road II · G242 | Upper Dafu Gorge ↔ Huanglongpu area via Wengongling | 20.254 km |
 | Xiong'er Mountain | Northwest of Jinlingsi ↔ Xianshenzhai Square | 5.306 km |
 
-The **新山路** tab contains the eight mountain stages. The two halves of the Luofu climb share a timing location and have separate timers. X212 follows the valley toward Tianzhu Mountain. The G242 stage ends at the western edge of the old town. The Xiong'er village road is an estimate based on visible switchbacks. The plaza at the top is an interpretation of the clearing seen in imagery. The Huanglongpu endpoint is approximate. See the [route notes](ROUTES.zh-CN.md) for sources and reconstruction limits.
+The two halves of the Luofu climb share a timing location and have separate timers. X212 follows the valley toward Tianzhu Mountain. The G242 stage ends at the western edge of the old town. The Xiong'er village road is an estimate based on visible switchbacks. The plaza at the top is an interpretation of the clearing seen in imagery. The Huanglongpu endpoint is approximate. See the [route notes](ROUTES.zh-CN.md) for sources and reconstruction limits.
 
 Choose the short climb or the combined stage before starting. Both turn left just below the pass onto a narrow concrete road with no lane markings. Press **L** to toggle the racing line. The combined run uses one timer from bridge to tower. Each direction has its own record and ghost. The updated climb and combination require the same game version for all players in a private room.
 

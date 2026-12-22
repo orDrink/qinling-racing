@@ -6,6 +6,7 @@ import {junction,mainRoadPaint} from './junction.js'
 import {districts} from './districts.js'
 import {climate} from './weather.js'
 import * as T from 'three'
+import {highStreet,streetSigns,restArea} from './streets.js'
 import {parcelsAlongRoad} from './parcels.js'
 import {endings,grading,waterways,riverDistance} from './site.js'
 import {widthAt,onHuangsha,onConcrete,fork,clamp,mix,at,points,offset,n,current,length,peak} from './track.js'
@@ -120,6 +121,10 @@ function terrain(scene,grade,space,lite){
     if(season===3)c.lerp(snow,clamp(.91-d*.00058,.38,.95))
     if(ring&&d<16)c.set(0x747570)
     if(xiane&&y< -36&&y> -42&&d>5)c.lerp(col(0x9d9273),.75)
+    if(current.key==='nan'&&z< -4990&&x<2300&&d>6&&y< -24){
+      const wet=clamp((-26.8-y+.51*Math.sin(x*.22+z*.06))*.52,0,1)
+      c.lerp(grass,.52).lerp(sand,wet).multiplyScalar(.87+.09*Math.sin(x*.36+z*.47)-.21*wet)
+    }
     colors[j]=c.r;colors[j+1]=c.g;colors[j+2]=c.b
   }
   g.setAttribute('position',attr(pos,3));g.setAttribute('color',attr(colors,3))
@@ -253,7 +258,8 @@ function roads(scene,space){
       let p=points[i],q=points[i+1]
       const hw=widthAt(2*i),inset=3.6-hw,dw=widthAt(2*i+2)-hw
       function ribbon(layer,l,r,y0,y1,color){
-        const L=l+(Math.abs(l)>3?Math.sign(l)*dw:0),R=r+(Math.abs(r)>3?Math.sign(r)*dw:0)
+        const edge=x=>Math.abs(x)>=Math.min(3,hw-.34)?x+Math.sign(x)*dw:x
+        const L=edge(l),R=edge(r)
         const a=offset(p,l,y0),b=offset(p,r,y1),c=offset(q,R,y1),d=offset(q,L,y0)
         if(Math.abs(p.bend)>.014){
           const mid=at(2*i+1),e=offset(mid,(l+L)/2,y0),f=offset(mid,(r+R)/2,y1)
@@ -359,6 +365,20 @@ function roads(scene,space){
           cube(rail,p,u,.013,.105,.027,.137,ring&&side!==driving?yellow:white)
         }
         if(space.gates.has(i*2+(side>0))||bore||small||culvert||ring&&side!==driving)continue
+        if(!town&&highStreet(i*2)&&Math.abs(p.side)<.27&&Math.abs(p.bend)<.018){
+          const a=(hw+.38)*side,b=(hw+1.93)*side
+          const edge=j=>space.gates.has(j*2+(side>0))?.008:.122
+          const A=offset(p,a,edge(i-1)),B=offset(p,b,edge(i-1)),C=offset(q,b+dw*side,edge(i+1)),D=offset(q,a+dw*side,edge(i+1))
+          rail.quad(A,B,C,D,col(i%2?0xb6aea2:0xbdb6a9))
+          rail.quad(A,D,offset(q,a+dw*side,-.1),offset(p,a,-.1),zinc)
+          rail.quad(B,C,offset(q,b+dw*side,-2),offset(p,b,-2),soil)
+          if(i%4===1)drain(marks,p,hw,side,false)
+          if(i%17===0&&!space.gates.has(2*i-2+(side>0))&&!space.gates.has(2*i+2+(side>0))){
+            cube(rail,p,side*(hw+1.45),.12,.74,.48,1.75,col(0x8b7965))
+            cube(rail,p,side*(hw+1.45),.59,.76,.57,1.71,col(season===3?0xc3c8c1:0x517047))
+          }
+          continue
+        }
         if(town){
           const x=side*(hw+.53),end=side*(hw+5.1)
           ribbon(rail,x,x,-.1,.15,zinc)
@@ -530,6 +550,7 @@ function forest(scene,space,grade,lite){
   for(let i=0;i<data.length;i+=4){
     let x=data[i]*.25,z=data[i+1]*.25,y=data[i+2]*.05,d=data[i+3]*.1
     if(lite&&(d>510||d>80&&i%12===0||d>29&&i%28===0))continue
+    if(current.key==='nan'&&z< -4990&&x<2300&&y< -28.4)continue
     if(space.occupied(x,z)||space.cultivated(x,z)||ring&&riverDistance(x,z)<51||onHuangsha()&&d<12&&z>3240)continue
     const bio=space.region,cover=bio?.patch(x,z)??0
     if(bio?.scree&&bio.scree(x,z)>.19)continue
@@ -752,24 +773,26 @@ function details(scene,tiles){
   current.key==='arrow'?[[58,1,'高耀镇','G344'],[4470,1,'箭杆岭','铁锁关'],[9180,1,'连续弯道','减速慢行'],[peak-210,1,'铁锁关','箭杆岭'],[length-68,-1,'高耀镇','G344']]:
   xiane?[[55,1,'仙娥湖','水库坝底'],[188,1,'急弯上坡','减速慢行'],[679,1,'二龙山水库','仙娥湖'],[808,-1,'坝底','连续下坡'],[1800,1,'村庄','减速慢行'],[3450,-1,'村庄','减速慢行'],[4900,1,'连续弯道','减速慢行'],[5310,-1,'连续弯道','减速慢行'],[7130,1,'黄沙岭底','前方路口'],[length-67,-1,'仙娥湖','沿湖路']]:
   ring?[[68,1,'北环路','G312'],[325,1,'丹江','一号大桥'],[4360,1,'西施坡','隧道'],[5170,-1,'西施坡','隧道'],[6830,-1,'北环路','G312']]:
-  current.key==='qin'?[[80,1,'小商塬','S101'],[3290,1,'黑龙口','HEILONGKOU'],[11100,1,'上坡急弯','减速慢行'],[15670,1,'连续弯道','减速慢行'],[length-70,-1,'秦岭头','S101'],[length-470,1,'秦岭头','分水岭'],[12670,-1,'下坡急弯','减速慢行']]:
+  current.key==='qin'?[[80,1,'小商塬','S101'],[3290,1,'牧护关','集镇慢行'],[11100,1,'上坡急弯','减速慢行'],[15670,1,'连续弯道','减速慢行'],[length-70,-1,'秦岭头','S101'],[length-470,1,'秦岭头','分水岭'],[12670,-1,'下坡急弯','减速慢行']]:
   [[56,1,'黄沙桥','HUANGSHA'],[1830,1,'黄沙岭','S307'],[3660,1,'连续弯道','减速慢行'],
    [fork-112,1,'黄沙岭','垭口'],[fork-28,1,'二龙山水库','沿主路'],[5730,-1,'黄沙岭','垭口'],[5790,1,'急弯下坡','注意减速'],[6930,-1,'急弯陡坡','注意减速'],
    [8410,1,'岭底','LINGDI'],[9890,-1,'连续弯道','减速慢行'],[10430,1,'二龙山水库','仙娥湖'],[10985,-1,'仙娥湖','二龙山水库']]
   const signs=[]
-  for(const [m,d,label,cap] of labels){
+  const towns=streetSigns()
+  for(const [m,d,label,cap,kind] of [...labels,...towns]){
+    if(!kind&&towns.some(([n,s])=>d===s&&Math.abs(m-n)<47))continue
     if(ring&&d!==driving)continue
     const p=at(m),hazard=cap.includes('减速')||cap.includes('慢行')
     const tex=canvasMap(512,320,(c,w,h)=>{
-      const ink=hazard?'#191d21':'#fff'
-      c.fillStyle=hazard?'#ffc222':'#12589b';c.fillRect(0,0,w,h)
+      const ink=kind==='place'?'#154378':hazard?'#191d21':'#fff'
+      c.fillStyle=kind==='place'?'#f4f4ed':hazard?'#ffc222':'#12589b';c.fillRect(0,0,w,h)
       c.lineWidth=8;c.strokeStyle=ink;c.strokeRect(11,11,w-22,h-22)
       c.fillStyle=ink;c.textAlign='center'
       c.font='700 98px Microsoft YaHei';c.fillText(label,256,147,452)
       c.font='600 49px Microsoft YaHei';c.fillText(cap,256,254,443)
       c.fillRect(32,179,448,5)
     })
-    const post=(widthAt(m)+1.32)*d
+    const post=(widthAt(m)+(kind&&highStreet(m)?2.18:1.32))*d
     cube(posts,p,post,-.61,.104,2.6,.104,col(0x858889))
     const g=new T.Group()
     const board=new T.Mesh(new T.BoxGeometry(2,.14+1.11,.09),new T.MeshLambertMaterial({color:0x747a7a}))
@@ -807,6 +830,7 @@ export function world(scene,settings={},stage){
   const {sun,sky}=atmosphere(scene)
   const space=clearings()
   space.region=region()
+  restArea(scene,space)
   villages(scene,season,space)
   endings(scene,space,driving)
   waterways(scene)

@@ -42,9 +42,8 @@ async function client(mobile){
  }else await p.goto(pathToFileURL('index.html').href)
  await p.waitForSelector('#home')
  await p.click('#route')
- await p.click('#highland')
  await p.click(mobile?'#routes button:nth-child(17)':'#routes button:nth-child(14)')
- await p.click('#confirmStage')
+ await p.click('#saveStage')
  await p.click('#friends')
  await p.fill('#nick',mobile?'安卓车手':'电脑车手')
  return p

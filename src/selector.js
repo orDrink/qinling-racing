@@ -1,4 +1,4 @@
-import {stages} from './track.js'
+import {stages,groups} from './track.js'
 import {seasons} from './models.js'
 import {skies,times} from './weather.js'
 import {$,overview,km} from './ui.js'
@@ -51,7 +51,17 @@ function locate(stage){
 const settings=[['season','#localSeason',seasons],['hour','#localHour',times],['weather','#localWeather',skies]]
 export const weatherOf=o=>({season:o.season,hour:o.hour,weather:o.weather})
 export function selector(options,apply){
-  let index=0,reverse=false,drag,drafts
+  let index=0,reverse=false,drag,drafts,legs
+  const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3]
+  const visible=i=>!+$('#difficulty').value||levels[i]===+$('#difficulty').value
+  const selection=()=>stages[groups[index][legs[index]||0]+Number(reverse)]
+  const move=dir=>{
+    let i=index
+    do{i=(i+dir+cards.length)%cards.length}while(!visible(i))
+    show(i)
+  }
+  $('#difficulty').onchange=()=>visible(index)?show(index):show(levels.findIndex((_,i)=>visible(i)))
+  $('#leg').onchange=()=>{legs[index]=+$('#leg').value;show(index)}
   const list=$('#routes'),hero=$('.stagePhoto')
   const set=(key,value)=>$(key).textContent=value
   const selected=(el,yes)=>{
@@ -60,13 +70,17 @@ export function selector(options,apply){
   }
   function show(i){
     index=(i+cards.length)%cards.length
-    const stage=stages[index*2+Number(reverse)],course=stage.course
-    const [name,region,title,desc]=cards[index],extra=index>=9
-    selected($('#highland'),extra);selected($('#classic'),!extra)
+    const stage=selection(),course=stage.course
+    const [name,region,title,desc]=cards[index]
+    const leg=$('#leg')
+    leg.replaceChildren(...groups[index].map((id,j)=>new Option(j?'第 '+j+' 段 · '+km(stages[id])+' km':'全程 · '+km(stages[id])+' km',j)))
+    leg.disabled=groups[index].length===1
+    leg.value=stage.leg
+    set('#gradeLabel',['','入门','进阶','挑战'][levels[index]])
     selected($('#inward'),reverse);selected($('#outward'),!reverse)
     const [start,end]=[course.points[stage.from/2],course.points[stage.to/2]]
     const rise=Math.round(end.y-start.y)
-    set('#stageIndex',String(index+1).padStart(2,'0')+' / '+cards.length)
+    set('#stageIndex',String(levels.slice(0,index+1).filter((_,i)=>visible(i)).length).padStart(2,'0')+' / '+levels.filter((_,i)=>visible(i)).length)
     set('#roadRef',course.ref);set('#regionName',region)
     set('#stageTitle',title??course.title)
     set('#stagePath',stage.route)
@@ -85,7 +99,7 @@ export function selector(options,apply){
     drafts[index]??=weatherOf(options.byStage[index]??options)
     for(const [key,id] of settings)$(id).value=drafts[index][key]
     for(const [j,b] of [...list.children].entries()){
-      b.hidden=(j>=9)!==extra
+      b.hidden=!visible(j)
       selected(b,j===index)
     }
     centerThumbnail()
@@ -106,15 +120,13 @@ export function selector(options,apply){
     values.forEach((v,i)=>$(id).add(new Option(v,i)))
     $(id).onchange=()=>drafts[index][key]=Number($(id).value)
   }
-  $('#stagePrev').onclick=()=>show(index-1)
-  $('#stageNext').onclick=()=>show(index+1)
-  $('#classic').onclick=()=>show(index>=9?0:index)
-  $('#highland').onclick=()=>show(index<9?9:index)
+  $('#stagePrev').onclick=()=>move(-1)
+  $('#stageNext').onclick=()=>move(1)
   $('#outward').onclick=()=>{reverse=false;show(index)}
   $('#inward').onclick=()=>{reverse=true;show(index)}
-  $('#confirmStage').onclick=()=>{
+  for(const id of ['#saveStage','#confirmStage'])$(id).onclick=()=>{
     Object.assign(options.byStage,drafts)
-    apply(stages[index*2+Number(reverse)])
+    apply(selection(),id==='#confirmStage')
   }
   hero.onpointerdown=e=>{
     if(e.target.closest('button')||!e.isPrimary)return
@@ -123,13 +135,13 @@ export function selector(options,apply){
   hero.onpointerup=e=>{
     if(!drag)return
     const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=null
-    if(Math.abs(dx)>32&&Math.abs(dx)>Math.abs(dy))show(index-Math.sign(dx))
+    if(Math.abs(dx)>32&&Math.abs(dx)>Math.abs(dy))move(-Math.sign(dx))
   }
   hero.onpointercancel=()=>drag=null
   return {
-    begin(stage){drafts={};reverse=stage.dir<0;show(stage.id>>1)},
+    begin(stage){drafts={};legs={[stage.group]:stage.leg};reverse=stage.dir<0;$('#difficulty').value=0;show(stage.group)},
     key(code){
-      if(code==='ArrowLeft'||code==='ArrowRight'){show(index+(code==='ArrowLeft'?-1:1));return true}
+      if(code==='ArrowLeft'||code==='ArrowRight'){move(code==='ArrowLeft'?-1:1);return true}
       if(code==='Enter'){ $('#confirmStage').click();return true }
       return false
     }

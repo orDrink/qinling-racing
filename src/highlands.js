@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {current,at,widthAt,offset} from './track.js'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
-import {reservoirSurface} from './reservoir.js'
+import {reservoirSurface,shoreline} from './reservoir.js'
 import lake from './data/nan/lake.json'
 
 export const inBore=m=>current.tunnel?.some(([a,b])=>m>=a&&m<b)
@@ -9,6 +9,9 @@ export const onSpan=m=>current.bridge?.some(([a,b])=>m>=a&&m<b)
 
 export function lakeSurface(scene,g,season,attr){
   const surface=reservoirSurface(g,season,lake.level)
+  shoreline(scene,g,season,false,true)
+  const structure=scene.getObjectByName('local scenery')
+  if(structure)surface.include(structure.geometry)
   const geom=new T.BufferGeometry()
   geom.setAttribute('position',attr(lake.verts.flatMap(([x,z])=>[x,lake.level,z]),3))
   scene.add(new T.Mesh(geom,surface.material))
@@ -30,7 +33,9 @@ export function valleys(scene,season,space,lite){
       const pos=(j,s,y=0)=>{
         const [x,z,h,u,v]=line[j]
         // Keep banks fixed in world space across adjacent strips.
-        const flow=1+.083*Math.sin(j*.39+x*.016)+.063*Math.sin(j*.81+z*.07)
+        const gorge=current.key==='luo'||current.key==='wen'
+        const flow=gorge?1+.036*Math.sin(j*.24)+.02*Math.sin(j*.48):
+          1+.083*Math.sin(j*.39+x*.016)+.063*Math.sin(j*.81+z*.07)
         return [x+u*s*flow,h+y,z+v*s*flow]
       }
       const strip=(a,c,tint,h=0)=>b.quad(pos(i,a,h),pos(i,c,h),pos(i+1,c,h),pos(i+1,a,h),tint)
@@ -49,14 +54,24 @@ export function valleys(scene,season,space,lite){
           const a=B(i),d=D(i),[x,y,z]=d.map((v,j)=>v*.72+a[j]*.28)
           if(!space.occupied(x,z))space.banks.push([x,y,z,i%4?3:4])
         }
-        if(fast&&i%3===0){
-          const pt=pos(i,side*.88,.05)
-          const rock=(a,r,h)=>[pt[0]+Math.cos(a)*r,pt[1]+h,pt[2]+Math.sin(a)*r]
-          const size=.53+.26*Math.sin(i*.6)
-          for(let k=0;k<5;k++){
-            const a=k*1.256637,c=a+1.256637
-            beds.quad(rock(a,size,-.35),rock(c,size,-.35),rock(c,.54*size,.32),rock(a,.54*size,.32),stoneBank)
-            beds.quad(rock(a,.54*size,.32),rock(c,.54*size,.32),rock(0,0,.46),rock(0,0,.46),gravel)
+        // Partly embedded bars of angular scree follow the wet gravel shelf.
+        const phase=Math.sin(i*.113+side*1.77)+.6*Math.cos(i*.049)
+        if(phase>.38&&i%(lite?4:2)===0){
+          const count=lite?3:7
+          for(let k=0;k<count;k++){
+            const t=(k+.5)/count,s=side*(.89+.26*(.5+.5*Math.cos(i*5+k*13.3)))
+            const A=pos(i,s),B=pos(i+1,s)
+            const x=A[0]+(B[0]-A[0])*t,z=A[2]+(B[2]-A[2])*t
+            const h=A[1]+(B[1]-A[1])*t+Math.max(0,Math.abs(s)-.96)*1.7
+            if(space.occupied(x,z))continue
+            const size=(fast?.76:.57)*(.65+.36*Math.cos(k*15.7+i*3.14+k*.8))*(.72+.28*phase)
+            const rock=(a,r,y)=>[x+size*Math.cos(a+i)*r,h+y*size,z+size*Math.sin(a+i)*r*.81]
+            const shade=k%3===1?stoneBank:k%3===2?wet:gravel
+            for(let j=0;j<4;j++){
+              const a=j*1.5708,c=a+1.5708
+              beds.quad(rock(a,1,-.49),rock(c,1,-.49),rock(c,.66,.3),rock(a,.66,.3),shade)
+            }
+            beds.quad(...[0,1,2,3].map(j=>rock(j*1.5708,.66,.3)),shade)
           }
         }
       }

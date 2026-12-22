@@ -96,6 +96,10 @@ if xiane or mountain:
         pts+=gaussian_filter1d(mask,7)[:,None]*(gaussian_filter1d(pts,5,axis=0)-pts)
         pts=resample(pts,1)
 height=gaussian_filter1d(sample(pts),54 if key in ('song','xiong') else 82,mode='nearest')
+channel=None
+if key in ('luo','wen'):
+    from valleys import luofu_valley
+    height,channel=luofu_valley(origin,pts,height)
 if survey:
     if key=='man':
         from valleys import valley_level
@@ -173,6 +177,13 @@ bend=(np.gradient(right,axis=0)*right[:,::-1]*[-1,1]).sum(axis=1)/2
 bank=np.clip(-gaussian_filter1d(bend,5)*1.1,-.039,.039)
 side=(sample(p+right*19)-sample(p-right*19))/38
 side=gaussian_filter1d(side,7)
+if channel is not None:
+    # Retaining walls belong on the uphill side, not on the river edge.
+    river=channel[0]
+    dd,ii=cKDTree(river).query(p)
+    upstream=gaussian_filter1d(np.sign(((river[ii]-p)*right).sum(1)),12)
+    f=np.clip((58-dd)/32,0,1)
+    side+=f*(-upstream*np.clip(np.abs(side)+.12,.22,.65)-side)
 if key=='song':
     bank[:fork//2]=trunk[:fork//2,3]
     bend[:fork//2]=trunk[:fork//2,4]
@@ -196,10 +207,13 @@ if survey:
     if key=='nan':
         import shapely as sh
         coast=sh.Polygon((np.array(survey['shore'])-origin)*units).buffer(0)
+        # Round sparse digitised corners, then introduce small coves between
+        # survey nodes. Preserve the engineered intake and road embankments.
+        coast=coast.buffer(21).buffer(-36).buffer(15).simplify(2.1)
         for distance in [-8,0,6,18,36]:
             x.append(sh.get_coordinates(sh.segmentize(coast.buffer(distance,quad_segs=3),8)))
     import valleys
-    beds,rings=valleys.prepare(key,origin,p,h,tree,structures,sample,out)
+    beds,rings=valleys.prepare(key,origin,p,h,tree,structures,sample,out,channel)
     x.extend(rings)
     (out/'spans.json').write_text(json.dumps(structures)+'\n')
 if xiane:
@@ -262,9 +276,19 @@ if survey:
         verge=np.maximum(d-6,0)
         natural=np.clip(y,road-7-verge*.23,road+verge*.51)
         y+=(natural-y)*np.clip((155-d)/70,0,1)
+    if channel is not None:
+        rise=np.maximum(0,d-5.4)
+        fit=np.clip(y,road-1.0-.82*rise,road+1.06*rise)
+        y+=(fit-y)*np.clip((140-d)/87,0,1)
     valleys.carve(beds,x,y,d,key)
     for a,b in structures['bridge']:
         mask=np.clip(np.minimum(k*2-a,b-k*2)/8,0,1)*np.clip((45-d)/25,0,1)
+        if channel is not None:
+            # Cut the river bed fully under the deck, including the centreline.
+            under,idx=cKDTree(channel[0]).query(x)
+            depth=channel[1][idx]-1.7
+            crossing=np.clip((channel[2][idx]+3-under)/2,0,1)*(d<10)
+            y+=crossing*(np.minimum(y,depth)-y)
         y+=mask*(np.minimum(y,road-4.8)-y)
     if key=='nan':
         inside=sh.contains_xy(coast,x[:,0],x[:,1])
@@ -275,10 +299,15 @@ if survey:
         near=np.flatnonzero((x[:,0]>80)&(x[:,0]<2270)&(x[:,1]<-4900)&(x[:,1]>-6500))
         separation=sh.distance(coast.boundary,sh.points(x[near]))
         signed=separation*np.where(inside[near],-1,1)
-        bench=level+np.clip(signed*.34,-4,11)
+        east,south=x[near].T
+        shore_noise=(2.4*np.sin(east*.075+south*.035)+1.55*np.cos(south*.19-east*.025)
+                     +.85*np.cos(east*.26+south*.23))
+        signed+=shore_noise*np.clip((2030-east)/90,0,1)
+        bench=level+np.clip(signed*.32,-4,11)
         blend=np.clip((36-separation)/29,0,1)*np.clip((d[near]-6)/5,0,1)
         y[near]+=(bench-y[near])*blend
-        y[inside & (d>8)]=np.minimum(y[inside & (d>8)],level-.45)
+        submerged=near[(signed<-1)&(d[near]>8)]
+        y[submerged]=np.minimum(y[submerged],level-.45)
         rim=near[(signed>4)&(signed<29)&(d[near]>8)]
         y[rim]=np.maximum(y[rim],level+1.1)
         holes=sh.LineString(p[:2300]).buffer(6.8)

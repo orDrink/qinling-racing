@@ -110,21 +110,39 @@ public final class Game extends Activity {
             .setPositiveButton("确认下载",(d,i)->new Thread(()->download(url,hash,tag)).start()).show();
     }
     @SuppressWarnings("deprecation")
+    private void progress(String message,long done,long total){
+        try{post(new JSONObject().put("type","progress").put("message",message).put("done",done).put("total",total));}catch(Exception ignored){}
+    }
+    @SuppressWarnings("deprecation")
     private void download(String url,String hash,String tag){
         File file=new File(getCacheDir(),"release.apk");Uri dest=null;
         try{
-            HttpURLConnection conn=(HttpURLConnection)new URL(url).openConnection();
-            conn.setConnectTimeout(12000);conn.setReadTimeout(25000);
-            conn.setRequestProperty("User-Agent","QinlingRacing/1");
             MessageDigest sha=MessageDigest.getInstance("SHA-256");
-            byte[] buf=new byte[32768];int n,total=0;
-            try(InputStream in=conn.getInputStream();OutputStream out=new FileOutputStream(file)){
-                if(!"https".equals(conn.getURL().getProtocol()))throw new IOException();
-                while((n=in.read(buf))!=-1){
-                    total+=n;if(total>82000000)throw new IOException();
-                    sha.update(buf,0,n);out.write(buf,0,n);
-                }
-            }finally{conn.disconnect();}
+            byte[] buf=new byte[65536];int n,total=0;
+            for(int attempt=0;;attempt++){
+                progress(attempt==0?"正在连接 GitHub":"连接中断，正在重新下载",0,0);
+                HttpURLConnection conn=(HttpURLConnection)new URL(url).openConnection();
+                conn.setConnectTimeout(20000);conn.setReadTimeout(30000);
+                conn.setRequestProperty("User-Agent","QinlingRacing/1");
+                conn.setRequestProperty("Accept-Encoding","identity");
+                total=0;sha.reset();
+                try(InputStream in=conn.getInputStream();OutputStream out=new FileOutputStream(file)){
+                    long length=conn.getContentLengthLong(),last=0;
+                    if(!"https".equals(conn.getURL().getProtocol())||length>82000000)throw new IOException();
+                    while((n=in.read(buf))!=-1){
+                        total+=n;if(total>82000000)throw new IOException();
+                        sha.update(buf,0,n);out.write(buf,0,n);
+                        long now=android.os.SystemClock.elapsedRealtime();
+                        if(now-last>=180){progress("正在下载",total,length);last=now;}
+                    }
+                    if(length>0&&total!=length)throw new IOException();
+                    break;
+                }catch(IOException e){
+                    if(attempt>0)throw e;
+                    Thread.sleep(1250);
+                }finally{conn.disconnect();}
+            }
+            progress("正在校验安装包",total,total);
             StringBuilder actual=new StringBuilder();
             for(byte b:sha.digest())actual.append(String.format(Locale.US,"%02x",b&255));
             if(!actual.toString().equalsIgnoreCase(hash))throw new IOException("checksum");
@@ -154,7 +172,7 @@ public final class Game extends Activity {
             });
         }catch(Exception ex){
             if(dest!=null)try{getContentResolver().delete(dest,null,null);}catch(Exception ignored){}
-            endUpdate("下载或校验失败，已保留当前版本。");
+            endUpdate(("checksum".equals(ex.getMessage())?"文件校验失败":ex instanceof java.net.SocketTimeoutException?"连接超时":"下载或保存失败")+"，已保留当前版本。");
         }finally{file.delete();}
     }
     @Override public void onWindowFocusChanged(boolean focus){

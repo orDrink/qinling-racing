@@ -17,7 +17,7 @@ export function test(assert){
   console.log('80 km/h simulated braking, dry/rain/snow (m)',d.map(m=>m.toFixed(1)))
   assert(d[0]<d[1]&&d[1]<d[2])
   const opt={weather:3,hour:3,season:3}
-  assert(conditions(opt,60).snow===1&&conditions(opt,120).daylight===0&&conditions(opt,240).daylight===1)
+  assert(conditions(opt,60).snow===1&&conditions(opt,360).daylight===0&&conditions(opt,720).daylight===1)
   for(const stage of stages){
     const a=new Car(stage),frames=[]
     const dry=plan(stage,a.model)

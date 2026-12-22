@@ -3,7 +3,7 @@ import {Batch,col,vc} from './geometry.js'
 
 // Trace the intersection of the *rendered* relief with each water level. This
 // keeps reeds rooted on the bank even as the shore winds away from the road.
-export function shoreline(scene,geo,season,xiane){
+export function shoreline(scene,geo,season,xiane,nan=false){
   const pos=geo.attributes.position.array,idx=geo.index.array
   const shore=new Batch()
   const stem=col([0x91a24a,0x6f8439,0xc29143,0xb0a082][season])
@@ -12,8 +12,8 @@ export function shoreline(scene,geo,season,xiane){
   for(let j=0;j<idx.length;j+=3){
     const a=idx[j]*3,x=pos[a],z=pos[a+2]
     const pool=xiane&&z>1336-.15*(x+960)
-    if(xiane?(pool&&(x< -1040||x> -890||z>1674)||!pool&&x< -1180):z> -1450||x>540||z< -3590||x< -5100)continue
-    const h=pool?-78.6:-40.65
+    if(nan?(x<100||x>2195||z< -6440||z> -5010):xiane?(pool&&(x< -1040||x> -890||z>1674)||!pool&&x< -1180):z> -1450||x>540||z< -3590||x< -5100)continue
+    const h=nan?-30:pool?-78.6:-40.65
     let A
     for(let k=0;k<3;k++){
       const i=idx[j+k]*3,b=idx[j+(k+1)%3]*3
@@ -23,7 +23,7 @@ export function shoreline(scene,geo,season,xiane){
       if(!A){A=[X,Z];continue}
       const dx=A[0]-X,dz=A[1]-Z,d=Math.hypot(dx,dz)
       if(d<.2||d>22||rand()>.64)break
-      for(let t=rand()*.65;t<d;t+=.58+rand()*1.5){
+      for(let t=rand()*.65;t<d;t+=(nan?1.55:.58)+rand()*1.5){
         const x=X+t*dx/d,z=Z+t*dz/d
         if(Math.sin(x*.08+z*.14)>.08){
           const color=stem.clone().multiplyScalar(.68+rand()*.57)
@@ -50,7 +50,7 @@ export function shoreline(scene,geo,season,xiane){
 // A single small colour pass for the reflected landscape. Reuse the actual
 // ground, viaduct and dam geometry, excluding cars, UI, particles and shadows.
 export function reservoirSurface(land,season,level=-40.65){
-  const mirror=new T.Scene(),target=new T.WebGLRenderTarget(384,216)
+  const nan=level===-30,mirror=new T.Scene(),target=new T.WebGLRenderTarget(nan?288:384,nan?162:216)
   mirror.background=col(0xadcbde)
   const plane={value:level}
   const reflected=new T.ShaderMaterial({
@@ -74,10 +74,23 @@ export function reservoirSurface(land,season,level=-40.65){
     const o=new T.Mesh(g,reflected)
     o.frustumCulled=false;mirror.add(o)
   }
-  include(land)
+  // Share the terrain attributes. Keep an independent lake-local index so
+  // distant mountain passes never enter the reflection pass.
+  let basin
+  if(nan){
+    basin=new T.BufferGeometry()
+    for(const name of ['position','normal','color'])basin.setAttribute(name,land.getAttribute(name))
+    const p=land.attributes.position.array,idx=land.index.array,ids=[]
+    for(let k=0;k<idx.length;k+=3){
+      const j=idx[k]*3
+      if(p[j+2]<-4410&&p[j+2]>-7410&&p[j]>-680&&p[j]<3000)ids.push(idx[k],idx[k+1],idx[k+2])
+    }
+    basin.setIndex(ids)
+  }
+  include(basin||land)
   let last=-Infinity,lastLevel
-  const uniforms={brightness:{value:1},rain:{value:0},time:{value:0},level:plane,hasMirror:{value:false},reflection:{value:null},
-    deep:{value:col(season===3?0x598492:0x166666)}}
+  const uniforms={brightness:{value:1},rain:{value:0},mirrorVP:{value:new T.Matrix4()},time:{value:0},level:plane,hasMirror:{value:false},reflection:{value:null},
+    deep:{value:col(season===3?0x598492:nan?0x22605c:0x166666)}}
   const material=new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,
     vertexShader:`varying vec3 wp;varying vec4 clip;
@@ -87,6 +100,7 @@ export function reservoirSurface(land,season,level=-40.65){
         gl_Position=clip;
       }`,
     fragmentShader:`uniform float time,level,brightness,rain;
+      uniform mat4 mirrorVP;
       uniform bool hasMirror;
       uniform sampler2D reflection;
       uniform vec3 deep;
@@ -102,19 +116,20 @@ export function reservoirSurface(land,season,level=-40.65){
         float gloss=1.-smoothstep(.03,.46,f+.024*ripple);
         vec3 sky=vec3(.32,.56,.74);
         if(hasMirror&&abs(wp.y-level)<.5){
-          vec2 uv=(clip.xy/clip.w)*.5+.5;
+          vec4 old=mirrorVP*vec4(wp,1.);
+          vec2 uv=(old.xy/max(.001,old.w))*.5+.5;
           vec2 wave=vec2(sin(q.y+time)*.002,ripple*.009);
           vec3 hill=texture2D(reflection,clamp(uv+wave,vec2(.001),vec2(.999))).rgb;
-          sky=mix(hill,sky,.22);
+          sky=mix(sky,hill,.84*(1.-smoothstep(.44,.5,max(abs(uv.x-.5),abs(uv.y-.5)))));
         }
         vec3 water=mix(deep,sky,.23+.54*gloss);
-        water+=.011*ripple+.19*smoothstep(1.98,2.33,ripple);
+        water+=(.011*ripple+.19*smoothstep(1.98,2.33,ripple))*(1.-.92*smoothstep(24.,215.,d));
         water=mix(water,vec3(.46,.61,.71),smoothstep(280.,1800.,d));
         gl_FragColor=vec4(water*brightness,1.);
         #include <colorspace_fragment>
       }`
   })
-  material.addEventListener('dispose',()=>{target.dispose();reflected.dispose()})
+  material.addEventListener('dispose',()=>{target.dispose();basin?.dispose();reflected.dispose()})
   return {material,include,draw(gl,cam,car,t,quality){
     uniforms.time.value=t
     uniforms.rain.value=car.weather?.rain||0
@@ -123,8 +138,10 @@ export function reservoirSurface(land,season,level=-40.65){
     uniforms.hasMirror.value=!!(quality&&near)
     if(!uniforms.hasMirror.value)return
     plane.value=car.z>1336&&car.stage.course.key==='xiane'?-78.6:level
-    if(t-last<1/24&&lastLevel===plane.value&&car.speed<12)return
+    if(t-last<(nan?1/16:1/24)&&lastLevel===plane.value)return
     last=t;lastLevel=plane.value
+    cam.updateMatrixWorld()
+    uniforms.mirrorVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
     gl.setRenderTarget(target)
     gl.render(mirror,cam)
     gl.setRenderTarget(null)

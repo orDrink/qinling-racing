@@ -46,15 +46,50 @@ static class Updater {
             return true;
         }catch{return false;}
     }
-    public static async Task<bool> Install(string url,string hash,string tag){
+    public static async Task<bool> Install(string url,string hash,string tag,Action<string,long,long> progress){
         if(!IsLater(tag)||!Regex.IsMatch(url,@"^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/releases/download/"+Regex.Escape(tag)+@"/Qinling-Windows-x64\.zip$"))throw new InvalidDataException("下载地址无效。");
         if(MessageBox.Show("从此 GitHub Release 下载 "+tag+" 并重新启动游戏？\n"+url,"秦岭竞速",MessageBoxButtons.YesNo)!=DialogResult.Yes)return false;
         var folder=Guid.NewGuid().ToString("N");
         var dir=Path.Combine(baseDir,folder);
         using(var client=new HttpClient()){
             client.DefaultRequestHeaders.UserAgent.ParseAdd("QinlingRacing/1");
-            client.MaxResponseContentBufferSize=82000000;
-            var bytes=await client.GetByteArrayAsync(url);
+            client.Timeout=TimeSpan.FromSeconds(30);
+            byte[] bytes;
+            for(int attempt=0;;attempt++){
+                progress(attempt==0?"正在连接 GitHub":"连接中断，正在重新下载",0,0);
+                try{
+                    using(var response=await client.GetAsync(url,HttpCompletionOption.ResponseHeadersRead)){
+                        response.EnsureSuccessStatusCode();
+                        if(response.RequestMessage.RequestUri.Scheme!="https")throw new InvalidDataException("下载地址无效。");
+                        var total=response.Content.Headers.ContentLength??0;
+                        if(total>82000000)throw new InvalidDataException("文件过大。");
+                        using(var input=await response.Content.ReadAsStreamAsync())
+                        using(var output=new MemoryStream()){
+                            var buffer=new byte[65536];var watch=Stopwatch.StartNew();
+                            while(true){
+                                var read=input.ReadAsync(buffer,0,buffer.Length);
+                                using(var timeout=new System.Threading.CancellationTokenSource()){
+                                    if(await Task.WhenAny(read,Task.Delay(30000,timeout.Token))!=read)throw new IOException("读取超时。");
+                                    timeout.Cancel();
+                                }
+                                int n=await read;if(n==0)break;
+                                if(output.Length+n>82000000)throw new InvalidDataException("文件过大。");
+                                output.Write(buffer,0,n);
+                                if(watch.ElapsedMilliseconds>=180||output.Length==n){
+                                    progress("正在下载",output.Length,total);watch.Restart();
+                                }
+                            }
+                            if(total>0&&output.Length!=total)throw new IOException("下载不完整。");
+                            bytes=output.ToArray();
+                        }
+                    }
+                    break;
+                }catch(Exception ex){
+                    if(attempt>0||!(ex is IOException||ex is HttpRequestException||ex is TaskCanceledException))throw;
+                }
+                await Task.Delay(1250);
+            }
+            progress("正在校验并解压",bytes.Length,bytes.Length);
             if(Hash(bytes)!=hash.ToLowerInvariant())throw new InvalidDataException("安装包校验失败。");
             Directory.CreateDirectory(dir);
             using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){

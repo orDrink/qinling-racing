@@ -215,8 +215,23 @@ article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
 .stageLabel b{display:inline-block;background:var(--gold);color:#111b23;text-shadow:none;padding:.21rem .6rem;border-radius:.18rem;margin-right:.65rem;font-size:.91rem}
 .stageCaption{bottom:1.45rem;color:#e4edf0}
 .stageCaption h3{margin:0 0 .48rem;color:white;font-size:2rem;letter-spacing:.02em;font-style:italic;font-weight:900}
-.stagePhoto button{position:absolute;top:50%;transform:translateY(-50%);width:2.7rem;height:3.5rem;font:3rem/1 Arial;background:#0a1424a6;padding-bottom:.4rem;border:1px solid #ffffff52}
-#stagePrev{left:.74rem}#stageNext{right:.74rem}
+#stagePrev,#stageNext{position:fixed;z-index:4;top:50%;transform:translateY(-50%);width:clamp(34px,4.5vw,72px);height:clamp(64px,12vh,115px);font:3rem/1 Arial;background:#0a1424dc;padding-bottom:.4rem;border:1px solid #ffffff52;border-radius:.65rem}
+#stagePrev{left:max(5px,env(safe-area-inset-left))}#stageNext{right:max(5px,env(safe-area-inset-right))}
+#stagePrev:hover,#stageNext:hover{border-color:var(--gold);color:var(--gold)}
+#stagePanel select{background:#22323f;color:white;border:1px solid #ffffff30;border-radius:.36rem;font-weight:600;cursor:pointer;padding:0 .45rem}
+#leg,#difficulty{height:2.45rem;min-width:0;font-family:inherit;font-weight:600;font-size:.96rem}
+#leg{flex:1.8}
+#leg:disabled{opacity:.82}
+#difficulty{width:7.4rem}
+#gradeLabel{color:var(--gold);font-size:.92rem}
+.stageDirection button{flex:1}
+.launch #saveStage{height:3.08rem}
+.launch #confirmStage{flex:2.1;color:#111c29}
+#updateMeter{margin-top:1rem;font-size:.93rem;color:#c2d7df}
+#updateMeter progress{display:block;width:100%;height:.72rem;margin-top:.48rem;accent-color:var(--gold)}
+#routes{overscroll-behavior-x:contain}
+@media(min-width:620px){#backdrop article.selecting{max-width:87vw}}
+@media(max-width:619px){#stagePrev,#stageNext{top:calc(50% - min(22vh,16rem));height:55px}#gradeLabel{display:none}}
 .stageDetails{display:flex;flex-direction:column;justify-content:space-between;gap:.82rem}
 .stageMaps{justify-content:space-between;gap:.5rem;background:#030c1566;border-radius:.45rem;padding:.5rem .8rem .5rem .44rem;color:#c4d0d8;font-size:.9rem}
 #locator{width:37%}#trace{width:26%;border-left:1px solid #ffffff1c;padding-left:.42rem}

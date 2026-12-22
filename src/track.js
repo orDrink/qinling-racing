@@ -15,8 +15,12 @@ export function onConcrete(m,course=current){return course.key==='xiong'||course
 export function widthAt(m,course=current){
   if(course.key==='song'){
     const f=clamp((m-fork)/20,0,1)
-    if(m>=fork)return 3.6-1.1*f*f*(3-2*f)
+    if(m>=fork)return 3.6-1.35*f*f*(3-2*f)
     return widthAt(m,courses[0])
+  }
+  if(course.widen){
+    const t=clamp(m/2,0,course.n-1),i=Math.floor(t)
+    return course.halfWidth+mix(course.widen[i],course.widen[Math.min(i+1,course.n-1)],t-i)
   }
   if(course.key!=='lake')return course.halfWidth
   const t=clamp((m-306)/144,0,1)
@@ -53,12 +57,12 @@ return {points,n,length,peak,halfWidth:width/2}
 }
 export const courses=[
  {key:'lake',name:'黄沙岭',ref:'S307',start:'黄沙桥',end:'二龙山水库',photo:6667,...decode(lake)},
- {key:'qin',name:'老秦岭',ref:'S101',start:'小商塬',end:'秦岭头',photo:14220,...decode(qin)},
- {key:'ring',name:'北环路',ref:'G312',start:'丹江西岸',end:'东段匝道',photo:3300,...decode(ring)},
- {key:'xiane',name:'仙娥湖',ref:'沿湖路',start:'水库坝底',end:'黄沙岭底',photo:5750,guideCeiling:23,...decode(xiane,5.4)},
- {key:'song',name:'松朵峰',ref:'戴云山',start:'黄沙桥',end:'松朵峰电视塔',photo:song.byteLength/12-72,limitAt:m=>m>=fork?19:41,...decode(song,5.0)},
- {key:'ma',name:'麻街岭',ref:'老 G312',start:'隧道南口',end:'麻街镇',photo:2220,guideCeiling:26,...decode(ma,6.4)},
- {key:'arrow',name:'箭杆岭',ref:'G344',start:'高耀镇',end:'铁锁关东坡',photo:10400,guideCeiling:26,...decode(arrow,7)}
+ {key:'qin',name:'老秦岭',ref:'S101',start:'小商塬',end:'秦岭头',photo:14220,...decode(qin,6.96)},
+ {key:'ring',name:'北环路',ref:'G312',start:'丹江西岸',end:'东段匝道',photo:3300,...decode(ring,7.46)},
+ {key:'xiane',name:'仙娥湖',ref:'沿湖路',start:'水库坝底',end:'黄沙岭底',photo:5750,guideCeiling:23,...decode(xiane,4.5)},
+ {key:'song',name:'松朵峰',ref:'戴云山',start:'黄沙桥',end:'松朵峰电视塔',photo:song.byteLength/12-72,limitAt:m=>m>=fork?19:41,...decode(song,4.5)},
+ {key:'ma',name:'麻街岭',ref:'老 G312',start:'隧道南口',end:'麻街镇',photo:2220,guideCeiling:26,...decode(ma,6.46)},
+ {key:'arrow',name:'箭杆岭',ref:'G344',start:'高耀镇',end:'铁锁关东坡',photo:10400,guideCeiling:26,...decode(arrow,6.96)}
 ]
 export const stages=[]
 export const climbing=courses.find(c=>c.key==='song')
@@ -67,6 +71,19 @@ const roster=[...courses,climbing]
 for(const route of expansion){
   const course={...route,...decode(route.road,route.width)}
   courses.push(course);roster.push(course)
+}
+// Ease the extra pavement into tight turns, including the approaches.
+for(const c of courses.filter(c=>c.key==='xiane'||c.key==='qin')){
+  c.widen=new Float32Array(c.n)
+  // Include the run-out beyond each of the two constricted bends.
+  const exit=c.key==='qin'?15164:1918
+  for(let m=exit-60;m<=exit+60;m+=2)c.widen[m/2]=.22*(1+Math.cos((m-exit)*Math.PI/60))
+  for(let i=0;i<c.n;i++){
+    const width=clamp((Math.abs(c.points[i].bend)-.009)*28,0,c.key==='qin'?.29:.47)
+    if(!width)continue
+    for(let j=Math.max(0,i-22);j<=Math.min(c.n-1,i+22);j++)
+      c.widen[j]=Math.max(c.widen[j],width*(.5+.5*Math.cos((i-j)*Math.PI/22)))
+  }
 }
 // Append the combination after the original eight pairs to preserve IDs.
 for(const [index,course] of roster.entries()){
@@ -77,6 +94,35 @@ for(const [index,course] of roster.entries()){
     const id=stages.length,name=['全程越岭','反向越岭','北坡下山','北坡爬山','老国道上山','老国道下山','北环东行','北环西行','沿湖往岭底','沿湖回坝底','岔口登峰','回黄沙岭岔口','旧道往麻街','旧道回南口','东越铁锁关','西返高耀','双岭连爬','双岭下山'][id]??(dir>0?course.outward:course.inward)
     stages.push({course,id,name,dir,from:dir>0?from:to,to:dir>0?to:from,len:to-from,
       route:dir>0?start+' → '+end:end+' → '+start})
+  }
+}
+// Preserve all original IDs. Split at a straight outside bridges and portals.
+export const groups=[]
+for(const base of stages.slice().filter(s=>s.dir>0)){
+  const {course,len,from,to,id}=base,group=id/2
+  const list=groups[group]=[id]
+  Object.assign(base,{group,leg:0});Object.assign(stages[id+1],{group,leg:0})
+  if(len<11000)continue
+  const count=len>=16500?3:2
+  let a=from
+  for(let j=1;j<=count;j++){
+    let b=to
+    if(j<count){
+      const target=from+len*j/count
+      let score=Infinity
+      for(let m=Math.round(target/2)*2-550;m<=target+550;m+=2){
+        if((course.key==='lake'&&Math.abs(m-fork)<160)||[...course.bridge??[],...course.tunnel??[]].some(([l,r])=>m>l-60&&m<r+60))continue
+        const cost=Math.abs(m-target)/600+Math.max(...course.points.slice(m/2-10,m/2+11).map(p=>Math.abs(p.bend)*55+Math.abs(p.grade)*3))
+        if(cost<score){b=m;score=cost}
+      }
+    }
+    const km=m=>((m-24)/1000).toFixed(2)+' km'
+    const left=j===1?course.start:km(a),right=j===count?course.end:km(b)
+    list.push(stages.length)
+    for(const dir of [1,-1])stages.push({course,group,leg:j,id:stages.length,dir,len:b-a,
+      from:dir===1?a:b,to:dir===1?b:a,name:'第 '+j+' 段 · '+(dir===1?'正向':'反向'),
+      route:dir===1?left+' → '+right:right+' → '+left})
+    a=b
   }
 }
 export let points,n,length,peak,current

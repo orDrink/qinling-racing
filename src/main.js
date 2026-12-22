@@ -20,12 +20,19 @@ const storage={
 const options={weather:0,hour:0,ghost:true,paints:{},quality:platform==='Android'?0:1,camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
 options.byStage??={}
 const baseWeather=weatherOf(options)
-for(const {id} of stages)options.byStage[id>>1]??={...baseWeather}
-function saveClimate(){options.byStage[stage.id>>1]=weatherOf(options);preferences();best()}
+for(const {group} of stages)options.byStage[group]??={...baseWeather}
+function saveClimate(){options.byStage[stage.group]=weatherOf(options);preferences();best()}
 let picker
 const audio=new Sound()
 let poster,rooms
-let showAngle=0
+let showAngle=0,showTime=0,locationIndex=0
+function nextBackdrop(){
+  const {from,to,course}=stage
+  const m=from+(to-from)*[.18,.75,.44,.9][locationIndex++%4]
+  poster=new Car(stage,m,stage.dir*Math.min(1.35,course.halfWidth-1.35),options)
+  $('#screen').animate([{opacity:.55},{opacity:1}],{duration:700})
+  dirty=true
+}
 let stage,record,mode='home',view,car,panel='',countdown=0,elapsed=0,penalty=0,maximum=0
 let splits=[],phaseBeforePause,keys={},acc=0,notice=0,ticker=0,dirty=true
 const dt=1/120
@@ -61,12 +68,12 @@ function best(){
   document.querySelectorAll('.best').forEach(o=>o.textContent=format(record?.time))
 }
 function recordKey(){
-  const revision=['song','xiong','man'].includes(stage.course.key)?'v6':stage.course.key==='qin'?'v4':'v3'
+  const revision='v7'
   return revision+(rooms?.active?'.room.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')
 }
 let loading
 function choose(s,local=true){
-  if(local)Object.assign(options,options.byStage[s.id>>1]??baseWeather)
+  if(local)Object.assign(options,options.byStage[s.group]??baseWeather)
   const pending=loading=loadMap(s.course.key)
   if(view||pending)$('#load').hidden=!pending
   if(pending)pending.then(()=>{
@@ -76,13 +83,13 @@ function choose(s,local=true){
   },()=>{
     if(loading===pending)$('#load span').textContent='本地赛道读取失败，请重新打开游戏。'
   })
-  stage=s;options.stage=s.id
+  stage=s;options.stage=s.id;showTime=0
   activate(s.course)
   poster=new Car(s,s.course.photo,s.course.key==='xiane'?-.91:s.dir*Math.min(1.42,s.course.halfWidth-1.4),options)
   refreshUI(stage)
   $('#routeText').textContent=s.route
   $('#km').textContent=km(s)
-  $('#elevation').textContent=Math.round(at(peak).y+800)
+  $('#elevation').textContent=Math.round((s.leg?Math.max(...s.course.points.slice(Math.min(s.from,s.to)/2,Math.max(s.from,s.to)/2+1).map(p=>p.y)):at(peak).y)+800)
   $('#routename').textContent=s.course.name+' · '+s.name
   document.title=s.course.name+' · 秦岭竞速'
   best();preferences()
@@ -277,7 +284,19 @@ function bind(){
     drag=null;showroom.classList.remove('turning')
   }
   showroom.ondblclick=e=>{if(e.target===showroom){showAngle=0;dirty=true}}
-  picker=selector(options,s=>{choose(s);open()})
+  picker=selector(options,(s,race)=>{
+    if(!race){choose(s);open();return}
+    if(options.sound)audio.start()
+    // Paint one loading frame before synchronous terrain decompression.
+    $('#load span').textContent='正在准备 '+s.course.name+' · '+s.name
+    $('#load').hidden=false
+    open()
+    $('#home').inert=true
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      choose(s);start()
+      $('#load span').textContent='正在加载赛道…'
+    }))
+  })
   rooms=createRooms({$,open,storage,options,choose:s=>choose(s,false),start,home})
   initUpdates({$,open,storage})
   listen(e=>{if(e.type==='back'){if(panel)close();else if(roll)showResult();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
@@ -325,8 +344,7 @@ function bind(){
     }
     if(mode==='home'){
       if(!e.repeat&&(k==='Enter'||k==='Space'||controls[k]==='up')){
-        e.preventDefault();start()
-        if(controls[k]==='up')keys.up=true
+        e.preventDefault();actions.route()
       }
       return
     }
@@ -363,6 +381,10 @@ function frame(now){
   }
   if(mode==='race')audio.score?.play(options.sound&&!document.hidden?[0,.205,.36][options.music]:0)
   const preview=roll&&coast(delta)
+  if(mode==='home'&&!panel&&!document.hidden&&!$('#home').classList.contains('turning')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    showTime+=delta
+    if(showTime>=16){showTime=0;nextBackdrop()}
+  }
   ticker+=delta
   if(preview||active||dirty||mode==='home'&&ticker>.12){
     view.draw(mode==='home'?poster:preview||car,Math.min(.08,ticker),mode==='home',rooms.opponents,showAngle);dirty=false;ticker=0

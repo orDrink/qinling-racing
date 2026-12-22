@@ -18,6 +18,13 @@ export function release(data,repo,current=version,mobile=platform==='Android'){
 export function initUpdates({$,open,storage}){
   let repo=repository(storage.get('repository')??preset),auto=storage.get('auto')!==false,latest=null,checking=false,downloading=false
   const status=s=>$('#updateStatus').textContent=s
+  function meter(label,done=0,total=0){
+    const bar=$('#updateMeter progress'),mb=n=>(n/1048576).toFixed(1)+' MB'
+    $('#updateMeter').hidden=!label
+    $('#updateMeter span').textContent=label+(total>0?'　'+Math.floor(100*done/total)+'%　'+mb(done)+' / '+mb(total):done?'　'+mb(done):'')
+    if(total>0)bar.value=100*done/total
+    else bar.removeAttribute('value')
+  }
   const hint=()=>$('#autoCheck').textContent='启动时自动检查　'+(auto?'已开启':'已关闭')
   const badge=()=>$('#updates').textContent=latest?'发现新版 '+latest.tag:'v'+version+'  ·  更新'
   const button=()=>{
@@ -31,15 +38,28 @@ export function initUpdates({$,open,storage}){
     if(checking||downloading)return
     latest=null
     if(!repo){status('填写 GitHub 的用户名/仓库名，保存后即可自动检查。');button();return}
-    checking=true;button();status('正在检查 '+repo+' …')
-    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),12000)
+    checking=true;button();status('正在检查 '+repo)
     try{
-      const r=await fetch('https://api.github.com/repos/'+repo+'/releases/latest',{signal:abort.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'})
-      if(!r.ok)throw Error(r.status===404?'没有找到公开仓库或正式 Release。':'GitHub 暂时不可用（'+r.status+'）')
-      latest=release(await r.json(),repo)
-      status(latest?'当前版本 v'+version+'，可更新至 '+latest.tag+'。请确认仓库属于游戏发布者。':'当前已是最新版本 v'+version)
-    }catch(e){status((e.message||'无法检查更新')+' · 稍后可重试')}
-    finally{clearTimeout(timer);checking=false;button()}
+      for(let attempt=0;attempt<3;attempt++){
+        const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),[10500,17000,24000][attempt])
+        meter(attempt?'连接中断，正在重试 '+attempt+' / 2':'正在连接 GitHub')
+        try{
+          const r=await fetch('https://api.github.com/repos/'+repo+'/releases/latest',{signal:abort.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'})
+          if(r.status===404)throw Error('没有找到公开仓库或正式 Release。')
+          if(r.status===403||r.status===429)throw Error('GitHub 限制了请求频率或访问权限，请稍后重试。')
+          if(!r.ok)throw new TypeError('HTTP '+r.status)
+          meter('已连接，正在核对版本')
+          latest=release(await r.json(),repo)
+          status('GitHub 已连接 · '+(latest?'当前 v'+version+'，可更新至 '+latest.tag:'当前已是最新版本 v'+version))
+          return
+        }catch(e){
+          if(!(e instanceof TypeError||e instanceof SyntaxError||abort.signal.aborted))throw e
+          if(attempt===2||navigator.onLine===false)throw Error(navigator.onLine===false?'网络未连接':abort.signal.aborted?'连接 GitHub 超时':'连接失败，请检查网络和 GitHub 可用性')
+          await new Promise(r=>setTimeout(r,850*(attempt+1)))
+        }finally{clearTimeout(timer)}
+      }
+    }catch(e){status(e.message+' · 可重新检查')}
+    finally{meter('');checking=false;button()}
   }
   $('#repo').value=repo
   status(repo?'当前版本 v'+version:'未配置更新仓库。可在发布后填写。')
@@ -55,9 +75,11 @@ export function initUpdates({$,open,storage}){
   $('#fetchUpdate').onclick=()=>{
     if(!latest||downloading||repository($('#repo').value)!==repo)return
     if(!packaged){window.open('https://github.com/'+repo+'/releases/latest','_blank','noopener');return}
-    downloading=true;button();status('正在拉取安装包并核对文件…')
+    downloading=true;button();status('等待确认下载 '+latest.tag);meter('等待系统确认')
     send({op:'update',...latest})
   }
-  listen(e=>{if(e.type==='update'){downloading=false;button();status(e.message)}})
+  listen(e=>{if(e.type==='progress'&&downloading){
+    meter(e.message,e.done,e.total);status('更新至 '+latest.tag+' · 请保持游戏运行')
+  }else if(e.type==='update'){downloading=false;meter('');button();status(e.message)}})
   if(auto&&repo)setTimeout(check,1600)
 }

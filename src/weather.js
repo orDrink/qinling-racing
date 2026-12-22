@@ -9,7 +9,7 @@ export function conditions(settings,t=0){
   const wave=.5-.5*Math.cos(t*Math.PI/60)
   const precipitation=w===3?clamp(wave*1.6-.17,0,1):w?1:0
   const snow=w===2||w===3&&settings.season===3
-  const sun=h===3?Math.cos(t*Math.PI/120):[1,.11,-1][h]
+  const sun=h===3?Math.cos(t*Math.PI/360):[1,.11,-1][h]
   return {rain:snow?0:precipitation,snow:snow?precipitation:0,
     daylight:clamp((sun+.4)/.86,0,1),dusk:clamp(1-Math.abs(sun-.11)*3.1,0,1),
     traction:1-precipitation*(snow?.44:.235)}

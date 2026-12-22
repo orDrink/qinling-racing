@@ -1,3 +1,4 @@
+import {highStreet,reserved} from './streets.js'
 import {terrace} from './embankments.js'
 import {valley} from './valley.js'
 import * as T from 'three'
@@ -137,6 +138,23 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false){
       }
     }
   }
+  if(stepped){
+    for(const k of [-1,1]){
+      box(u,.01,k*(d*.5+.15),w+.3,h-.04,.3,wall)
+      box(u,0,k*(d*.5+.15),w+.35,.52,.34,stone)
+      for(let f=0;f<levels;f++){
+        const y=f*3.05+1.03
+        box(u,y,k*(d*.5+.32),1.36,1.14,.06,wood)
+        box(u,y+.09,k*(d*.5+.37),1.15,.96,.06,glass)
+        box(u,y+.09,k*(d*.5+.42),.09,.96,.06,wood)
+      }
+    }
+    for(const t of [-.48,-.165,.165,.48]){
+      box(face-s*.13,.11,t*d,.2,h-.21,.2,wood)
+      box(face-s*.14,0,t*d,.3,.44,.3,stone)
+    }
+    for(let f=1;f<=levels;f++)box(face-s*.14,f*3.05-.29,0,.31,.17,d,wood)
+  }
   if(stepped)for(const k of [-1,1]){
     for(let j=0;j<3;j++){
       const l=w+1.12-j*w*.32
@@ -151,9 +169,19 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false){
     for(let j=0;j<8;j++)box(face-s*1.42,.06+j*.24,-d*.36,1.62,.19,.92,col(j%2?0x926039:0xba8c5d))
   }
   if(shop){
+    // A continuous shopfront with a shaded arcade and recessed shutters.
     const x=face-s*.44
     box(x,2.49,0,.22,.84,6.8,red)
-    box(face-s*.78,2.41,0,1.6,.115,6.92,red)
+    const awning=oldTown?wood:current.key==='tian'?col(0x276a59):current.key==='arrow'?col(0x365573):red
+    box(face-s*.78,2.41,0,1.6,.115,6.92,awning)
+    for(const k of [-1,1]){
+      box(face-s*1.45,0,3.25*k,.12,2.42,.12,wood)
+      box(face-s*.17,.3,2.07*k,.15,2.02,1.84,glass)
+      box(face-s*.26,.25,2.07*k,.08,.16,1.88,trim)
+      box(face-s*.26,.28,2.07*k,.08,2.03,.06,mortar)
+      box(face-s*.97,0,2.3*k,.82,.43,1.41,wood)
+      for(let t=0;t<3;t++)box(face-s*.97,.43,2.3*k+(t-1)*.46,.75,.18,.42,col(t===1?0xb8803a:0x758947))
+    }
     const V=(a,y)=>vertex(p,x-s*.12,y,-a*s)
     front.quad(V(-3.3,2.51),V(3.3,2.51),V(3.3,3.3),V(-3.3,3.3),col(0xffffff))
   }
@@ -179,7 +207,7 @@ function powerLine(tiles,lo,hi,s,space){
   const width=widthAt(lo)
   let last=[]
   for(let m=lo;m<Math.min(hi,current.length);m+=38){
-    if(space.gates.has(2*Math.round(m/2)+(s>0))||current.bridge?.some(([a,b])=>m>a-10&&m<b+10))continue
+    if(reserved(m,s)||space.gates.has(2*Math.round(m/2)+(s>0))||current.bridge?.some(([a,b])=>m>a-10&&m<b+10))continue
     const b=tiles[Math.floor(m/160)],p=at(m),u=s*(width+2.03)
     cube(b,p,u,-1.95,.235,11.05,.235,mortar)
     cube(b,p,u,8.62,2.52,.13,.13,steel)
@@ -230,6 +258,7 @@ export function villages(scene,season,space){
     if(onHuangsha()&&(m>5400&&m<5800||m<570))continue
     if(Math.abs(p.bend)>.019||Math.abs(p.side)>(key==='xiane'?.38:anchor?.31:.23))continue
     const s=anchor?Math.sign(anchor):key==='arrow'&&m>9160?-1:key==='xiane'||key==='lake'&&m>10000?1:rand()>.5?1:-1
+    if(reserved(m,s))continue
     const hw=widthAt(index*2)
     const u=anchor??s*(hw+8.7+rand()*3.2)
     const [x,,z]=offset(p,u)
@@ -249,7 +278,7 @@ export function villages(scene,season,space){
     space.clear(base,u-s*1.3,17,19)
     space.clear(base,u*.55,Math.abs(u),7)
     const b=groups[Math.floor(m/160)],lane=hw*s
-    const shop=key==='qin'&&m<4200&&plots.length%5===1
+    const shop=highStreet(m)&&!['lake','song'].includes(key)&&plots.length%3===1
     const yard=farmhouse(b,front,base,s,u,shop||rand()>.53?2:1,rand,season===3,shop)
     const [cx,,cz]=vertex(base,u-s*1.45,0)
     const gap=Math.abs(u)-1.45-yard.w/2-hw
@@ -283,10 +312,10 @@ export function villages(scene,season,space){
   space.houses=(i,g)=>groups[i].draw(g,mat,true)
   if(front.pos.length){
     const tex=canvasMap(1024,128,(c,w,h)=>{
-      c.fillStyle='#99281d';c.fillRect(0,0,w,h)
+      c.fillStyle=({man:'#423126',tian:'#175745',arrow:'#2f4c6e',nan:'#375560',wen:'#40564d'})[key]||'#99281d';c.fillRect(0,0,w,h)
       c.strokeStyle='#e7ae56';c.lineWidth=4;c.strokeRect(7,6,w-14,h-12)
       c.font='bold 83px Microsoft YaHei, sans-serif';c.textAlign='center';c.fillStyle='#fff0c7'
-      c.fillText('黑 龙 口   豆 腐 干',w/2,94)
+      c.fillText(({qin:'黑 龙 口   豆 腐 干',man:'漫 川   茶 楼',arrow:'山 货   供 销',tian:'法 官   农 家 菜',ma:'麻 街   面 馆',nan:'乡 村   便 民 店',niu:'山 里   人 家',wen:'汽 车   服 务'})[key]||'乡 村   小 店',w/2,94)
     })
     front.draw(scene,new T.MeshLambertMaterial({map:tex,side:T.DoubleSide}))
   }

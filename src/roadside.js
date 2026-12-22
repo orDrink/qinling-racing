@@ -14,7 +14,7 @@ export function outcrop(b,i,side,hw,winter){
     const edge=Math.min(1,Math.max(0,(slope-.35)*6))*Math.max(0,band)
     const seam=.5+.31*Math.sin(j*.217)+.2*Math.cos(j*.731)
     const cliff=current.key==='luo',quarry=current.key==='wen'
-    const h=edge*(cliff?10+6.4*seam:quarry?4.5+2.6*seam:2.65+1.6*seam+.76*Math.sin(j*1.71+seam*4))
+    const h=edge*(cliff?3.3+2.4*seam:quarry?4.5+2.6*seam:2.65+1.6*seam+.76*Math.sin(j*1.71+seam*4))
     const V=(x,t)=>vertex(p,side*(hw+x),-.27+h*t)
     return [V(1.46,0),V(1.81+.28*seam,.36+seam*.2),V(2.7+.33*seam,.54+seam*.22),V(2.62+.2*seam,.63+seam*.16),
       V(3.47+seam*.66,1),V(4.96+seam*.66,.88),V(6.18,0)]

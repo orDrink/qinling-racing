@@ -75,7 +75,7 @@ sealed class Game : Form {
         if(c.op=="update"&&!updating){
             updating=true;
             try{
-                if(await Updater.Install(c.url,c.hash,c.tag)){Close();return;}
+                if(await Updater.Install(c.url,c.hash,c.tag,(message,done,total)=>Post(new {type="progress",message,done,total}))){Close();return;}
                 Post(new {type="update",message="已取消更新。"});
             }catch(Exception e){Post(new {type="update",message="更新未应用。"+e.Message});}
             finally{updating=false;}

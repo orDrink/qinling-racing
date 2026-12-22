@@ -31,7 +31,7 @@ export class Car {
     const delta=wrap(this.yaw-this.road.yaw)
     const slope=this.road.grade*Math.cos(delta)+this.road.bank*Math.sin(delta)
     const halfWidth=widthAt(this.m),traction=this.weather.traction
-    const gravel=clamp((Math.abs(this.offset)-halfWidth+.95)*2,0,1)
+    const gravel=clamp((Math.abs(this.offset)-halfWidth+spec.size[1]/2)*2,0,1)
     if(key.down&&this.u<.25) this.reverseWait+=dt
     else this.reverseWait=0
     const reverse=key.down&&this.reverseWait>.23&&!key.up
@@ -97,7 +97,7 @@ export class Car {
     // The tunnel kerbs and the divided road's median sit inside the painted edge.
     const ring=this.stage.course.key==='ring',inside=ring&&road.m>4496&&road.m<5032
     const barrier=inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+.4
-    const edge=barrier-(.96*spec.scale[0]*Math.abs(ca)+2.4*spec.scale[2]*Math.abs(sa))
+    const edge=barrier-(spec.size[1]*.5*Math.abs(ca)+spec.size[0]*.5*Math.abs(sa))
     if(Math.abs(road.offset)>edge){
       const side=Math.sign(road.offset), lateral=(u*sa+this.v*ca)*side
       this.offset=edge*side

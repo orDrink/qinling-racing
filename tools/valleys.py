@@ -31,7 +31,51 @@ def river_profile(a,station,ident):
         delta=np.clip(delta+(t[0]-t[-1]-delta.sum())*np.diff(s)/s[-1],np.diff(s)*.001,np.diff(s)*.018)
     return t[0]-np.r_[0,np.cumsum(delta)]
 
-def prepare(k,origin,p,h,tree,structures,sample,out):
+def luofu_valley(origin,road,terrain):
+    # OSM 301473631, mouth to headwaters. One profile for both G242 maps.
+    # Heights fitted to low valley samples, not the adjacent cliff tops.
+    raw=(np.array(nearby('luo')['301473631'][1])[::-1]-origin)*units
+    chain=sh.LineString(raw)
+    s=np.arange(0,27601,4.)
+    a=sh.get_coordinates(sh.line_interpolate_point(chain,s))
+    a=gaussian_filter1d(a,2.2,axis=0,mode='nearest')
+    xp=[0,1000,2400,3400,4300,5500,6600,7500,8500,9700,10800,12100,
+        13300,14400,15500,17000,18300,19600,21500,23300,24900,26500,27600]
+    fp=[367,393,429,501,558,648,711,774,846,892,948,983,
+        1043,1072,1116,1155,1205,1234,1279,1328,1374,1429,1462]
+    z=gaussian_filter1d(np.interp(s,xp,fp),38,mode='nearest')
+    # Resolve only pinched inside banks. Leave the mapped bridge crossing intact.
+    rt=cKDTree(road)
+    for _ in range(3):
+        d,j=rt.query(a)
+        push=np.maximum(0,13.4-d)*np.clip((26020-s)/100,0,1)
+        a+=gaussian_filter1d((a-road[j])*((push/np.maximum(d,1))[:,None]),2,axis=0)
+    # Limit local grade over the actual arc including smoothed bends.
+    ds=np.linalg.norm(np.diff(a,axis=0),axis=1)
+    dz=np.minimum(np.diff(z),ds*.082)
+    z=z[0]+np.r_[0,np.cumsum(dz)]
+    d,i=cKDTree(a).query(road)
+    # Smooth chainage through close bends to keep the road's vertical curves
+    # independent of small changes in which river sample is nearest.
+    t=gaussian_filter1d(s[i],66,mode='nearest')
+    datum=np.interp(t,s,z)+6.8
+    rise=gaussian_filter1d(np.clip(terrain-datum,-1.1,3.2),115)
+    weight=np.clip((np.arange(len(road))-26700)/1250,0,1)
+    profile=datum+rise
+    height=profile+(terrain-profile)*weight**2*(3-2*weight)
+    # Bound the grade locally without accumulating metres of height loss
+    # downstream of every tight turn. Preserve freeboard at the inside bank.
+    height=np.maximum(height,np.where(d<44,z[i]+5.4,-np.inf))
+    offset=np.arange(len(height))*.084
+    height=np.maximum(np.maximum.accumulate(height+offset)-offset,
+                      np.maximum.accumulate((height-offset)[::-1])[::-1]+offset)
+    height=gaussian_filter1d(height,18,mode='nearest')
+    dist,j=rt.query(a)
+    width=np.minimum(4.6+.55*np.sin(s*.007)+.4*np.cos(s*.027),np.maximum(2.5,(dist-5)*.55))
+    width[s>26000]=3.65
+    return height,(a,z,width)
+
+def prepare(k,origin,p,h,tree,structures,sample,out,channel=None):
     rows=[];beds=[];anchors=[];settlements=[]
     line=sh.LineString(p).simplify(1)
     for ident,(tag,raw) in nearby(k).items():
@@ -48,6 +92,17 @@ def prepare(k,origin,p,h,tree,structures,sample,out):
             m=2*i[d<85]
             if len(m):settlements.append([max(74,int(m.min())-45),min(len(p)*2-64,int(m.max())+45)])
         if tag not in ('river','stream'):continue
+        if channel is not None:
+            # One unbroken channel, including the shared 24 m of runoff.
+            a,z,width=channel
+            near=np.flatnonzero(tree.query(a)[0]<290)
+            sl=slice(near[0],near[-1]+1)
+            a,z,width=a[sl],z[sl],width[sl]
+            normal=np.gradient(a,axis=0)[:,::-1]*[-1,1]
+            normal/=np.maximum(np.linalg.norm(normal,axis=1)[:,None],.01)
+            rows.append(np.c_[a,z-800,normal*width[:,None]])
+            beds.append(np.c_[a,z,width])
+            continue
         path=sh.LineString(xy).intersection(line.buffer(185))
         for part in sh.get_parts(path):
             if part.length<35:continue
@@ -85,13 +140,34 @@ def prepare(k,origin,p,h,tree,structures,sample,out):
     beds=np.concatenate(beds)
     pts=[]
     for r in rows:
-        for s in (-1,0,1):pts.append(r[:,:2]+s*r[:,3:]*.84)
+        offsets=(-1.9,-1.23,-.84,0,.84,1.23,1.9) if channel is not None else (-.84,0,.84)
+        for s in offsets:pts.append(r[:,:2]+s*r[:,3:])
     return (cKDTree(beds[:,:2]),beds),pts
 def carve(beds,x,y,d,key):
     if beds is None:return
     tree,data=beds
     dist,i=tree.query(x)
     _,_,z,w=data[i].T
+    if key in ('luo','wen'):
+        # Interpolate on the nearest segment rather than stepping from point
+        # to point. Grade the bench into the river and the opposite rock face.
+        for step in (-1,1):
+            other=data[np.clip(i+step,0,len(data)-1)]
+            delta=other[:,:2]-data[i,:2]
+            t=np.clip(((x-data[i,:2])*delta).sum(1)/np.maximum((delta**2).sum(1),.01),0,1)
+            separation=np.linalg.norm(x-data[i,:2]-delta*t[:,None],axis=1)
+            mask=separation<=dist
+            z=np.where(mask,data[i,2]+(other[:,2]-data[i,2])*t,z)
+            dist=np.minimum(dist,separation)
+        toe=dist-w
+        bank=z+np.clip(.62*toe-.64,-1.7,1.55)+np.maximum(0,toe-3)*.24
+        reach=np.maximum(0,toe-2)
+        target=np.clip(y,bank,bank+.48*reach+.002*reach**2)
+        target=np.where(toe<.9,z-.91+.92*toe,target)
+        target=np.maximum(z-1.75,target)
+        blend=np.clip((100-toe)/60,0,1)*np.clip((d-4.85)/3,0,1)
+        y+=blend*(target-y)
+        return
     if key=='man':
         # Ease the bank into a floodplain, with a wider blend under steep spurs.
         toe=np.maximum(0,dist-w)

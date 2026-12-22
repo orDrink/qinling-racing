@@ -45,24 +45,13 @@ export function region(){
 // Change the continuous terrain before grading yards and computing normals.
 // Leave the road corridor and the stream bed at their surveyed elevations.
 export function relief(region){
-  if(!region||!['luo','wen'].includes(region.key))return null
-  const cliff=region.key==='luo',banks=new Set()
-  const cell=(x,z)=>Math.floor(x/22)+4096*Math.floor(z/22)
-  if(cliff)for(const row of current.streams)for(const [x,z] of row){
-    if(!region.patch(x,z))continue
-    const id=cell(x,z)
-    for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)banks.add(id+j+k*4096)
-  }
+  if(region?.key!=='wen')return null
   const ease=v=>v<=0?0:v>=1?1:v*v*(3-2*v)
   return (x,z,y,d)=>{
     if(d<38)return y
     const f=region.patch(x,z)
-    if(f<.08||banks.has(cell(x,z)))return y
+    if(f<.08)return y
     const weight=ease((d-38)/90)*ease((f-.08)*2.2)
-    if(cliff){
-      const ridge=1-Math.abs(Math.sin(x*.024+z*.013+.7*Math.cos(z*.018)))
-      return y+weight*(11+ridge*ridge*34+6*Math.cos(x*.073-z*.055))
-    }
     // Benches cut into the hillside, with an inclined haul road.
     const level=12.5,step=y+z*.035
     const t=step/level-Math.floor(step/level)
@@ -104,7 +93,7 @@ const dark=col(0x384952),steel=col(0x8e999b),white=col(0xe5ded0)
 function foundation(b,space,p,w,d,cap=stone){
   b.sites??=[]
   b.sites.push({p,w,d})
-  const margin=current.key==='mu'?40:w>30?29:6
+  const margin=current.key==='mu'?40:current.key==='wen'?35:w>30?29:6
   space.block({...p,y:p.y-(current.key==='mu'?2.2:.48)},w+margin,d+margin)
   const key=current.key
   if(key==='niu')terrace(space,p,w,d,7.4,-1,12,1.03)
@@ -178,8 +167,29 @@ function riverTown(b,space,season){
       continue
     }
     const flat=[2,5,10].includes(j),gabled=[0,6,11].includes(j)
-    const wall=col([0xebdfc8,0xc6aa83,0xd1cebb,0xf1ebdd][j%4])
-    cube(b,p,0,.08,w,h,l,wall)
+    const wall=gabled?plaster:col([0xebdfc8,0xc6aa83,0xd1cebb,0xf1ebdd][j%4])
+    cube(b,p,0,.075,w,h-.075,l,wall)
+    cube(b,p,0,.08,w+.15,.57,l+.15,stone)
+    // Return the stepped party walls down to the masonry plinth. The
+    // timber bays carry the upper storey past a recessed central door.
+    if(gabled){
+      for(const sign of [-1,1]){
+        cube(b,p,0,.08,w+.34,h-.08,.31,wall,sign*(l*.5+.14))
+        cube(b,p,0,.08,w+.42,.53,.36,stone,sign*(l*.5+.14))
+        cube(b,p,0,h-1.9,.75,.87,.08,dark,sign*(l*.5+.33))
+      }
+      for(let j=0;j<6;j++){
+        const z=(j-2.5)*2.32
+        cube(b,p,w*.5+.23,.37,.23,h-.39,.22,timber,z)
+        cube(b,p,w*.5+.24,.08,.36,.43,.37,stone,z)
+      }
+      for(let y=2.85;y<h;y+=2.47)cube(b,p,w*.5+.27,y,.3,.22,l,timber)
+      cube(b,p,w*.5+.14,h-.24,.57,.19,l+.14,tile)
+    }
+    cube(b,p,w*.5,.12,.32,2.52,1.92,timber)
+    cube(b,p,w*.5+.18,.25,.06,2.24,1.52,dark)
+    cube(b,p,w*.5+.22,.25,.06,2.24,.086,timber)
+    cube(b,p,w*.5+.48,.09,.94,.16,2.3,stone)
     const roof=season===3?white:j===4?col(0x854c36):tile
     if(flat){
       cube(b,p,0,h,w+.65,.28,l+.58,white)
@@ -198,16 +208,24 @@ function riverTown(b,space,season){
       if(!gabled){
         b.quad(V(-w*.5,h,s*l*.5),V(w*.5,h,s*l*.5),V(0,h+2,s*l*.5),V(0,h+2,s*l*.5),wall)
       }else for(let k=0;k<3;k++){
-        const h0=k===0?h-.1:h+.88+(k-1)*.81
-        cube(b,p,0,h0,w+.9-k*w*.32,k===0?1:.83,.29,plaster,s*(l*.5+.14))
+        const h0=k===0?h-.01:h+.88+(k-1)*.81
+        cube(b,p,0,h0,w+.9-k*w*.32,k===0?.91:.83,.29,plaster,s*(l*.5+.14))
         cube(b,p,0,h+.89+k*.81,w+1.1-k*w*.32,.14,.47,roof,s*(l*.5+.14))
       }
     }
     for(let y=1;y<h-1;y+=2.47)for(let k=-2;k<=2;k++){
+      if(y===1&&!k)continue
       cube(b,p,w*.5,y,.26,1.55,1.56,timber,k*2.35)
+      if(gabled)for(const a of [-.3,.3])cube(b,p,w*.5+.2,y+.09,.05,1.32,.057,timber,k*2.35+a)
       cube(b,p,w*.5+.15,y+.13,.07,1.28,1.28,dark,k*2.35)
     }
-    cube(b,p,w*.5,2.98,2.5,.21,l,flat?white:tile)
+    if(!gabled)cube(b,p,w*.5,2.98,1.7,.21,l,flat?white:tile)
+    else{
+      const V=(x,y,z)=>vertex(p,w*.5+x,y,z)
+      b.quad(V(0,3.29,-5.9),V(0,3.29,5.9),V(1.45,2.88,5.9),V(1.45,2.88,-5.9),tile)
+      cube(b,p,w*.5+1.38,2.71,.16,.19,l,timber)
+      for(const z of [-5.7,5.7])cube(b,p,w*.5+1.27,.1,.2,2.76,.2,timber,z)
+    }
     if(gabled)for(let k=-2;k<=2;k++)cube(b,p,w*.5+1,2.24,.43,.63,.43,red,k*2.39)
     cube(b,p,9,.11,.37,.49,14.4,stone)
     for(let n=-3;n<=3;n++)cube(b,p,9,.56,.39,.49,.36,plaster,n*2)
@@ -231,6 +249,25 @@ function reservoirDam(b,space){
     }
     cube(b,p,4.7*s,.09,.18,.8,w,plaster)
     for(let i=-55;i<=55;i+=10)cube(b,p,4.7*s,.81,.36,.26,.36,red,i)
+  }
+  // Segmented revetment and a gated spillway at the intake tower.
+  for(let j=-6;j<=6;j++){
+    const d=j*9
+    cube(b,p,0,.09,9.35,.016,.13,stone,d)
+    for(const s of [-1,1]){
+      cube(b,p,s*4.5,.9,.15,.27,.22,tile,d)
+      cube(b,p,s*4.5,1.17,.11,.1,9.05,steel,d)
+      cube(b,p,s*4.56,.92,.16,.1,9.05,white,d)
+    }
+  }
+  for(const d of [-21,-13,-5]){
+    cube(b,p,-9,-9,3.7,10.35,1.02,plaster,d)
+    cube(b,p,-9,1.32,4.31,.28,1.3,stone,d)
+    cube(b,p,-6.55,-.16,5.3,.32,1.2,steel,d)
+  }
+  for(const d of [-17,-9]){
+    cube(b,p,-10.1,-6,.44,6.27,7.12,dark,d)
+    for(let j=0;j<6;j++)cube(b,p,-10.36,-j*.73,.22,.14,7.12,steel,d)
   }
   cube(b,p,-7,-8,6,13,9,plaster,22)
   cube(b,p,-7,3.1,6.08,1.2,9.1,dark,22)
