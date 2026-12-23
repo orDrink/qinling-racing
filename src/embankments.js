@@ -31,42 +31,20 @@ export function terrace(space,p,w,d,reach,front=0,opening=0,frontReach=reach,til
   }
 }
 
-export function sampleTerrain(g,slopes){
-  const bins=new Map(),cell=x=>Math.floor(x/12)
-  const pos=g.attributes.position.array,tint=g.attributes.color.array,idx=g.index.array
+// Reuse the same spatial index as trees and verges. No second or third
+// scan of the entire terrain mesh is needed for plots and tunnel flanks.
+export function sampleTerrain(groundAt,slopes){
   for(const {sections} of slopes)for(const section of sections){
-    const [x,,z]=section[1],id=cell(x)+4096*cell(z)
-    if(!bins.has(id))bins.set(id,[])
-    bins.get(id).push(section)
-  }
-  // The triangles around a graded yard can be much larger than the plot.
-  // Sample the triangle plane, including its colour, instead of the nearest vertex.
-  for(let i=0;i<idx.length;i+=3){
-    const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3
-    const x=pos[a],z=pos[a+2],u=pos[b]-x,v=pos[b+2]-z,r=pos[c]-x,s=pos[c+2]-z
-    const det=u*s-r*v
-    if(Math.abs(det)<1e-6)continue
-    const left=cell(x+Math.min(0,u,r)),right=cell(x+Math.max(0,u,r))
-    const top=cell(z+Math.min(0,v,s)),bottom=cell(z+Math.max(0,v,s))
-    for(let l=top;l<=bottom;l++)for(let k=left;k<=right;k++){
-      const list=bins.get(l*4096+k)
-      if(!list)continue
-      for(const sec of list){
-        if(sec[2])continue
-        const point=sec[1],dx=point[0]-x,dz=point[2]-z
-        const f=(dx*s-dz*r)/det,h=(dz*u-dx*v)/det
-        if(f<-.0001||h<-.0001||f+h>1.0001)continue
-        const interp=(arr,t)=>arr[a+t]*(1-f-h)+arr[b+t]*f+arr[c+t]*h
-        point[1]=Math.min(sec[0][1]-.12,interp(pos,1)-.2)
-        sec[2]=col(0).setRGB(interp(tint,0),interp(tint,1),interp(tint,2))
-      }
-    }
+    const point=section[1],tint=col(0)
+    const y=groundAt(point[0],point[2],tint)
+    if(y==null)continue
+    point[1]=Math.min(section[0][1]-.12,y-.2)
+    section[2]=tint
   }
 }
-
-export function fitSlopes(scene,space,g,season,lite,ground){
+export function fitSlopes(scene,space,groundAt,season,lite,ground){
   if(!space.slopes?.length)return
-  sampleTerrain(g,space.slopes)
+  sampleTerrain(groundAt,space.slopes)
   const batches=new Map(),soil=col(season===3?0xcad0ca:0x89755d),rock=col(0x756d60)
   space.banks??=[]
   for(const {sections,tile} of space.slopes){

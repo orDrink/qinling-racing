@@ -35,9 +35,32 @@ try{
    await p.screenshot({path:'.build/selection-'+label+'.jpg',quality:94})
  }
  await p.setViewportSize({width:844,height:390})
- await p.click('#inward');await p.click('#confirmStage')
- await p.waitForSelector('#hud')
+ // Watch from the click handler so even a cached restart must paint before
+ // the countdown. Avoid time thresholds on slower machines.
+ async function launch(id){
+   const frames=await p.evaluate(async id=>{
+     const get=s=>document.querySelector(s)
+     get(id).click()
+     const values=[]
+     while(!get('#load').hidden){
+       if(!get('#reload').hidden)throw Error(get('#loadStep').textContent)
+       if(!get('#home').inert||!get('#hud').inert)throw Error('Controls active under loading screen')
+       values.push(parseInt(get('#loadValue').textContent))
+       await new Promise(requestAnimationFrame)
+     }
+     return values
+   },id)
+   assert.equal(frames[0],2)
+   assert.equal(frames.at(-1),100)
+   assert(frames.length>=3&&frames.every((v,i)=>!i||v>=frames[i-1]))
+   assert(await p.isVisible('#hud'))
+   assert.equal(await p.textContent('#message'),'3')
+   assert.equal(await p.textContent('#elapsed'),'00:00.000')
+ }
+ await p.click('#inward');await launch('#confirmStage')
  assert.match(await p.textContent('#distance'),/6.29/)
+ await p.keyboard.press('Escape');await launch('#again')
+ await p.keyboard.press('Escape');await p.click('#quit');await launch('#start')
  await p.keyboard.press('Escape');await p.click('#quit');await p.click('#route')
  assert.equal(await p.inputValue('#leg'),'1')
  assert.equal(await p.inputValue('#localSeason'),'1')

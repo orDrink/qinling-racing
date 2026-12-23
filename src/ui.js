@@ -187,29 +187,36 @@ for(let i=9;i<n-9;i++){
   }
 }
 }
+const hudElements=new Map()
+function label(selector,value){
+  let el=hudElements.get(selector)
+  if(!el){el=$(selector);hudElements.set(selector,el)}
+  if(el.textContent!==String(value))el.textContent=value
+}
+let lastMapCar,lastMapTime=-1,lastMapStation
 export function hud(a,time){
   const progress=clamp(a.progress/a.stage.len,0,1)
-  $('#elapsed').textContent=format(time)
+  label('#elapsed',format(time))
   $('#progress i').style.transform='scaleX('+progress+')'
   const sector=Math.min(4,Math.floor(progress*4)+1)
   const toGate=Math.ceil(a.stage.len*(sector/4-progress))
-  $('#sector').textContent='区间 '+sector+' / 4　距'+(sector===4?'终点':'计时点')+' '+(toGate>=1000?(toGate/1000).toFixed(2)+' km':toGate+' m')
+  label('#sector','区间 '+sector+' / 4　距'+(sector===4?'终点':'计时点')+' '+(toGate>=1000?(toGate/1000).toFixed(2)+' km':toGate+' m'))
   const gap=$('#delta')
   gap.hidden=!a.reference||time<.5||a.progress<=0
   if(!gap.hidden){
     const diff=time-a.reference(a.progress)
     gap.className=diff<=0?'green':'red'
-    gap.textContent=(diff<=0?'领先 ':'落后 ')+Math.abs(diff).toFixed(2)+' s'
+    label('#delta',(diff<=0?'领先 ':'落后 ')+Math.abs(diff).toFixed(2)+' s')
   }
-  $('#distance').textContent=(progress*a.stage.len/1000).toFixed(2)+' / '+km(a.stage)+' KM'
-  $('#speed').textContent=Math.round(3.6*a.speed)
-  $('#gear').textContent=a.gear<0?'R':a.model.ev?'D':a.gear
+  label('#distance',(progress*a.stage.len/1000).toFixed(2)+' / '+km(a.stage)+' KM')
+  label('#speed',Math.round(3.6*a.speed))
+  label('#gear',a.gear<0?'R':a.model.ev?'D':a.gear)
   $('#drift').hidden=a.slide<.42
   $('#rev').style.strokeDasharray=(a.rpm/80)+' 100'
   $('#rev').style.stroke=a.rpm>6600?'#ff5532':'#ffcb28'
-  $('#height').textContent=Math.round(800+a.road.y)
+  label('#height',Math.round(800+a.road.y))
   const slope=Math.round(a.stage.dir*a.road.grade*100)
-  $('#grade').textContent=(slope>=0?'+':'')+slope+'%'
+  label('#grade',(slope>=0?'+':'')+slope+'%')
   const d=a.stage.dir
   let next=null,dist=Math.min(205,a.stage.len-a.progress)
   for(let bend of bends){
@@ -222,8 +229,8 @@ export function hud(a,time){
   if(!advice.hidden){
     const hint=guideHint(a)
     advice.className=['blue','green','red'][hint.action]
-    $('#advice span').textContent=['加速','保持','减速'][hint.action]
-    $('#advice b').textContent=Math.round(hint.speed*3.6)
+    label('#advice span',['加速','保持','减速'][hint.action])
+    label('#advice b',Math.round(hint.speed*3.6))
   }
   const approach=(fork-a.m)*d,turn=onHuangsha()&&approach>0&&approach<100
   $('#cue').hidden=!next&&!wrong&&!turn
@@ -238,5 +245,9 @@ export function hud(a,time){
     $('#arrow').textContent=sharp?(positive?'↷':'↶'):(positive?'↱':'↰')
     $('#turn').textContent=(positive?'右':'左')+(sharp?'发卡弯':Math.abs(next.angle)>.9?'急弯':'弯')+'  '+Math.round(dist)+' m'
   }
-  minimap(a,next)
+  // The canvas upload is independent of the clock and driving controls.
+  if(lastMapCar!==a||time-lastMapTime>=1/30||time<lastMapTime||Math.abs(a.m-lastMapStation)>3){
+    minimap(a,next)
+    lastMapCar=a;lastMapTime=time;lastMapStation=a.m
+  }
 }

@@ -9,8 +9,7 @@ export function register(key,part,config){
   return map.buffers[part]={}
 }
 
-export function unpack(bytes,sizes){
-  const raw=unzlibSync(bytes)
+function restore(raw,sizes){
   if(raw.length!==sizes[0]+sizes[1]+sizes[2])throw Error('Invalid terrain length')
   let j=0
   return sizes.map((size,index)=>{
@@ -28,9 +27,17 @@ let generation=0
 export function loadMap(key){
   const map=maps.get(key),ticket=++generation
   if(!map||resident===map)return
-  function install(bytes){
+  async function install(bytes){
     if(ticket!==generation)return
-    const parts=unpack(bytes,map.sizes)
+    // Native inflate can run without blocking the main thread. Older
+    // WebViews retain the bundled offline decoder.
+    let raw
+    if(typeof DecompressionStream==='function'&&Blob.prototype.stream){
+      const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))
+      raw=new Uint8Array(await new Response(stream).arrayBuffer())
+    }else raw=unzlibSync(bytes)
+    if(ticket!==generation)return
+    const parts=restore(raw,map.sizes)
     if(resident)for(const b of Object.values(resident.buffers))b.buffer=null
     for(const [i,name] of ['land','tri','trees'].entries()){
       const {buffer,byteLength}=parts[i]
@@ -39,10 +46,10 @@ export function loadMap(key){
     resident=map
   }
   if(map.source){
+    if(Uint8Array.fromBase64)return install(Uint8Array.fromBase64(map.source))
     const s=atob(map.source),bytes=new Uint8Array(s.length)
     for(let i=0;i<s.length;i++)bytes[i]=s.charCodeAt(i)
-    install(bytes)
-    return
+    return install(bytes)
   }
   // Android serves the selected local file via the WebView asset interceptor.
   return fetch('./'+key+'.qmap').then(r=>{

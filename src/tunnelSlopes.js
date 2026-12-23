@@ -9,7 +9,7 @@ const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)}
 // Bridge the open terrain cut with a continuous hillside above each vault.
 // Cross sections reach into the existing ground on both sides. The uphill
 // and valley sides can have very different elevations, especially at Nanqin.
-export function tunnelSlopes(scene,space,g,ground,season,dir){
+export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
   const twin=current.key==='ring'
   const bores=tunnels(current)
   if(!bores.length)return
@@ -38,7 +38,7 @@ export function tunnelSlopes(scene,space,g,ground,season,dir){
     }
     hills.push(rows)
   }
-  sampleTerrain(g,[{sections}])
+  sampleTerrain(groundAt,[{sections}])
   space.canopy??=[]
   for(const rows of hills){
     // Filter the two flanks along the road so one steep DEM triangle cannot

@@ -1,5 +1,6 @@
 import {selector,weatherOf} from './selector.js'
 import {loadMap} from './maps.js'
+import {loadingScreen,paint,loadError} from './loading.js'
 import {conditions,skies,times} from './weather.js'
 import {encode,decode,sample,referenceClock} from './ghost.js'
 import {stages,peak,at,clamp,activate,wrap as yawDelta} from './track.js'
@@ -74,15 +75,6 @@ function recordKey(){
 let loading
 function choose(s,local=true){
   if(local)Object.assign(options,options.byStage[s.group]??baseWeather)
-  const pending=loading=loadMap(s.course.key)
-  if(view||pending)$('#load').hidden=!pending
-  if(pending)pending.then(()=>{
-    if(loading!==pending)return
-    loading=null;dirty=true;prev=performance.now()
-    if(view)$('#load').hidden=true
-  },()=>{
-    if(loading===pending)$('#load span').textContent='本地赛道读取失败，请重新打开游戏。'
-  })
   stage=s;options.stage=s.id;showTime=0
   activate(s.course)
   const sceneAt=s.course.photo
@@ -103,7 +95,7 @@ function open(id=''){
   dialog.scrollTop=0
   for(const p of document.querySelectorAll('article>div'))p.hidden=p.id!==id
   $('#close').hidden=id==='results'
-  $('#home').inert=!!id;$('#hud').inert=!!id
+  $('#home').inert=$('#hud').inert=!!id||!!loading
   document.activeElement?.blur()
 }
 function close(){
@@ -126,14 +118,11 @@ function home(){
   $('#home').hidden=false;$('#hud').hidden=true
   open();best()
 }
-function start(){
-  clearFlag()
-  if(options.sound)audio.start()
-  mode='count';open()
-  $('#home').hidden=true;$('#hud').hidden=false
-  best()
+let lastStage,lastPlan
+function setupRace(){
   car=new Car(stage,stage.from,0,options)
-  car.guide=plan(stage,car.model,car.weather.traction)
+  car.guide=plan(stage,car.model,car.weather.traction,lastStage===stage?lastPlan:null)
+  lastStage=stage;lastPlan=car.guide
   car.frames=[]
   if(!rooms.active){
     car.ghost=decode(record?.ghost)
@@ -142,11 +131,68 @@ function start(){
   }
   elapsed=0;acc=0;maximum=0;penalty=0;splits=[];notice=0
   $('#split').textContent=''
-  countdown=rooms.active?4:3;keys={};announce(countdown,true)
+}
+function countIn(){
+  mode='count';open()
+  $('#home').hidden=true;$('#hud').hidden=false
+  countdown=rooms.active?Math.max(dt,-rooms.phase()):3
+  announce(Math.ceil(countdown),true)
   if(options.sound)audio.beep(600)
   hud(car,0)
   prev=performance.now()
 }
+// All entry points use the same paint barrier. No simulation time elapses
+// during map decoding, geometry construction or the first GPU upload.
+async function present(s,race=false,local=false){
+  const job=loading={race}
+  const progress=loadingScreen(s)
+  keys={}
+  if(race){
+    clearFlag()
+    open()
+  }
+  $('#home').inert=$('#hud').inert=$('#backdrop').inert=true
+  try{
+    await paint()
+    if(loading!==job)return
+    if(race&&options.sound)audio.start()
+    const pending=loadMap(s.course.key)
+    if(pending)await pending
+    if(loading!==job)return
+    if(local||stage!==s||!poster)choose(s,local)
+    else {poster.weather=conditions(options);best()}
+    progress(9)
+    view??=createView($('#screen'),options)
+    if(race)setupRace()
+    const menu=!race&&mode!=='pause'
+    const a=menu?poster:car
+    let last=performance.now()
+    for(const pct of view.prepare(a)){
+      if(performance.now()-last<14)continue
+      progress(pct)
+      await paint()
+      if(loading!==job)return
+      last=performance.now()
+    }
+    progress(94)
+    await paint()
+    if(loading!==job)return
+    await view.draw(a,0,menu,rooms.opponents,showAngle,true)
+    if(loading!==job)return
+    progress(100)
+    await paint()
+    if(loading!==job)return
+    loading=null;dirty=false;acc=0;ticker=0;prev=performance.now()
+    $('#backdrop').inert=false
+    $('#home').inert=$('#hud').inert=!!panel
+    if(race)countIn()
+    $('#load').hidden=true
+    if(document.hidden)pause()
+  }catch(error){
+    if(loading===job)loadError(error)
+  }
+}
+function start(){if(!loading)return present(stage,true)}
 function pause(){
   if(mode!=='race'&&mode!=='count')return
   $('#pausedTitle').textContent=rooms.active?'联机中 · 计时继续':'比赛暂停'
@@ -292,21 +338,13 @@ function bind(){
   }
   showroom.ondblclick=e=>{if(e.target===showroom){showAngle=0;dirty=true}}
   picker=selector(options,(s,race)=>{
-    if(!race){choose(s);open();return}
-    if(options.sound)audio.start()
-    // Paint one loading frame before synchronous terrain decompression.
-    $('#load span').textContent='正在准备 '+s.course.name+' · '+s.name
-    $('#load').hidden=false
+    if(loading)return
     open()
-    $('#home').inert=true
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      choose(s);start()
-      $('#load span').textContent='正在加载赛道…'
-    }))
+    present(s,race,true)
   })
-  rooms=createRooms({$,open,storage,options,choose:s=>choose(s,false),start,home})
+  rooms=createRooms({$,open,storage,options,choose:s=>present(s),start,home})
   initUpdates({$,open,storage})
-  listen(e=>{if(e.type==='back'){if(panel)close();else if(roll)showResult();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
+  listen(e=>{if(!loading&&e.type==='back'){if(panel)close();else if(roll)showResult();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
   for(const [id,f] of Object.entries(actions))$('#'+id).onclick=f
   for(const o of document.querySelectorAll('.sound'))o.onclick=toggleSound
   const full=$('.full')
@@ -336,8 +374,12 @@ function bind(){
   $('#backdrop').onclick=e=>{if(e.target===$('#backdrop')&&panel!=='results')close()}
   const controls={KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Space:'hand'}
   window.addEventListener('keydown',e=>{
-    if(!view||loading||e.ctrlKey||e.altKey||e.metaKey)return
+    if(!view||e.ctrlKey||e.altKey||e.metaKey)return
     const k=e.code
+    if(loading){
+      if(loading.race&&controls[k]){e.preventDefault();keys[controls[k]]=true}
+      return
+    }
     if(roll&&['Escape','Space','Enter'].includes(k)){e.preventDefault();if(!e.repeat)showResult();return}
     if(k==='Escape'&&!e.repeat){if(panel)close();else pause();return}
     if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
@@ -373,6 +415,10 @@ function bind(){
 let prev=performance.now()
 function frame(now){
   if(loading){requestAnimationFrame(frame);return}
+  if(dirty&&(mode==='home'||mode==='pause')&&!view.ready(stage)){
+    present(stage)
+    requestAnimationFrame(frame);return
+  }
   const delta=Math.min(.25,Math.max(0,(now-prev)/1000))
   prev=now
   const active=mode==='count'||mode==='race'
@@ -400,13 +446,12 @@ function frame(now){
 }
 async function init(){
   try{
-    initUI();bind();choose(stages[options.stage]||stages[0])
-    if(loading)await loading
-    view=createView($('#screen'),options)
-    view.draw(poster,0,true)
-    $('#load').hidden=true;home();requestAnimationFrame(frame)
+    initUI();bind()
+    await present(stages[options.stage]||stages[0],false,true)
+    if(loading)return
+    home();requestAnimationFrame(frame)
   }catch(e){
-    console.error(e);$('#load span').textContent='无法启动 3D 场景。请在 Edge 或 Chrome 中开启硬件加速后重新打开。'
+    loadError(e)
   }
 }
 requestAnimationFrame(()=>requestAnimationFrame(init))

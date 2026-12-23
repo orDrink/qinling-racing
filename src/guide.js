@@ -77,30 +77,40 @@ export function makeGuide(scene){
   m.frustumCulled=false;m.renderOrder=2;scene.add(m)
   const ribbon=new T.BufferGeometry()
   const edge=new T.BufferAttribute(new Float32Array(count*36),3)
-  const shade=new T.BufferAttribute(new Float32Array(count*36),3)
-  ribbon.setAttribute('position',edge);ribbon.setAttribute('color',shade)
+  // Each arrow and the band beneath it occupy the same 12 colour slots.
+  for(const attr of [pos,edge,tint])attr.setUsage(T.DynamicDrawUsage)
+  ribbon.setAttribute('position',edge);ribbon.setAttribute('color',tint)
   const band=new T.Mesh(ribbon,new T.MeshBasicMaterial({vertexColors:true,opacity:.24,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
   band.frustumCulled=false;band.renderOrder=1;scene.add(band)
   const palette=[0x088fff,0x42edac,0xff3121].map(v=>new T.Color(v))
+  const actions=new Int8Array(count).fill(-1),color=new T.Color()
+  let previous,station
   return (a,visible)=>{
     band.visible=m.visible=visible
     if(!visible)return
     const {stage,guide}=a,d=stage.dir,points=stage.course.points
     let index=0,ptr=0
     const first=Math.round(a.m/4)*2
+    const moved=previous!==guide.line||station!==first
+    previous=guide.line;station=first
+    let lo=count,hi=0
     for(let j=0;j<count;j++){
       const i=first+j*2*d
       if((i+d-stage.to/2)*d>0||i<2||i>=points.length-2)break
+      const delta=a.speed-guide.speed[i],action=delta>1.3?2:delta< -1.9?0:1
+      if(actions[j]!==action){
+        actions[j]=action;lo=Math.min(lo,j);hi=j+1
+        color.copy(palette[action]).multiplyScalar(1-j*.014)
+        for(let p=j*36;p<(j+1)*36;p+=3)color.toArray(colors,p)
+      }
+      if(!moved)continue
       const q=points[i],t=guide.line[i]
-      const delta=a.speed-guide.speed[i],color=palette[delta>1.3?2:delta< -1.9?0:1].clone().multiplyScalar(1-j*.014)
       for(let k=0;k<2;k++){
         const l=i+d*k,r=l+d
         if(!points[r]||(r-stage.to/2)*d>0)break
         const P=(v,s)=>offset(points[v],guide.line[v]+s*.21,.043)
         const a0=P(l,-1),a1=P(l,1),b0=P(r,-1),b1=P(r,1)
-        for(const pt of [a0,a1,b1,a0,b1,b0]){
-          edge.setXYZ(ptr,...pt);shade.setXYZ(ptr++,color.r,color.g,color.b)
-        }
+        for(const pt of [a0,a1,b1,a0,b1,b0])edge.setXYZ(ptr++,...pt)
       }
       const ahead=points[i+d],width=.44,base=offset(q,t,.055)
       const top=offset(ahead,guide.line[i+d],.055)
@@ -109,11 +119,16 @@ export function makeGuide(scene){
         const v=(f,r)=>[0,1,2].map(k=>base[k]+f*(top[k]-base[k])+r*(wing[k]-base[k]))
         const A=v(.04,1),B=v(.27,1),C=v(.75,0),D=v(.5,0)
         for(const xyz of [A,B,C,A,C,D]){
-          buffer.set(xyz,index);color.toArray(colors,index);index+=3
+          buffer.set(xyz,index);index+=3
         }
       }
     }
-    ribbon.setDrawRange(0,ptr);edge.needsUpdate=shade.needsUpdate=true
-    geo.setDrawRange(0,index/3);pos.needsUpdate=tint.needsUpdate=true
+    if(hi>lo){
+      tint.clearUpdateRanges();tint.addUpdateRange(lo*36,(hi-lo)*36);tint.needsUpdate=true
+    }
+    if(moved){
+      ribbon.setDrawRange(0,ptr);edge.needsUpdate=true
+      geo.setDrawRange(0,index/3);pos.needsUpdate=true
+    }
   }
 }

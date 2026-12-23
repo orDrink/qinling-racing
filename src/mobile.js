@@ -37,12 +37,26 @@ export function visibleRelief(geometry,size=128){
       if(c.visible!==inside){c.visible=inside;changed=true}
     }
     if(!changed)return
-    let n=0
-    for(const c of list)if(c.visible){
-      src.set(c.ids,n);n+=c.ids.length
+    // Keep the packed order stable. A turn often changes just the far
+    // edge of the view, leaving most of the index in place.
+    let n=0,lo=src.length,hi=0
+    for(const c of list){
+      if(!c.visible){c.offset=-1;continue}
+      if(c.offset!==n){
+        c.offset=n
+        src.set(c.ids,n)
+        lo=Math.min(lo,n);hi=n+c.ids.length
+      }
+      n+=c.ids.length
     }
     geometry.setDrawRange(0,n)
-    if(n){index.clearUpdateRanges();index.addUpdateRange(0,n);index.needsUpdate=true}
+    if(hi>lo){
+      // A culled mesh may still have an upload pending from a previous frame.
+      for(const r of index.updateRanges){
+        lo=Math.min(lo,r.start);hi=Math.max(hi,r.start+r.count)
+      }
+      index.clearUpdateRanges();index.addUpdateRange(lo,hi-lo);index.needsUpdate=true
+    }
   }
 }
 

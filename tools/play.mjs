@@ -12,6 +12,7 @@ try{
  page.on('console',m=>{if(m.type()==='error'){errors.push(m.text().slice(0,300));console.log(m.text().slice(0,300))}})
  await page.goto(pathToFileURL('index.html').href)
  const shot=name=>page.screenshot({path:'tools/'+name+'.jpg',quality:93})
+ const saveStage=async()=>{await page.click('#saveStage');await page.waitForSelector('#load',{state:'hidden'})}
  await page.waitForSelector('#home',{timeout:18000})
  await page.evaluate(()=>document.fonts.ready)
  await shot('menu')
@@ -71,32 +72,32 @@ try{
  await shot('highlands')
  await page.click('#inward')
  await page.click('#routes button:nth-child(17)')
- await page.click('#saveStage')
+ await saveStage()
  assert.equal(await page.innerText('#km'),'5.31')
  assert.match(await page.innerText('#routeText'),/显神寨广场 →/)
  await page.click('#route')
  await page.click('#outward')
  await page.click('#routes button:nth-child(14)')
- await page.click('#saveStage')
+ await saveStage()
  assert.equal(await page.innerText('#km'),'18.71')
  await page.click('#route')
  await page.click('#routes button:nth-child(2)')
  assert.equal(await page.inputValue('#localHour'),'2')
  assert.equal(await page.inputValue('#localSeason'),'0')
  await page.click('#routes button:nth-child(6)')
- await page.click('#saveStage')
+ await saveStage()
  assert.equal(await page.innerText('#routeText'),'黄沙岭岔口 → 松朵峰电视塔')
  assert.equal(await page.innerText('#km'),'3.99')
  await page.click('#route')
  await page.click('#routes button:nth-child(9)')
- await page.click('#saveStage')
+ await saveStage()
  assert.equal(await page.innerText('#km'),'9.46')
  await page.click('#reverse')
  assert.equal(await page.innerText('#routeText'),'松朵峰电视塔 → 黄沙桥')
  await page.click('#reverse')
  await page.click('#route')
  await page.click('#routes button:nth-child(5)')
- await page.click('#saveStage')
+ await saveStage()
  assert.equal(await page.innerText('#routeText'),'水库坝底 → 黄沙岭底')
  assert.equal(await page.innerText('#km'),'7.34')
  await shot('xiane-menu')
@@ -108,14 +109,14 @@ try{
  await page.click('#route')
  await page.click('#outward')
  await page.click('#routes button:nth-child(4)')
- await page.click('#saveStage')
+ await saveStage()
  await shot('ring')
  await page.click('#season')
  await page.click('#seasons button:nth-child(4)')
  await page.click('#route')
  await page.click('#routes button:nth-child(3)')
  await page.selectOption('#localSeason','3')
- await page.click('#saveStage')
+ await saveStage()
  await shot('snow')
  await page.click('#start')
  await page.keyboard.down('ArrowUp')
@@ -150,7 +151,7 @@ try{
  await page.click('#seasons button:nth-child(3)')
  await page.click('#route')
  await page.click('#routes button:nth-child(1)')
- await page.click('#saveStage')
+ await saveStage()
  await page.setViewportSize({width:390,height:844})
  await page.waitForTimeout(400)
  await shot('mobile')
@@ -162,20 +163,20 @@ try{
  const script=fs.readFileSync('src/main.js','utf8')+`
  import {wrap} from './track.js'
  window.sampleCoast=()=>{
-   choose(stages[0]);start()
+   choose(stages[0]);setupRace();countIn()
    car.reset(10715,0);car.u=23;car.rpm=4950
    announce('');hud(car,518);view.draw(car,.016,false)
    mode='pause';dirty=false
  }
  window.sampleXiane=(id,m,season)=>{
    options.season=season
-   choose(stages[id]);start()
+   choose(stages[id]);setupRace();countIn()
    car.reset(m,0);car.u=16.4;car.rpm=4050
    announce('');hud(car,car.progress/18);view.draw(car,.016,false)
    mode='pause';dirty=false
  }
  window.driveToFinish=(id=0)=>{
-   choose(stages[id]);start()
+   choose(stages[id]);setupRace();countIn()
    const a=car,s=stage
    for(let i=0;mode!=='results'&&i<180000;i++){
      ${driver}

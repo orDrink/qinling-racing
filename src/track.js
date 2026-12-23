@@ -36,20 +36,21 @@ for(let i=0;i<n;i++){
     grade:(a[c+2]-a[b+2])*3/(c-b),yaw,s:Math.sin(yaw),c:Math.cos(yaw)})
 }
 // Smooth the surveyed polyline in metres, retaining fixed timing stations.
+const old=new Float64Array(n*2),weights=[20,15,6,1]
 for(let pass=0;pass<2;pass++){
-  const old=points.map(p=>[p.x,p.z])
+  for(let j=0;j<n;j++){old[j*2]=points[j].x;old[j*2+1]=points[j].z}
   for(let i=3;i<n-3;i++){
     let x=0,z=0
     for(let j=-3;j<=3;j++){
-      const w=[20,15,6,1][Math.abs(j)]/64
-      x+=w*old[i+j][0];z+=w*old[i+j][1]
+      const w=weights[Math.abs(j)]/64
+      x+=w*old[(i+j)*2];z+=w*old[(i+j)*2+1]
     }
-    Object.assign(points[i],{x,z})
+    points[i].x=x;points[i].z=z
   }
 }
 for(let i=1;i<n-1;i++){
   const a=points[i-1],b=points[i+1],yaw=Math.atan2(b.x-a.x,a.z-b.z)
-  Object.assign(points[i],{yaw,c:Math.cos(yaw),s:Math.sin(yaw)})
+  points[i].yaw=yaw;points[i].c=Math.cos(yaw);points[i].s=Math.sin(yaw)
 }
 for(let i=1;i<n-1;i++)points[i].bend=wrap(points[i+1].yaw-points[i-1].yaw)/4
 const peak=points.reduce((best,p,i)=>p.y>points[best].y?i:best,0)*2

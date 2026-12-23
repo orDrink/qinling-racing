@@ -2,7 +2,7 @@ import {ghostView} from './ghost.js'
 import * as T from 'three'
 import {widthAt,at,locate,clamp,wrap,mix,offset} from './track.js'
 import {makeCar,canvasMap} from './car.js'
-import {world,rnd} from './world.js'
+import {worldSteps,rnd} from './world.js'
 import {makeGuide} from './guide.js'
 import {opponents} from './rivals.js'
 
@@ -38,10 +38,11 @@ function particles(scene){
     scene.add(o);o.visible=false;o.life=0;return o
   })
   const marks=new T.BufferGeometry(),v=new Float32Array(6*3*2*390)
-  marks.setAttribute('position',new T.BufferAttribute(v,3))
+  const tracks=new T.BufferAttribute(v,3).setUsage(T.DynamicDrawUsage)
+  marks.setAttribute('position',tracks)
   const lines=new T.Mesh(marks,new T.MeshBasicMaterial({color:0x231c19,transparent:true,opacity:.38,side:T.DoubleSide,depthWrite:false}))
   lines.frustumCulled=false;scene.add(lines)
-  let k=0,j=0,last=null
+  let k=0,j=0,last=null,lastTrack=false
   return (a,car,dt,running)=>{
     for(const o of smoke){
       o.life-=dt;o.visible=o.life>0&&running
@@ -51,7 +52,7 @@ function particles(scene){
     }
     if(!running||a.slide<.34){
       last=null
-      if(!running&&k){v.fill(0);marks.attributes.position.needsUpdate=true;k=0}
+      if(!running&&lastTrack){v.fill(0);tracks.clearUpdateRanges();tracks.needsUpdate=true;k=0;lastTrack=false}
       return
     }
     let next=[]
@@ -65,11 +66,14 @@ function particles(scene){
       }
     }
     if(last&&Math.abs(last[0][0]-next[0][0])+Math.abs(last[0][2]-next[0][2])<4){
+      // Each pair of tyre marks occupies 36 consecutive floats, including
+      // the last pair before the circular buffer wraps back to the start.
+      tracks.clearUpdateRanges();tracks.addUpdateRange(k,36)
       for(const i of [0,2]){
         v.set([...last[i],...last[i+1],...next[i+1],...last[i],...next[i+1],...next[i]],k)
         k=(k+18)%v.length
       }
-      marks.attributes.position.needsUpdate=true
+      tracks.needsUpdate=true;lastTrack=true
     }
     last=next
   }
@@ -81,6 +85,9 @@ export function createView(canvas,settings){
   gl.shadowMap.type=T.PCFSoftShadowMap
   const cam=new T.PerspectiveCamera(45,1,.09,8300)
   let ghost,scene,drawWorld,car,finish,fx,guide,layout,vehicle,drawPeers
+  const retired=new Set()
+  const parallel=gl.extensions.has('KHR_parallel_shader_compile')
+  let cold=true
   function release(group){
     const gone=new Set()
     function dispose(o){if(o&&!gone.has(o)){gone.add(o);o.dispose()}}
@@ -88,21 +95,32 @@ export function createView(canvas,settings){
       if(o.isInstancedMesh)dispose(o)
       if(o.isLight)o.shadow?.dispose()
       if(!o.isSprite)dispose(o.geometry)
-      if(o.material){dispose(o.material.map);dispose(o.material)}
+      if(o.material){
+        dispose(o.material.map)
+        // Retain program references only until the replacement materials
+        // have acquired their shaders. Geometry and maps go immediately.
+        if(group===scene)retired.add(o.material)
+        else dispose(o.material)
+      }
     })
     group.removeFromParent()
   }
-  function refresh(a){
-    const course=a.stage.course,key=course.key+settings.season+":"+settings.quality+":"+(course.key==='ring'?a.stage.dir:0)
+  function keyFor({course,dir}){
+    return course.key+settings.season+":"+settings.quality+":"+(course.key==='ring'?dir:0)
+  }
+  function* prepare(a){
+    const course=a.stage.course,key=keyFor(a.stage)
     if(layout!==key){
+      layout=null
       if(scene)release(scene)
+      cold=true
       scene=new T.Scene()
       ghost=ghostView(scene,release)
       drawPeers=opponents(scene,settings,release)
-      drawWorld=world(scene,settings,a.stage)
+      drawWorld=yield* worldSteps(scene,settings,a.stage,a)
       finish=finishLine(scene,course.halfWidth);guide=makeGuide(scene);fx=particles(scene)
       layout=key;car=null
-    }
+    }else yield* drawWorld.prepare(a)
     if(!car||vehicle!==settings.model){
       if(car)release(car.root)
       vehicle=settings.model;car=makeCar(vehicle,settings.season);scene.add(car.root)
@@ -117,9 +135,13 @@ export function createView(canvas,settings){
     cam.updateProjectionMatrix()
   }
   resize();window.addEventListener('resize',resize)
-  return {resize,stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0){
+  const ready=stage=>layout===keyFor(stage)
+  return {resize,prepare,ready,stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
     gl.info.reset()
-    refresh(a)
+    if(!ready(a.stage)||vehicle!==settings.model){
+      const work=prepare(a)
+      while(!work.next().done){}
+    }
     car.paint.color.set(settings.paints?.[vehicle]??a.model.paint)
     ghost(a,!menu&&settings.ghost)
     drawPeers(a,peers,dt)
@@ -187,7 +209,23 @@ export function createView(canvas,settings){
     cam.updateProjectionMatrix()
     fx(a,root,dt,!menu)
     drawWorld(a,cam,clock,settings.quality,gl)
-    gl.render(scene,cam)
     old=a
+    // At this point the active lights, forest instances and guide are known.
+    // Keep the loading overlay live while the driver compiles new programs.
+    if(warm&&cold&&parallel){
+      const target=scene
+      return gl.compileAsync(target,cam).then(()=>{
+        if(scene===target)render()
+      })
+    }
+    render()
   }}
+  function render(){
+    gl.render(scene,cam)
+    cold=false
+    if(retired.size){
+      for(const material of retired)material.dispose()
+      retired.clear()
+    }
+  }
 }

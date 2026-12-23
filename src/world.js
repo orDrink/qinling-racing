@@ -105,7 +105,7 @@ export function atmosphere(scene){
 }
 
 const patch=(x,z)=>Math.sin(x*.017+z*.009)+Math.sin(z*.031+x*.021)+Math.sin(x*.046-z*.025)*.58+Math.sin(z*.121+x*.083)*.35
-function terrain(scene,grade,space,lite){
+function* terrain(scene,grade,space,lite){
   const [land,tri]=current.terrain??fields[current.key]
   const palette=plants[season].slice(2).map(col)
   const a=new Int16Array(land.buffer,land.byteOffset,land.length/2)
@@ -114,6 +114,7 @@ function terrain(scene,grade,space,lite){
   const earth=col(0x41533e),snow=col(0xe4edf4),sand=col(0x947960),grass=col([0x7a8836,0x586436,0x907443,0xd9e2e9][season])
   const scratch=new T.Color(),shape=relief(space.region)
   for(let i=0;i<a.length;i+=4){
+    if(i%32768===0)yield 19+Math.floor(14*i/a.length)
     const x=a[i]*.25,z=a[i+1]*.25,d=a[i+3]*.1,h=a[i+2]*.05
     const y=grade(x,z,shape?shape(x,z,h,d):h)
     const j=i/4*3
@@ -137,6 +138,7 @@ function terrain(scene,grade,space,lite){
   const idx=new U(tri.buffer,tri.byteOffset,tri.byteLength/U.BYTES_PER_ELEMENT)
   g.setIndex(new T.BufferAttribute(idx,1));g.computeVertexNormals()
   g.setAttribute('uv',attr(uv,2))
+  yield 34
   lithology(g,a,space.region,season,space)
   const ground=vc()
   let state=1781
@@ -171,8 +173,12 @@ function terrain(scene,grade,space,lite){
         diffuseColor.rgb*=mix(1.,shade,steepness);
       }`)
   }
-  fitSlopes(scene,space,g,season,lite,ground)
-  tunnelSlopes(scene,space,g,ground,season,driving)
+  yield 37
+  const groundAt=groundSampler(g)
+  space.groundAt=groundAt
+  yield 39
+  fitSlopes(scene,space,groundAt,season,lite,ground)
+  tunnelSlopes(scene,space,groundAt,ground,season,driving)
   const mesh=new T.Mesh(g,ground);mesh.name="terrain";mesh.receiveShadow=true;scene.add(mesh)
   if(current.key==='nan')return lakeSurface(scene,g,season,attr)
   if(current.key==='lake'||xiane){
@@ -307,12 +313,20 @@ function roads(scene,space,groundAt){
   masonry.map.wrapS=masonry.map.wrapT=T.RepeatWrapping
   // Leaf litter is batched with the nearby road, keeping draw distance bounded.
   const leaves=[[0xffe3df,0xf0bfc8,0xfbf0eb],[0x7c9a26,0x678325],[0xc97f21,0xf3a51e,0x9c5620,0x9b3912,0xe66c10,0xa39532],[0xdbe7ee,0xfafeff]][season].map(col)
-  for(let start=0;start<n-1;start+=80){
-    const group=new T.Group();scene.add(group)
-    space.houses?.(tiles.length,group)
-    space.drawSlopes?.(tiles.length,group)
+  // Bulb locations belong to the whole route, independently of which
+  // road sections have been built. The opposite carriageway mirrors them.
+  if(ring||onHuangsha())for(let i=0;i<Math.min(n-1,ring?n:480);i+=16){
+    if(ring&&tunnel(i*2))continue
+    for(const side of [-1,1]){
+      if(ring&&side>0&&space.gates.has(2*i+1))continue
+      const u=side*(ring&&side!==driving?12.8:widthAt(i*2)+.89)
+      tiles.lamps.push(new T.Vector3(...offset(points[i],u-side*1.89,7.29)))
+    }
+  }
+  function* build(start,group){
     const slabs=new Batch(),road=new Batch(),marks=new Batch(),rail=new Batch(),signs=new Batch(),wallFace=new Batch()
     for(let i=start;i<Math.min(start+80,n-1);i++){
+      if(i>start&&(i-start)%16===0)yield
       let p=points[i],q=points[i+1]
       const hw=widthAt(2*i),inset=3.6-hw,dw=widthAt(2*i+2)-hw
       // Linear interpolation misses the Hermite midpoint by a quarter of
@@ -413,7 +427,6 @@ function roads(scene,space,groundAt){
           cube(rail,p,u-side*.87,7.52,1.86,.09,.084,steel)
           const V=(a,h)=>offset(p,u-side*a,h)
           rail.quad(V(0,6.76),V(1.23,7.51),V(1.23,7.6),V(0,6.85),steel)
-          tiles.lamps.push(new T.Vector3(...offset(p,u-side*1.89,7.29)))
           cube(rail,p,u-side*1.89,7.42,.96,.15,.37,steel)
           cube(rail,p,u-side*1.89,7.375,.85,.051,.29,white)
         }
@@ -521,12 +534,14 @@ function roads(scene,space,groundAt){
     if(onHuangsha()&&start*2<=fork-8&&(start+80)*2>=fork+24)mainRoadPaint(road,space.apron,marks,white,yellow)
     if(wallFace.pos.length)wallFace.draw(group,masonry,true)
     if(slabs.pos.length)slabs.draw(group,cement)
+    yield
     const pavement=road.draw(group,asphalt)
     if(bores.length&&pavement){
       const g=pavement.geometry
       g.setAttribute('exposure',new T.BufferAttribute(exposure(g.attributes.uv,bores),1,true))
     }
     rail.draw(group,plain,true)
+    yield
     if(signs.pos.length)signs.draw(group,chevrons,true)
     // Emit and release one tile at a time, independent of the forest seed.
     const saved=seed;seed=4354+start*7357
@@ -541,7 +556,61 @@ function roads(scene,space,groundAt){
     }
     seed=saved
     marks.draw(group,plain)
-    tiles.push({p:points[Math.min(n-1,start+40)],group})
+  }
+  for(let start=0;start<n-1;start+=80){
+    const group=new T.Group()
+    group.visible=false;scene.add(group)
+    space.houses?.(tiles.length,group)
+    space.drawSlopes?.(tiles.length,group)
+    const junction=onHuangsha()&&start*2<=fork-8&&(start+80)*2>=fork+24
+    const tile={p:points[Math.min(n-1,start+40)],start,group,junction}
+    tiles.push(tile)
+    if(junction)complete(tile)
+  }
+  // Builders capture staging arrays for the entire course. Once attached
+  // to the tile groups only their finished geometry needs to stay resident.
+  space.houses=space.drawSlopes=space.slopes=null
+  // Publish a section only once every mesh in it is ready. One generator
+  // step per frame prepares distant rails and paint ahead of visibility.
+  function advance(tile){
+    if(!tile.work){
+      tile.deck=new T.Group()
+      tile.work=build(tile.start,tile.deck)
+    }
+    if(!tile.work.next().done)return false
+    tile.group.add(tile.deck)
+    tile.box=new T.Box3().setFromObject(tile.group).expandByScalar(12)
+    tile.work=null
+    return true
+  }
+  function complete(tile){
+    while(!tile.box)advance(tile)
+  }
+  const distance=(tile,a)=>(tile.p.x-a.x)**2+(tile.p.z-a.z)**2
+  tiles.prepare=function*(a,range){
+    for(const tile of tiles)if(!tile.box&&(!a||distance(tile,a)<(range+220)**2)){
+      while(!advance(tile))yield 68
+    }
+  }
+  tiles.update=(a,range,view,quality)=>{
+    let next,nearest=(range+340)**2
+    for(const tile of tiles){
+      const d=distance(tile,a)
+      if(d<range*range){
+        // Resets, replays and showroom jumps can skip the look-ahead zone.
+        if(!tile.box)complete(tile)
+        if(view)tile.group.visible=quality&&d<160**2||view.intersectsBox(tile.box)
+      }else{
+        if(view)tile.group.visible=false
+        if(!tile.box&&d<nearest){nearest=d;next=tile}
+        if(tile.deck&&!tile.junction&&d>1450**2){
+          tile.deck.removeFromParent()
+          for(const mesh of tile.deck.children)mesh.geometry.dispose()
+          tile.deck=tile.work=tile.box=null
+        }
+      }
+    }
+    if(next)advance(next)
   }
   if(space.apron)space.apron.draw(scene,asphalt).name='junction pavement'
   tiles.signTex=signTex
@@ -563,7 +632,7 @@ function model(parts){
   let geo=new T.BufferGeometry();geo.setAttribute('position',attr(v,3));geo.setAttribute('color',attr(c,3))
   geo.computeVertexNormals();return geo
 }
-function forest(scene,space,groundAt,lite,inspectRoot){
+function* forest(scene,space,groundAt,lite,inspectRoot){
   const trees=(current.terrain??fields[current.key])[2],winter=season===3
   const data=new Int16Array(trees.buffer,trees.byteOffset,trees.length/2)
   const trunk=[new T.CylinderGeometry(.014,.031,.64,5),0,.18,0,1,1,1,col(0x574437)]
@@ -639,6 +708,7 @@ function forest(scene,space,groundAt,lite,inspectRoot){
     return sections.get(key)
   }
   for(let i=0;i<data.length;i+=4){
+    if(i%16384===0)yield 70+Math.floor(12*i/data.length)
     let x=data[i]*.25,z=data[i+1]*.25,y=data[i+2]*.05,d=data[i+3]*.1
     if(lite&&(d>510||d>80&&i%12===0||d>29&&i%28===0))continue
     if(current.key==='nan'&&z< -4990&&x<2300&&y< -28.4)continue
@@ -667,6 +737,7 @@ function forest(scene,space,groundAt,lite,inspectRoot){
       else if(v>(lite?.67:.18))tile.buckets[3].push([x+.55,y-.04,z-.73,1.31+1.6*v,z,colors[3+Math.floor(v*6)]])
     }
   }
+  yield 82
   for(const [x,y,z,k,h] of space.banks||[]){
     const scale=.52+Math.abs(Math.sin(7*x+z))*.77
     section(x,z).buckets[k].push([x,y-.1,z,h??scale,z, k===4?col(0x817a69):colors[3+Math.floor(scale*3)]])
@@ -926,13 +997,23 @@ function details(scene){
   posts.draw(scene,mat,true)
   return signs
 }
+// Offline geometry checks need the entire road, including every direction
+// and junction. Interactive views build the same geometry around the car.
 export function world(scene,settings={},stage){
+  const work=worldSteps(scene,settings,stage)
+  let step
+  do{step=work.next()}while(!step.done)
+  return step.value
+}
+export function* worldSteps(scene,settings,stage,focus){
   seed=83294;season=settings.season??2;ring=current.key==='ring';xiane=current.key==='xiane';driving=stage.dir
   const {sun,sky}=atmosphere(scene)
   const space=clearings()
   space.region=region()
+  yield 11
   restArea(scene,space)
   villages(scene,season,space)
+  yield 14
   endings(scene,space,driving)
   waterways(scene)
   if(current.streams)valleys(scene,season,space,settings.quality===0)
@@ -944,27 +1025,35 @@ export function world(scene,settings={},stage){
   localSites(scene,space,season)
   const grade=grading(space,driving)
   const lite=settings.quality===0
-  const water=terrain(scene,grade,space,lite)
+  const water=yield* terrain(scene,grade,space,lite)
+  yield 41
   const ground=scene.getObjectByName('terrain').geometry
-  const groundAt=groundSampler(ground)
+  const groundAt=space.groundAt
   warnings(scene,driving)
   landmarks(scene,season,space,driving,water)
   if(xiane)dam(scene,water)
-  const farms=parcelsAlongRoad(scene,space,season,ground,lite)
+  yield 47
+  const farms=yield* parcelsAlongRoad(scene,space,season,ground,lite)
+  yield 64
   const tiles=roads(scene,space,groundAt)
+  const range=lite?390:510
+  yield* tiles.prepare(focus,range)
   sun.castShadow=!lite
   if(lite){tiles.asphalt.map.anisotropy=2;if(tiles.cement)tiles.cement.map.anisotropy=1}
-  const woods=forest(scene,space,groundAt,lite,settings.inspectRoot)
+  const woods=yield* forest(scene,space,groundAt,lite,settings.inspectRoot)
+  space.banks=space.canopy=null
+  yield 85
   // Resolve all terrain anchors before streaming the visible triangle index.
   const streams=[visibleRelief(ground)]
   for(const o of scene.children){
     if(['mapped river','riverbank','shoreline','graded slopes'].includes(o.name)&&o.geometry.index.count>12000)
       streams.push(visibleRelief(o.geometry,96))
   }
+  yield 89
   const signs=details(scene),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
   const roadView=viewWindow(4)
   if(tiles.cement)tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
-  return (car,cam,t,quality,gl)=>{
+  function draw(car,cam,t,quality,gl){
     sky.position.copy(cam.position);sky.material.uniforms.time.value=t
     updateSky(car,t,quality)
     for(const update of streams)update(cam)
@@ -976,12 +1065,8 @@ export function world(scene,settings={},stage){
     tiles.signTex.offset.x=car.stage.dir<0?1:0
     sun.target.position.set(x,y,z);sun.position.set(x-62,y+66,z+32)
     for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<(quality?430:315)**2
-    const view=roadView(cam)
-    if(view)for(const tile of tiles){
-      const d=(tile.p.x-x)**2+(tile.p.z-z)**2
-      if(d>=(quality?510:390)**2){tile.group.visible=false;continue}
-      tile.box??=new T.Box3().setFromObject(tile.group).expandByScalar(12)
-      tile.group.visible=quality&&d<160**2||view.intersectsBox(tile.box)
-    }
+    tiles.update(car,range,roadView(cam),quality)
   }
+  draw.prepare=car=>tiles.prepare(car,range)
+  return draw
 }

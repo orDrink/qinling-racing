@@ -18,7 +18,9 @@ export function groundSampler(geometry){
         list.push(i)
       }
   }
-  return (x,z)=>{
+  const colors=geometry.attributes.color?.array
+  return (x,z,tint)=>{
+    const eps=tint?1e-4:1e-5
     for(const {size,bins} of grids){
       const list=bins.get(Math.floor(x/size)+Math.floor(z/size)*4096)
       if(!list)continue
@@ -29,7 +31,12 @@ export function groundSampler(geometry){
         const det=u*s-v*r
         if(Math.abs(det)<1e-7)continue
         const t=(dx*s-dz*r)/det,w=(dz*u-dx*v)/det
-        if(t>=-1e-5&&w>=-1e-5&&t+w<=1.00001)return p[a+1]+t*(p[b+1]-p[a+1])+w*(p[c+1]-p[a+1])
+        if(t< -eps||w< -eps||t+w>1+eps)continue
+        if(tint){
+          const mix=k=>colors[a+k]*(1-t-w)+colors[b+k]*t+colors[c+k]*w
+          tint.setRGB(mix(0),mix(1),mix(2))
+        }
+        return p[a+1]+t*(p[b+1]-p[a+1])+w*(p[c+1]-p[a+1])
       }
     }
   }

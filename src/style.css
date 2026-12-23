@@ -9,8 +9,31 @@ body{margin:0;overflow:hidden;background:var(--ink);user-select:none}
 #home{touch-action:none;cursor:grab}
 #home.turning{cursor:grabbing}
 #home main,#home header,#home footer{cursor:default}
-#load{z-index:1000;background:#10151a;display:grid;place-content:center;text-align:center;gap:18px;color:#adbac6;font-size:16px}
-#load b{color:var(--gold);font-size:29px;font-style:italic;letter-spacing:.1em}
+#load{z-index:1000;background:#0c1822;display:flex;flex-direction:column;justify-content:space-between;padding:max(6vh,env(safe-area-inset-top)) max(6vw,env(safe-area-inset-right),env(safe-area-inset-left)) max(7vh,env(safe-area-inset-bottom));isolation:isolate;overflow:hidden;touch-action:none}
+#loadPhoto,#load:before{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover}
+#loadPhoto:not([src]){display:none}
+#load:before{content:"";z-index:-1;background:linear-gradient(90deg,#07141beb,#07141b6b 70%),linear-gradient(0deg,#06111bf7,#06111b22 66%,#09121b66)}
+.loadBrand{display:flex;align-items:center;gap:1rem;font:italic 1.42rem Speed,sans-serif;letter-spacing:.1em}
+.loadBrand i{width:2.2em;height:.89em;transform:skew(-26deg);background:repeating-linear-gradient(90deg,var(--gold) 0 23%,transparent 23% 34%)}
+.loadBody,.loadFoot>div{display:flex;align-items:center;justify-content:space-between}
+#loadRef{display:block;color:var(--gold);font-weight:800;letter-spacing:.11em;font-size:1.26rem}
+#loadName{display:block;font-size:clamp(36px,5.6rem,112px);letter-spacing:.025em;line-height:1.2;margin:.15em 0;font-weight:900;transform:skew(-8deg);transform-origin:left bottom}
+#loadRoute{font-size:1.63rem;font-weight:650}
+#loadLength{font:italic 2.7rem Speed,sans-serif;color:var(--gold);margin-top:.6em}
+#loadTrace{width:min(38vw,59vh);height:auto;filter:drop-shadow(0 2px 4px #0008)}
+.loadFoot{font-size:clamp(13px,1.18rem,22px);font-weight:600}
+#loadValue{font:italic 1.65rem Speed,sans-serif;color:var(--gold)}
+.loadMeter{height:5px;margin-top:.8em;background:#fff3;overflow:hidden}
+.loadMeter i{display:block;width:100%;height:100%;background:var(--gold);transform:scaleX(.02);transform-origin:left;transition:transform .14s linear}
+.loadMeter i:after{content:"";display:block;width:30%;height:100%;background:linear-gradient(90deg,transparent,#fff,transparent);animation:loadSweep 1.15s ease-in-out infinite}
+@keyframes loadSweep{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+#reload{margin-top:1.3rem;background:var(--gold);color:#08151e;padding:.75em 1.5em;font-weight:800}
+@media(max-aspect-ratio:1/1){
+ .loadBody{flex-direction:column-reverse;align-items:flex-start;gap:3vh}
+ #loadTrace{align-self:center;width:min(65vw,39vh)}
+ #loadName{font-size:clamp(36px,10vw,70px)}
+ #loadRoute{font-size:clamp(14px,3.8vw,24px)}
+}
 button{cursor:pointer;font:inherit;display:flex;align-items:center;justify-content:center;gap:.7em;border:0;color:inherit;background:transparent;padding:0;touch-action:manipulation;transition:color .14s,background .14s,transform .16s,filter .16s}
 button:focus-visible{outline:3px solid #fff;outline-offset:4px}
 button:active{filter:brightness(.86)}
@@ -288,8 +311,6 @@ article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
 #routes button:focus-visible{outline-offset:-4px}
 #home .actions button:hover,#quick button:hover{box-shadow:0 .22rem 1.2rem #08111957}
 #home .stats .best{font-variant-numeric:tabular-nums}
-#load:after{content:'';height:3px;background:linear-gradient(95deg,#ffcf2800,#ffcf28,#ffcf2800) no-repeat;background-size:65% 100%;animation:preparing 1.1s ease-in-out infinite}
-@keyframes preparing{from{background-position:-190% 0}to{background-position:290% 0}}
 
 /* Sector gates stay aligned to the same quarter-distance marks in the timing logic. */
 #progress{width:31%;font-size:.9rem;max-width:33rem;line-height:1.15;white-space:nowrap}
@@ -352,4 +373,4 @@ article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
   .profileHead{font-size:.79rem}
   #sectors b{font-size:1rem}
 }
-@media(prefers-reduced-motion:reduce){#load:after{animation:none;background-position:center}}
+@media(prefers-reduced-motion:reduce){.loadMeter i:after{animation:none;display:none}.loadMeter i{transition:none}}

@@ -7,7 +7,21 @@
 <style>/*STYLE*/</style>
 <body>
 <canvas id="screen" aria-label="黄沙岭山路赛道"></canvas>
-<div id="load"><b>秦岭竞速</b><span>正在加载赛道…</span></div>
+<div id="load" role="status" aria-live="polite">
+  <img id="loadPhoto" alt="">
+  <div class="loadBrand"><i></i> QINLING RACING</div>
+  <div class="loadBody">
+    <div class="loadTitle"><small id="loadRef">秦岭竞速</small><strong id="loadName">秦岭竞速</strong>
+      <div id="loadRoute"></div><div id="loadLength"></div>
+    </div>
+    <canvas id="loadTrace" width="660" height="468" aria-hidden="true"></canvas>
+  </div>
+  <div class="loadFoot">
+    <div><span id="loadStep">正在启动引擎</span><b id="loadValue"></b></div>
+    <div class="loadMeter"><i></i></div>
+    <button id="reload" hidden>重新加载</button>
+  </div>
+</div>
 <div id="home" hidden>
   <header>
     <div class="brand"><svg viewBox="0 0 78 45" fill="currentColor"><path d="M0 40 36 3h10L11 40zm17 0L49 6l28 34H64L49 21 30 40zm20 0 12-13 10 13H49l-1-2-2 2z"/></svg><div>秦岭竞速<small>QINLING RACING</small></div></div>

@@ -16,7 +16,7 @@ import ring from './data/ring/fields.bin'
 const buffers={song,ma,arrow,lake,xiane,qin,ring}
 const colors=[[0x9ab84d,0xb3b857,0x8fa83e],[0x619031,0x9aac40,0x487532],
   [0xcb9437,0xb4a545,0x987341],[0xe8ece8,0xcad7db,0xd8dad3]]
-export function parcelsAlongRoad(scene,space,season,ground,lite){
+export function* parcelsAlongRoad(scene,space,season,ground,lite){
   const bytes=current.fields??buffers[current.key],a=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.length/2)
   const idx=ground.index.array,pos=ground.attributes.position.array
   // Reuse the graded terrain triangles. A separate elevation lookup here
@@ -39,6 +39,7 @@ export function parcelsAlongRoad(scene,space,season,ground,lite){
   const soil=col(season===3?0xbab4a6:0xaf895b)
   const trim=col([0x98b552,0x80a342,0xb29654,0xd4dbdb][season])
   for(const [id,kind,start,end] of parcels[current.key]){
+    yield 47+Math.floor(14*start*8/a.length)
     const solar=kind==='solar',faces=[]
     const angle=current.key==='tian'?.72:current.key==='xiong'?.41:(id%23)*.12,c=Math.cos(angle),s=Math.sin(angle)
     const color=kind==='farmyard'?col(0xab936c):season===3?palette[id%3]:

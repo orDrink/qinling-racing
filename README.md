@@ -6,6 +6,14 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 ![Tianzhu Mountain and the sector timer](screenshots/sector-road.jpg)
 
+## v1.0.10 · Faster stage loading and smoother driving
+
+Quick starts, stage selection and retries now show the route, distance and loading progress as soon as you start a race. The solo countdown begins after the first frame at the starting line. In multiplayer, everyone still follows the host's clock.
+
+![The Nanqin Lake loading screen with the route and starting point](screenshots/stage-loading.jpg)
+
+The game builds nearby road sections first, including adjacent bends on switchbacks. It prepares the rest in small steps as you drive and releases distant sections. On Nanqin Lake, the outbound start in High quality needs just 5 of the 118 road sections. The racing line, terrain and tyre marks also reuse unchanged GPU data between frames.
+
 ## v1.0.9 · Terraces and tunnel entrances
 
 Around kilometre 17 on the outbound Nanqin Lake route, the terraces on the right now follow the contours of the slope. Grassy banks taper into the parcel edges, including narrow corners.
