@@ -1,3 +1,4 @@
+import {fairLine,tangents} from './alignment.js'
 import {expansion} from './expansion.js'
 import lake from './data/lake/road.bin'
 import qin from './data/qin/road.bin'
@@ -32,7 +33,7 @@ const n=a.length/6, length=2*(n-1), points=[]
 for(let i=0;i<n;i++){
   const j=i*6, b=Math.max(0,j-6), c=Math.min(a.length-6,j+6)
   const yaw=Math.atan2(a[c]-a[b],a[b+1]-a[c+1])
-  points.push({x:a[j],z:a[j+1],y:a[j+2]-800,bank:a[j+3],bend:a[j+4],side:a[j+5],
+  points.push({x:a[j],z:a[j+1],y:a[j+2]-800,dx:0,dz:0,bank:a[j+3],bend:a[j+4],side:a[j+5],
     grade:(a[c+2]-a[b+2])*3/(c-b),yaw,s:Math.sin(yaw),c:Math.cos(yaw)})
 }
 // Smooth the surveyed polyline in metres, retaining fixed timing stations.
@@ -135,6 +136,27 @@ function addCourses(list){
 // Existing ghosts and stage-specific settings keep their original indices.
 addCourses(roster)
 addCourses(extra)
+// Freeze split decisions and local widening from the surveyed road before
+// fairing. Both routes through Huangshaling share the same pinned approach.
+for(const course of courses){
+  const {points,n,key}=course
+  if(key!=='ring'){
+    const fixed=new Uint8Array(n)
+    const pin=(lo,hi)=>fixed.fill(1,Math.max(0,Math.floor(lo/2)),Math.ceil(hi/2)+1)
+    pin(0,34);pin(course.length-34,course.length)
+    for(const s of stages)if(s.course===course)pin(s.from-8,s.from+8)
+    for(const [a,b] of course.tunnel??[])pin(a-8,b+8)
+    if(onHuangsha(course))pin(fork-60,fork+68)
+    // The short blends in bake.py leave the largest jumps in curvature.
+    // Use a shorter correction where the source already has long easements.
+    fairLine(points,fixed,onHuangsha(course)||key==='jin'||key==='xiong'?14:8)
+  }
+  tangents(points)
+  for(let i=1;i<n-1;i++){
+    const p=points[i]
+    p.bend=wrap(points[i+1].yaw-points[i-1].yaw)/(4*Math.sqrt(p.dx*p.dx+p.dz*p.dz))
+  }
+}
 export let points,n,length,peak,current
 export function activate(course){
   current=course
@@ -143,9 +165,11 @@ export function activate(course){
 activate(courses[0])
 export function at(m){
   const d=clamp(m/2,0,n-1),i=Math.min(n-2,Math.floor(d)),t=d-i,p=points[i],q=points[i+1]
-  const yaw=p.yaw+t*wrap(q.yaw-p.yaw)
   const a=t*(1-t)*(1-t)*2,b=-t*t*(1-t)*2,v=t*t*(3-2*t)
-  return {x:mix(p.x,q.x,v)+a*p.s+b*q.s,y:mix(p.y,q.y,v)+a*p.grade+b*q.grade,z:mix(p.z,q.z,v)-a*p.c-b*q.c,s:Math.sin(yaw),c:Math.cos(yaw),yaw,
+  const da=(1-t)*(1-3*t),db=t*(3*t-2),dv=3*t*(1-t)
+  const dx=(q.x-p.x)*dv+da*p.dx+db*q.dx,dz=(q.z-p.z)*dv+da*p.dz+db*q.dz
+  const scale=1/Math.sqrt(dx*dx+dz*dz)
+  return {x:mix(p.x,q.x,v)+a*p.dx+b*q.dx,y:mix(p.y,q.y,v)+a*p.grade+b*q.grade,z:mix(p.z,q.z,v)+a*p.dz+b*q.dz,s:dx*scale,c:-dz*scale,yaw:Math.atan2(dx,-dz),
     grade:mix(p.grade,q.grade,t),bank:mix(p.bank,q.bank,t),bend:mix(p.bend,q.bend,t)}
 }
 export function locate(x,z,m){
@@ -157,7 +181,17 @@ export function locate(x,z,m){
     let dd=(x-p.x-u*dx)**2+(z-p.z-u*dz)**2
     if(dd<best){best=dd;next=(j+u)*2}
   }
-  const p=at(next)
+  // Project onto the spline, not just its chord. Off-centre vehicles would
+  // otherwise stick to a sample or skip ahead when crossing its normal.
+  let p=at(next)
+  const along=(x-p.x)*p.s-(z-p.z)*p.c
+  if(Math.abs(along)>.0001){
+    const side=(x-p.x)*p.c+(z-p.z)*p.s
+    const j=Math.min(n-2,Math.floor(next/2)),a=points[j],b=points[j+1]
+    const speed=((b.x-a.x)*p.s-(b.z-a.z)*p.c)*.5
+    next=clamp(next+clamp(along/Math.max(.4,speed*(1-side*p.bend)),-.75,.75),0,length)
+    p=at(next)
+  }
   return {...p,m:next,offset:(x-p.x)*p.c+(z-p.z)*p.s}
 }
 export function offset(p,lateral,up=0){

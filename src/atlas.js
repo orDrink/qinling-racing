@@ -1,3 +1,4 @@
+import {previewLine} from './alignment.js'
 import covers from './data/covers.json'
 import {makeRelief} from './relief.js'
 import {groups,stages} from './track.js'
@@ -24,12 +25,8 @@ export function atlas(cards,origins,levels,render,select){
   const compact=()=>w<700||h<490
   function survey(i){
     const {course,from,to}=stage(i),[lon,lat]=origins[course.key]
-    const points=[],step=Math.max(1,Math.floor((to-from)/550))
-    for(let j=from/2;j<=to/2;j+=step){
-      const p=course.points[j]
-      points.push(model.survey(lon+p.x/(course.key==='qin'?92336:92484),lat-p.z/110921))
-    }
-    return points
+    const project=p=>model.survey(lon+p.x/(course.key==='qin'?92336:92484),lat-p.z/110921)
+    return {path:previewLine(stage(i)).map(project),center:project(course.points[Math.round((from+to)/4)])}
   }
   function request(terrain=false){
     dirty||=terrain
@@ -112,9 +109,11 @@ export function atlas(cards,origins,levels,render,select){
       if(!indices.includes(i))continue
       if(collapse&&city.includes(i)&&i!==combined[0])continue
       const group=collapse&&i===combined[0],b=group?cluster:buttons[i]
-      const points=lines[i].map(p=>view(...p))
-      let [x,y]=points[Math.floor(points.length*.5)]
-      if(zoom>1)[x,y]=points.reduce((a,p)=>Math.hypot(p[0]-w/2,p[1]-h/2)<Math.hypot(a[0]-w/2,a[1]-h/2)?p:a)
+      let [x,y]=view(...lines[i].center)
+      if(zoom>1)for(const p of lines[i].path){
+        const [u,v]=view(...p)
+        if((u-w/2)**2+(v-h/2)**2<(x-w/2)**2+(y-h/2)**2){x=u;y=v}
+      }
       if(x<0||x>w||y<0||y>h)continue
       used.add(b);b.hidden=false
       rows.push({b,i,x,y,group})
@@ -169,7 +168,7 @@ export function atlas(cards,origins,levels,render,select){
     const matchesFocus=i=>i===focus
     for(const i of visible().sort((a,b)=>Number(matchesFocus(a))-Number(matchesFocus(b)))){
       const path=new Path2D()
-      for(const p of lines[i])path.lineTo(...view(...p))
+      for(const p of lines[i].path)path.lineTo(...view(...p))
       const on=matchesFocus(i)
       stroke(path,'#0d191eaa',on?8:5.6)
       stroke(path,on?'#f9a826':'#55f1d2',on?5.6:3.2)
@@ -238,7 +237,7 @@ export function atlas(cards,origins,levels,render,select){
   canvas.onpointerup=e=>{
     if(!pointers.delete(e.pointerId)||moved)return
     let best=14,found
-    for(const i of visible())for(const p of lines[i]){
+    for(const i of visible())for(const p of lines[i].path){
       const [x,y]=view(...p),d=Math.hypot(e.x-x,e.y-y)
       if(d<best){best=d;found=i}
     }

@@ -4,6 +4,12 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
+## v1.2.1 · Smoother mountain bends
+
+Huangshaling now eases into bends gradually, especially under the viaduct near 1.8 km. The same alignment pass adapts to the original survey on the other mountain roads. The North Ring Road keeps its original centreline. The racing surface, paint, guardrails and retaining walls share cross-sections as close as 0.5 m on hairpins, while straight roads keep their 2 m spacing.
+
+The offline map and route previews retain both timing marks and sample more densely through bends. Stage IDs, timing distances and the Huangshaling junction remain in place. Run `npm run test:alignment` to compare heading changes with v1.2.0 and check the mesh, vehicle positioning and route previews.
+
 ## v1.2.0 · Shangluo in 3D
 
 ![Three-dimensional route atlas of Shangluo](screenshots/shangluo-atlas.jpg)

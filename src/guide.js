@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {widthAt,clamp,offset,wrap} from './track.js'
+import {widthAt,clamp,offset,wrap,at} from './track.js'
 
 // Relax a path inside the pavement envelope at successively finer scales.
 // Long spans set up the entry and exit; short spans smooth the apex.
@@ -76,8 +76,14 @@ export function makeGuide(scene){
   const m=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.85,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}))
   m.frustumCulled=false;m.renderOrder=2;scene.add(m)
   const ribbon=new T.BufferGeometry()
-  const edge=new T.BufferAttribute(new Float32Array(count*36),3)
-  // Each arrow and the band beneath it occupy the same 12 colour slots.
+  // Four one-metre spans per arrow. Reuse endpoints within each coloured
+  // section, keeping the band and arrow in the same 12 colour slots.
+  const edge=new T.BufferAttribute(new Float32Array(count*36),3),indices=[]
+  for(let j=0;j<count;j++)for(let k=0;k<4;k++){
+    const i=j*12+k*2
+    indices.push(i,i+1,i+3,i,i+3,i+2)
+  }
+  ribbon.setIndex(indices)
   for(const attr of [pos,edge,tint])attr.setUsage(T.DynamicDrawUsage)
   ribbon.setAttribute('position',edge);ribbon.setAttribute('color',tint)
   const band=new T.Mesh(ribbon,new T.MeshBasicMaterial({vertexColors:true,opacity:.24,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
@@ -89,7 +95,7 @@ export function makeGuide(scene){
     band.visible=m.visible=visible
     if(!visible)return
     const {stage,guide}=a,d=stage.dir,points=stage.course.points
-    let index=0,ptr=0
+    let index=0,spans=0
     const first=Math.round(a.m/4)*2
     const moved=previous!==guide.line||station!==first
     previous=guide.line;station=first
@@ -105,12 +111,19 @@ export function makeGuide(scene){
       }
       if(!moved)continue
       const q=points[i],t=guide.line[i]
+      let ptr=j*12
+      const pair=(p,u)=>{
+        edge.setXYZ(ptr++,...offset(p,u-.21,.043))
+        edge.setXYZ(ptr++,...offset(p,u+.21,.043))
+      }
+      pair(q,t)
       for(let k=0;k<2;k++){
         const l=i+d*k,r=l+d
         if(!points[r]||(r-stage.to/2)*d>0)break
-        const P=(v,s)=>offset(points[v],guide.line[v]+s*.21,.043)
-        const a0=P(l,-1),a1=P(l,1),b0=P(r,-1),b1=P(r,1)
-        for(const pt of [a0,a1,b1,a0,b1,b0])edge.setXYZ(ptr++,...pt)
+        const line=guide.line
+        pair(at(l+r),(9*(line[l]+line[r])-line[l-d]-line[r+d])/16)
+        pair(points[r],line[r])
+        spans+=2
       }
       const ahead=points[i+d],width=.44,base=offset(q,t,.055)
       const top=offset(ahead,guide.line[i+d],.055)
@@ -127,7 +140,7 @@ export function makeGuide(scene){
       tint.clearUpdateRanges();tint.addUpdateRange(lo*36,(hi-lo)*36);tint.needsUpdate=true
     }
     if(moved){
-      ribbon.setDrawRange(0,ptr);edge.needsUpdate=true
+      ribbon.setDrawRange(0,spans*6);edge.needsUpdate=true
       geo.setDrawRange(0,index/3);pos.needsUpdate=true
     }
   }

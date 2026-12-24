@@ -1,3 +1,4 @@
+import {previewLine} from './alignment.js'
 import {widthAt,points,fork,climbing,huangsha,onHuangsha,clamp,wrap,n,current} from './track.js'
 import {guideHint} from './guide.js'
 export const $=s=>document.querySelector(s)
@@ -85,8 +86,7 @@ export function overview(canvas,stage){
   let ctx=canvas.getContext('2d')
   ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height)
   ctx.scale(canvas.width/220,canvas.height/156)
-  const begin=Math.min(stage.from,stage.to),end=Math.max(stage.from,stage.to)
-  const points=stage.course.points.slice(begin/2,end/2+1)
+  const points=previewLine(stage)
   const angle= -Math.atan2(points.at(-1).z-points[0].z,points.at(-1).x-points[0].x)
   const coords=points.map(p=>[p.x*Math.cos(angle)-p.z*Math.sin(angle),p.x*Math.sin(angle)+p.z*Math.cos(angle)])
   const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1])
@@ -94,18 +94,12 @@ export function overview(canvas,stage){
   const scale=Math.min(174/w,113/h)
   ctx.translate(110-(minX+w/2)*scale,78-(minY+h/2)*scale)
   ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=5.2
-  const path=(from,to,color)=>{
-    ctx.beginPath()
-    for(let i=from/2;i<=to/2;i+=3){
-      const p=coords[i]
-      ctx.lineTo(p[0]*scale,p[1]*scale)
-    }
-    ctx.strokeStyle=color;ctx.stroke()
-  }
-  path(0,stage.len,'#ffca28')
-  const p=coords[(stage.from-begin)/2]
+  ctx.beginPath()
+  for(const [x,y] of coords)ctx.lineTo(x*scale,y*scale)
+  ctx.strokeStyle='#ffca28';ctx.stroke()
+  const p=stage.dir>0?coords[0]:coords.at(-1)
   ctx.beginPath();ctx.arc(p[0]*scale,p[1]*scale,8,0,7);ctx.fillStyle='#fff';ctx.fill()
-  const endPoint=coords[(stage.to-begin)/2]
+  const endPoint=stage.dir>0?coords.at(-1):coords[0]
   finishMarker(ctx,endPoint[0]*scale,endPoint[1]*scale,5)
 }
 function finishMarker(ctx,x,y,r){

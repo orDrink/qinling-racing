@@ -18,6 +18,18 @@ export function grading(space,driving){
       grid.get(t).push(i)
     }
   }
+  // The bank and retaining-slope scatters are in world coordinates. Check
+  // their feet against the finished road, including the far side of a loop.
+  space.nearLane=(x,y,z)=>{
+    const list=grid.get(key(x,z))
+    if(list)for(const i of list){
+      const p=points[i],dx=x-p.x,dz=z-p.z
+      if(Math.abs(p.y-y)>2.5||Math.abs(dx*p.s-dz*p.c)>3.8)continue
+      const u=dx*p.c+dz*p.s+(ring?4.265*driving:0)
+      if(Math.abs(u)<(ring?9:widthAt(i*2)+.9))return true
+    }
+    return false
+  }
   return (x,z,h)=>{
     if(current.key==='arrow'&&x>3292&&x<3338&&z>1758&&z<1815){
       const blend=clamp(Math.min(x-3292,3338-x,z-1758,1815-z)/7,0,1)
@@ -71,7 +83,7 @@ export function grading(space,driving){
       }
       // Cut after grading yards. Otherwise a level uphill yard can lift a
       // terrain triangle through the asphalt between adjacent road samples.
-      if(d<(ring?13:edge+3.6))h=Math.min(y-.24,h)
+      if(d<(ring?13:edge+(current.key==='xiane'?4.3:3.6)))h=Math.min(y-.24,h)
     }
     const city=space.urban.get(key(x,z))
     if(city)for(const pad of city){

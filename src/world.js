@@ -1,3 +1,4 @@
+import {roadSteps} from './alignment.js'
 import {visibleForest} from './forest.js'
 import {groundSampler} from './ground.js'
 import {fitSlopes} from './embankments.js'
@@ -341,21 +342,23 @@ function roads(scene,space,groundAt){
       if(i>start&&(i-start)%16===0)yield
       let p=points[i],q=points[i+1]
       const hw=widthAt(2*i),inset=3.6-hw,dw=widthAt(2*i+2)-hw
-      // Linear interpolation misses the Hermite midpoint by a quarter of
-      // the tangent change over this 2 m interval. Include the outer edge
-      // of banked turns and share the split across paint, deck and barriers.
-      const turn=Math.hypot(p.s-q.s,p.c-q.c)
-      const deviation=turn*.25+turn*turn*(hw+1)*.125
-      const mid=deviation>.008||Math.abs(p.grade-q.grade)>.02?at(2*i+1):null
+      // All longitudinal strips share the same spline samples and UV phase,
+      // including both ends of a tile. Allocate extra sections only on bends.
+      const steps=roadSteps(p,q,hw),cuts=steps>1?[p]:null
+      if(cuts){
+        for(let j=1;j<steps;j++)cuts.push(at(2*(i+j/steps)))
+        cuts.push(q)
+      }
       function ribbon(layer,l,r,y0,y1,color){
         const edge=x=>Math.abs(x)>=Math.min(3,hw-.34)?x+Math.sign(x)*dw:x
         const L=edge(l),R=edge(r)
-        const a=offset(p,l,y0),b=offset(p,r,y1),c=offset(q,R,y1),d=offset(q,L,y0)
-        if(mid){
-          const e=offset(mid,(l+L)/2,y0),f=offset(mid,(r+R)/2,y1)
-          layer.quad(a,b,f,e,color,0,i/5,1,(i+.5)/5)
-          layer.quad(e,f,c,d,color,0,(i+.5)/5,1,(i+1)/5)
-        }else layer.quad(a,b,c,d,color,0,i/5,1,(i+1)/5)
+        let a=offset(p,l,y0),b=offset(p,r,y1)
+        for(let j=1;j<=steps;j++){
+          const t=j/steps,v=cuts?cuts[j]:q
+          const c=offset(v,mix(r,R,t),y1),d=offset(v,mix(l,L,t),y0)
+          layer.quad(a,b,c,d,color,0,(i+(j-1)/steps)/5,1,(i+t)/5)
+          a=d;b=c
+        }
       }
       const bore=ring?tunnel(i*2):inBore(i*2),span=ring&&onBridge(i*2)
       const rural=onConcrete(i*2),mouth=onHuangsha()&&i*2>=fork-8&&i*2<fork+24
@@ -495,7 +498,14 @@ function roads(scene,space,groundAt){
           }
           const A=offset(p,(hw+.83)*side,-.06),B=offset(q,(hw+dw+.83)*side,-.06)
           const C=edge(q,hw+dw,i+1),D=edge(p,hw,i)
-          marks.fade(A,B,C,D,soil,verge)
+          let inner=A,outer=D
+          for(let j=1;j<=steps;j++){
+            const t=j/steps
+            const a=j===steps?B:offset(cuts[j],(hw+dw*t+.83)*side,-.06)
+            const b=j===steps?C:[mix(D[0],C[0],t),mix(D[1],C[1],t),mix(D[2],C[2],t)]
+            marks.fade(inner,a,b,outer,soil,verge)
+            inner=a;outer=b
+          }
           if(p.side*side<.15&&!space.nearRiver({x:D[0],z:D[2],c:p.c,s:p.s},2,2))
             vergeFill(marks,i,side,D,C,season,groundAt,space)
           if(current.bridge?.some(([a,b])=>2*i>a-21&&2*i<b+21)){
@@ -519,10 +529,15 @@ function roads(scene,space,groundAt){
           }
           const h=height(i),k=height(i+1)
           const A=section(p,hw,h),B=section(q,hw+dw,k)
-          wallFace.quad(A[0],B[0],B[1],A[1],col(0x948e85),i*.5,0,(i+1)*.5,1)
-          rail.fade(A[4],B[4],B[5],A[5],soil,verge)
-          rail.quad(A[2],B[2],B[3],A[3],col(0xadaba2))
-          rail.quad(A[3],B[3],B[4],A[4],col(0xb6b2a9))
+          let prev=A
+          for(let j=1;j<=steps;j++){
+            const t=j/steps,next=j===steps?B:section(cuts[j],hw+dw*t,mix(h,k,t))
+            wallFace.quad(prev[0],next[0],next[1],prev[1],col(0x948e85),(i+(j-1)/steps)*.5,0,(i+t)*.5,1)
+            rail.fade(prev[4],next[4],next[5],prev[5],soil,verge)
+            rail.quad(prev[2],next[2],next[3],prev[3],col(0xadaba2))
+            rail.quad(prev[3],next[3],next[4],prev[4],col(0xb6b2a9))
+            prev=next
+          }
           ribbon(rail,hw*side,u,-.002,-.025,col(0x787970))
           ribbon(rail,u,u+side*.085,.045,.185,steel)
           if(i%4===0)drain(marks,p,hw,side,false)
@@ -774,6 +789,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot){
   }
   yield 82
   for(const [x,y,z,k,h] of space.banks||[]){
+    if(space.nearLane(x,y,z))continue
     const scale=.52+Math.abs(Math.sin(7*x+z))*.77
     section(x,z).buckets[k].push([x,y-.1,z,h??scale,z, k===4?col(0x817a69):k===5?col(season===3?0x99a684:0x709246):colors[3+Math.floor(scale*3)]])
   }
@@ -1078,7 +1094,7 @@ export function* worldSteps(scene,settings,stage,focus){
   sun.castShadow=!lite
   if(lite){tiles.asphalt.map.anisotropy=2;if(tiles.cement)tiles.cement.map.anisotropy=1}
   const woods=yield* forest(scene,space,groundAt,lite,settings.inspectRoot)
-  space.banks=space.canopy=null
+  space.banks=space.canopy=space.nearLane=null
   yield 85
   // Resolve all terrain anchors before streaming the visible triangle index.
   const streams=[visibleRelief(ground)]

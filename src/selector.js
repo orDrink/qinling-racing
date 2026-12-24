@@ -1,3 +1,4 @@
+import {previewLine} from './alignment.js'
 import {atlas} from './atlas.js'
 import {stages,groups} from './track.js'
 import {seasons} from './models.js'
@@ -51,7 +52,8 @@ function locate(stage){
   c.beginPath();c.arc(x,y,17,0,7);c.fillStyle='#ffcd273e';c.fill()
   c.beginPath();c.arc(x,y,8,0,7);c.fillStyle='#ffcf32';c.fill();c.lineWidth=3;c.strokeStyle='#10161c';c.stroke()
   c.beginPath()
-  for(let i=Math.min(stage.from,stage.to)/2;i<=Math.max(stage.from,stage.to)/2;i+=20)c.lineTo(...geo(points[i]))
+  c.lineCap=c.lineJoin='round'
+  for(const p of previewLine(stage))c.lineTo(...geo(p))
   c.strokeStyle='#ffcf32';c.lineWidth=4;c.stroke()
 }
 const settings=[['season','#localSeason',seasons],['hour','#localHour',times],['weather','#localWeather',skies]]
