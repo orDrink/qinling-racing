@@ -35,6 +35,9 @@ export function createRooms({$,open,storage,options,choose,start,home}){
   }
   function stop(){
     if(!role)return
+    // A failed join never adopted the host's stage. Reloading the same
+    // map here would make the invitation field inert during an immediate retry.
+    const joined=self>=0
     emit('stop');gen++;role='';race=false;lag=0;token='';self=-1;players=[];ready=false
     clearTimeout(timer)
     peers.forEach(l=>l.close());peers.clear()
@@ -43,7 +46,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     $('#invite').value=$('#invitation').textContent=''
     if(original){
       options.season=original.season;options.weather=original.weather;options.hour=original.hour
-      choose(stages[original.stage])
+      if(joined)choose(stages[original.stage])
       original=null
     }
   }

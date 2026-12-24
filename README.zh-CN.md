@@ -42,9 +42,9 @@
 
 南秦湖两座短隧道和北环路双洞上方的山坡向两侧延伸，接入原有地形。接近洞口时，车灯与洞内照明逐渐过渡，减少进出隧道瞬间编译着色器造成的卡顿。
 
-## 17 条基础路线，26 个短赛段，86 个计时方向
+## 21 条基础路线，34 个短赛段，110 个计时方向
 
-在主界面点车型名称选车，再点「选择地图」。全部地图可以连续翻页，也可以按入门、进阶、挑战筛选。10 条长路线增加了 2 到 3 段短赛，每段都有独立起终点、计时和幽灵车。
+在主界面点车型名称选车，再点「选择地图」。全部地图可以连续翻页，也可以按入门、进阶、挑战筛选。13 条长路线提供 2 到 3 段短赛，每段都有独立起终点、计时和幽灵车。
 
 ![在南秦湖选择分段、季节和天气](screenshots/highlands.jpg)
 
@@ -92,7 +92,7 @@
 
 在发布页下载 [Qinling-HTML.zip](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip)，解压后用新版 Chrome 或 Safari 打开 `index.html`，需要 WebGL 2。游戏与赛道都在文件里，无需启动服务器。浏览器版可检查更新并打开发布页，新版需自行下载。Windows 版由 C# WinForms 和 Edge WebView2 加载同一份 Three.js 游戏，好友房间和安装更新由原生程序提供。
 
-主菜单中左右拖动车身可旋转查看，双击背景复位。查看[五款车的三视图](lineup.jpg)。SU7 尾翼会随速度升降，高速制动时增加倾角。尾翼仅影响外观。
+主菜单中左右拖动车身可旋转查看，双击背景复位。查看[六款车的三视图](lineup.jpg)。SU7 尾翼会随速度升降，高速制动时增加倾角。尾翼仅影响外观。
 
 ## 好友房间与更新
 
@@ -132,13 +132,13 @@
 ## 天气、车漆与幽灵车
 
 - 在主菜单点击季节按钮，可切换晴天、雨天、降雪与动态天气，时段可选白昼、黄昏、夜间或昼夜循环。动态天气以比赛时间为准，120 秒内从晴转雨再转晴，冬天对应降雪。昼夜循环用时 240 秒。雨天和雪天抓地系数分别为干燥时的 76.5% 和 56%，为游戏调校值。辅助线会按当前抓地力更新。
-- 在车型菜单用色块或取色器修改当前车型，支持恢复原色。五款车采用独立的合成声音参数。好友房使用房主的天气与时段，需两端使用相同的正式版本。
+- 在车型菜单用色块或取色器修改当前车型，支持恢复原色。好友房使用房主的天气与时段，需两端使用相同的正式版本。
 - 单机完赛创下最佳时，游戏会在本机保存轨迹。下次用同赛段、方向、车型和天气发车就能追逐幽灵车。通过「游戏设置」开关显示。幽灵车无碰撞，在重叠或距离太远时隐藏。清除浏览器存储会一并删除轨迹。
 - `node tools/conditions.mjs` 检查湿滑制动、动态天气、正反向速度建议与幽灵轨迹插值。测试数值仅表示游戏行为。
 
 ## 赛道和比例
 
-下表列出 17 条基础路线。短赛段的划分及宽度见[路线说明](ROUTES.zh-CN.md)。
+下表列出 21 条基础路线。短赛段的划分及宽度见[路线说明](ROUTES.zh-CN.md)。
 
 | 赛段 | 方向 | 游戏计时长度 |
 | --- | --- | --- |
@@ -159,6 +159,10 @@
 | 罗敷峪 · 华金公路 上 | 罗敷南口 ↔ 大敷峪上段 | 17.578 km |
 | 文公岭 · 华金公路 下 | 大敷峪上段 ↔ 黄龙铺村一带 | 20.254 km |
 | 熊耳山 · 盘山村道 | 金陵寺镇西北 ↔ 显神寨广场 | 5.306 km |
+| 金丝峡 · S520 | 太吉河南山道 ↔ 新开岭高处 | 9.360 km |
+| 鸡冠岭 · S313 | 杨斜西侧 ↔ 红岩寺镇北 | 18.696 km |
+| 蟒岭 · X211 | 夜村北侧 ↔ 北宽坪 | 19.648 km |
+| 竹林关 · G345 | 竹林关东 ↔ 金丝峡镇西 | 16.198 km |
 
 [取段依据与估绘范围](ROUTES.zh-CN.md)包含道路编号、里程、地标及重建方法。罗敷至黄龙铺上下两段使用同一处交接点，分别选段计时。黄沙岭垭口主路的中心线与右侧边线沿主路通过，戴云山斜接入口使用短白虚线。
 
@@ -214,7 +218,7 @@ npm.cmd run test:browser
 - `src/physics.js` 使用 120 Hz 固定步长，简化单轨动力学模型计算侧偏、轴荷转移、手刹、坡度阻力和护栏碰撞。以键盘可控性为目标，带随速转向限制和侧滑辅助。
 - `src/world.js` 生成地形与道路。`src/villages.js`、`src/landmarks.js`、`src/roadside.js` 与 `src/reservoir.js` 分别负责村镇、地标、道路设施和水岸。`src/car.js` 构造车模。`src/view.js` 控制镜头和轮胎痕迹。声音由 Web Audio 实时合成。
 - 准备好下述 OSM 文件和北环路地形后，运行 `python tools/structures.py` 可再生成 `src/data/structures.json`。构建单文件游戏直接使用已保存的数据。运行 `node tools/pack.mjs --preview` 可将同版本试用包输出到 `dist/preview/`，保留 `dist/` 根目录的发行包。
-- `tools/drive.mjs` 用程序化转向和油门跑完 17 个赛段的正反向，并测试漂移与倒车。`tools/play.mjs` 使用本机 Edge 无头运行，测试键盘、设置、暂停和成绩持久化。加速完赛使用独立测试版本，正式游戏不提供自动驾驶。
+- `tools/drive.mjs` 用程序化转向和油门跑完 110 个计时方向，并测试漂移与倒车。`tools/play.mjs` 使用本机 Edge 无头运行，测试键盘、设置、暂停和成绩持久化。加速完赛使用独立测试版本，正式游戏不提供自动驾驶。
 - 仙娥湖需另存 [reservoir.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.891,33.889,109.952,33.946) 到 reference 目录并安装 Matplotlib。估绘点位在 `tools/xiane.csv`，水岸处理见 `tools/reservoir.py`。运行 `python tools/bake.py xiane` 生成路线和地形，`python tools/shore_map.py` 生成赛段图。
 - 重新生成地形时，将 [OSM 区域数据](https://api.openstreetmap.org/api/0.6/map?bbox=109.918,33.88,110.025,33.97) 和 [高程栅格](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N33_00_E109_00_DEM/Copernicus_DSM_COG_10_N33_00_E109_00_DEM.tif) 放在 `reference/area.osm` 和 `reference/N33E109.tif`。还需在 reference 目录中放入 [city.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.881,33.852,110.018,33.898)、[ridge.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.593,34.006,109.727,34.091) 和 [N34E109.tif](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N34_00_E109_00_DEM/Copernicus_DSM_COG_10_N34_00_E109_00_DEM.tif)。安装 Python、NumPy、SciPy、Pillow 后分别执行 `python tools/bake.py lake`、`python tools/bake.py qin`、`python tools/bake.py ring`。另可运行 `python tools/bake.py song`、`python tools/bake.py ma` 与 `python tools/bake.py arrow`。松朵峰线位保存在 `tools/song.csv`。重建连线时先运行 `python tools/bake.py lake`，再运行 `python tools/bake.py song` 以复用黄沙岭上坡段并生成岔口信息，最后运行 `python tools/parcels.py` 更新沿线地块。麻街岭和箭杆岭的 OSM 数据分别为 [ma.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.718,33.904,109.881,34.045) 与 [arrowS.osm](https://api.openstreetmap.org/api/0.6/map?bbox=110.515,33.881,110.648,33.962)，箭杆岭使用东经 110° 的 N33E110 和 N34E110 两张高程瓦片。选线见 `tools/courses.py`。标题路径由 `tools/title.py` 使用 fontTools 和 Ma Shan Zheng 字体生成。
 - 重新生成地形三角网后，安装 Shapely 2.1 或更新版本并运行 `python tools/parcels.py`，使各线的 `fields.bin` 对应新地形面索引。运行 `node tools/clearance.mjs --all` 采样全赛段正反向道路、院落、街区、光伏板和村口水道。

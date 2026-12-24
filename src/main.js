@@ -182,6 +182,14 @@ async function present(s,race=false,local=false){
     progress(100)
     await paint()
     if(loading!==job)return
+    if(race)$('#home').hidden=$('#hud').hidden=true
+    const overlay=$('#load')
+    if(!document.hidden&&overlay.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const reveal=overlay.animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-out',fill:'forwards'})
+      await reveal.finished.catch(()=>{})
+      reveal.cancel()
+      if(loading!==job)return
+    }
     loading=null;dirty=false;acc=0;ticker=0;prev=performance.now()
     $('#backdrop').inert=false
     $('#home').inert=$('#hud').inert=!!panel
@@ -202,7 +210,13 @@ function pause(){
   phaseBeforePause=mode;mode='pause';audio.score?.stop();keys={};audio.update(car,false);open('paused')
 }
 function resume(){
-  mode=phaseBeforePause;open();prev=performance.now();acc=0
+  if(mode!=='pause')return
+  keys={};acc=ticker=0
+  mode=phaseBeforePause;open()
+  // Start the local clock on the first displayed frame after compositing
+  // the paused panel. Room timing still comes from the host.
+  prev=rooms.active?performance.now():null
+  view.pace(0)
   if(rooms.active&&rooms.phase()>=0){mode='race';announce('')}
 }
 function announce(s,big=false){
@@ -419,10 +433,15 @@ function frame(now){
     present(stage)
     requestAnimationFrame(frame);return
   }
-  const delta=Math.min(.25,Math.max(0,(now-prev)/1000))
+  if(mode==='pause'&&!rooms.active&&!dirty){
+    requestAnimationFrame(frame)
+    return
+  }
+  const delta=prev===null?0:Math.min(.25,Math.max(0,(now-prev)/1000))
   prev=now
   const active=mode==='count'||mode==='race'
   if(active){
+    if(mode==='race')view.pace(delta)
     acc+=delta
     while(acc>=dt){step();acc-=dt}
     if(!roll)audio.update(car,options.sound&&mode!=='results')

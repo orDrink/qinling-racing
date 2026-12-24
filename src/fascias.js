@@ -154,6 +154,26 @@ export function fascias({strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red
       for(const x of [.478,.622])drl(.016,[[x,.584],[x+.04,.553],[x+.096,.562],[x+.134,.615]])
       front(black,.01,[[.574,.237,.304],[.699,.26,.446],[.838,.275,.488],[.9,.398,.455]])
       for(let i=0;i<3;i++)drl(.012,[[.65+i*.032,.298+i*.046],[.799,.352+i*.04],[.868,.361+i*.04]])
+    }else if(model===5){
+      // Five-speed sedan. Taper the chrome grille into swept headlamps.
+      front(black,.012,[[0,.387,.7],[.21,.397,.696],[.37,.44,.682],[.485,.62,.67]])
+      for(let i=0;i<4;i++){
+        const y=.431+i*.069
+        stroke(-1,alloy,.023,.019,[[0,y],[.184+i*.02,y+.003],[.304+i*.04,y+.025]])
+      }
+      stroke(-1,alloy,.029,.033,[[0,.39],[.28,.403],[.37,.44],[.487,.673],[0,.703]])
+      front(trim,.014,[[.462,.578,.667],[.62,.526,.675],[.77,.546,.69],[.91,.647,.713]])
+      front(white,.021,[[.493,.59,.638],[.645,.554,.651],[.766,.572,.674],[.884,.652,.698]])
+      drl(.019,[[.52,.572],[.654,.536],[.783,.57],[.873,.618]])
+      front(black,.012,[[0,.226,.319],[.45,.246,.328],[.546,.288,.322]])
+      front(trim,.016,[[.612,.269,.382],[.822,.288,.446],[.86,.328,.417]])
+      drl(.035,[[.672,.316],[.776,.348]])
+      back(red,.016,[[.382,.669,.777],[.54,.625,.806],[.78,.639,.855],[.903,.731,.871]])
+      back(white,.022,[[.434,.686,.721],[.64,.68,.726],[.799,.73,.756]])
+      led(.042,[[.427,.752],[.66,.783],[.862,.833]])
+      led(.02,[[.514,.65],[.749,.665],[.843,.713]])
+      tailBand(alloy,.016,.028,[[0,.606],[.32,.612],[.525,.632]])
+      if(s>0)cyl(black,.654,.213,2.225,.051,.108,'z',body,12)
     }else{
       // Han. Interlocking light elements and a wide satin trim across the nose.
       back(trim,.01,[[0,.687,.803],[.467,.687,.806],[.66,.651,.823],[.811,.682,.837],[.903,.735,.83]])
@@ -193,17 +213,17 @@ export function fascias({strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red
     box(trim,0,-.016,.105,1.579,.023,.041,.011,wing)
     for(const s of [-1,1])box(trim,s*.544,-.086,0,.035,.168,.085,0,wing)
   }
-  const plateY=[.395,.444,.506,.46,.463][model]
+  const plateY=[.395,.444,.506,.46,.463,.474][model]
   box(trim,0,plateY,2.256,.526,.162,.028,.012)
   const plate=canvasMap(512,160,(ctx,w,h)=>{
-    const ev=model!==0&&model!==2
+    const ev=model===1||model===3||model===4
     const tint=ctx.createLinearGradient(0,0,0,h)
     tint.addColorStop(0,ev?'#dcf2d9':'#2864b1');tint.addColorStop(1,ev?'#5dc388':'#0c308d')
     ctx.fillStyle=tint;ctx.fillRect(0,0,w,h)
     ctx.strokeStyle=ev?'#284a3d':'#e9edee';ctx.lineWidth=5;ctx.strokeRect(8,8,w-16,h-16)
     ctx.fillStyle=ev?'#142923':'white';ctx.font='bold 98px Microsoft YaHei, PingFang SC, sans-serif'
     ctx.textAlign='center';ctx.textBaseline='middle'
-    ctx.fillText(['陕H·S0307','陕H·D07007','陕H·CT505','陕H·D07000','陕H·D00605'][model],w/2,85,468)
+    ctx.fillText(['陕H·S0307','陕H·D07007','陕H·CT505','陕H·D07000','陕H·D00605','陕H·L5818'][model],w/2,85,468)
     for(const x of [30,482])for(const y of [21,139])ctx.fillRect(x-6,y-5,12,10)
   })
   mesh(new T.PlaneGeometry(.477,.142),new T.MeshBasicMaterial({map:plate}),0,plateY,2.273)
@@ -212,9 +232,9 @@ export function fascias({strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red
   const label=canvasMap(512,72,(c,w)=>{
     c.font='bold italic 48px Arial, Microsoft YaHei, PingFang SC, sans-serif'
     c.textAlign='center';c.fillStyle='#e5ecf4';c.shadowColor='#0c1a24';c.shadowBlur=4;c.shadowOffsetY=3
-    c.fillText(['L I N G S U   G T','X I A O M I','C T 5','B Y D','B Y D'][model],w/2,52,w-12)
+    c.fillText(['L I N G S U   G T','X I A O M I','C T 5','B Y D','B Y D','L U X G E N'][model],w/2,52,w-12)
   })
-  const badge=mesh(new T.PlaneGeometry(.58,.084),new T.MeshBasicMaterial({map:label,alphaTest:.34}),0,[.628,.837,.782,.663,.657][model],2.28)
+  const badge=mesh(new T.PlaneGeometry(.58,.084),new T.MeshBasicMaterial({map:label,alphaTest:.34}),0,[.628,.837,.782,.663,.657,.718][model],2.28)
   if(model===2)badge.scale.x=.84
   if(model===1||model===3||model===4){
     const type=canvasMap(240,60,c=>{

@@ -5,6 +5,9 @@ import {terrace} from './embankments.js'
 // Settlement nodes projected onto the driving line. Bounds are the visible
 // built-up section of the road, not administrative boundaries.
 const places={
+  ji:[[18104,18616,'红岩寺','柞水方向']],
+  mang:[[14098,14410,'庙湾','会峪河'],[18976,19550,'北宽坪','商州区']],
+  dan:[[78,268,'竹林关','丹凤县'],[15664,16068,'金丝峡镇','商南县']],
   qin:[[1210,2080,'黑龙口村','牧护关镇'],[2890,3610,'','']],
   ring:[[168,410,'陈塬街道','商州区'],[6330,6590,'大赵峪街道','商州区']],
   ma:[[6150,6790,'麻街镇','集镇路段']],

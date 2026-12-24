@@ -1,6 +1,6 @@
 @font-face{font-family:Speed;src:url($digits)}
 @font-face{font-family:Cond;src:url($text)}
-:root{--gold:#ffcb28;--ink:#10151a;--s:clamp(10px,min(1.23vw,2.11vh),22px);font-size:var(--s);color:#fff;font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
+:root{--gold:#ffcb28;--ink:#10151a;--s:clamp(10px,max(min(1.23vw,2.11vh),min(1.65vw,1.8vh)),22px);font-size:var(--s);color:#fff;font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;overflow:hidden;background:var(--ink);user-select:none}
 [hidden]{display:none!important}
@@ -114,6 +114,7 @@ kbd:last-of-type{margin-right:.21rem}
 #unit{top:73%;font:1.14rem Cond;letter-spacing:.12em}
 #drift{bottom:0;font-weight:700;color:var(--gold)}
 #mobile{display:none}
+#backdrop:has(#paused:not([hidden])){backdrop-filter:none;background:#050c15ba}
 #backdrop{background:#03090f99;backdrop-filter:blur(10px);display:grid;place-items:center;padding:1rem}
 article{position:relative;width:min(32rem,96vw);max-height:94vh;overflow:auto;background:linear-gradient(145deg,#1b2732,#0c121afc);border:1px solid #ffffff2b;border-radius:.8rem;box-shadow:0 2rem 6rem #05090d7a;padding:2rem 2.12rem}
 h2{font-size:1.7rem;font-weight:900;letter-spacing:.05em;font-style:italic;margin:0 0 1.6rem;display:flex;align-items:center;gap:.65rem}
@@ -132,16 +133,17 @@ a{color:var(--gold)}
 #record{color:var(--gold);font-weight:700}
 #resultTime{font:3.85rem Speed}
 #summary{margin:.7rem 0 1.4rem;line-height:1.9;color:#cdd3dc}
-@media(pointer:coarse){
+@media(any-pointer:coarse){
   .keys{display:none}footer{justify-content:flex-end}
+  #hud{--pad:clamp(44px,min(14.6vw,17vh,7vmin + 4vmax),94px)}
   #mobile{position:absolute;bottom:3.6%;left:3%;right:3%;display:flex;justify-content:space-between}
-  #mobile div{display:flex;gap:.5rem}
-  #mobile button{height:clamp(46px,8vw,86px);width:clamp(50px,8vw,86px);color:white;font-weight:800;font-size:max(13px,1rem);border:1px solid #fff8;border-radius:14%;background:#141921a1;pointer-events:auto;touch-action:none}
+  #mobile div{display:flex;gap:clamp(5px,1vmin,11px)}
+  #mobile button{flex:none;height:var(--pad);width:var(--pad);padding:0;color:white;font-weight:800;font-size:clamp(13px,calc(var(--pad)*.235),20px);border:1px solid #fff8;border-radius:14%;background:#141921a1;pointer-events:auto;touch-action:none}
   #mobile button:active,#mobile button:last-child[data-key=up]{background:var(--gold);color:#16303a}
-  #radar,#gauge{bottom:calc(5% + clamp(46px,8vw,86px));width:12rem}
+  #radar,#gauge{bottom:calc(1.4vh + max(3.6vh,env(safe-area-inset-bottom)) + var(--pad));width:12rem}
 }
 @media(max-aspect-ratio: 106/100){
-  :root{--s:clamp(10px,2.85vw,17px)}
+  :root{--s:clamp(10px,min(2.85vw,1.8vh),17px)}
   #home{background:linear-gradient(180deg,#07111bd9,#07121d99 32%,transparent 64%,transparent 82%,#06121dc9)}
   main{top:14%;left:8%;transform:none}
   .stats{margin:1.75rem 0}h1{width:23rem;margin:.65rem 0 1.62rem -1rem}
@@ -156,6 +158,7 @@ a{color:var(--gold)}
   .stats{margin:1.3rem 0}.keys{gap:1rem}
   #cue{top:16%}#gauge,#radar{width:10rem}
 }
+#garage span{font-size:.95rem;white-space:nowrap}
 #quick{display:flex;align-items:center;gap:.52rem;margin:1.1rem 0 0 -.18rem}
 #quick button{background:#101b26a1;border:1px solid #ffffff54;border-radius:.4rem;padding:.64rem .86rem;gap:.48rem;font-size:.94rem;font-weight:600;backdrop-filter:blur(8px)}
 #quick button:after{content:'›';color:#ffffffae;font:1rem Cond}
@@ -330,7 +333,7 @@ article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
 #sectors small:not(:empty){font-size:.94rem}
 #sectors.compared:after{content:'区间时间差与本次发车前的个人最佳相比';grid-column:1/-1;color:#b6c7d5;font-size:.82rem;line-height:1.8}
 #recover{color:var(--gold)}
-@media(pointer:coarse){
+@media(any-pointer:coarse){
   #switchView{display:flex}
   #hud nav button{min-width:34px;min-height:34px}
   #mobile button:active,#mobile button:last-child[data-key=up]:active{background:#ffde76;color:#111b25;box-shadow:0 0 0 .31rem #ffca2870;transform:scale(.94)}

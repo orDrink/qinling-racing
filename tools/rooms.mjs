@@ -41,8 +41,12 @@ async function client(mobile){
    await p.goto('https://racing.qinling.invalid/index.html')
  }else await p.goto(pathToFileURL('index.html').href)
  await p.waitForSelector('#home')
+ if(mobile){
+   await p.click('#garage')
+   await p.click('#models button:nth-child(6)')
+ }
  await p.click('#route')
- await p.click(mobile?'#routes button:nth-child(17)':'#routes button:nth-child(14)')
+ await p.click(mobile?'#routes button:nth-child(20)':'#routes button:nth-child(14)')
  await p.click('#saveStage')
  await p.click('#friends')
  await p.fill('#nick',mobile?'安卓车手':'电脑车手')
@@ -69,7 +73,7 @@ try{
    await a.screenshot({path:'.build/lobby.jpg'})
    await a.click('#ready')
    await g.waitForSelector('#hud')
-   assert.match(await g.innerText('#distance'),a===win?/18\.71/:/5\.31/)
+   assert.match(await g.innerText('#distance'),a===win?/18\.71/:/19\.65/)
    await g.keyboard.down('ArrowUp')
    await g.waitForFunction(()=>Number(document.querySelector('#speed').innerText)>35,null,{timeout:25000})
    await a.waitForFunction(()=>document.querySelectorAll('#order div').length===2&&/0\.0[1-9]|0\.[1-9]/.test(document.querySelector('#order').innerText))

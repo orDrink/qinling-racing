@@ -6,6 +6,18 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 ![Tianzhu Mountain and the sector timer](screenshots/sector-road.jpg)
 
+## v1.1.0 · Four Shangluo roads and the Luxgen 5 Sedan
+
+The four new roads add 63.902 km of full-length stages, eight shorter sections and 24 timed directions. Earlier records and ghosts retain their original stage IDs.
+
+| S520 · Xinkailing lookout | X211 · Huiyu River cycleway |
+| --- | --- |
+| ![Autumn at the Jinsixia ridge pavilion](screenshots/xinkailing.jpg) | ![Luxgen 5 Sedan beside the red cycleway](screenshots/huiyu.jpg) |
+
+Try the climb from Jinsixia, cross Jiguanling in either direction, follow the Huiyu River through Mangling or drive alongside the Danjiang from Zhulinguan. The new routes use mapped centrelines and elevation samples. Bend radii, road widths, waterside structures and landmarks are adapted for the game. The [2013 Luxgen 5 Sedan](https://www.autohome.com.cn/news/201311/666478.html) joins the garage with front-wheel drive and a five-speed automatic. Its handling is tuned for the game.
+
+Trees, signs and roadside details now fade with distance. The renderer filters distant rock detail and reserves the background depth for the sky. A short transition reveals the starting grid before the solo countdown. After a pause, the local clock resumes on the first frame. Sustained frame pressure can lower 3D resolution independently of the controls and timing. All five touch buttons share one size on square and unfolded screens.
+
 ## v1.0.10 · Faster stage loading and smoother driving
 
 Quick starts, stage selection and retries now show the route, distance and loading progress as soon as you start a race. The solo countdown begins after the first frame at the starting line. In multiplayer, everyone still follows the host's clock.
@@ -54,7 +66,7 @@ Both short tunnels by Nanqin Lake and the twin bore on the North Ring Road now m
 
 ## 43 time trials
 
-Pick your car on the home screen, then open **选择地图**. Browse all 17 routes or filter by difficulty. Ten longer routes now include 26 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 86 timed choices.
+Pick your car on the home screen, then open **选择地图**. Browse all 21 routes or filter by difficulty. Thirteen longer routes include 34 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 110 timed choices.
 
 ![Choosing a section of the Nanqin Lake road](screenshots/highlands.jpg)
 
@@ -104,11 +116,11 @@ The game interface is in Simplified Chinese. Both native versions support offlin
 
 Drive with the arrow keys or WASD. Tap **Space** while turning to start a handbrake drift, then countersteer. Press **R** to recover with a three-second penalty, **C** to change the chase camera, **L** to toggle the racing line and **Esc** to pause. Blue suggests accelerating, green means hold your speed and red warns you to brake.
 
-Choose one of five cars and three steering presets. Each car has its own personal best for each direction of a stage. Season controls the scenery. Set the weather and time of day separately. Android starts in **流畅** (Smooth) mode with simpler trees, fewer lights and a lower rendering budget. Choose **高画质** (High) for real-time shadows and reservoir reflections.
+Choose one of six cars and three steering presets. Each car has its own personal best for each direction of a stage. Season controls the scenery. Set the weather and time of day separately. Android starts in **流畅** (Smooth) mode with simpler trees, fewer lights and a lower rendering budget. Choose **高画质** (High) for real-time shadows and reservoir reflections.
 
 Drag horizontally on the car in the main menu to turn it around. Double-click the background to reset the view. Each model has a distinct roofline, wheel design, lighting and bodywork. The SU7's rear spoiler rises at speed and tilts under braking. These are stylized models with game-specific handling.
 
-![The five cars seen from the rear, side and front](lineup.jpg)
+![The six cars seen from the rear, side and front](lineup.jpg)
 
 ## Race with friends
 
@@ -118,7 +130,7 @@ Drag horizontally on the car in the main menu to turn it around. Double-click th
 
 The host listens on TCP port 38107 while the room is open. Use a shared LAN or a directly reachable host address. There is no public lobby, relay or automatic NAT traversal. Cars can pass through each other. The clock keeps running during multiplayer pauses, and the room closes when the host leaves.
 
-## Stage guide · 17 base routes plus 26 sections
+## Stage guide · 21 base routes plus 34 sections
 
 Huangshaling North is the descent from the summit on the full Huangshaling stage. Both have their own timing and personal bests.
 
@@ -141,6 +153,10 @@ Huangshaling North is the descent from the summit on the full Huangshaling stage
 | Huajin Road I · G242 | Luofu ↔ Upper Dafu Gorge | 17.578 km |
 | Huajin Road II · G242 | Upper Dafu Gorge ↔ Huanglongpu area via Wengongling | 20.254 km |
 | Xiong'er Mountain | Northwest of Jinlingsi ↔ Xianshenzhai Square | 5.306 km |
+| Jinsixia · S520 | Taiji River south road ↔ Xinkailing ridge | 9.360 km |
+| Jiguanling · S313 | West of Yangxie ↔ North of Hongyansi | 18.696 km |
+| Mangling · X211 | North of Yecun ↔ Beikuanping | 19.648 km |
+| Zhulinguan · G345 | East of Zhulinguan ↔ West of Jinsixia town | 16.198 km |
 
 The two halves of the Luofu climb share a timing location and have separate timers. X212 follows the valley toward Tianzhu Mountain. The G242 stage ends at the western edge of the old town. The Xiong'er village road is an estimate based on visible switchbacks. The plaza at the top is an interpretation of the clearing seen in imagery. The Huanglongpu endpoint is approximate. See the [route notes](ROUTES.zh-CN.md) for sources and reconstruction limits.
 

@@ -45,7 +45,7 @@ export function initUI(){
 }
 export function refreshUI(stage){
   const begin=Math.min(stage.from,stage.to),end=Math.max(stage.from,stage.to)
-  const district={niu:'柞水',mu:'镇安',man:'山阳',tian:'山阳',luo:'华阴',wen:'洛南',arrow:'洛南'}[current.key]??'商州'
+  const district={jin:'商南',ji:'商柞',mang:'商州',dan:'丹凤',niu:'柞水',mu:'镇安',man:'山阳',tian:'山阳',luo:'华阴',wen:'洛南',arrow:'洛南'}[current.key]??'商州'
   $('h1 em').textContent=district
   $('#region').textContent=current.key==='luo'?'陕西 · 渭南':current.key==='wen'?'渭南 · 商洛':'陕西 · 商洛'
   $('#modeName').textContent=stage.leg?'第 '+stage.leg+' 段':stage.name

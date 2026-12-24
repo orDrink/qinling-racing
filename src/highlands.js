@@ -21,17 +21,39 @@ export function lakeSurface(scene,g,season,attr){
   return surface
 }
 const stoneBank=col(0x776e64),foam=col(0xa5c5b6)
+// Stylised tied arches span the two gravel shelves. Orient the deck from
+// the sampled river normal, keeping both abutments off the race road.
+function danBridge(b,line,j,space){
+  const [x,z,y,u,v]=line[j],r=Math.hypot(u,v)
+  const p={x,y,z,bank:0,c:v/r,s:-u/r}
+  const pier=col(0xb2a897),beam=col(0x777a71),red=col(0xaf4128)
+  space.clear(p,0,9,80)
+  cube(b,p,0,5.6,5.8,.63,76,beam)
+  for(const side of [-1,1]){
+    cube(b,p,0,-5,6.4,10.61,6,pier,35*side)
+    cube(b,p,0,-4,5.3,9.62,1.85,pier,23*side)
+    const rail=side*2.62
+    cube(b,p,rail,6.21,.32,.8,76,pier)
+    const arch=(d,h,w)=>vertex(p,rail+w,6.75+h+11*(1-(d/24)**2),d)
+    for(let d=-24;d<24;d+=2){
+      for(const w of [-.26,.26])b.quad(arch(d,0,w),arch(d+2,0,w),arch(d+2,.74,w),arch(d,.74,w),red)
+      for(const h of [0,.74])b.quad(arch(d,h,-.26),arch(d+2,h,-.26),arch(d+2,h,.26),arch(d,h,.26),red)
+      if(d%4===0&&d!==-24)cube(b,p,rail,6.92,.13,11*(1-(d/24)**2),.13,beam,d)
+    }
+  }
+}
 export function valleys(scene,season,space,lite){
   space.banks??=[]
   const b=new Batch(),beds=new Batch()
   const key=current.key
-  const fast=['mu','luo','niu'].includes(key),wide=key==='man'
+  const fast=['mu','luo','niu'].includes(key),wide=key==='man'||key==='dan'
   const water=col(wide?0x527e72:key==='tian'?0x307765:fast?0x3b8588:0x397773)
   const gravel=col(season===3?0xd8dfda:fast?0x928677:0xb09b7a)
   const grass=col([0x819648,0x637d3e,0x9c8044,0xdbe2dd][season])
   const shallow=water.clone().lerp(gravel,.24)
   const wet=gravel.clone().multiplyScalar(.59)
   for(const line of current.streams){
+    if(key==='dan'&&line.length>1865)for(const j of [798,1865])danBridge(beds,line,j,space)
     for(let i=0;i<line.length-1;i++){
       const pos=(j,s,y=0)=>{
         const [x,z,h,u,v]=line[j]
@@ -54,6 +76,13 @@ export function valleys(scene,season,space,lite){
         if(i%(lite?5:3)===0&&Math.sin(i*.35+side)>.04){
           const a=B(i),d=D(i),[x,y,z]=d.map((v,j)=>v*.72+a[j]*.28)
           if(!space.occupied(x,z))space.banks.push([x,y,z,i%4?3:4])
+        }
+        if(key==='dan'&&i%4===0&&Math.sin(i*.077+side)>.22){
+          for(let k=0;k<(lite?2:4);k++){
+            const [x,y,z]=pos(i,side*(1.22+k*.034),.12)
+            const X=x+Math.cos(i+k)*1.8,Z=z+Math.sin(i+k)*1.8
+            if(!space.occupied(X,Z))space.banks.push([X,y,Z,5,5.6+1.7*Math.sin(i*2+k)])
+          }
         }
         // Partly embedded bars of angular scree follow the wet gravel shelf.
         const phase=Math.sin(i*.113+side*1.77)+.6*Math.cos(i*.049)
@@ -141,6 +170,10 @@ export function gallery(b,p,q,m){
 export function destinationBoards(){
   const end=current.length
   const boards={
+    jin:[[1080,1,'新开岭','连续回头弯'],[3700,1,'金丝峡','山路慢行'],[7340,-1,'下坡','连续弯道']],
+    ji:[[4840,1,'鸡冠岭','连续弯道'],[8500,-1,'鸡冠岭','山口慢行'],[17900,1,'红岩寺','集镇方向']],
+    mang:[[1900,1,'会峪河','沿河公路'],[12900,1,'庙湾','桥头慢行'],[18110,1,'北宽坪','前方村镇']],
+    dan:[[2340,1,'丹江','沿江公路'],[14450,1,'金丝峡镇','前方村镇'],[3100,-1,'竹林关','丹凤方向']],
     niu:[[280,1,'牛背梁','林区慢行'],[8380,1,'黄花岭','连续弯道'],[8970,-1,'黄花岭','下坡减速'],[16970,1,'乾佑河','前方桥梁']],
     mu:[[3920,1,'木王山','前方溪桥'],[5440,1,'森林公园','入口慢行'],[6180,-1,'木王山','景区入口'],[8980,1,'连续弯道','注意减速']],
     man:[[2980,1,'金钱河','前方桥梁'],[14200,1,'漫川关','古镇慢行'],[1240,-1,'村庄','减速慢行']],

@@ -11,7 +11,7 @@ for i,char in enumerate('黄沙岭'):
     scale=1090/font['head'].unitsPerEm
     svg+=f'<path fill="currentColor" stroke="currentColor" stroke-width="9" transform="translate({i*964},900) skewX(-8) scale({scale},-{scale})" d="{pen.getCommands()}"/>'
 titles=[svg+'</svg>']
-for name in ['老秦岭','北环路','仙娥湖','松朵峰','麻街岭','箭杆岭','牛背梁','木王山','漫川关','天竺山','南秦湖','罗敷峪','文公岭','熊耳山']:
+for name in ['老秦岭','北环路','仙娥湖','松朵峰','麻街岭','箭杆岭','牛背梁','木王山','漫川关','天竺山','南秦湖','罗敷峪','文公岭','熊耳山','金丝峡','鸡冠岭','蟒岭','竹林关']:
     svg='<svg hidden class="brush" viewBox="0 0 3020 1010" role="img" aria-label="'+name+'" xmlns="http://www.w3.org/2000/svg">'
     for i,char in enumerate(name):
         pen=SVGPathPen(glyphs)

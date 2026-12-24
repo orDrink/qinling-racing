@@ -78,6 +78,7 @@ def luofu_valley(origin,road,terrain):
 def prepare(k,origin,p,h,tree,structures,sample,out,channel=None):
     rows=[];beds=[];anchors=[];settlements=[]
     line=sh.LineString(p).simplify(1)
+    emitted=False
     for ident,(tag,raw) in nearby(k).items():
         xy=(np.array(raw)-origin)*units
         if tag=='building':
@@ -93,6 +94,8 @@ def prepare(k,origin,p,h,tree,structures,sample,out,channel=None):
             if len(m):settlements.append([max(74,int(m.min())-45),min(len(p)*2-64,int(m.max())+45)])
         if tag not in ('river','stream'):continue
         if channel is not None:
+            if emitted:continue
+            emitted=True
             # One unbroken channel, including the shared 24 m of runoff.
             a,z,width=channel
             near=np.flatnonzero(tree.query(a)[0]<290)
@@ -131,7 +134,7 @@ def prepare(k,origin,p,h,tree,structures,sample,out,channel=None):
                 if len(idx)<5:continue
                 rows.append(np.c_[a[idx],z[idx]-800,normal[idx]*width[idx,None]])
                 beds.append(np.c_[a[idx],z[idx],width[idx]])
-    anchors.sort();settlements.sort()
+    anchors.sort();settlements=sorted((a,b) for a,b in settlements if a<b)
     print(k,'houses',len(anchors),'villages',settlements[:12])
     placement=dict(anchors=anchors,villages=settlements)
     (out/'settlements.json').write_text(json.dumps(placement)+'\n')
@@ -148,7 +151,7 @@ def carve(beds,x,y,d,key):
     tree,data=beds
     dist,i=tree.query(x)
     _,_,z,w=data[i].T
-    if key in ('luo','wen'):
+    if key in ('luo','wen','dan','mang'):
         # Interpolate on the nearest segment rather than stepping from point
         # to point. Grade the bench into the river and the opposite rock face.
         for step in (-1,1):
@@ -181,3 +184,38 @@ def onbank(beds,g):
     tree,data=beds
     dist,i=tree.query(g)
     return dist<data[i,3]+2
+
+def valley_route(key,origin,road,height):
+    """Keep the river under its bridges and fit a continuous downhill bed."""
+    data=nearby(key)
+    ids=[86869956] if key=='dan' else [551371261,551371263,551307245,551371260,551371266,551371259,551371258,551371256,601999979,601999980]
+    nodes=[]
+    for ident in ids:
+        points=data[str(ident)][1]
+        if nodes:points=points[points.index(nodes[-1])+1:]
+        nodes.extend(points)
+    line=sh.LineString((np.array(nodes)-origin)*units)
+    s=np.arange(0,line.length,7.)
+    a=gaussian_filter1d(sh.get_coordinates(sh.line_interpolate_point(line,s)),1.75,axis=0)
+    rt=cKDTree(road)
+    spans=[rt.query((np.array([u,v])-origin)*units)[1] for kind,u,v in json.loads(Path('tools/'+key+'.json').read_text())['spans'] if kind=='bridge']
+    for _ in range(4):
+        d,j=rt.query(a)
+        push=np.clip(((24 if key=='dan' else 14)-d),0,15)
+        for u,v in spans:push*=np.clip(np.maximum(u-j,j-v)/20,0,1)
+        a+=gaussian_filter1d((a-road[j])*(push/np.maximum(d,1))[:,None],1.35,axis=0)
+    d,j=rt.query(a)
+    width=np.minimum((22 if key=='dan' else 5.1)*(1+.12*np.sin(.012*s)),np.maximum(2,(d-5)*.6))
+    for u,v in spans:
+        width=np.maximum(width,4.6*np.clip(np.minimum(j-u+7,v-j+7)/7,0,1))
+    if key=='dan':
+        z=np.interp(s,[0,s[-1]],[402,369])
+    else:
+        smoothed=gaussian_filter1d(height[j],32)
+        z=gaussian_filter1d(np.minimum.accumulate(smoothed-7),21)
+    dist,i=cKDTree(a).query(road)
+    datum=gaussian_filter1d(z[i],92)+7
+    fitted=datum+gaussian_filter1d(np.clip(height-datum,-1,4.8),85)
+    blend=np.clip((270-dist)/115,0,1)
+    height+=(fitted-height)*blend
+    return height,(a,z,width)

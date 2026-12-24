@@ -3,7 +3,9 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 import numpy as np
 import json
-from survey import chains
+from survey import chains as previous
+new_routes=('jin','ji','mang','dan')
+chains={**previous,**{k:None for k in new_routes}}
 def mapped(key):
     return json.loads(Path('tools/'+key+'.json').read_text())
 

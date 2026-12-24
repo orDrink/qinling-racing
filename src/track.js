@@ -68,17 +68,20 @@ export const courses=[
 export const stages=[]
 export const climbing=courses.find(c=>c.key==='song')
 export const huangsha=courses[0]
-const roster=[...courses,climbing]
+const roster=[...courses,climbing],extra=[]
+const v110=new Set(['jin','ji','mang','dan'])
 for(const route of expansion){
   const course={...route,...decode(route.road,route.width)}
-  courses.push(course);roster.push(course)
+  courses.push(course)
+  const target=v110.has(course.key)?extra:roster
+  target.push(course)
 }
 // Ease the extra pavement into tight turns, including the approaches.
-for(const c of courses.filter(c=>c.key==='xiane'||c.key==='qin')){
+for(const c of courses.filter(c=>c.key==='xiane'||c.key==='qin'||c.key==='jin')){
   c.widen=new Float32Array(c.n)
   // Include the run-out beyond each of the two constricted bends.
   const exit=c.key==='qin'?15164:1918
-  for(let m=exit-60;m<=exit+60;m+=2)c.widen[m/2]=.22*(1+Math.cos((m-exit)*Math.PI/60))
+  if(c.key!=='jin')for(let m=exit-60;m<=exit+60;m+=2)c.widen[m/2]=.22*(1+Math.cos((m-exit)*Math.PI/60))
   for(let i=0;i<c.n;i++){
     const width=clamp((Math.abs(c.points[i].bend)-.009)*28,0,c.key==='qin'?.29:.47)
     if(!width)continue
@@ -87,45 +90,51 @@ for(const c of courses.filter(c=>c.key==='xiane'||c.key==='qin')){
   }
 }
 // Append the combination after the original eight pairs to preserve IDs.
-for(const [index,course] of roster.entries()){
-  const pairs=[[24,course.length-24,course.start,course.end]]
-  if(course===climbing&&index===courses.indexOf(climbing))pairs[0]=[fork-48,course.length-24,'黄沙岭岔口',course.end]
-  if(!index)pairs.push([course.peak,course.length-24,'垭口',course.end])
-  for(const [from,to,start,end] of pairs)for(const dir of [1,-1]){
-    const id=stages.length,name=['全程越岭','反向越岭','北坡下山','北坡爬山','老国道上山','老国道下山','北环东行','北环西行','沿湖往岭底','沿湖回坝底','岔口登峰','回黄沙岭岔口','旧道往麻街','旧道回南口','东越铁锁关','西返高耀','双岭连爬','双岭下山'][id]??(dir>0?course.outward:course.inward)
-    stages.push({course,id,name,dir,from:dir>0?from:to,to:dir>0?to:from,len:to-from,
-      route:dir>0?start+' → '+end:end+' → '+start})
-  }
-}
-// Preserve all original IDs. Split at a straight outside bridges and portals.
 export const groups=[]
-for(const base of stages.slice().filter(s=>s.dir>0)){
-  const {course,len,from,to,id}=base,group=id/2
-  const list=groups[group]=[id]
-  Object.assign(base,{group,leg:0});Object.assign(stages[id+1],{group,leg:0})
-  if(len<11000)continue
-  const count=len>=16500?3:2
-  let a=from
-  for(let j=1;j<=count;j++){
-    let b=to
-    if(j<count){
-      const target=from+len*j/count
-      let score=Infinity
-      for(let m=Math.round(target/2)*2-550;m<=target+550;m+=2){
-        if((course.key==='lake'&&Math.abs(m-fork)<160)||[...course.bridge??[],...course.tunnel??[]].some(([l,r])=>m>l-60&&m<r+60))continue
-        const cost=Math.abs(m-target)/600+Math.max(...course.points.slice(m/2-10,m/2+11).map(p=>Math.abs(p.bend)*55+Math.abs(p.grade)*3))
-        if(cost<score){b=m;score=cost}
-      }
+function addCourses(list){
+  const first=stages.length
+  for(const [index,course] of list.entries()){
+    const pairs=[[24,course.length-24,course.start,course.end]]
+    if(course===climbing&&index===courses.indexOf(climbing))pairs[0]=[fork-48,course.length-24,'黄沙岭岔口',course.end]
+    if(course===huangsha)pairs.push([course.peak,course.length-24,'垭口',course.end])
+    for(const [from,to,start,end] of pairs)for(const dir of [1,-1]){
+      const id=stages.length,name=['全程越岭','反向越岭','北坡下山','北坡爬山','老国道上山','老国道下山','北环东行','北环西行','沿湖往岭底','沿湖回坝底','岔口登峰','回黄沙岭岔口','旧道往麻街','旧道回南口','东越铁锁关','西返高耀','双岭连爬','双岭下山'][id]??(dir>0?course.outward:course.inward)
+      stages.push({course,id,name,dir,from:dir>0?from:to,to:dir>0?to:from,len:to-from,
+        route:dir>0?start+' → '+end:end+' → '+start})
     }
-    const km=m=>((m-24)/1000).toFixed(2)+' km'
-    const left=j===1?course.start:km(a),right=j===count?course.end:km(b)
-    list.push(stages.length)
-    for(const dir of [1,-1])stages.push({course,group,leg:j,id:stages.length,dir,len:b-a,
-      from:dir===1?a:b,to:dir===1?b:a,name:'第 '+j+' 段 · '+(dir===1?'正向':'反向'),
-      route:dir===1?left+' → '+right:right+' → '+left})
-    a=b
+  }
+  // Preserve all original IDs. Split at a straight outside bridges and portals.
+  for(const base of stages.slice(first).filter(s=>s.dir>0)){
+    const {course,len,from,to,id}=base,group=groups.length
+    const list=groups[group]=[id]
+    Object.assign(base,{group,leg:0});Object.assign(stages[id+1],{group,leg:0})
+    if(len<11000)continue
+    const count=len>=16500?3:2
+    let a=from
+    for(let j=1;j<=count;j++){
+      let b=to
+      if(j<count){
+        const target=from+len*j/count
+        let score=Infinity
+        for(let m=Math.round(target/2)*2-550;m<=target+550;m+=2){
+          if((course.key==='lake'&&Math.abs(m-fork)<160)||[...course.bridge??[],...course.tunnel??[]].some(([l,r])=>m>l-60&&m<r+60))continue
+          const cost=Math.abs(m-target)/600+Math.max(...course.points.slice(m/2-10,m/2+11).map(p=>Math.abs(p.bend)*55+Math.abs(p.grade)*3))
+          if(cost<score){b=m;score=cost}
+        }
+      }
+      const km=m=>((m-24)/1000).toFixed(2)+' km'
+      const left=j===1?course.start:km(a),right=j===count?course.end:km(b)
+      list.push(stages.length)
+      for(const dir of [1,-1])stages.push({course,group,leg:j,id:stages.length,dir,len:b-a,
+        from:dir===1?a:b,to:dir===1?b:a,name:'第 '+j+' 段 · '+(dir===1?'正向':'反向'),
+        route:dir===1?left+' → '+right:right+' → '+left})
+      a=b
+    }
   }
 }
+// Existing ghosts and stage-specific settings keep their original indices.
+addCourses(roster)
+addCourses(extra)
 export let points,n,length,peak,current
 export function activate(course){
   current=course

@@ -83,7 +83,7 @@ export function createView(canvas,settings){
   const gl=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   gl.info.autoReset=false
   gl.shadowMap.type=T.PCFSoftShadowMap
-  const cam=new T.PerspectiveCamera(45,1,.09,8300)
+  const cam=new T.PerspectiveCamera(45,1,.55,8300)
   let ghost,scene,drawWorld,car,finish,fx,guide,layout,vehicle,drawPeers
   const retired=new Set()
   const parallel=gl.extensions.has('KHR_parallel_shader_compile')
@@ -127,16 +127,36 @@ export function createView(canvas,settings){
     }
   }
   let dir=0,old=null,clock=0,lean=0
+  let scale=1,seconds=0,samples=0,late=0,smooth=0
+  function buffer(){
+    const ratio=Math.min(settings.quality?1.5:1,window.devicePixelRatio,Math.sqrt((settings.quality?2650000:720000)/(innerWidth*innerHeight)))*scale
+    if(canvas.width!==Math.floor(innerWidth*ratio)||canvas.height!==Math.floor(innerHeight*ratio))
+      gl.setDrawingBufferSize(innerWidth,innerHeight,ratio)
+  }
+  // Only adjust the 3D surface for sustained pressure. Ignore pauses and
+  // isolated stalls, and require five good windows before stepping back up.
+  function pace(dt){
+    if(!dt){seconds=samples=late=smooth=0;return}
+    if(dt>.12)return
+    seconds+=dt;samples++
+    if(dt>.022)late++
+    if(seconds<1.5)return
+    smooth=late<samples*.08?smooth+1:0
+    const next=late>samples*.4?Math.max(.8,scale-.1):smooth>=5?Math.min(1,scale+.1):scale
+    if(next!==scale){scale=next;smooth=0;buffer()}
+    seconds=samples=late=0
+  }
   function resize(){
+    if(!innerWidth||!innerHeight)return
+    scale=1;pace(0)
     gl.shadowMap.enabled=!!settings.quality
-    gl.setPixelRatio(Math.min(settings.quality?1.5:1,window.devicePixelRatio,Math.sqrt((settings.quality?2650000:720000)/(innerWidth*innerHeight))))
-    gl.setSize(innerWidth,innerHeight,false)
+    buffer()
     cam.aspect=innerWidth/innerHeight
     cam.updateProjectionMatrix()
   }
   resize();window.addEventListener('resize',resize)
   const ready=stage=>layout===keyFor(stage)
-  return {resize,prepare,ready,stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
+  return {resize,pace,prepare,ready,stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
     gl.info.reset()
     if(!ready(a.stage)||vehicle!==settings.model){
       const work=prepare(a)

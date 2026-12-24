@@ -23,7 +23,7 @@ try{
  assert.equal(await p.isVisible('#updateMeter'),false)
  await p.click('#close');await p.click('#route')
  await p.click('#stagePrev')
- assert.match(await p.textContent('#stageTitle'),/熊耳山/)
+ assert.match(await p.textContent('#stageTitle'),/竹林关/)
  await p.click('#routes button:nth-child(14)');await p.selectOption('#leg','1')
  assert.match(await p.textContent('#stageKm'),/6.29/)
  await p.selectOption('#localSeason','1')

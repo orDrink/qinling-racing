@@ -48,7 +48,7 @@ export class Sound{
     this.master.gain.setTargetAtTime(on?.49:0,t,.048)
     if(!on)return
     const set=(g,v)=>g.gain.setTargetAtTime(v,t,.046)
-    const [pitch,ratio,level,wind]=voices[a.settings.model||0]
+    const [pitch,ratio,level,wind]=voices[a.settings.model===5?2:a.settings.model||0]
     const ev=a.model.ev,load=a.throttle,cut=a.shift?.4:1
     this.bank.forEach(({o,g},i)=>{
       const hz=ev?48+a.rpm*pitch:a.rpm/30*pitch+Math.sin(t*29)*.47

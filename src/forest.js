@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {distanceFade} from './transition.js'
 import {viewWindow} from './mobile.js'
 
 // Compact the visible trees into one instance stream per species. Keep the
@@ -59,15 +60,22 @@ export function visibleForest(scene,sections,size,near,far,material,lite){
   for(const cell of sections.values()){
     cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i):null)
   }
+  const detail=lite?62:133,radius=lite?475:862
+  // Leave only the maximum camera travel between culling updates outside
+  // each fade. Fully invisible instances still cost vertex processing.
+  const pad=lite?5:6
+  const farMaterial=material.clone()
+  farMaterial.onBeforeCompile=material.onBeforeCompile
+  distanceFade(material,detail-14,detail+6,true)
+  distanceFade(farMaterial,radius-(lite?100:170),radius,true,detail-27)
   const models=near.map(g=>stream(scene,g,material,!lite))
-  const distant=far.map(g=>stream(scene,g,material,false))
+  const distant=far.map(g=>stream(scene,g,farMaterial,false))
   const update=viewWindow(lite?4:5),sphere=new T.Sphere()
-  const radius=lite?485:870,detail=lite?74:145
   return cam=>{
     const frustum=update(cam)
     if(!frustum)return
     const {x,z}=cam.position
-    const range=radius+size*.75
+    const range=radius+size*.75+pad
     for(let u=Math.floor((x-range)/size);u<=Math.floor((x+range)/size);u++){
       for(let v=Math.floor((z-range)/size);v<=Math.floor((z+range)/size);v++){
         const cell=sections.get(u+v*1000)
@@ -76,22 +84,21 @@ export function visibleForest(scene,sections,size,near,far,material,lite){
         if(d>range*range)continue
         for(let j=0;j<models.length;j++){
           const data=cell.buckets[j],small=j>=2&&j<=4
-          if(!data||small&&d>(detail+size*.75)**2)continue
+          if(!data||small&&d>(detail+size*.75+6+pad)**2)continue
           for(let i=0;i<data.length;i+=stride){
             const dx=data[i]-x,dz=data[i+2]-z,r=dx*dx+dz*dz
-            if(r>radius*radius)continue
+            if(r>(radius+pad)**2)continue
             const h=data[i+3]
-            // Stagger transitions instead of switching an entire grove at once.
-            const limit=detail*(.92+.15*data[i+4]/data[i+6])
-            const close=r<limit*limit
+            // Keep both levels resident until the camera has crossed the fade.
+            const close=r<(detail+6+pad)**2
             if(small&&!close)continue
             if(lite||r>75**2){
               sphere.center.set(data[i],data[i+1]+.46*h,data[i+2])
               sphere.radius=h*1.1+6
               if(!frustum.intersectsSphere(sphere))continue
             }
-            const batch=close?models[j]:distant[+(j===1)]
-            batch.push(data,i)
+            if(close)models[j].push(data,i)
+            if(!small&&r>(detail-27-pad)**2)distant[+(j===1)].push(data,i)
           }
         }
       }

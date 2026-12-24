@@ -111,7 +111,7 @@ export function makeCar(model=0,season=2){
   merge(reverse)
   // Shape the two bumper corners together with their trim. The moving wing
   // and the wheels stay in their own coordinate systems.
-  const noseInset=[.58,.74,.31,.69,.46][model],tailInset=[.39,.54,.42,.57,.48][model]
+  const noseInset=[.58,.74,.31,.69,.46,.42][model],tailInset=[.39,.54,.42,.57,.48,.42][model]
   for(const group of [body,reverse])for(const part of group.children){
     if(!part.isMesh)continue
     part.updateMatrix()
@@ -131,7 +131,7 @@ export function makeCar(model=0,season=2){
     g.computeVertexNormals()
   }
   const wheels=[],uprights=[]
-  const caliper=mat([0xcf2a0f,0xe6a727,0xdc2416,0x225cf1,0xb91b0c][model])
+  const caliper=mat([0xcf2a0f,0xe6a727,0xdc2416,0x225cf1,0xb91b0c,0x47484c][model])
   for(const side of [-1,1])for(const z of axles){
     const pivot=new T.Group(),w=new T.Group()
     root.add(pivot);pivot.add(w)
@@ -158,7 +158,7 @@ export function makeCar(model=0,season=2){
     }
     ring(model===0?grey:alloy,.129,.248,.012)
     box(caliper,side*.126,.01,z<0?.153:-.153,.018,.154,.061,.009,pivot)
-    const n=[6,5,7,5,10][model]
+    const n=[6,5,7,5,10,6][model]
     for(let i=0;i<n;i++){
       const a=i*Math.PI*2/n
       function spoke(m,offset,twist,width,x=.146,r=.149,length=.207){
@@ -166,7 +166,7 @@ export function makeCar(model=0,season=2){
         box(m,side*x,Math.cos(angle)*r,Math.sin(angle)*r,.019,length,width,0,w).rotation.x=angle+twist
       }
       if(!model)spoke(grey,0,-.065,.055)
-      if(model===1||model===2){
+      if(model===1||model===2||model===5){
         const f=model===1?.15:.087
         for(const s of [-1,1])spoke(alloy,s*f,s*f*.73,model===1?.028:.018)
         spoke(grey,0,0,.06,.14,.104,.11)

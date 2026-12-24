@@ -15,6 +15,8 @@ def build(key,area):
     road=np.fromfile(base/'road.bin','<f4').reshape(-1,6)
     land=np.fromfile(base/'land.bin','<i2').reshape(-1,4)
     points=land[:,:2]*.25
+    if key in ("jin","ji","mang","dan"):
+        points=np.where(abs(points)>7750,np.sign(points)*(7750+(abs(points)-7750)*16),points)
     tri=np.fromfile(base/'tri.bin','<u4' if len(land)>=65536 else '<u2').reshape(-1,3)
     line=sh.LineString(road[:,:2]).simplify(.55)
     verge=line.buffer(9 if key!='ring' else 24)

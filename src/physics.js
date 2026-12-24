@@ -64,11 +64,11 @@ export class Car {
     const lat=(fyFront*Math.cos(angle)+fyRear)/mass
     const crossSlope=this.road.bank*Math.cos(delta)-this.road.grade*Math.sin(delta)
     this.v=mix(this.r*rear,this.v+(lat-this.r*this.u-g*crossSlope)*dt,low)
-    const ratios=[0,455,310,218,165,132,110]
+    const ratios=spec.ratios??[0,455,310,218,165,132,110]
     if(reverse||this.u<-.3)this.gear=-1
     else if(this.gear<1)this.gear=1
     if(!spec.ev&&this.gear>0&&this.shift<=0){
-      if(speed*ratios[this.gear]>7110&&this.gear<6){this.gear++;this.shift=.125}
+      if(speed*ratios[this.gear]>7110&&this.gear<ratios.length-1){this.gear++;this.shift=.125}
       else if(this.gear>1&&speed*ratios[this.gear]<3860){this.gear--;this.shift=.08}
     }
     this.shift=Math.max(0,this.shift-dt)

@@ -7,9 +7,10 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter1d,map_coordinates
 from scipy.spatial import Delaunay,cKDTree
 from scipy.interpolate import LinearNDInterpolator
-from courses import route,chains,mapped
+from courses import route,chains,mapped,new_routes
 import json,sys
 key=sys.argv[1] if len(sys.argv)>1 else 'lake'
+new=key in new_routes
 out=Path('src/data')/key
 out.mkdir(exist_ok=True)
 rng=np.random.default_rng(307)
@@ -30,13 +31,19 @@ xy=(ll-origin)*units
 west=int(origin[0])
 survey=mapped(key) if key in chains else None
 def dem(x,y):
+    if new:
+        import gzip
+        path=Path('reference')/f'N{y}E{x}.hgt.gz'
+        if not path.exists():path=Path('.build/route-scout')/path.name
+        with gzip.open(path) as f:
+            return np.frombuffer(f.read(),dtype='>i2').reshape(3601,3601)[:-1,:-1].astype(float)
     return np.asarray(Image.open(f'reference/N{y}E{x}.tif'))
 west=int(min(ll[:,0])-.09) if survey else west
 east=int(max(ll[:,0])+.09) if survey else west
-grid=np.vstack([np.hstack([dem(j,i) for j in range(west,east+1)]) for i in (34,33)])
+grid=np.vstack([np.hstack([dem(j,i) for j in range(west,east+1)]) for i in ((33,) if new else (34,33))])
 def sample(p):
     lon,lat=(p/units+origin).T
-    return map_coordinates(grid,[(35-lat)*3600,(lon-west)*3600],order=1,mode='nearest').astype(float)
+    return map_coordinates(grid,[((34 if new else 35)-lat)*3600,(lon-west)*3600],order=1,mode='nearest').astype(float)
 def lengths(p):
     return np.r_[0,np.cumsum(np.linalg.norm(np.diff(p,axis=0),axis=1))]
 s=lengths(xy)
@@ -63,8 +70,8 @@ if mountain:
         extended=np.vstack((raw[0]+pad[::-1]*(raw[0]-raw[1]),raw,
                             raw[-1]+pad*(raw[-1]-raw[-2])))
         return gaussian_filter1d(extended,scale,axis=0)[span:-span]
-    near=smooth(8 if key in ('song','xiong') else 11)
-    broad=smooth(17 if key in ('song','xiong') else 29)
+    near=smooth(7 if key=="jin" else 8 if key in ('song','xiong') else 11)
+    broad=smooth(16 if key=="jin" else 17 if key in ('song','xiong') else 29)
     delta=np.linalg.norm(broad-near,axis=1)
     from scipy.ndimage import maximum_filter1d
     limit=2.8 if key in ('song','xiong') else 5.0
@@ -86,7 +93,29 @@ direction=gaussian_filter1d(turn,8,axis=0)
 sign=np.sign((direction*tangent[:,::-1]*[-1,1]).sum(axis=1))
 pts-=tangent[:,::-1]*[-1,1]*gaussian_filter1d(shift*sign,6)[:,None]
 pts=resample(gaussian_filter1d(pts,2,axis=0,mode='nearest'),1)
-if xiane or mountain:
+if key=='jin':
+    # Correct the apex while opening the two approach legs. Smoothing the
+    # apex alone repeatedly shortens each turn and pinches the inside rail.
+    for _ in range(18):
+        turn=np.gradient(np.gradient(pts,axis=0),axis=0)
+        severity=np.clip((np.linalg.norm(turn,axis=1)-.071)*12,0,1)
+        impulse=gaussian_filter1d(turn*severity[:,None],5,axis=0)
+        pts=resample(pts+impulse*17-gaussian_filter1d(impulse,14,axis=0)*47,1)
+    # Separate two shelf roads near km 1.5. Use the distance between
+    # independent legs rather than their distance along the centreline.
+    for _ in range(8):
+        pair=cKDTree(pts).query_pairs(18,output_type='ndarray')
+        pair=pair[np.abs(pair[:,0]-pair[:,1])>50]
+        if not len(pair):break
+        a,b=pair.T
+        v=pts[a]-pts[b]
+        d=np.linalg.norm(v,axis=1)
+        f=v*((18-d)/np.maximum(d,1))[:,None]
+        force=np.zeros_like(pts)
+        np.add.at(force,a,f)
+        np.add.at(force,b,-f)
+        pts=resample(pts+gaussian_filter1d(force,16,axis=0)*.02,1)
+elif xiane or mountain:
     # Two digitized switchbacks at the dam need space for the rear axle
     # and the inside barrier. Only fair the immediate apex, in metre steps.
     for _ in range(10):
@@ -100,6 +129,9 @@ channel=None
 if key in ('luo','wen'):
     from valleys import luofu_valley
     height,channel=luofu_valley(origin,pts,height)
+if key in ('dan','mang'):
+    from valleys import valley_route
+    height,channel=valley_route(key,origin,pts,height)
 if survey:
     if key=='man':
         from valleys import valley_level
@@ -232,10 +264,13 @@ def corridor(step,far):
 for step,near,far in [(24,44,370),(48,370,1500),(83,1500,3400),(151,3400,13000)]:
     # Keep 16-bit indices by spending more samples near the road than on the skyline.
     if (key=='arrow' or survey) and near==3400:step=222
+    if new:
+        step={44:31,370:69,1500:118,3400:250}[near]
+        far=min(far,5400)
     g=corridor(step,far)
     g+=rng.uniform(-.32,.32,g.shape)*step
     d,k=tree.query(g)
-    x.append(g[(d>=near)&(d<far)&(np.abs(g).max(axis=1)<8030)])
+    x.append(g[(d>=near)&(d<far)&(np.abs(g).max(axis=1)<(13300 if new else 8030))])
 if key=='arrow':
     # Short terraces, stream banks and the village lane at the double hairpin.
     gx,gz=np.meshgrid(np.arange(3300,3405,2.6),np.arange(1740,1895,2.6))
@@ -255,7 +290,15 @@ if ring:
     # the natural ground without a long triangle covering a side street.
     u=np.arange(16,222,7)
     x.append((p[::3,None,:]+right[::3,None,:]*u[None,:,None]).reshape(-1,2))
-x=np.unique(np.round(np.vstack(x)*5,0),axis=0)/5
+# The last 440 metres of the int16 range use 4 m steps to carry the
+# skyline beyond both ends of long stages. Quantize before triangulation.
+def pack_axis(x):
+    return np.where(np.abs(x)>7750,np.sign(x)*(7750+(np.abs(x)-7750)/16),x)
+def unpack_axis(x):
+    return np.where(np.abs(x)>7750,np.sign(x)*(7750+(np.abs(x)-7750)*16),x)
+if new:
+    x=unpack_axis(np.unique(np.round(pack_axis(np.vstack(x))*4),axis=0)/4)
+else:x=np.unique(np.round(np.vstack(x)*5,0),axis=0)/5
 def distance(x):
     d,k=tree.query(x)
     delta=x-p[k]
@@ -272,6 +315,11 @@ road=h[k]+bank[k]*np.clip(lat,-4,4)-.19
 y=road+(ground-road)*w+cut*(1-w)
 y+=rng.normal(0,.34,len(y))*np.clip((d-edge)/4,0,1)*np.clip((d-10)*-.012+1,.15,1)
 if survey:
+    if new:
+        # Avoid nearest-station cliffs on the bisector between stacked bends.
+        reach=np.clip((d-6.1)/22,0,1)
+        y=road+np.clip(y-road,-1.05*(d.clip(min=6.1)-6.1),1.18*(d.clip(min=6.1)-6.1))
+        y+=reach**2*(3-2*reach)*(ground-y)
     if key=='man':
         verge=np.maximum(d-6,0)
         natural=np.clip(y,road-7-verge*.23,road+verge*.51)
@@ -342,13 +390,15 @@ if xiane:
     reservoir.save_water(out,x,tri.simplices,y)
 interp=LinearNDInterpolator(tri,y)
 print('mesh',len(x),len(tri.simplices))
-assert np.max(np.abs(x))<8191
+encoded=pack_axis(x) if new else x
+assert np.max(np.abs(encoded))<8191
 if survey:y=np.clip(y,-800,2436)
-np.round(np.c_[x*4,(y-800)*20,np.minimum(d*10,32000)]).astype('<i2').tofile(out/'land.bin')
+np.round(np.c_[encoded*4,(y-800)*20,np.minimum(d*10,32000)]).astype('<i2').tofile(out/'land.bin')
 tri.simplices.astype('<u4' if len(x)>=65536 else '<u2').tofile(out/'tri.bin')
 # Pre-project forest roots onto exactly the triangulated surface.
 trees=[]
 for step,near,far in [(4.1,16 if ring else 6.8,42),(6.4,42,134),(10.8,134,340),(20,340,740)]:
+    if new:step*=1.21 if near<42 else 1.35
     g=corridor(step,far)
     g+=rng.uniform(-.48,.48,g.shape)*step
     d,k,lat=distance(g)

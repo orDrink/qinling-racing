@@ -40,14 +40,14 @@ window.report=models.map((m,i)=>{
 `}})).outputFiles[0].text
 const browser=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader']})
 try{
- const p=await browser.newPage({viewport:{width:1536,height:1170}})
+ const p=await browser.newPage({viewport:{width:1536,height:1404}})
  p.on('pageerror',e=>console.log(e.message))
- await p.setContent('<body style="margin:0"><canvas width="1536" height="1170"></canvas></body>')
+ await p.setContent('<body style="margin:0"><canvas width="1536" height="1404"></canvas></body>')
  await p.addScriptTag({content:js})
  const tests=await p.evaluate(()=>window.report)
  console.table(tests)
  fs.mkdirSync('.build',{recursive:true})
  await p.screenshot({path:'.build/lineup.jpg',quality:96})
- assert.equal(tests.length,5)
+ assert.equal(tests.length,6)
  assert.ok(tests.every(t=>t.valid&&t.axles&&t.raised&&t.reversed))
 }finally{await browser.close()}

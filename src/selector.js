@@ -24,9 +24,14 @@ const cards=[
  ['南秦湖','商州区 · 南秦水库'],
  ['罗敷峪','渭南华阴 · 商洛以北'],
  ['文公岭','渭南南部至洛南县'],
- ['熊耳山','商州区 · 金陵寺镇']
+ ['熊耳山','商州区 · 金陵寺镇'],
+ ['金丝峡','商南县 · 新开岭'],
+ ['鸡冠岭','商州区至柞水县'],
+ ['蟒岭','商州区 · 北宽坪'],
+ ['竹林关','丹凤县至商南县']
 ]
-const origins={lake:[109.94,33.91],song:[109.94,33.91],qin:[109.686,34.044],ring:[109.938,33.876],xiane:[109.926,33.913],ma:[109.852,33.929],arrow:[110.578,33.94],
+const origins={jin:[110.554482,33.367925],ji:[109.547557,33.787781],mang:[110.134903,33.838976],dan:[110.50694,33.46297],
+  lake:[109.94,33.91],song:[109.94,33.91],qin:[109.686,34.044],ring:[109.938,33.876],xiane:[109.926,33.913],ma:[109.852,33.929],arrow:[110.578,33.94],
   niu:[108.848018,33.777706],mu:[108.670951,33.448057],man:[110.011868,33.26283],tian:[110.071591,33.317406],nan:[109.829812,33.809077],luo:[109.961472,34.485233],wen:[109.995461,34.392634],xiong:[109.786922,33.910166]}
 function locate(stage){
   const c=$('#locator').getContext('2d'),{points,key}=stage.course
@@ -96,7 +101,7 @@ function drawProfile(stage){
 export const weatherOf=o=>({season:o.season,hour:o.hour,weather:o.weather})
 export function selector(options,apply){
   let index=0,reverse=false,drag,drafts,legs
-  const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3]
+  const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1]
   const visible=i=>!+$('#difficulty').value||levels[i]===+$('#difficulty').value
   const selection=()=>stages[groups[index][legs[index]||0]+Number(reverse)]
   const move=dir=>{

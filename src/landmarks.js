@@ -143,7 +143,7 @@ function crest(scene,season,space){
   }
   for(const d of [1,-1]){
     const [x,,z]=vertex(p,0,0,-d*.681)
-    letters(scene,{...p,x,z},u,2.2,d,4.12,1.12,({qin:'秦 岭 头',lake:'黄 沙 岭',song:'黄 沙 岭',ma:'麻 街 岭',arrow:'铁 锁 关',niu:'黄 花 岭',nan:'殿 岭',wen:'文 公 岭'})[current.key],'#a72f1f','#bcb7a9')
+    letters(scene,{...p,x,z},u,2.2,d,4.12,1.12,({qin:'秦 岭 头',lake:'黄 沙 岭',song:'黄 沙 岭',ma:'麻 街 岭',arrow:'铁 锁 关',niu:'黄 花 岭',nan:'殿 岭',wen:'文 公 岭',ji:'鸡 冠 岭'})[current.key],'#a72f1f','#bcb7a9')
   }
   for(const a of [-6.7,6.7]){
     cube(b,p,u,.31,6,.86,.29,stone,a)
@@ -341,7 +341,7 @@ function wayside(scene,space,season,m,side,title){
   box(-3.15,height-1.89,0,.23,1.54,6.66,trim)
   const [sx,sy,sz]=V(-3.28,height-1.12,0)
   letters(scene,{x:sx,y:sy,z:sz,bank:0,yaw:p.yaw+side*Math.PI/2,c:0,s:1},0,0,1,6.5,1.39,title,'#ffe0a1',forest?'#24483e':old?'#452b23':'#792c20')
-  const pavilion=current.key==='tian',town=current.key==='man'
+  const pavilion=current.key==='tian'||current.key==='jin',town=current.key==='man'
   if(!pavilion)box(4,.4,0,3.5,3.7,10,town?cap:plaster)
   else{
     box(3,.4,0,.9,3.9,8,stone)
@@ -440,11 +440,12 @@ function square(scene,season,space){
 }
 
 export function summit(scene,season,space){
+  if(current.key==='jin')wayside(scene,space,season,9144,-1,'金丝峡 · 新开岭')
   if(current.key==='xiong')square(scene,season,space)
   if(current.key==='mu')wayside(scene,space,season,5912,1,'木王国家森林公园')
   if(current.key==='tian')wayside(scene,space,season,22672,1,'秦岭天竺山')
   if(current.key==='man')wayside(scene,space,season,15226,-1,'漫 川 古 镇')
-  if(['lake','song','qin','ma','arrow','niu','nan','wen'].includes(current.key))crest(scene,season,space)
+  if(['lake','song','qin','ma','arrow','niu','nan','wen','ji'].includes(current.key))crest(scene,season,space)
   if(current.key==='song')transmitter(scene,space)
 }
 export function landmarks(scene,season,space,driving,water){

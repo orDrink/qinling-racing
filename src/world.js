@@ -3,6 +3,7 @@ import {groundSampler} from './ground.js'
 import {fitSlopes} from './embankments.js'
 import {tunnelSlopes} from './tunnelSlopes.js'
 import {tunnels,exposure} from './tunnels.js'
+import {distanceFade} from './transition.js'
 import {region,relief,lithology,localSites} from './provinces.js'
 import {visibleRelief,viewWindow} from './mobile.js'
 import {inBore,onSpan,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
@@ -74,6 +75,8 @@ export function atmosphere(scene){
     vertexShader:`varying vec3 dir; void main(){
       dir=position;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      // Only fill the clear depth. The moving sky must never clip a ridge.
+      gl_Position.z=gl_Position.w;
     }`,
     fragmentShader:`varying vec3 dir;uniform float time;
     float hash(vec2 p){
@@ -108,6 +111,9 @@ const patch=(x,z)=>Math.sin(x*.017+z*.009)+Math.sin(z*.031+x*.021)+Math.sin(x*.0
 function* terrain(scene,grade,space,lite){
   const [land,tri]=current.terrain??fields[current.key]
   const palette=plants[season].slice(2).map(col)
+  const axis=current.wideTerrain
+    ?v=>Math.abs(v)>31000?Math.sign(v)*(7750+(Math.abs(v)-31000)*4):v*.25
+    :v=>v*.25
   const a=new Int16Array(land.buffer,land.byteOffset,land.length/2)
   const count=a.length/4
   const g=new T.BufferGeometry(),pos=new Float32Array(count*3),colors=new Float32Array(count*3),uv=new Float32Array(count*2)
@@ -115,7 +121,7 @@ function* terrain(scene,grade,space,lite){
   const scratch=new T.Color(),shape=relief(space.region)
   for(let i=0;i<a.length;i+=4){
     if(i%32768===0)yield 19+Math.floor(14*i/a.length)
-    const x=a[i]*.25,z=a[i+1]*.25,d=a[i+3]*.1,h=a[i+2]*.05
+    const x=axis(a[i]),z=axis(a[i+1]),d=a[i+3]*.1,h=a[i+2]*.05
     const y=grade(x,z,shape?shape(x,z,h,d):h)
     const j=i/4*3
     pos[j]=x;pos[j+1]=y;pos[j+2]=z
@@ -161,7 +167,10 @@ function* terrain(scene,grade,space,lite){
       steepness=smoothstep(.10,.43,1.-abs(normal.y));`)
     shader.fragmentShader='varying vec3 reliefPoint; varying float steepness;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      if(steepness>.01){
+      // Filter the high-frequency rock bands before they shrink below
+      // a pixel. Keep the distant ridge lit by the shared terrain normals.
+      float rock=steepness*(1.-smoothstep(250.,820.,length(reliefPoint-cameraPosition)));
+      if(rock>.01){
         vec3 p=reliefPoint;
         float h=p.y+.18*p.x-.08*p.z+2.6*sin(p.x*.069+p.z*.037)+.6*sin(p.z*.41+p.x*.13);
         h+=1.56*sin(p.x*.126-p.z*.114+p.y*.078)+.78*sin(p.z*.48+p.x*.26);
@@ -170,7 +179,7 @@ function* terrain(scene,grade,space,lite){
         float shade=1.+.072*sin(h*.68)+(.055*sin(h*2.33)-.17*crack)*(1.-smoothstep(.4,2.3,fwidth(h)));
         vec3 face=normalize(cross(dFdx(p),dFdy(p)));
         shade+=.14*dot(face,normalize(vec3(-.6,.8,.22)));
-        diffuseColor.rgb*=mix(1.,shade,steepness);
+        diffuseColor.rgb*=mix(1.,shade,rock);
       }`)
   }
   yield 37
@@ -258,6 +267,9 @@ function cementTexture(){
   })
   tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=4
   return tx
+}
+function cyclePath(i){
+  return current.key==='mang'&&(i>=720&&i<4140||i>=4510&&i<5180||i>=7470&&i<9040)
 }
 function roads(scene,space,groundAt){
   const asphalt=new T.MeshLambertMaterial({map:asphaltTexture(),vertexColors:true,side:T.DoubleSide})
@@ -464,6 +476,17 @@ function roads(scene,space,groundAt){
           if(i%3===0)drain(marks,p,hw,side,false)
           continue
         }
+        // A separate path on the river bench, behind the highway barrier.
+        // Share the banked road samples so its edges join across tile seams.
+        if(side===1&&cyclePath(i)&&p.side<.22&&q.side<.22){
+          const a=hw+.88,b=hw+2.61
+          ribbon(rail,a,b,.035,.035,season===3?col(0xbc9691):col(0xb74d38))
+          ribbon(rail,b,b,.035,-3.5,steel)
+          ribbon(rail,a,a,-.45,.035,steel)
+          ribbon(rail,b-.14,b-.07,.055,.055,white)
+          ribbon(rail,b-.06,b,.93,1,zinc)
+          if(i%2===0)cube(rail,p,b-.03,.04,.082,.93,.09,steel)
+        }
         if(ring)ribbon(marks,(hw+.82)*side,(hw+.95)*side,-.054,-.95,col(0x776551))
         else if(!onHuangsha()||i*2<fork-44||i*2>=fork+68){
           const edge=(p,w,j)=>{
@@ -613,6 +636,9 @@ function roads(scene,space,groundAt){
     if(next)advance(next)
   }
   if(space.apron)space.apron.draw(scene,asphalt).name='junction pavement'
+  tiles.scenery=new Set([plain,masonry,chevrons])
+  for(const tile of tiles)for(const child of tile.group.children)
+    if(child.isMesh&&child.name!=='graded slopes')tiles.scenery.add(child.material)
   tiles.signTex=signTex
   return tiles
 }
@@ -652,7 +678,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot){
   // detailed tree line, even at the mobile triangle budget.
   const far=[
     model([[lite?new T.OctahedronGeometry(1):new T.IcosahedronGeometry(1,0),0,.59,0,.34,.48,.32,col(winter?0xbeb6ac:0xffffff),.24],
-      [new T.CylinderGeometry(.044,.065,.56,3,1,true),0,.19,0,1,1,1,col(0x554234)]]),
+      [new T.CylinderGeometry(lite?0:.044,.065,.56,3,1,true),0,.19,0,1,1,1,col(0x554234)]]),
     model([[new T.ConeGeometry(1,1,lite?5:7,1,true),0,.47,0,.32,1.15,.32,col(0xe4edd8),.08],
       [new T.ConeGeometry(1,1,lite?5:7,1,true),0,.7,0,.224,.76,.224,col(winter?0xe5eef3:0xffffff),.07]])
   ]
@@ -695,7 +721,14 @@ function* forest(scene,space,groundAt,lite,inspectRoot){
     dormant.splice(9)
     brush.length=3
   }
-  const near=[model(winter?dormant:oak),model(pine),model(brush),shrub,stone,model(winter?dormant:slender),model(winter?dormant:ginkgo)]
+  // Riverbank bamboo shares the columnar tree stream on the Danjiang.
+  const bamboo=[]
+  if(current.key==='dan')for(let i=0;i<3;i++){
+    const a=i*2.094,x=.072*Math.sin(a),z=.072*Math.cos(a),h=1-i*.12
+    bamboo.push([new T.CylinderGeometry(.004,.009,h,4),x,h*.5,z,1,1,1,col(0x9dba65),0])
+    for(let k=0;k<3;k++)bamboo.push([new T.IcosahedronGeometry(1),x+.05*Math.cos(a+k*2.4),h*(.55+k*.17),z+.05*Math.sin(a+k*2.4),.09,.155,.066,col(0xdbe799),.4])
+  }
+  const near=[model(winter?dormant:oak),model(pine),model(brush),shrub,stone,model(bamboo.length?bamboo:winter?dormant:slender),model(winter?dormant:ginkgo)]
   const mat=vc(),sections=new Map()
   if(winter)mat.onBeforeCompile=s=>{
     s.vertexShader=s.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\n if(color.r>1.5) vColor.rgb=vec3(.84,.9,.97);')
@@ -711,7 +744,9 @@ function* forest(scene,space,groundAt,lite,inspectRoot){
     if(i%16384===0)yield 70+Math.floor(12*i/data.length)
     let x=data[i]*.25,z=data[i+1]*.25,y=data[i+2]*.05,d=data[i+3]*.1
     if(lite&&(d>510||d>80&&i%12===0||d>29&&i%28===0))continue
+    if(current.key==='dan'&&d<40&&y<0&&i%12!==0)continue
     if(current.key==='nan'&&z< -4990&&x<2300&&y< -28.4)continue
+    if(current.key==='mang'&&d<7)continue
     if(space.occupied(x,z)||space.cultivated(x,z)||ring&&riverDistance(x,z)<51||onHuangsha()&&d<12&&z>3240)continue
     const bio=space.region,cover=bio?.patch(x,z)??0
     if(bio?.scree&&bio.scree(x,z)>.19)continue
@@ -740,7 +775,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot){
   yield 82
   for(const [x,y,z,k,h] of space.banks||[]){
     const scale=.52+Math.abs(Math.sin(7*x+z))*.77
-    section(x,z).buckets[k].push([x,y-.1,z,h??scale,z, k===4?col(0x817a69):colors[3+Math.floor(scale*3)]])
+    section(x,z).buckets[k].push([x,y-.1,z,h??scale,z, k===4?col(0x817a69):k===5?col(season===3?0x99a684:0x709246):colors[3+Math.floor(scale*3)]])
   }
   for(const [x,y,z] of space.canopy||[]){
     const t=section(x,z)
@@ -765,7 +800,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot){
     if(xiane&&j*2>length-220||current.key==='xiong'&&j*2>=length-54)continue
     for(const side of [-1,1])for(let t=0;t<(lite?1:2);t++){
       const [x,y,z]=offset(p,side*(widthAt(j*2)+1.23+rnd()*.55),-.29)
-      if(space.occupied(x,z)||space.cultivated(x,z)||space.gates.has(j*2+(side>0)))continue
+      if(side===1&&cyclePath(j)||space.occupied(x,z)||space.cultivated(x,z)||space.gates.has(j*2+(side>0)))continue
       let tile=sections.get(Math.floor(x/size)+Math.floor(z/size)*1000)
       if(tile){
         // Use one distance along the tangent, so brush never drifts across the shoulder.
@@ -953,7 +988,7 @@ function homes(scene,space,driving){
   shops.draw(scene,new T.MeshLambertMaterial({map:shopMap,side:T.DoubleSide}))
   walls.forEach((b,i)=>b.draw(scene,materials[i],true))
 }
-function details(scene){
+function details(scene,range){
   const mat=vc(),posts=new Batch()
   const labels=current.title?destinationBoards():current.key==='song'?[[56,1,'黄沙桥','HUANGSHA'],[1830,1,'黄沙岭','S307'],[fork-112,1,'黄沙岭','垭口'],[fork-20,1,'戴云山','左转上山'],[fork+72,-1,'黄沙桥','右转下山'],[fork+715,1,'林区窄路','减速慢行'],[length-264,1,'电视塔','松朵峰'],[length-74,-1,'黄沙岭','下山慢行']]:
   current.key==='ma'?[[65,1,'麻街岭','老 G312'],[peak-205,1,'麻街岭','连续弯道'],[length-286,1,'麻街镇','减速慢行'],[length-62,-1,'麻街岭','老 G312']]:
@@ -984,6 +1019,7 @@ function details(scene){
     const g=new T.Group()
     const board=new T.Mesh(new T.BoxGeometry(2,.14+1.11,.09),new T.MeshLambertMaterial({color:0x747a7a}))
     const print=new T.Mesh(new T.PlaneGeometry(2,1.25),new T.MeshBasicMaterial({map:tex}))
+    for(const mesh of [board,print])distanceFade(mesh.material,range-126,range-36)
     print.position.z=.064;g.add(board,print)
     g.position.set(...offset(p,post,2.59));g.rotation.y=-p.yaw+(d<0?Math.PI:0)
     board.castShadow=true;scene.add(g);signs.push(g)
@@ -994,6 +1030,7 @@ function details(scene){
     cube(posts,p,widthAt(i*2)+1.02,-.4,.23,1.55,.23,col(0xefe8d6))
     cube(posts,p,widthAt(i*2)+1.02,.91,.24,.12,.24,col(0xba2315))
   }
+  distanceFade(mat,range-126,range-36)
   posts.draw(scene,mat,true)
   return signs
 }
@@ -1050,9 +1087,13 @@ export function* worldSteps(scene,settings,stage,focus){
       streams.push(visibleRelief(o.geometry,96))
   }
   yield 89
-  const signs=details(scene),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
+  const signRange=lite?315:430,signs=details(scene,signRange),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
   const roadView=viewWindow(4)
   if(tiles.cement)tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
+  // Leave margin for half a tile, lateral offsets and the chase camera.
+  tiles.scenery.add(tiles.asphalt)
+  if(tiles.cement)tiles.scenery.add(tiles.cement)
+  for(const mat of tiles.scenery)distanceFade(mat,range-210,range-114)
   function draw(car,cam,t,quality,gl){
     sky.position.copy(cam.position);sky.material.uniforms.time.value=t
     updateSky(car,t,quality)
@@ -1064,7 +1105,7 @@ export function* worldSteps(scene,settings,stage,focus){
     tiles.signTex.repeat.x=car.stage.dir
     tiles.signTex.offset.x=car.stage.dir<0?1:0
     sun.target.position.set(x,y,z);sun.position.set(x-62,y+66,z+32)
-    for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<(quality?430:315)**2
+    for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<signRange**2
     tiles.update(car,range,roadView(cam),quality)
   }
   draw.prepare=car=>tiles.prepare(car,range)

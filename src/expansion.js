@@ -1,3 +1,35 @@
+import jinroad from './data/jin/road.bin'
+import jinland from './data/jin/land.bin'
+import jintri from './data/jin/tri.bin'
+import jintrees from './data/jin/trees.bin'
+import jinfields from './data/jin/fields.bin'
+import jinspans from './data/jin/spans.json'
+import jinstreams from './data/jin/streams.json'
+import jinsettlements from './data/jin/settlements.json'
+import jiroad from './data/ji/road.bin'
+import jiland from './data/ji/land.bin'
+import jitri from './data/ji/tri.bin'
+import jitrees from './data/ji/trees.bin'
+import jifields from './data/ji/fields.bin'
+import jispans from './data/ji/spans.json'
+import jistreams from './data/ji/streams.json'
+import jisettlements from './data/ji/settlements.json'
+import mangroad from './data/mang/road.bin'
+import mangland from './data/mang/land.bin'
+import mangtri from './data/mang/tri.bin'
+import mangtrees from './data/mang/trees.bin'
+import mangfields from './data/mang/fields.bin'
+import mangspans from './data/mang/spans.json'
+import mangstreams from './data/mang/streams.json'
+import mangsettlements from './data/mang/settlements.json'
+import danroad from './data/dan/road.bin'
+import danland from './data/dan/land.bin'
+import dantri from './data/dan/tri.bin'
+import dantrees from './data/dan/trees.bin'
+import danfields from './data/dan/fields.bin'
+import danspans from './data/dan/spans.json'
+import danstreams from './data/dan/streams.json'
+import dansettlements from './data/dan/settlements.json'
 import niuroad from './data/niu/road.bin'
 import niuland from './data/niu/land.bin'
 import niutri from './data/niu/tri.bin'
@@ -79,9 +111,21 @@ const routes=[
  ['wen','文公岭','G242','大敷峪上段','黄龙铺村一带','文公岭 · 华金公路 下','翻岭到黄龙铺','北返大敷峪',6.96,27,12480,
  '接续罗敷峪，爬上文公岭，再沿南坡发卡弯下到洛南石门镇黄龙铺矿区附近。村界终点为估计位置。'],
  ['xiong','熊耳山','村道','金陵寺镇西北','显神寨广场','熊耳山 · 盘山村道','登显神寨','广场下山',4.5,17,4370,
- '从金陵寺镇西北的村口进入无标线窄路，绕过坡地院落与连续折返弯。在石坡前的显神寨广场折返，反向可从广场下山。末段按影像估绘。']
+ '从金陵寺镇西北的村口进入无标线窄路，绕过坡地院落与连续折返弯。在石坡前的显神寨广场折返，反向可从广场下山。末段按影像估绘。'],
+ ['jin','金丝峡','S520','太吉河南山道','新开岭高处','金丝峡 · 新开岭','上新开岭','下山回河谷',6.46,24,6860,
+ '沿金丝峡镇南侧的太吉河至西坪公路连续爬坡。林间岩壁、山脊观景亭与密集回头弯，不进入峡谷步道。'],
+ ['ji','鸡冠岭','S313','杨斜西侧','红岩寺镇北','鸡冠岭 · 商柞公路','越岭往红岩寺','翻岭回杨斜',6.96,29,8270,
+ '由汝河上游翻过商州与柞水交界的鸡冠岭，经过山口石碑与坡地农舍，再沿南坡下到红岩寺。'],
+ ['mang','蟒岭','X211','夜村北侧','北宽坪','蟒岭 · 会峪河','溯会峪河','南返夜村',6.46,28,12250,
+ '沿会峪河向北宽坪缓缓爬升，经过溪桥与田园。红色骑行道位于机动车道外，不能驶入。'],
+ ['dan','竹林关','G345','竹林关东','金丝峡镇西','竹林关 · 丹江','顺丹江东行','回竹林关',7.46,35,4930,
+ '沿丹江东行，宽河谷与长弧弯交替。江滩、沿岸村镇、竹林和远处的桥梁均按驾驶视角估绘。']
 ]
 const assets={
+ jin:[jinroad,jinland,jintri,jintrees,jinfields,jinspans,jinstreams,jinsettlements],
+ ji:[jiroad,jiland,jitri,jitrees,jifields,jispans,jistreams,jisettlements],
+ mang:[mangroad,mangland,mangtri,mangtrees,mangfields,mangspans,mangstreams,mangsettlements],
+ dan:[danroad,danland,dantri,dantrees,danfields,danspans,danstreams,dansettlements],
  niu:[niuroad,niuland,niutri,niutrees,niufields,niuspans,niustreams,niusettlements],
  mu:[muroad,muland,mutri,mutrees,mufields,muspans,mustreams,musettlements],
  man:[manroad,manland,mantri,mantrees,manfields,manspans,manstreams,mansettlements],
@@ -94,5 +138,5 @@ const assets={
 export const expansion=routes.map(([key,name,ref,start,end,title,outward,inward,width,guideCeiling,photo,note])=>{
   const [road,land,tri,trees,fields,spans,streams,settlements]=assets[key]
   return {key,name,ref,start,end,title,outward,inward,width,guideCeiling,photo,note,
-    road,terrain:[land,tri,trees],fields,...spans,streams,...settlements}
+    wideTerrain:['jin','ji','mang','dan'].includes(key),road,terrain:[land,tri,trees],fields,...spans,streams,...settlements}
 })

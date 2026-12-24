@@ -12,6 +12,8 @@ const windows={
   nan:[640,[[124,-552,674,340]]]
 }
 const profiles={
+ jin:[.31,.84,0x86a782,0x857468],ji:[.27,1.08,0xc3b081,0x978577],
+ mang:[.105,.93,0xb7c989,0x9e9683],dan:[.07,1.05,0x98c993,0xa49b87],
  // Evergreen fraction, canopy scale, tint, roadside stone.
  niu:[.37,1.17,0x95b5a2,0x807b69],mu:[.29,1.24,0xa0bd88,0x787263],
  man:[.055,.82,0xd8c986,0xb4a383],tian:[.135,.94,0xadce89,0xa6a28b],
