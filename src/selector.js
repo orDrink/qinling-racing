@@ -1,3 +1,4 @@
+import {atlas} from './atlas.js'
 import {stages,groups} from './track.js'
 import {seasons} from './models.js'
 import {skies,times} from './weather.js'
@@ -99,9 +100,22 @@ function drawProfile(stage){
   return {heights,high}
 }
 export const weatherOf=o=>({season:o.season,hour:o.hour,weather:o.weather})
-export function selector(options,apply){
+export function selector(options,apply,render){
   let index=0,reverse=false,drag,drafts,legs
   const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1]
+  const map=atlas(cards,origins,levels,render,(i,level)=>{
+    map.hide()
+    $('#courseDetail').hidden=false
+    $('#difficulty').value=level
+    show(i)
+    $('#backdrop article').scrollTop=0
+  })
+  $('#mapLevel').innerHTML=$('#difficulty').innerHTML
+  function explore(initial=false){
+    $('#courseDetail').hidden=true
+    map.open(index,$('#difficulty').value,initial)
+  }
+  $('#backMap').onclick=()=>explore()
   const visible=i=>!+$('#difficulty').value||levels[i]===+$('#difficulty').value
   const selection=()=>stages[groups[index][legs[index]||0]+Number(reverse)]
   const move=dir=>{
@@ -196,8 +210,21 @@ export function selector(options,apply){
   }
   hero.onpointercancel=()=>drag=null
   return {
-    begin(stage){drafts={};legs={[stage.group]:stage.leg};reverse=stage.dir<0;$('#difficulty').value=0;show(stage.group)},
+    begin(stage){drafts={};legs={[stage.group]:stage.leg};reverse=stage.dir<0;$('#difficulty').value=0;index=stage.group;explore(true)},
+    back(){
+      if(!$('#atlas').hidden)return map.back()
+      explore()
+      return true
+    },
+    end(){map.dispose()},
     key(code){
+      if(!$('#atlas').hidden){
+        if(code==='Enter')$('#directory').click()
+        else if(code==='Equal')$('#zoomIn').click()
+        else if(code==='Minus')$('#zoomOut').click()
+        else return false
+        return true
+      }
       if(code==='ArrowLeft'||code==='ArrowRight'){move(code==='ArrowLeft'?-1:1);return true}
       if(code==='Enter'){ $('#confirmStage').click();return true }
       return false

@@ -19,3 +19,12 @@ for name in ['老秦岭','北环路','仙娥湖','松朵峰','麻街岭','箭杆
         svg+=f'<path fill="currentColor" stroke="currentColor" stroke-width="9" transform="translate({i*964},900) skewX(-8) scale({scale},-{scale})" d="{pen.getCommands()}"/>'
     titles.append(svg+'</svg>')
 pathlib.Path('src/data/title.svg').write_text(''.join(titles),encoding='utf8')
+
+# Reuse the same brush outlines on the timber gates and stone monuments.
+import json
+paths={}
+for char in dict.fromkeys('木王山国家森林公园秦岭天竺漫川古镇金丝峡新开显神寨广场'):
+    pen=SVGPathPen(glyphs)
+    glyphs[font.getBestCmap()[ord(char)]].draw(pen)
+    paths[char]=pen.getCommands()
+pathlib.Path('src/data/inscriptions.json').write_text(json.dumps([font['head'].unitsPerEm,paths],ensure_ascii=False),encoding='utf8')

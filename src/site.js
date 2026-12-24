@@ -104,7 +104,7 @@ export function riverDistance(x,z){
 }
 
 export function endings(scene,space,driving){
-  const b=new Batch(),paint=new Batch(),ring=current.key==='ring'
+  const b=new Batch(),ring=current.key==='ring'
   const grey=col(0x56585b),white=col(0xfff6da),yellow=col(0xf4b728)
   for(const dir of [-1,1]){
     const p=dir===1?points[points.length-1]:points[0],hw=widthAt(dir===1?length:0)
@@ -125,10 +125,10 @@ export function endings(scene,space,driving){
           b.quad(pt(a*s,d,.48),pt(v*s,e,.48),pt((v+.26)*s,e,.48),pt((a+.26)*s,d,.48),white)
         }
       }
-      const q=at(length-6)
-      for(const s of [-1,0,1]){
-        cube(b,q,s*1.56,0,.54,.12,.54,grey)
-        for(let j=0;j<4;j++)cube(paint,q,s*1.56,.12+j*.17,.4-.075*j,.17,.4-.075*j,j===2?white:col(0xff5312))
+      for(const s of [-1,1])for(let i=0;i<4;i++){
+        const u=s*(2.4+i*1.8),d=19-i
+        cube(b,p,u,p.grade*10,.32,.83,.34,col(0x24363a),d)
+        cube(b,p,u,p.grade*10+.74,.34,.08,.36,col(0xc4a16a),d)
       }
       continue
     }
@@ -148,19 +148,14 @@ export function endings(scene,space,driving){
       }
       if(current.key!=='xiong')for(let j=0;j<151;j+=10)strip(centre-.065,centre+.065,j,j+6,.015,ring?white:yellow)
     }
-    // A low offset row leaves the continuation of the road in view.
-    const q=at(dir>0?length-6:6)
-    for(let j=-Math.floor(hw);j<=Math.floor(hw);j++){
-      const x=j*.96
-      cube(b,q,x,.01,.52,.07,.52,col(0x302f2a))
-      for(let t=0;t<4;t++)for(let k=0;k<8;k++){
-        const P=(a,l)=>vertex(q,x+(.214-l*.041)*Math.cos(a*Math.PI/4),.08+l*.19,(.214-l*.041)*Math.sin(a*Math.PI/4))
-        paint.quad(P(k,t),P(k+1,t),P(k+1,t+1),P(k,t+1),col(t===2?0xfffae9:0xff5312))
-      }
+    // A clear run-out lets the road continue naturally past either timer.
+    for(const side of [-1,1])for(let j=0;j<4;j++){
+      const u=side*(hw-.04),d=dir*(8+j*9)
+      cube(b,p,u,p.grade*d,.22,1.04,.24,col(0x374549),d)
+      cube(b,p,u,p.grade*d+.83,.24,.13,.26,col(0xf2ca73),d)
     }
   }
   b.draw(scene,vc(),true)
-  paint.draw(scene,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
 }
 export function waterways(scene){
   const lake=onHuangsha()

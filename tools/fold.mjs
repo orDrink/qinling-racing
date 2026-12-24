@@ -17,7 +17,8 @@ try{
  await tap('#models button:nth-child(6)')
  await tap('#route')
  for(let i=18;i<=21;i++){
-   await tap('#routes button:nth-child('+i+')')
+   if(i>18)await tap('#backMap')
+   await tap('#mapPins button[data-course="'+(i-1)+'"]')
    await p.waitForFunction(()=>document.querySelector('.stagePhoto img')?.naturalWidth>0)
    console.log(i,await p.textContent('#stageTitle'))
  }

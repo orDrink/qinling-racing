@@ -4,7 +4,23 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
-![Tianzhu Mountain and the sector timer](screenshots/sector-road.jpg)
+## v1.2.0 · Shangluo in 3D
+
+![Three-dimensional route atlas of Shangluo](screenshots/shangluo-atlas.jpg)
+
+Open the map to see all 21 routes on the mountain relief. The gold line marks the current course. Select a highlighted road or its label, choose your section, direction and conditions, and start the race. You can drag, pinch or scroll to explore. The compass resets the view and the 2D button switches to a flat map. On compact displays, tap the Shangzhou group or open the directory to pick between nearby runs.
+
+The offline atlas uses the same geographic origins as the timed routes. It combines [OpenStreetMap](https://www.openstreetmap.org/copyright) roads from the [Geofabrik Shaanxi extract](https://download.geofabrik.de/asia/china/shaanxi.html) with [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). The regional overview simplifies the road network and exaggerates vertical relief by 3.4×. Timing stations and in-race slopes are unchanged.
+
+![Tianzhu Mountain reverse grid with the new timing gate](screenshots/start-grid.jpg)
+
+| Finish approach | Tianzhu Mountain entrance |
+| --- | --- |
+| ![Gold-edged finish gantry and flags](screenshots/finish-gate.jpg) | ![Layered eaves, stone lanterns and a brush-lettered sign](screenshots/tianzhu-gate.jpg) |
+
+The start gantry sits ahead of the painted grid so drivers can see it during the countdown. The finish arch stands at the timing line. Muwang Mountain, Tianzhu Mountain, Manchuanguan and Xinkailing now have separate entrance treatments. The timber structures, stone signs and summit plaza are stylized interpretations.
+
+Run `npm run test:atlas` after building to check map navigation and race setup. Run `npm run test:gates` to check vehicle clearance in both directions. To regenerate the atlas, place the Shaanxi OSM PBF and Skadi tiles N33–N34, E108–E111 in `reference/` and run `python tools/atlas.py`.
 
 ## v1.1.0 · Four Shangluo roads and the Luxgen 5 Sedan
 
@@ -64,7 +80,7 @@ Follow the river on X212 to the stepped fields near the 12 km mark. The planted 
 
 Both short tunnels by Nanqin Lake and the twin bore on the North Ring Road now meet the surrounding hillsides. Headlights and overhead lights fade in as you approach. Keeping the same set of light sources through the crossing avoids a burst of shader compilation at the portal.
 
-## 43 time trials
+## 55 courses and sections
 
 Pick your car on the home screen, then open **选择地图**. Browse all 21 routes or filter by difficulty. Thirteen longer routes include 34 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 110 timed choices.
 

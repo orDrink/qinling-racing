@@ -94,7 +94,8 @@ kbd:last-of-type{margin-right:.21rem}
 #cue{position:absolute;top:13%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.63rem;font-weight:700;font-size:1.03rem;background:#0c151fba;border-radius:.4rem;padding:.52rem .96rem}
 #arrow{color:var(--gold);font:800 1.9rem/1 Arial}
 #message,#split{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);font:bold italic 1.5rem "Microsoft YaHei",sans-serif;color:var(--gold);white-space:nowrap}
-#message.big{font:9rem Speed;text-shadow:.2rem .22rem .3rem #1922226e}
+#hud:has(#message.big) #cue{visibility:hidden}
+#message.big{top:40%;font:min(8.2rem,16vh) Speed;text-shadow:.2rem .22rem .3rem #1922226e}
 #split{font-size:1.15rem;top:23%;color:white;background:#121921a6;padding:.42rem .89rem;border-radius:.2rem}
 #split:empty{display:none}
 #radar,#gauge{position:absolute;bottom:3.9%;text-align:center}

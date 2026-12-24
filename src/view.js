@@ -1,3 +1,4 @@
+import {raceGates} from './gates.js'
 import {ghostView} from './ghost.js'
 import * as T from 'three'
 import {widthAt,at,locate,clamp,wrap,mix,offset} from './track.js'
@@ -5,27 +6,6 @@ import {makeCar,canvasMap} from './car.js'
 import {worldSteps,rnd} from './world.js'
 import {makeGuide} from './guide.js'
 import {opponents} from './rivals.js'
-
-function finishLine(scene,halfWidth){
-  const group=new T.Group()
-  const grid=canvasMap(1024,128,(c,w,h)=>{
-    c.fillStyle='#17181a';c.fillRect(0,0,w,h)
-    c.fillStyle='#fff'
-    for(let j=0;j<2;j++)for(let i=0;i<16;i++)if((i+j)%2===0)c.fillRect(i*64,j*64,64,64)
-    c.fillStyle='#ffcc28';c.fillRect(213,0,598,h);c.fillStyle='#17181a'
-    c.textAlign='center';c.font='italic 900 98px Arial';c.fillText('FINISH',512,100)
-  })
-  for(const s of [-1,1]){
-    const post=new T.Mesh(new T.BoxGeometry(.21,5,.21),new T.MeshLambertMaterial({color:0x24232a}))
-    post.position.set(s*(halfWidth+.34),2.48,0);group.add(post)
-  }
-  const banner=new T.Mesh(new T.BoxGeometry(2*halfWidth+1,1,.09),new T.MeshLambertMaterial({map:grid}))
-  banner.position.y=4.6;group.add(banner)
-  const stripe=new T.Mesh(new T.BoxGeometry(2*halfWidth,.016,.45),new T.MeshLambertMaterial({color:0xffe5a4}))
-  stripe.position.y=.024;group.add(stripe)
-  scene.add(group)
-  return group
-}
 
 function particles(scene){
   const texture=canvasMap(64,64,c=>{
@@ -118,7 +98,7 @@ export function createView(canvas,settings){
       ghost=ghostView(scene,release)
       drawPeers=opponents(scene,settings,release)
       drawWorld=yield* worldSteps(scene,settings,a.stage,a)
-      finish=finishLine(scene,course.halfWidth);guide=makeGuide(scene);fx=particles(scene)
+      finish=null;guide=makeGuide(scene);fx=particles(scene)
       layout=key;car=null
     }else yield* drawWorld.prepare(a)
     if(!car||vehicle!==settings.model){
@@ -156,7 +136,7 @@ export function createView(canvas,settings){
   }
   resize();window.addEventListener('resize',resize)
   const ready=stage=>layout===keyFor(stage)
-  return {resize,pace,prepare,ready,stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
+  return {resize,pace,prepare,ready,drawAtlas:(s,c)=>gl.render(s,c),stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
     gl.info.reset()
     if(!ready(a.stage)||vehicle!==settings.model){
       const work=prepare(a)
@@ -182,10 +162,11 @@ export function createView(canvas,settings){
     for(const wheel of car.wheels){
       wheel.rotation.x=-a.wheelSpin*.327/car.radius
     }
-    const end=at(a.stage.to)
-    finish.scale.x=widthAt(a.stage.to)/a.stage.course.halfWidth
-    finish.visible=!menu;finish.position.set(end.x,end.y,end.z)
-    finish.rotation.set(a.stage.dir*end.grade,-end.yaw+(a.stage.dir<0?Math.PI:0),a.stage.dir*end.bank,'YXZ')
+    if(!menu&&finish?.stage!==a.stage){
+      if(finish)release(finish.group)
+      finish=raceGates(scene,a.stage)
+    }
+    finish?.show(a.m,menu)
     let shake=a.hit*.042
     cam.clearViewOffset()
     if(menu){

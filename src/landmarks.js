@@ -1,3 +1,4 @@
+import {entrance,inscription} from './entrance.js'
 import {terrace} from './embankments.js'
 import * as T from 'three'
 import {current,widthAt,passStation,huangsha,onHuangsha,offset,points,at,peak} from './track.js'
@@ -304,43 +305,8 @@ function wayside(scene,space,season,m,side,title){
     box(0,.09,d*1.51,15,.54,.31,stone)
   }
   box(3,.09,0,6,.32,12,stone)
-  // A road-facing entrance in front of the visitor building. Timber brackets
-  // carry the curved eaves. The clear centre leads onto the stepped forecourt.
-  const forest=current.key==='mu',old=current.key==='man'
-  const beam=col(forest?0x563820:old?0x4b3430:0x862f21),trim=col(forest?0xd7b17a:0xe9c177)
-  const height=forest?5.65:old?6.1:6.95
   const V=(a,y,d)=>vertex(p,u+side*a,y,d)
-  for(let j=0;j<3;j++)box(-2.86+j*.49,.09+j*.108,0,.51,.12,7.28,j%2?stone:plaster)
-  for(const k of [-1,1]){
-    for(const d of [4.15,7.55]){
-      box(-2.55,.09,k*d,1.21,.54,1.24,stone)
-      box(-2.55,.62,k*d,.96,.31,1,plaster)
-      box(-2.55,.91,k*d,.55,height-1.45,.54,beam)
-      for(let j=0;j<3;j++)box(-2.55,height-1.13+j*.21,k*d,.76+j*.38,.19,.72+j*.48,j===1?trim:beam)
-      box(-2.55,1.15,k*d,.61,.12,.61,trim)
-      box(-2.55,height-1.68,k*d,.61,.12,.61,trim)
-    }
-    for(const z of [3.42,6.77]){
-      box(-3.36,height-2,z*k,.06,1.37,.06,beam)
-      box(-3.36,height-2.3,z*k,.41,.65,.41,forest?trim:col(0xcb3924))
-      for(const h of [-2.34,-1.68])box(-3.36,height+h,z*k,.36,.08,.36,trim)
-    }
-    box(-2.55,1.05,k*5.85,.3,.28,3.07,beam)
-    for(let j=0;j<7;j++)box(-2.55,.23,k*(4.58+j*.423),.16,.88,.12,beam)
-    if(k===1)box(-2.55,height-.62,0,1.13,.21,16.6,beam)
-    const canopy=(t,z,h=0)=>V(-2.55+k*t,height+.82-.93*t+.19*t*t+
-      (forest?.1:.46)*Math.max(0,(Math.abs(z)-6.6)/2)**2+h,z)
-    for(let j=-20;j<20;j++){
-      const z=j*.43
-      for(const a of [0,.96])b.quad(canopy(a,z),canopy(a,z+.43),canopy(a+.96,z+.43),canopy(a+.96,z),roof)
-      b.quad(canopy(1.92,z),canopy(1.92,z+.43),canopy(1.92,z+.43,-.2),canopy(1.92,z,-.2),beam)
-      b.quad(canopy(0,z,.045),canopy(0,z+.05,.045),canopy(1.94,z+.05,.045),canopy(1.94,z,.045),stone)
-    }
-  }
-  box(-2.55,height+.78,0,.29,.24,15.7,roof)
-  box(-3.15,height-1.89,0,.23,1.54,6.66,trim)
-  const [sx,sy,sz]=V(-3.28,height-1.12,0)
-  letters(scene,{x:sx,y:sy,z:sz,bank:0,yaw:p.yaw+side*Math.PI/2,c:0,s:1},0,0,1,6.5,1.39,title,'#ffe0a1',forest?'#24483e':old?'#452b23':'#792c20')
+  entrance(scene,b,box,V,p,side,current.key,title,season===3)
   const pavilion=current.key==='tian'||current.key==='jin',town=current.key==='man'
   if(!pavilion)box(4,.4,0,3.5,3.7,10,town?cap:plaster)
   else{
@@ -383,11 +349,6 @@ function wayside(scene,space,season,m,side,title){
     box(3,6.68,0,.7,.48,8.8,timber)
     box(3,7.3,0,.82,.22,8.4,roof)
   }
-  box(-5,.09,0,4.75,2.1,.65,stone)
-  for(const d of [-1,1]){
-    const [x,,z]=vertex(p,0,0,-d*.34)
-    letters(scene,{...p,x,z},u-5*side,1.21,d,4.56,1.15,title,'#f7eacb','#255347')
-  }
   b.draw(scene,vc(),true)
 }
 // The last paved clearing is the timing point. The higher scree is on foot.
@@ -426,15 +387,16 @@ function square(scene,season,space){
   box(-12,6,.01,7.8,7.8,.28,stone)
   box(-12,6,3.92,6.43,6.43,.38,wood)
   box(-12,6,6.55,.4,.4,.84,stone)
-  box(11,6,0,8,2.1,.54,stone)
-  box(11,6,.54,7.45,1.4,2.86,col(0x694735))
-  for(const d of [-1,1]){
-    const [x,,z]=vertex(p,0,0,6-d*.72)
-    letters(scene,{...p,x,z},11,1.98,d,6.89,1.7,'显神寨广场','#f5d69c','#694735')
-  }
+  box(11,6,0,9,2.8,.39,stone)
+  box(11,6,.39,8.1,2.18,.25,cap)
+  box(11,6,.64,7.6,1.62,2.84,roof)
+  box(11,6,3.48,7.82,1.85,.12,col(0xb98a4c))
+  box(11,6,3.6,8.26,2.06,.24,roof)
+  for(const d of [-1,1])
+    inscription(scene,vertex(p,11,2.07,6-d*.825),-p.yaw+(d<0?Math.PI:0),7.32,2.39,'显神寨广场','#233638')
   for(let j=-4;j<=4;j++){
-    box(j*1.2,19,0,.48,.48,.1,dark)
-    for(let i=0;i<4;i++)box(j*1.2,19,.1+i*.16,.37-i*.07,.37-i*.07,.16,i===2?cap:col(0xfa692b))
+    box(j*1.95,19,0,.37,.37,.64,dark)
+    box(j*1.95,19,.64,.39,.39,.08,col(0xd1af65))
   }
   b.draw(scene,vc(),true).name='summit square'
 }

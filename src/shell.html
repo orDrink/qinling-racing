@@ -107,10 +107,34 @@
       <div class="help">仅检查指定仓库的正式 Release。更新需要你的确认，单机和好友房间可独立运行。</div>
     </div>
     <div id="stagePanel" hidden>
+      <section id="atlas" hidden aria-label="商洛三维赛道地图">
+        <canvas id="mapInk" aria-label="拖动地图，双指或滚轮缩放，点选赛道"></canvas>
+        <div id="mapPins"></div>
+        <div id="mapHeader">
+          <div class="mapTitle"><small>QINLING　/　ROUTE ATLAS</small><h2>商洛赛道<span id="mapCount"></span></h2></div>
+          <div class="mapActions"><select id="mapLevel" aria-label="地图难度筛选"></select>
+            <button id="directory"><i></i>赛道目录</button></div>
+        </div>
+        <button id="featuredRoute"><img alt=""><span><strong></strong><small></small></span><b>详情　›</b></button>
+        <div id="mapFooter">
+          <div id="mapLegend"><b>赛道</b><b>公路</b><b>市界</b></div>
+          <span id="mapHint">拖动平移　滚轮或双指缩放　点击赛道设置比赛</span>
+          <div id="mapScale"></div>
+        </div>
+        <div id="mapTools">
+          <button id="recenter" aria-label="回到全图" title="回到全图"><i></i>N</button>
+          <button id="tilt" aria-label="切换俯视与立体地形">2D</button>
+          <button id="zoomIn" aria-label="放大地图">+</button>
+          <button id="zoomOut" aria-label="缩小地图">−</button>
+        </div>
+        <aside id="courseMenu" hidden><div><strong id="listTitle"></strong><button id="hideList" aria-label="收起目录">×</button></div><div id="courseList"></div></aside>
+        <small class="mapSource">© OpenStreetMap contributors　·　AWS Terrain Tiles</small>
+      </section>
+      <section id="courseDetail">
       <button id="stagePrev" aria-label="上一地图">‹</button>
       <button id="stageNext" aria-label="下一地图">›</button>
       <div class="stageTop">
-        <h2>选择地图</h2>
+        <button id="backMap">‹　赛道地图</button>
         <select id="difficulty" aria-label="难度筛选"><option value="0">全部难度</option><option value="1">入门</option><option value="2">进阶</option><option value="3">挑战</option></select>
         <b id="gradeLabel"></b>
         <span id="stageIndex"></span>
@@ -141,6 +165,7 @@
         </div>
       </div>
       <div id="routes" aria-label="赛段缩略图"></div>
+      </section>
     </div>
     <div id="cars" hidden><h2>车型与车漆</h2><div class="paints"><label>当前车漆<input id="paint" type="color"></label><div id="swatches"></div><button id="factory">原色</button></div><div id="models"></div><div class="help">在主菜单左右拖动车身可旋转查看，双击复位。个人最佳按车型、赛段和方向分别保存。</div></div>
     <div id="climate" hidden><h2>季节与天气</h2><div class="forecast"><button id="weather"></button><button id="hour"></button></div><div id="seasons"></div><div class="help">点击上方按钮切换天气和时段。雨雪降低抓地力。动态天气每两分钟一轮，冬季降雪，其他季节降雨。昼夜循环每十二分钟一轮。</div></div>

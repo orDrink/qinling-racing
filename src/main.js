@@ -89,6 +89,7 @@ function choose(s,local=true){
   best();preferences()
 }
 function open(id=''){
+  if(panel==='stagePanel'&&id!==panel){picker.end();dirty=true}
   panel=id;$('#backdrop').hidden=!id
   const dialog=$('#backdrop article')
   dialog.classList.toggle('selecting',id==='stagePanel')
@@ -99,6 +100,7 @@ function open(id=''){
   document.activeElement?.blur()
 }
 function close(){
+  if(panel==='stagePanel'&&picker.back())return
   if(panel==='room'||panel==='results')home()
   else if(panel==='update'&&mode==='pause')open('setup')
   else if(panel==='paused')resume()
@@ -355,7 +357,7 @@ function bind(){
     if(loading)return
     open()
     present(s,race,true)
-  })
+  },(scene,cam)=>view.drawAtlas(scene,cam))
   rooms=createRooms({$,open,storage,options,choose:s=>present(s),start,home})
   initUpdates({$,open,storage})
   listen(e=>{if(!loading&&e.type==='back'){if(panel)close();else if(roll)showResult();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
@@ -428,7 +430,7 @@ function bind(){
 }
 let prev=performance.now()
 function frame(now){
-  if(loading){requestAnimationFrame(frame);return}
+  if(loading||panel==='stagePanel'){requestAnimationFrame(frame);return}
   if(dirty&&(mode==='home'||mode==='pause')&&!view.ready(stage)){
     present(stage)
     requestAnimationFrame(frame);return
