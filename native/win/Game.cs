@@ -40,7 +40,9 @@ sealed class Game : Form {
                 var core=web.CoreWebView2;
                 core.Settings.AreDevToolsEnabled=false;core.Settings.AreDefaultContextMenusEnabled=false;
                 core.Settings.IsZoomControlEnabled=false;core.Settings.IsStatusBarEnabled=false;
-                core.SetVirtualHostNameToFolderMapping("racing.qinling.invalid",Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"game"),CoreWebView2HostResourceAccessKind.Deny);
+                await core.AddScriptToExecuteOnDocumentCreatedAsync("window.qinlingBase='"+Updater.Baseline+"';");
+                var game=await System.Threading.Tasks.Task.Run(()=>Updater.Content());
+                core.SetVirtualHostNameToFolderMapping("racing.qinling.invalid",game,CoreWebView2HostResourceAccessKind.Deny);
                 core.NavigationStarting+=(o,e)=>{
                     e.Cancel=e.Uri!=Origin;
                     if(!e.Cancel&&room!=null)room.Stop();
@@ -72,10 +74,10 @@ sealed class Game : Form {
         });}catch(InvalidOperationException){}
     }
     async void HandleCommand(Cmd c){
-        if(c.op=="update"&&!updating){
+        if((c.op=="update"||c.op=="delta")&&!updating){
             updating=true;
             try{
-                if(await Updater.Install(c.url,c.hash,c.tag,(message,done,total)=>Post(new {type="progress",message,done,total}))){Close();return;}
+                if(await Updater.Install(c.url,c.hash,c.tag,c.op=="delta",(message,done,total)=>Post(new {type="progress",message,done,total}))){Close();return;}
                 Post(new {type="update",message="已取消更新。"});
             }catch(Exception e){Post(new {type="update",message="更新未应用。"+e.Message});}
             finally{updating=false;}

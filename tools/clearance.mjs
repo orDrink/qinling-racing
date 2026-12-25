@@ -72,6 +72,47 @@ function inspect(stage,season=2,quality=1){
     grid.get(k).push({x,y,z,m,plot})
     extra++
   }
+  // Project the visible continuation deck onto the final terrain. A probe
+  // at each end of the timed road alone misses embankments around bends.
+  const ground=groundSampler(scene.getObjectByName('terrain').geometry)
+  for(const mesh of scene.children){
+    // Check both the main pavement and the entry/exit tapers of the bus pocket.
+    if(mesh.userData.bay){
+      const [m,s]=mesh.userData.bay
+      const P=mesh.geometry.attributes.position
+      let found=0
+      for(let i=0;i<P.count;i+=4){
+        const x=P.getX(i),z=P.getZ(i)
+        const v=at(m-36+found),a=offset(v,s*widthAt(m-36+found))
+        if(Math.hypot(a[0]-x,a[2]-z)>.002)continue
+        for(const t of [.1,.5,.95]){
+          const p=new T.Vector3().fromBufferAttribute(P,i).lerp(new T.Vector3().fromBufferAttribute(P,i+1),t)
+          addProbe(p.toArray(),m-36+found,'bus lane')
+        }
+        if(++found===72)break
+      }
+      if(found!==72)hit('missing bay sections',m,72-found)
+    }
+    const dir=mesh.userData.continuationDir
+    if(!dir)continue
+    const pos=mesh.geometry.attributes.position
+    const stride=course.key==='ring'?8:4
+    for(let i=0;i<pos.count&&i<stride*177;i+=4){
+      const a=new T.Vector3().fromBufferAttribute(pos,i)
+      const b=new T.Vector3().fromBufferAttribute(pos,i+1)
+      const c=new T.Vector3().fromBufferAttribute(pos,i+2)
+      const d=new T.Vector3().fromBufferAttribute(pos,i+3)
+      for(const t of [0,.5])for(const u of [.04,.5,.96]){
+        const p=a.clone().lerp(b,u).lerp(d.clone().lerp(c,u),t)
+        const m=(dir>0?course.length:0)+dir*(Math.floor(i/stride)+t)*4
+        const y=ground(p.x,p.z)
+        if(!Number.isFinite(y))hit('no terrain beneath extension',m,1)
+        else if(y>p.y-.04)hit('buried extension',m,y-p.y+.04)
+        else if(p.y-y>3)hit('unsupported extension',m,p.y-y)
+        extra++
+      }
+    }
+  }
   scene.traverse(o=>{
     for(const {p,w,d} of o.userData.sites||[]){
       const n=Math.ceil(w/3),l=Math.ceil(d/3)

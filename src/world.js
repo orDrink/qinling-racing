@@ -1,5 +1,5 @@
-import {greenway} from './greenway.js'
-import {ridgelines} from './continuations.js'
+import {greenway,surveyGreenway} from './greenway.js'
+import {ridgelines,fitContinuations} from './continuations.js'
 import {roadSteps} from './alignment.js'
 import {visibleForest} from './forest.js'
 import {groundSampler} from './ground.js'
@@ -14,6 +14,8 @@ import {junction,mainRoadPaint} from './junction.js'
 import {districts} from './districts.js'
 import {climate} from './weather.js'
 import * as T from 'three'
+import {bayWidth} from './bus.js'
+import {roundedBlock} from './geometry.js'
 import {highStreet,streetSigns,restArea} from './streets.js'
 import {parcelsAlongRoad} from './parcels.js'
 import {endings,grading,waterways,riverDistance} from './site.js'
@@ -144,7 +146,7 @@ function* terrain(scene,grade,space,lite){
   }
   const U=a.length/4>=65536?Uint32Array:Uint16Array
   const idx=new U(tri.buffer,tri.byteOffset,tri.byteLength/U.BYTES_PER_ELEMENT)
-  const landform=ridgelines(current.key,pos,idx,uv,colors,grade,season===3)
+  const landform=fitContinuations(ridgelines(current.key,pos,idx,uv,colors,grade,season===3),space)
   g.setAttribute('position',attr(landform.xyz,3));g.setAttribute('color',attr(landform.color,3))
   g.setIndex(new T.BufferAttribute(landform.ids,1));g.computeVertexNormals()
   g.setAttribute('uv',attr(landform.uv,2))
@@ -450,6 +452,10 @@ function roads(scene,space,groundAt){
       }
       for(const side of [-1,1]){
         if(current.key==='xiong'&&i*2>=length-50)continue
+        if(bayWidth(i*2+1,side,current.key)>0){
+          if(i%3!==0)ribbon(marks,(hw-.27)*side,(hw-.13)*side,.018,.018,white)
+          continue
+        }
         if(!rural&&!mouth)ribbon(marks,(hw-.3)*side,(hw-(xiane?.21:.168))*side,.014,.014,white)
         if(rural&&mouth&&space.gates.has(i*2+(side>0)))ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(0xe5e7ee))
         else if(rural)ribbon(marks,hw*side,(hw+.83)*side,0,-.06,col(0x95876c))
@@ -464,12 +470,18 @@ function roads(scene,space,groundAt){
           const edge=j=>space.gates.has(j*2+(side>0))?.008:.122
           const A=offset(p,a,edge(i-1)),B=offset(p,b,edge(i-1)),C=offset(q,b+dw*side,edge(i+1)),D=offset(q,a+dw*side,edge(i+1))
           rail.quad(A,B,C,D,col(i%2?0xb6aea2:0xbdb6a9))
+          const lip=(r,k,h,u)=>offset(r,k+.135*side,edge(h)+u)
+          rail.quad(lip(p,a,i-1,.009),lip(q,a+dw*side,i+1,.009),D,A,col(0xddd7c9))
           rail.quad(A,D,offset(q,a+dw*side,-.1),offset(p,a,-.1),zinc)
+          if(i%2===0)rail.quad(lip(p,a,i-1,.011),lip(p,b-.135*side,i-1,.011),offset(p,b,edge(i-1)-.005),A,soil)
           rail.quad(B,C,offset(q,b+dw*side,-2),offset(p,b,-2),soil)
           if(i%4===1)drain(marks,p,hw,side,false)
           if(i%17===0&&!space.gates.has(2*i-2+(side>0))&&!space.gates.has(2*i+2+(side>0))){
-            cube(rail,p,side*(hw+1.45),.12,.74,.48,1.75,col(0x8b7965))
-            cube(rail,p,side*(hw+1.45),.59,.76,.57,1.71,col(season===3?0xc3c8c1:0x517047))
+            const u=side*(hw+1.45)
+            roundedBlock(rail,p,u,.12,0,.79,.48,1.86,col(0x977858),.115,space.lite)
+            roundedBlock(rail,p,u,.59,0,.75,.62,1.77,col(season===3?0xc3c8c1:0x517047),.29,space.lite)
+            if(!space.lite&&season!==3)for(const z of [-.54,.01,.51])
+              cube(rail,p,u-.18*side,1.17,.19,.1,.24,col(season===0?0xf4ad9b:0xffcf51),z)
           }
           continue
         }
@@ -948,6 +960,8 @@ function homes(scene,space,driving){
         walls[style].quad(V(w,-h,d),V(-w,-h,d),V(-w,0,d),V(w,0,d),tint,0,0,Math.round(size/3.4)/4,floors/8)
         walls[style].quad(V(w,-h,d),V(w,-h,-d),V(w,0,-d),V(w,0,d),tint,0,0,Math.round(size/4.1)/4,floors/8)
       }
+      roundedBlock(skyline,roof,0,-.19,0,size+.44,.38,size*.76+.44,col(0xe3ded0),.19,space.lite)
+      if(!space.lite)roundedBlock(skyline,roof,0,.11,0,size+.11,.17,size*.76+.11,col(0x8d9291),.085)
       cube(skyline,roof,0,-h-13,size+.55,14,size*.76+.52,col(0x84796b))
       {
         const x=-side*size*.5
@@ -1011,6 +1025,7 @@ function details(scene,range){
   for(const [m,d,label,cap,kind] of [...labels,...towns]){
     if(!kind&&towns.some(([n,s])=>d===s&&Math.abs(m-n)<47))continue
     if(ring&&d!==driving)continue
+    if(bayWidth(m,d,current.key)>0)continue
     const p=at(m),hazard=cap.includes('减速')||cap.includes('慢行')
     const tex=canvasMap(512,320,(c,w,h)=>{
       const ink=kind==='place'?'#154378':hazard?'#191d21':'#fff'
@@ -1033,7 +1048,7 @@ function details(scene,range){
   }
   for(let i=0;i<n;i+=125){
     const p=points[i]
-    if(p.side>.26||ring||xiane&&i*2>length-221)continue
+    if(bayWidth(i*2,1,current.key)>0||p.side>.26||ring||xiane&&i*2>length-221)continue
     cube(posts,p,widthAt(i*2)+1.02,-.4,.23,1.55,.23,col(0xefe8d6))
     cube(posts,p,widthAt(i*2)+1.02,.91,.24,.12,.24,col(0xba2315))
   }
@@ -1061,8 +1076,10 @@ export function* worldSteps(scene,settings,stage,focus){
   const up=new T.Vector3().crossVectors(aim,right).normalize(),pitch=78/pixels
   const follow=new T.Vector3()
   const space=clearings()
+  space.lite=level===0
   space.region=region()
   yield 11
+  if(current.key==='mang')surveyGreenway(space,current.streams[0])
   restArea(scene,space)
   villages(scene,season,space)
   yield 14
@@ -1081,7 +1098,7 @@ export function* worldSteps(scene,settings,stage,focus){
   yield 41
   const ground=scene.getObjectByName('terrain').geometry
   const groundAt=space.groundAt
-  if(current.key==='mang')greenway(scene,current.streams[0],space,groundAt,lite)
+  if(current.key==='mang')greenway(scene,space,groundAt,lite)
   warnings(scene,driving)
   landmarks(scene,season,space,driving,water)
   if(xiane)dam(scene,water)
@@ -1090,7 +1107,7 @@ export function* worldSteps(scene,settings,stage,focus){
   yield 64
   const tiles=roads(scene,space,groundAt)
   for(const {deck,village} of space.linkDecks||[])deck.map=village?cementTexture():tiles.asphalt.map
-  space.linkGrid=space.linkDecks=null
+  space.linkGrid=space.linkDecks=space.sourceFaces=null
   const range=[390,510,610,710][level]
   if(level>=2){
     tiles.asphalt.map.anisotropy=16
@@ -1129,6 +1146,7 @@ export function* worldSteps(scene,settings,stage,focus){
   function draw(car,cam,t,quality,gl){
     sky.position.copy(cam.position);sky.material.uniforms.time.value=t
     updateSky(car,t,quality)
+    if(space.paneLight)space.paneLight.value=(1-(car.weather?.daylight??1))*.76
     for(const {mesh,min,max,squared} of distant){
       const x=cam.position.x,z=cam.position.z
       const dx=x-clamp(x,min.x,max.x),dz=z-clamp(z,min.z,max.z)

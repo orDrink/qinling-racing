@@ -4,6 +4,20 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
+## v1.3.1 · Pull into a bus bay
+
+| Huangsha Bridge North · city bus | Mangling · Huiyu River trail |
+| --- | --- |
+| ![A city bus beside the shelter](screenshots/bus-bay.jpg) | ![Greenway crossing beneath the road](screenshots/huiyu-crossing.jpg) |
+| **Heilongkou · village street** | **Huangsha Bridge · after dark** |
+| ![Shopfronts and roadside planting](screenshots/street-detail.jpg) | ![Car paint and windows under street lights](screenshots/night-drive.jpg) |
+
+Try the city bus on the outbound Huangshaling climb. Dashed markings open into the bay on the right about 1.56 km from the start. Slow down, steer through the taper, stop alongside the shelter and merge back onto the road. Six stops share this layout across eight route and direction combinations. The shelters and service information are illustrative.
+
+The Mangling path now follows the banks with clearance checks across the full deck. An opening near 12.35 km is inferred from the river crossing. The cycle alignment, suspension bridge and opening have no surveyed dimensions. Road extensions now meet the slopes without tall exposed edges. Updated bodywork, mirrors, windows and signs respond to changing light.
+
+**Updating from v1.3.0 or earlier** requires one full update. Future compatible Windows and Android releases can offer a smaller signed download under **更新 → 增量更新**, with the full package still available. The game reloads after applying the patch. Host changes and changes to Android map bundles require a full update. Browser players still replace the standalone HTML.
+
 ## v1.3.0 · Beyond the finish line
 
 | Huangsha Bridge · SF Express van | Beikuanping · river road beyond the finish |

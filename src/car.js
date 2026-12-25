@@ -4,7 +4,7 @@ import {fascias} from './fascias.js'
 import * as T from 'three'
 import {models} from './models.js'
 import {tunnels,tunnelDepth,transition} from './tunnels.js'
-import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import {mergeGeometries,toCreasedNormals} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
 export function canvasMap(w,h,draw){
@@ -23,13 +23,14 @@ function lacquer(color,strength,shininess,environment){
     Object.assign(s.uniforms,environment)
     s.vertexShader='varying vec3 bodyPosition;\n'+s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nbodyPosition=(modelMatrix*vec4(transformed,1.)).xyz;')
-    s.fragmentShader='varying vec3 bodyPosition;uniform vec4 centreline,ceiling;uniform vec2 forwardXZ;uniform vec3 vegetation;\n'+s.fragmentShader
+    s.fragmentShader='varying vec3 bodyPosition;uniform vec4 centreline,ceiling;uniform vec2 forwardXZ;uniform vec3 vegetation;uniform vec3 skyLight;\n'+s.fragmentShader
     s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition), normal),viewMatrix);
       float ridge=.12+.062*sin(8.*refl.x+2.*refl.z)+.035*cos(25.*refl.z)+.018*cos(64.*refl.x);
       float fres=pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);
       float sky=smoothstep(ridge-.028,ridge+.025,refl.y);
       vec3 panorama=mix(vegetation*(1.+.48*sin(35.*refl.z)),mix(vec3(1.,.93,.78),vec3(.19,.38,.61),refl.y),sky);
+      panorama*=skyLight;
       // Ceiling stores the local exposure, lamp height, offset and pitch.
       if(ceiling.x>0.){
         vec3 v=bodyPosition-centreline.xyz;
@@ -46,7 +47,36 @@ function lacquer(color,strength,shininess,environment){
   }
   return m
 }
+// Share one lighting state across the body, glazing and printed vinyl.
+// Headlights, brake lamps and electronic destination boards stay self-lit.
 export function makeCar(model=0,season=2){
+  const skyLight={value:new T.Vector3(1,1,1)},tone={value:new T.Vector3(1,1,1)}
+  const car=buildCar(model,season,skyLight),seen=new Set()
+  car.root.traverse(part=>{
+    const mat=part.material
+    if(!mat||seen.has(mat)||mat.transparent||mat.userData.luminous||mat.isMeshBasicMaterial&&!mat.map)return
+    seen.add(mat)
+    const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey()
+    mat.customProgramCacheKey=()=>key+'-vehicle-light'
+    mat.onBeforeCompile=function(shader,gl){
+      compile.call(this,shader,gl)
+      shader.uniforms.vehicleTone=tone
+      shader.fragmentShader='uniform vec3 vehicleTone;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
+        'outgoingLight*=vehicleTone;\n#include <opaque_fragment>')
+    }
+  })
+  car.light=(weather,road,station)=>{
+    const {daylight=1,dusk=0,rain=0,snow=0}=weather||{}
+    const outside=daylight*(1-.56*rain-.41*snow)
+    const bore=road?transition(tunnelDepth(tunnels(road),station),-7,7):0
+    const day=outside*(1-bore)
+    skyLight.value.set(.023+.977*day+.18*dusk,.036+.964*day,.085+.915*day-.17*dusk)
+    const t=Math.max(daylight,bore*.92)
+    tone.value.set(.26+.74*t,.31+.69*t,.43+.57*t)
+  }
+  return car
+}
+function buildCar(model,season,skyLight){
   const spec=models[model]
   if(spec.fleet)return fleet(spec,canvasMap)
   const root=new T.Group(), body=new T.Group()
@@ -58,7 +88,7 @@ export function makeCar(model=0,season=2){
   const rear=spec.base/sz/2+shape.shift,front=rear-spec.base/sz
   const axles=[front,rear]
   const radius=shape.radius
-  const environment={centreline:{value:new T.Vector4()},forwardXZ:{value:new T.Vector2()},ceiling:{value:new T.Vector4(0,0,0,0)},
+  const environment={skyLight,centreline:{value:new T.Vector4()},forwardXZ:{value:new T.Vector2()},ceiling:{value:new T.Vector4(0,0,0,0)},
     vegetation:{value:new T.Color([0x344328,0x243522,0x472e1c,0x787f88][season])}}
   const paint=lacquer(spec.paint,.79,72,environment), glass=lacquer(0x09121c,1.13,130,environment)
   const mat=(color,shininess=9)=>new T.MeshPhongMaterial({color,shininess,side:T.DoubleSide,specular:0x272524})
@@ -130,7 +160,11 @@ export function makeCar(model=0,season=2){
       const end=t*(upper*inset+lower*.53+corner*corner*.74)
       p.setXYZ(i,x-Math.sign(x)*t*corner*(.138+lower*1.14+upper*.21),y,z-Math.sign(z)*end)
     }
-    g.computeVertexNormals()
+    if(part.material===paint||part.material===glass||part.material===alloy){
+      // Recalculate after bending the bumpers. Share highlights only
+      // across shallow creases, retaining door gaps and lamp recesses.
+      part.geometry=toCreasedNormals(g,.86)
+    }else g.computeVertexNormals()
   }
   const wheels=[],uprights=[]
   const caliper=mat([0xcf2a0f,0xe6a727,0xdc2416,0x225cf1,0xb91b0c,0x47484c][model])
@@ -150,6 +184,7 @@ export function makeCar(model=0,season=2){
     mesh(tyre.rotateZ(Math.PI*.5),tire,0,0,0,w)
     ring(tire,.111,.308,.0025)
     ring(trim,.109,.286,.004)
+    ring(tire,.112,.268,.0021)
     cyl(black,side*.111,0,0,.265,.009,'x',w,32)
     cyl(grey,side*.117,0,0,.202,.009,'x',w,28)
     ring(grey,.122,.178,.006)

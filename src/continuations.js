@@ -1,7 +1,9 @@
 import {unzlibSync} from 'three/examples/jsm/libs/fflate.module.js'
 import archive from './data/continuations.bin'
+import {Float32BufferAttribute} from 'three'
 import {Batch,vc,col,cube} from './geometry.js'
-import {current,offset} from './track.js'
+import {embankment} from './embankments.js'
+import {current,offset,clamp} from './track.js'
 import {distanceFade} from './transition.js'
 
 const links=JSON.parse(new TextDecoder().decode(unzlibSync(archive)))
@@ -20,25 +22,27 @@ export function continuation(scene,space,dir,p,hw,driving){
   }
   const tex=new Batch(),side=new Batch(),paint=new Batch()
   const stone=col(0x888279),zinc=col(0xafb7b8),white=col(0xf6f3df),amber=col(0xffb419)
-  const verge=col(0x7e8050),sand=col(0x9b8669),asphalt=col(0xe5e7ee)
-  const grid=space.linkGrid??=new Map()
+  const sand=col(0x9b8669),asphalt=col(0xe5e7ee)
+  const grid=space.linkGrid??=new Map(),banks=new Map()
+  const mid=ring?-4.265*driving:0
+  let previous=offset(p,mid)
   for(let j=1;j<axis.length;j++){
     const q=axis[j],last=axis[j-1],next=axis[j+1]||q,dx=next.x-last.x,dz=next.z-last.z
     const k=dir/Math.max(.05,Math.hypot(dx,dz))
     q.c=-dz*k;q.s=dx*k;q.bank=p.bank*Math.max(0,1-j/9)
     q.grade=(next.y-last.y)*k
     const half=ring?4.265:hw
-    const mid=ring?-4.265*driving:0
-    const [x,,z]=offset(q,mid),r=ring?9:hw+.83
-    if(j%2||j===axis.length-1){
-      space.clear(q,mid,r*2+3,10)
-      const id=cell(x,z),reach=Math.min(45,10+j*.7)
-      for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
-        const key=id+a+b*2048
-        if(!grid.has(key))grid.set(key,[])
-        grid.get(key).push({x,z,q,r,reach})
-      }
+    const [x,y,z]=offset(q,mid),r=ring?9:hw+.83
+    if(j%2||j===axis.length-1)space.clear(q,mid,r*2+3,10)
+    const [x0,y0,z0]=previous,dx0=x-x0,dz0=z-z0
+    const seg={x:x0,y:y0,z:z0,dx:dx0,dy:y-y0,dz:dz0,r,inv:1/Math.max(.001,dx0*dx0+dz0*dz0),first:j===1}
+    const id=cell(x,z)
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+      const key=id+a+b*2048
+      if(!grid.has(key))grid.set(key,[])
+      grid.get(key).push(seg)
     }
+    previous=[x,y,z]
     const strip=(batch,l,r,h,t,c)=>batch.quad(offset(last,l,h),offset(last,r,t),offset(q,r,t),offset(q,l,h),c,0,(j-1)*.4,1,j*.4)
     for(const u of lanes){
       const w=j===1&&ring?hw:half
@@ -50,8 +54,11 @@ export function continuation(scene,space,dir,p,hw,driving){
         if(ring&&s*driving*(u? -1:1)<0)continue
         const edge=u+s*half,rail=edge+.51*s,lip=edge+.83*s
         strip(side,edge,lip,0,-.06,sand)
-        strip(side,lip,lip+s*2,-.06,-1.12,verge)
-        strip(side,lip+s*2,lip+s*2,-1.12,-38,stone)
+        // The shoulder ends in the actual ground, including the outside
+        // of a bend visible from the opposite side of a valley.
+        const section=a=>[offset(a,lip,-.06),offset(a,lip+s*3.2)]
+        if(!banks.has(s))banks.set(s,[section(last)])
+        banks.get(s).push(section(q))
         strip(side,rail,rail,.43,.73,zinc)
         strip(side,rail,rail+s*.13,.73,.74,white)
         if(j<58||!(j%2))cube(side,q,rail,-.13,.12,.82,.12,stone)
@@ -60,32 +67,106 @@ export function continuation(scene,space,dir,p,hw,driving){
     }
     if(ring)strip(side,mid-.23,mid+.23,.01,.77,zinc)
   }
+  for(const row of banks.values())embankment(space,row)
   const deck=vc(),marks=vc()
   marks.polygonOffset=true;marks.polygonOffsetFactor=-1;marks.polygonOffsetUnits=-1
   ;(space.linkDecks??=[]).push({deck,village})
-  const meshes=[tex.draw(scene,deck),side.draw(scene,vc()),paint.draw(scene,marks)].filter(Boolean)
+  const pavement=tex.draw(scene,deck)
+  pavement.userData.continuationDir=dir
+  pavement.geometry.setAttribute('uv',new Float32BufferAttribute(tex.uv,2))
+  const meshes=[pavement,side.draw(scene,vc()),paint.draw(scene,marks)].filter(Boolean)
   for(const m of meshes){
     m.name='road continuation';m.userData.ways=ways
     distanceFade(m.material,520,708)
   }
 }
 
-// Cut the uphill side of the extension along the new curve. The nearest
-// sample search is local even on a switchback or beside the previous leg.
-export function gradeLinks(grid,x,z,h){
-  const list=grid?.get(cell(x,z))
-  if(!list)return h
-  let best=Infinity,cut=h
-  for(const {x:a,z:b,q,r,reach} of list){
-    const dx=x-a,dz=z-b,d=dx*dx+dz*dz
-    if(d>=best||d>(r+reach+14)**2)continue
-    const along=q.s*dx-q.c*dz,lateral=q.c*dx+q.s*dz
-    if(Math.abs(along)>12)continue
-    best=d
-    const road=q.y+q.grade*along+q.bank*lateral
-    cut=Math.min(h,road-.9-Math.min(3,d*.007)+Math.max(0,Math.abs(lateral)-r-reach)*.83)
+// Terrain samples away from the timed road can be 70 m apart. Grade
+// against the closest segment after refining just the crossing triangles.
+// Split decisions depend on the edge alone so adjacent faces share every
+// midpoint. Keep source triangle IDs for the field archive.
+export function fitContinuations(land,space){
+  const grid=space.linkGrid
+  if(!grid)return land
+  const {xyz,ids,uv,color}=land
+  const step=7
+  const n=xyz.length/3,extra=[],paint=[],texture=[],faces=[],splits=new Map()
+  const coord=(i,k)=>i<n?xyz[3*i+k]:extra[3*(i-n)+k]
+  const tint=(i,k)=>i<n?color[3*i+k]:paint[3*(i-n)+k]
+  const nearest=(x,z)=>{
+    const list=grid.get(cell(x,z))
+    if(!list)return
+    let d2=Infinity,height,edge,behind
+    for(const s of list){
+      const u=x-s.x,v=z-s.z,f=(u*s.dx+v*s.dz)*s.inv
+      const t=clamp(f,0,1),r=(u-t*s.dx)**2+(v-t*s.dz)**2
+      if(r>=d2)continue
+      d2=r;height=s.y+s.dy*t;edge=s.r
+      behind=s.first&&f<0?-f/Math.sqrt(s.inv):0
+    }
+    return {gap:Math.sqrt(d2)-edge,height,behind}
   }
-  return cut
+  function split(a,b){
+    const x=coord(a,0),z=coord(a,2),u=coord(b,0)-x,v=coord(b,2)-z
+    const l2=u*u+v*v
+    if(l2<=step*step)return 0
+    const mx=x+.5*u,mz=z+.5*v
+    if(!grid.has(cell(mx,mz)))return 0
+    const key=Math.min(a,b)*1048576+Math.max(a,b)
+    if(splits.has(key))return splits.get(key)
+    const q=nearest(mx,mz),l=Math.sqrt(l2)
+    const distance=Math.max(q.gap,q.behind)-l*.5
+    if(distance>30||l<step+.68*Math.max(0,distance)){
+      splits.set(key,0)
+      return 0
+    }
+    const i=n+extra.length/3
+    extra.push(mx,(coord(a,1)+coord(b,1))*.5,mz)
+    texture.push(mx/26,mz/26)
+    for(let k=0;k<3;k++)paint.push((tint(a,k)+tint(b,k))*.5)
+    splits.set(key,i)
+    return i
+  }
+  // Split all marked edges together to avoid creating elongated fans.
+  function refine(a,b,c,ab,bc,ca){
+    if(!ab&&!bc&&!ca){faces.push(a,b,c);return}
+    if(!ab)return refine(b,c,a,bc,ca,ab)
+    if(!bc&&ca)return refine(c,a,b,ca,ab,bc)
+    if(!bc){sub(a,ab,c);sub(ab,b,c);return}
+    sub(ab,b,bc)
+    if(!ca){sub(a,ab,c);sub(ab,bc,c);return}
+    sub(a,ab,ca);sub(c,ca,bc);sub(ab,bc,ca)
+  }
+  function sub(a,b,c){refine(a,b,c,split(a,b),split(b,c),split(c,a))}
+  const original=new Map()
+  for(let j=0;j<ids.length;j+=3){
+    const a=ids[j],b=ids[j+1],c=ids[j+2]
+    if(a===b||b===c||c===a)continue
+    const ab=split(a,b),bc=split(b,c),ca=split(c,a)
+    if(!ab&&!bc&&!ca)continue
+    original.set(j,[a,b,c])
+    ids[j+1]=ids[j+2]=a
+    refine(a,b,c,ab,bc,ca)
+  }
+  space.sourceFaces=original
+  function join(a,b,Type=Float32Array){
+    const out=new Type(a.length+b.length)
+    out.set(a);out.set(b,a.length)
+    return out
+  }
+  const pos=join(xyz,extra)
+  for(let i=0;i<pos.length;i+=3){
+    const x=pos[i],y=pos[i+1],z=pos[i+2],q=nearest(x,z)
+    if(!q||q.gap>55||q.behind>9)continue
+    const delta=Math.max(0,q.gap),top=q.height-.62+.65*Math.max(0,delta-step*.6)
+    const bed=clamp(y,q.height-1.05-delta*.47,top)
+    // Do not raise the live carriageway, water or tunnel portals behind the join.
+    if(bed>y&&(q.behind||space.nearLane(x,null,z)))continue
+    const t=clamp(Math.min((55-delta)/23,(9-q.behind)/5),0,1)
+    pos[i+1]=y+(bed-y)*t*t*(3-2*t)
+  }
+  return {xyz:pos,color:join(color,paint),uv:join(uv,texture),
+    ids:join(ids,faces,pos.length/3>=65536?Uint32Array:Uint16Array)}
 }
 
 // Triangulating the convex hull of a cropped survey makes long thin walls

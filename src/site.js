@@ -1,4 +1,5 @@
-import {continuation,gradeLinks} from './continuations.js'
+import {bayWidth} from './bus.js'
+import {continuation} from './continuations.js'
 import {isCulvert} from './roadside.js'
 import {levelDistrict} from './districts.js'
 import * as T from 'three'
@@ -25,7 +26,7 @@ export function grading(space,driving){
     const list=grid.get(key(x,z))
     if(list)for(const i of list){
       const p=points[i],dx=x-p.x,dz=z-p.z
-      if(Math.abs(p.y-y)>2.5||Math.abs(dx*p.s-dz*p.c)>3.8)continue
+      if(y!=null&&Math.abs(p.y-y)>2.5||Math.abs(dx*p.s-dz*p.c)>3.8)continue
       const u=dx*p.c+dz*p.s+(ring?4.265*driving:0)
       if(Math.abs(u)<(ring?9:widthAt(i*2)+.9))return true
     }
@@ -54,7 +55,7 @@ export function grading(space,driving){
     if(index!=null){
       const p=points[index],dx=x-p.x,dz=z-p.z,along=p.s*dx-p.c*dz
       const u=p.c*dx+p.s*dz,m=index*2+along,y=p.y+p.grade*along+p.bank*u
-      const edge=widthAt(m)
+      const edge=widthAt(m)+bayWidth(m,Math.sign(u),current.key)
       if(isCulvert(m)&&Math.abs(u)<11)h=Math.min(h,y-1.94)
       if(lake&&m<70&&m>0){
         const w=Math.abs(m-31)
@@ -105,7 +106,7 @@ export function grading(space,driving){
         h=mix(bench,h,clamp((radius-13)/11,0,1))
       }
     }
-    return gradeLinks(space.linkGrid,x,z,h)
+    return space.riverCut?space.riverCut(x,z,h):h
   }
 }
 export function riverDistance(x,z){

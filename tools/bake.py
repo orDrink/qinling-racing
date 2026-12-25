@@ -247,6 +247,11 @@ if survey:
     import valleys
     beds,rings=valleys.prepare(key,origin,p,h,tree,structures,sample,out,channel)
     x.extend(rings)
+    # Modelled opening where the Huiyu channel crosses the current road.
+    # Don't change the original hydrology or duplicate a future mapped span.
+    if key=='mang' and not any(a<=12352<=b for a,b in structures['bridge']):
+        structures['bridge'].append([12332,12368])
+        structures['bridge'].sort()
     (out/'spans.json').write_text(json.dumps(structures)+'\n')
 if xiane:
     x.extend([reservoir.coast[::3],reservoir.basin])

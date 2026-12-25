@@ -69,6 +69,29 @@ export function vertex(p,u,y,along=0){
   v[0]+=p.s*along;v[2]-=p.c*along
   return v
 }
+// Rounded corners and a rolled top lip, in the same static batch as the
+// surrounding street. Avoid extra objects or per-frame material switches.
+export function roundedBlock(b,p,x,y,z,w,h,d,color,r=.1,lite=false){
+  const R=Math.min(r,w*.42,d*.42,h*.55),inset=lite?0:R*.43,steps=lite?1:2
+  const loop=(dh,cut)=>{
+    const pts=[]
+    for(let k=0;k<4;k++){
+      const sx=k===0||k===3?1:-1,sz=k<2?1:-1
+      for(let j=0;j<=steps;j++){
+        const a=(k+j/steps)*Math.PI/2
+        pts.push(vertex(p,x+sx*(w/2-R)+(R-cut)*Math.cos(a),y+dh,z+sz*(d/2-R)+(R-cut)*Math.sin(a)))
+      }
+    }
+    return pts
+  }
+  const a=loop(0,0),c=loop(h-inset,0),e=lite?c:loop(h,inset)
+  for(let i=0;i<a.length;i++){
+    const j=(i+1)%a.length
+    b.quad(a[i],a[j],c[j],c[i],color)
+    if(!lite)b.quad(c[i],c[j],e[j],e[i],color)
+  }
+  for(let i=1;i<e.length-2;i+=2)b.quad(e[0],e[i],e[i+1],e[i+2],color)
+}
 export function cube(batch,p,u,y,w,h,l,c,along=0){
   const pt=(a,b,d)=>vertex(p,u+a,y+b,along+d)
   const row=b=>[pt(-w/2,b,-l/2),pt(w/2,b,-l/2),pt(w/2,b,l/2),pt(-w/2,b,l/2)]

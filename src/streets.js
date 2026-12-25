@@ -1,6 +1,9 @@
 import {current,at,widthAt,offset} from './track.js'
 import {Batch,col,cube,vertex,vc} from './geometry.js'
-import {terrace} from './embankments.js'
+import {canvasMap} from './car.js'
+import * as T from 'three'
+import {busStops,halfBay,bayWidth} from './bus.js'
+import {terrace,embankment} from './embankments.js'
 
 // Settlement nodes projected onto the driving line. Bounds are the visible
 // built-up section of the road, not administrative boundaries.
@@ -25,16 +28,15 @@ const places={
 // Fuel and rest sites use the nearest suitable shoulder to mapped POIs.
 // Village bus shelters and greenway facilities are interpretive scenery.
 const bays={
-  qin:[[1768,1],[3090,-1,'bus','黑龙口']],tian:[[5072,1],[8948,-1,'service','天竺山服务区'],[18536,-1]],
+  qin:[[1768,1]],tian:[[5072,1],[8948,-1,'service','天竺山服务区'],[18536,-1]],
   nan:[[10876,1]],arrow:[[224,1],[2248,1,'fuel','高耀']],wen:[[16900,-1]],man:[[14948,1]],
-  lake:[[1354,-1,'bus','黄沙桥']],song:[[1354,-1,'bus','黄沙桥']],
-  mang:[[2692,-1,'bus','三道河'],[16378,-1],[19300,1,'camp','北宽坪驿站']],
+  mang:[[16378,-1],[19300,1,'camp','北宽坪驿站']],
   ji:[[18284,-1,'fuel','红岩']],mu:[[6988,-1,'fuel','木王山']],
   dan:[[262,1,'fuel','竹林关'],[13900,-1,'fuel','白玉'],[15754,1,'fuel','太吉河']]
 }
 const none=[],stops=()=>bays[current.key]||none
 export function reserved(m,side){
-  return stops().some(([station,s])=>side===s&&Math.abs(m-station)<34)
+  return busStops(current.key).some(([station,s])=>side===s&&Math.abs(m-station)<halfBay+15)||stops().some(([station,s])=>side===s&&Math.abs(m-station)<34)
 }
 export function highStreet(m){
   return current.key!=='ring'&&places[current.key]?.some(([a,b])=>m>=a&&m<b)
@@ -55,20 +57,22 @@ export function streetSigns(){
     }
   }
   for(const [m,s,kind,name] of stops()){
-    const label=kind==='bus'?name+'站':kind==='fuel'?'加油站':kind==='service'||kind==='camp'?name:'P  停车区'
+    const label=kind==='fuel'?'加油站':kind==='service'||kind==='camp'?name:'P  停车区'
     cards.push([m-s*56,s,label,'前方 50 m','parking'])
   }
+  for(const [m,s,name] of busStops(current.key))cards.push([m-s*68,s,name+'站','前方公交停靠区','bus'])
   return cards
 }
 export function restArea(scene,space){
   for(const stop of stops())layby(scene,space,...stop)
+  for(const [m,s,name] of busStops(current.key))busBay(scene,space,m,s,name)
 }
 function layby(scene,space,m,s,kind,name){
   const r=at(m),edge=widthAt(m),[x,y,z]=offset(r,s*(edge+9))
   const p={...r,x,y:y+.03,z,bank:0},b=new Batch()
   const wall=col(0x827c72),base=col(0x787b7e),white=col(0xf3f0d8),dark=col(0x263441),gold=col(0xefb32f)
   const box=(u,h,d,w,v,l,c)=>cube(b,p,s*u,h,w,v,l,c,d)
-  space.block({...p,y:p.y-(kind==='bus'?1.23:.62)},kind==='bus'?21:18,kind==='bus'?38:33)
+  space.block({...p,y:p.y-.62},18,33)
   space.clear(r,s*(edge+7),16,35)
   terrace(space,p,13,27,4,-s,23,1.28)
   box(0,-8,0,13,8,27,wall)
@@ -83,23 +87,7 @@ function layby(scene,space,m,s,kind,name){
       b.quad(A,B,[B[0],B[1]-7,B[2]],[A[0],A[1]-7,A[2]],wall)
     }
   }
-  if(kind==='bus'){
-    for(let i=0;i<5;i++)box(-3.8,.076,-8+i*4,.13,.013,2.28,gold)
-    for(const d of [-5.2,0,5.2]){
-      box(2.73,.1,d,.16,3.23,.16,dark)
-      box(2.05,3.19,d,2.96,.11,.18,dark)
-    }
-    box(2.25,.1,0,3.38,.21,12.4,wall)
-    box(2.04,3.34,0,3.18,.18,11.7,col(0x286b66))
-    box(.44,3.26,0,.1,.14,11.71,white)
-    box(2.86,.52,0,.1,2.5,10.5,col(0x547b79))
-    box(2.02,.67,0,.64,.16,8.85,col(0xbd8349))
-    for(const d of [-4,0,4])box(2.02,.21,d,.38,.51,.28,dark)
-    box(1,.2,6.65,.12,2.84,.12,dark)
-    box(1,1.21,6.65,.2,1.91,.88,white)
-    box(1,2.62,6.65,.22,.56,.9,col(0x1b847c))
-    for(let i=0;i<5;i++)box(1,1.41+i*.2,6.65,.23,.045,.6,dark)
-  }else if(kind==='camp'){
+  if(kind==='camp'){
     for(const d of [-8,7]){
       for(const u of [1.6,3.6])for(const v of [-2,2])box(u,.1,d+v,.34,.71,.72,dark)
       box(2.6,.67,d,2.61,2.55,6.89,white)
@@ -155,4 +143,78 @@ function layby(scene,space,m,s,kind,name){
   const mesh=b.draw(scene,vc(),true)
   mesh.name=name||'roadside parking'
   mesh.userData.sites=[{p,w:13,d:27}]
+}
+
+function busBay(scene,space,m,s,name){
+  const b=new Batch(),r=at(m),W=widthAt(m)
+  const pavement=col(0x595b5c),cream=col(0xefece1),gold=col(0xffbf36),base=col(0xaaa599)
+  const green=col(0x10655d),dark=col(0x203540),glass=col(0x41646a),wood=col(0xb27446)
+  const edge=(d,u,h)=>{
+    const p=at(m+d)
+    return offset(p,s*(widthAt(m+d)+u),h)
+  }
+  const margin=d=>bayWidth(m+d,s,current.key)
+  const verge=[]
+  for(let j=-halfBay;j<halfBay;j++){
+    const a=margin(j),c=margin(j+1),p=at(m+j)
+    if(!(j%2))space.gates.add(m+j+(s>0))
+    space.clear(p,s*(W+3.5),10,5)
+    const strip=(l,v,h,k,color)=>b.quad(edge(j,a+l,h),edge(j,a+v,k),edge(j+1,c+v,k),edge(j+1,c+l,h),color)
+    b.quad(edge(j,0,0),edge(j,a,0),edge(j+1,c,0),edge(j+1,0,0),pavement)
+    strip(0,0,0,.165,base)
+    strip(0,.23,.165,.165,Math.floor(j/3)%2?cream:gold)
+    const w=d=>.78+2.57*Math.min(1,margin(d)/3)
+    b.quad(edge(j,a+.23,.16),edge(j,a+w(j),.16),edge(j+1,c+w(j+1),.16),edge(j+1,c+.23,.16),j%3?base:col(0xb9b5aa))
+    if(a>3.6&&c>3.6)strip(.44,.78,.172,.172,gold)
+    if(a>1.1&&c>1.1)strip(-.31,-.18,.022,.022,gold)
+    if(Math.abs(j)<11&&j%3===0)strip(-3.86,-3.71,.021,.021,gold)
+    if(j===-11||j===10)b.quad(edge(j,.32,.023),edge(j,3.97,.023),edge(j+.15,3.97,.023),edge(j+.15,.32,.023),gold)
+    verge.push([edge(j,a+w(j),.16),edge(j,a+w(j)+3,0)])
+  }
+  verge.push([edge(halfBay,.78,.16),edge(halfBay,3.78,0)])
+  embankment(space,verge)
+  const [x,y,z]=edge(0,4.18,.16),p={...r,x,y,z,bank:0}
+  space.block({...p,y:y-1.2},11,36)
+  const box=(u,h,d,w,v,l,c)=>cube(b,p,s*u,h,w,v,l,c,d*s)
+  for(const d of [-5,-2.5,0,2.5,5]){
+    box(2.82,-.25,d,.118,3.5,.118,dark)
+    box(1.84,3.03,d,2.36,.096,.09,dark)
+  }
+  for(const d of [-3.75,-1.25,1.25,3.75]){
+    box(2.81,.43,d,.052,2.43,2.34,glass)
+    box(2.77,1.48,d,.026,.09,2.33,cream)
+    for(const u of [1.65,1.88,2.11])box(u,.54,d,.19,.09,2.35,wood)
+    for(const k of [-.84,.84])box(1.89,-.1,d+k,.34,.65,.102,dark)
+  }
+  for(let j=0;j<4;j++)
+    box(.71+j*.66,3.12+.07*Math.sin(j*.96),0,.67,.14,11.5-j*.04,green)
+  box(.39,3.07,0,.08,.09,11.5,gold)
+  for(const d of [-3.6,0,3.6])box(1.55,3,d,.29,.06,2.2,cream)
+  box(1,-.15,-7,.11,3.14,.11,dark)
+  box(1,1,-7,.23,1.84,.85,cream)
+  box(1,2.51,-7,.25,.51,.94,green)
+  const print=canvasMap(192,448,(c,w,h)=>{
+    c.fillStyle='#f9f6e9';c.fillRect(0,0,w,h)
+    c.fillStyle='#0b554c';c.fillRect(0,0,w,102)
+    c.fillStyle='#ffbc2d';c.fillRect(0,100,w,6)
+    c.textAlign='center';c.fillStyle='#fff'
+    c.font='bold 41px Microsoft YaHei';c.fillText('1 路',96,48)
+    c.font='bold 26px Microsoft YaHei';c.fillText('商 洛 公 交',96,87)
+    c.fillStyle='#153838';c.font='bold 38px Microsoft YaHei';c.fillText(name,96,167,171)
+    c.fillStyle='#15836f';c.fillRect(19,207,154,6)
+    for(let j=0;j<5;j++){
+      c.fillStyle=j===2?'#ca4a2b':'#156156'
+      c.beginPath();c.arc(24+36*j,210,j===2?11:7,0,Math.PI*2);c.fill()
+    }
+    c.font='bold 23px Microsoft YaHei';c.fillText('港 湾 停 靠 站',96,262)
+    c.fillStyle='#19615a';c.fillRect(19,286,154,3)
+    c.font='26px Microsoft YaHei';c.fillText('先下后上',96,341);c.fillText('有序乘车',96,387)
+  })
+  const V=(d,h)=>vertex(p,s*.862,h,d*s)
+  const face=new Batch()
+  face.quad(V(-6.55,1.02),V(-7.45,1.02),V(-7.45,3.01),V(-6.55,3.01),cream)
+  face.draw(scene,new T.MeshLambertMaterial({map:print,side:T.DoubleSide}))
+  const mesh=b.draw(scene,vc(),true)
+  mesh.name=name+' · bus bay'
+  mesh.userData.bay=[m,s]
 }

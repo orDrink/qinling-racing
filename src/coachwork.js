@@ -50,7 +50,9 @@ export function coachwork({strip,line,box,paint,trim,black,glass,grey,alloy,mode
     const d=Math.min(...axles.map(v=>Math.abs(z-v)))
     return d<=rx+.00001?yc+ry*Math.sqrt(Math.max(0,1-(d/rx)**2)):.173
   }
-  const shoulder=(z,w,h,f)=>[[0,h+.016,z],[.558,h+.012,z],[baseWidth,h,z],[w-.038,f+.047,z],[w,f,z]]
+  const shoulder=(z,w,h,f)=>[[0,h+.016,z],[.558,h+.012,z],[baseWidth,h,z],
+    [mix(baseWidth,w,.42),mix(h,f,.09),z],[mix(baseWidth,w,.76),mix(h,f,.35),z],
+    [mix(baseWidth,w,.95),mix(h,f,.7),z],[w,f,z]]
   const mirror=(s,row)=>row.map(([x,y,z])=>[s*x,y,z])
   for(const s of [-1,1]){
     strip(paint,section.map(a=>mirror(s,shoulder(...a))))
@@ -145,6 +147,13 @@ export function coachwork({strip,line,box,paint,trim,black,glass,grey,alloy,mode
     box(model===3?trim:paint,s*.991,waist+.129,mirrorZ-.012,.223,.077,.135,.032)
     box(grey,s*.992,waist+.112,mirrorZ+.073,.171,.065,.009,.004)
     box(alloy,s*1.047,waist+.102,mirrorZ-.067,.087,.01,.029)
+    // Mirror lenses, sill trim and recessed handle pockets.
+    box(glass,s*.992,waist+.108,mirrorZ+.072,.173,.068,.012,.006)
+    box(alloy,s*.951,.211,(left+right)*.5,.009,.009,trimLength-.08,.004)
+    for(const z of coupe?[pillar-.11]:[pillar-.132,.778]){
+      const [,w,,f]=at(z)
+      box(trim,s*(w-.005),f-.062,z,.014,.048,.179,.007)
+    }
     // Two shallow stamped hood creases.
     strip(paint,section.filter(a=>a[0]<=-.87).map(([z,,h])=>{
       const x=mix(.55,.726,(z+2.15)/1.27)

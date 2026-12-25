@@ -4,7 +4,7 @@ import {terrace} from './embankments.js'
 import {valley} from './valley.js'
 import * as T from 'three'
 import {current,widthAt,fork,onHuangsha,points,offset,at} from './track.js'
-import {Batch,col,vertex,vc,cube} from './geometry.js'
+import {Batch,col,vertex,vc,cube,roundedBlock} from './geometry.js'
 import {canvasMap} from './car.js'
 import shoreLand from './data/xiane/land.bin'
 import structures from './data/structures.json'
@@ -69,7 +69,7 @@ const lines={
   xiane:[[110,420,1],[1680,2260,1],[2590,3540,1],[4690,5310,1],[6550,6910,1]]
 }
 
-function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false){
+function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=false){
   const w=6+rand()*1.6,d=8.5+rand()*2.7,h=levels*3.05
   const wall=col([0xf4eada,0xe0d8c5,0xd5b994,0xd9d3c2][Math.floor(rand()*4)])
   const tiles=[0x465158,0x333b40,0x81473a,0x46505e][Math.floor(rand()*4)]
@@ -84,7 +84,30 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false){
   // Level stone plinth, gate and yard on the road-facing side.
   box(u-s*1.45,-5,0,w+3.8,5,d+1.6,stone)
   box(u-s*1.45,-.16,0,w+3.92,.19,d+1.72,mortar)
-  box(u,0,0,w,h,d,wall)
+  roundedBlock(b,p,u,0,0,w,h,d,wall,.13,lite)
+  // Rainwater pipes, sill courses and shadow gaps separate plaster from stone.
+  if(!lite)for(const k of [-1,1]){
+    const end=k*(d*.5-.25)
+    box(face-s*.055,.25,end,.096,h-.21,.095,steel)
+    box(face-s*.084,.32,end,.187,.164,.14,stone)
+    box(face-s*.083,h-.22,end,.164,.114,.156,trim)
+  }
+  box(face-s*.065,.53,0,.162,.085,d-.1,mortar)
+  if(!shop&&!oldTown&&levels===2&&style%3!==1){
+    const rail=face-s*1.014
+    box(face-s*.52,2.96,0,1.22,.17,5.26,trim)
+    for(const k of [-1,1]){
+      box(face-s*.48,3.09,k*2.5,1.04,.86,.094,mortar)
+      box(face-s*.55,2.59,k*2.3,.73,.37,.176,stone)
+    }
+    for(let j=-6;j<=6;j+=lite?2:1)box(rail,3.09,j*.397,.066,.88,.052,steel)
+    box(rail,3.89,0,.106,.093,5.18,wood)
+    box(rail,3.28,0,.06,.055,5.1,steel)
+    for(const z of [-1.6,1.4]){
+      box(rail-s*.08,3.18,z,.32,.22,1.03,col(0xa5553a))
+      box(rail-s*.08,3.4,z,.35,.17,1.06,col(winter?0xe0dfdb:0x608247))
+    }
+  }
   box(u,.02,0,w+.06,.55,d+.06,stone)
   for(const sign of [-1,1]){
     const far=sign*(d*.5+.52)
@@ -115,7 +138,7 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false){
     b.quad(V2(0,h+1.57,-1),V2(e,h-.1,-1),V2(e,h-.1,1),V2(0,h+1.57,1),roof)
     box(u+e,h-.24,0,.15,.17,d+2*overhang,tile)
     for(const k of [-1,1])b.quad(V2(0,h+1.57,k),V2(e,h-.1,k),V2(e,h-.25,k),V2(0,h+1.4,k),tile)
-    if(stepped)continue
+    if(stepped||lite)continue
     for(let z=-d*.5;z<=d*.5;z+=.63){
       const A=(x,y,a)=>vertex(p,u+x,y,z+a)
       b.quad(A(0,h+1.593,0),A(e,h-.079,0),A(e,h-.079,.047),A(0,h+1.593,.047),winter?trim:steel)
@@ -177,7 +200,12 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false){
     const x=face-s*.44
     box(x,2.49,0,.22,.84,6.8,red)
     const awning=oldTown?wood:current.key==='tian'?col(0x276a59):current.key==='arrow'?col(0x365573):red
-    box(face-s*.78,2.41,0,1.6,.115,6.92,awning)
+    for(let j=0;j<14;j++){
+      const shade=j%2===0?awning:awning.clone().lerp(trim,.23)
+      const V=(u,h,k)=>vertex(p,face-s*u,h,(j-7+k)*.5)
+      b.quad(V(.03,2.54,0),V(1.67,2.31,0),V(1.67,2.31,1),V(.03,2.54,1),shade)
+      b.quad(V(1.67,2.31,0),V(1.67,2.12,0),V(1.67,2.12,1),V(1.67,2.31,1),shade)
+    }
     for(const k of [-1,1]){
       box(face-s*1.45,0,3.25*k,.12,2.42,.12,wood)
       box(face-s*.17,.3,2.07*k,.15,2.02,1.84,glass)
@@ -281,6 +309,7 @@ export function villages(scene,season,space){
       }
     }
     const [x,,z]=offset(p,u)
+    if(space.riverPath&&space.riverPath.some(({path})=>path.some(q=>(q.x-x)**2+(q.z-z)**2<13**2)))continue
     // Leave clearance to both legs of switchbacks and to adjacent plots.
     if(key==='wen'&&s>0&&Math.abs(m-17600)<24)continue
     if(plots.some(q=>(q.x-x)**2+(q.z-z)**2<16**2))continue
@@ -298,7 +327,7 @@ export function villages(scene,season,space){
     space.clear(base,u*.55,Math.abs(u),7)
     const b=groups[Math.floor(m/160)],lane=hw*s
     const shop=highStreet(m)&&!['lake','song'].includes(key)&&plots.length%3===1
-    const yard=farmhouse(b,front,base,s,u,shop||rand()>.53?2:1,rand,season===3,shop)
+    const yard=farmhouse(b,front,base,s,u,shop||rand()>.53?2:1,rand,season===3,shop,false,space.lite)
     const [cx,,cz]=vertex(base,u-s*1.45,0)
     const gap=Math.abs(u)-1.45-yard.w/2-hw
     terrace(space,{...base,x:cx,z:cz},yard.w,yard.d,2.45,-s,2.25,Math.max(.1,Math.min(1.9,(gap-.55)*.65)),Math.floor(m/160))
@@ -328,6 +357,18 @@ export function villages(scene,season,space){
   if(key==='arrow')valley(groups[Math.floor(9490/160)],front,space,season,farmhouse,rand)
   for(const span of lines[key]??settlements.filter(([a,b])=>b-a>265).map(([a,b])=>[a,b,1]))powerLine(groups,...span,space)
   const mat=vc()
+  space.paneLight={value:0}
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.paneLight=space.paneLight
+    shader.uniforms.windowTint={value:glass}
+    shader.vertexShader='varying vec3 buildingPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nbuildingPos=position;')
+    shader.fragmentShader='varying vec3 buildingPos;uniform float paneLight;uniform vec3 windowTint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float pane=1.-step(.003,distance(vColor.rgb,windowTint));
+      float warm=step(.45,fract(sin(dot(floor(buildingPos.xz/4.),vec2(71.15,33.35)))*338.7));
+      outgoingLight+=pane*warm*paneLight*vec3(.75,.37,.11);
+      #include <opaque_fragment>`)
+  }
   space.houses=(i,g)=>groups[i].draw(g,mat,true)
   if(front.pos.length){
     const tex=canvasMap(1024,128,(c,w,h)=>{

@@ -92,7 +92,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     start()
   }
   function validFrame(f){
-    return Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)&&f[0]>=-6&&f[0]<=stage.len+2&&Math.abs(f[1])<7.5&&Math.abs(f[2])<=3.15&&Math.abs(f[3])<=140&&f[4]>=0&&f[4]<=86400
+    return Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)&&f[0]>=-6&&f[0]<=stage.len+2&&Math.abs(f[1])<9&&Math.abs(f[2])<=3.15&&Math.abs(f[3])<=140&&f[4]>=0&&f[4]<=86400
   }
   function ingest(p,f){
     if(!p||p.done||!validFrame(f))return

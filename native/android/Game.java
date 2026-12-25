@@ -17,6 +17,21 @@ import java.util.*;
 public final class Game extends Activity {
     private static final String GAME="https://racing.qinling.invalid/index.html";
     private WebView web;
+    private String baseTag;
+    private volatile Patch content;
+    private File packet;
+    private Patch decode(File file,String expected) throws Exception {
+        if(file.length()>16000000)throw new IOException();
+        PackageInfo installed=getPackageManager().getPackageInfo(getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES);
+        byte[] der=installed.signingInfo.getApkContentsSigners()[0].toByteArray();
+        java.security.cert.Certificate cert=java.security.cert.CertificateFactory.getInstance("X.509")
+            .generateCertificate(new ByteArrayInputStream(der));
+        try(DataInputStream input=new DataInputStream(getAssets().open("index.html"))){
+            byte[] original=new byte[input.available()];
+            input.readFully(original);
+            return new Patch(java.nio.file.Files.readAllBytes(file.toPath()),original,cert,baseTag,expected);
+        }
+    }
     private Room room;
     private int gen;
     private volatile boolean updating;
@@ -27,6 +42,7 @@ public final class Game extends Activity {
         web.setBackgroundColor(0xff101821);
         setContentView(web);
         WebSettings s=web.getSettings();
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -35,7 +51,7 @@ public final class Game extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
                 String url=r.getUrl().toString();
                 if(GAME.equals(url)){
-                    try{return new WebResourceResponse("text/html","UTF-8",getAssets().open("index.html"));}
+                    try{return new WebResourceResponse("text/html","UTF-8",content==null?getAssets().open("index.html"):new ByteArrayInputStream(content.html));}
                     catch(IOException ex){return new WebResourceResponse("text/plain","UTF-8",null);}
                 }
                 String prefix="https://racing.qinling.invalid/";
@@ -54,7 +70,14 @@ public final class Game extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(),"Qinling");
-        web.loadUrl(GAME);
+        try{baseTag="v"+getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(PackageManager.NameNotFoundException e){throw new IllegalStateException(e);}
+        packet=new File(getNoBackupFilesDir(),baseTag+".qpatch");
+        if(!packet.isFile())web.loadUrl(GAME);
+        else new Thread(()->{
+            try{content=decode(packet,null);}catch(Exception ignored){content=null;}
+            runOnUiThread(()->{if(!isDestroyed())web.loadUrl(GAME);});
+        }).start();
     }
     private void post(JSONObject obj){
         runOnUiThread(()->{
@@ -65,6 +88,7 @@ public final class Game extends Activity {
         try{post(new JSONObject().put("type",type).put("message",message));}catch(Exception ignored){}
     }
     private final class Bridge{
+        @JavascriptInterface public String baseVersion(){return baseTag;}
         @JavascriptInterface public void post(String data){
             if(data.length()>6000)return;
             try{
@@ -76,8 +100,8 @@ public final class Game extends Activity {
                     runOnUiThread(()->((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("秦岭竞速",c.optString("data"))));
                     return;
                 }
-                if(op.equals("update")){
-                    runOnUiThread(()->confirmUpdate(c.optString("url"),c.optString("hash"),c.optString("tag")));return;
+                if(op.equals("update")||op.equals("delta")){
+                    runOnUiThread(()->confirmUpdate(c.optString("url"),c.optString("hash"),c.optString("tag"),op.equals("delta")));return;
                 }
                 if(op.equals("host")||op.equals("join")){
                     if(room!=null)room.stop();
@@ -98,24 +122,28 @@ public final class Game extends Activity {
         }
     }
     private void endUpdate(String msg){updating=false;notifyGame("update",msg);}
-    private void confirmUpdate(String url,String hash,String tag){
+    private void confirmUpdate(String url,String hash,String tag,boolean delta){
         if(updating)return;
-        if(!url.matches("https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/releases/download/v?[0-9]+\\.[0-9]+\\.[0-9]+/Qinling-Android\\.apk")||!hash.matches("[0-9a-fA-F]{64}")){
+        String name=delta?"Qinling-Android-"+baseTag+".qpatch":"Qinling-Android.apk";
+        try{
+            if(Patch.version(tag)<=Patch.version(content==null?baseTag:content.tag))throw new IOException();
+        }catch(IOException e){endUpdate("版本无效。");return;}
+        if(!url.matches("https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/releases/download/"+java.util.regex.Pattern.quote(tag+"/"+name))||!hash.matches("[0-9a-fA-F]{64}")){
             endUpdate("下载地址或校验值无效。");return;
         }
         updating=true;
         new AlertDialog.Builder(this).setTitle("下载并更新 "+tag+"？").setMessage(url)
             .setNegativeButton("取消",(d,i)->endUpdate("已取消。"))
             .setOnCancelListener(d->endUpdate("已取消。"))
-            .setPositiveButton("确认下载",(d,i)->new Thread(()->download(url,hash,tag)).start()).show();
+            .setPositiveButton("确认下载",(d,i)->new Thread(()->download(url,hash,tag,delta)).start()).show();
     }
     @SuppressWarnings("deprecation")
     private void progress(String message,long done,long total){
         try{post(new JSONObject().put("type","progress").put("message",message).put("done",done).put("total",total));}catch(Exception ignored){}
     }
     @SuppressWarnings("deprecation")
-    private void download(String url,String hash,String tag){
-        File file=new File(getCacheDir(),"release.apk");Uri dest=null;
+    private void download(String url,String hash,String tag,boolean delta){
+        File file=new File(getCacheDir(),delta?"content.tmp":"release.apk");Uri dest=null;
         try{
             MessageDigest sha=MessageDigest.getInstance("SHA-256");
             byte[] buf=new byte[65536];int n,total=0;
@@ -146,6 +174,13 @@ public final class Game extends Activity {
             StringBuilder actual=new StringBuilder();
             for(byte b:sha.digest())actual.append(String.format(Locale.US,"%02x",b&255));
             if(!actual.toString().equalsIgnoreCase(hash))throw new IOException("checksum");
+            if(delta){
+                decode(file,tag);
+                java.nio.file.Files.move(file.toPath(),packet.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                runOnUiThread(()->{if(!isDestroyed())recreate();});
+                return;
+            }
             PackageManager pm=getPackageManager();
             PackageInfo next=pm.getPackageArchiveInfo(file.getAbsolutePath(),PackageManager.GET_SIGNING_CERTIFICATES);
             PackageInfo installed=pm.getPackageInfo(getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES);

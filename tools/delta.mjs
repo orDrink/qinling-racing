@@ -1,0 +1,77 @@
+import fs from 'node:fs'
+import {createHash} from 'node:crypto'
+import {gzipSync} from 'node:zlib'
+
+const hash=data=>createHash('sha256').update(data).digest('hex')
+function word(n){
+  const b=Buffer.alloc(4)
+  b.writeInt32BE(n)
+  return b
+}
+
+// Byte offsets, independent of UTF-8 text or JS character boundaries.
+// Most of an offline page is embedded base64. Copy unchanged blobs from
+// the factory page even if a change earlier in the bundle shifted them.
+export function packet(os,base,tag,before,after,sign){
+  const blobs=data=>data.toString('latin1').matchAll(/[A-Za-z0-9+/=]{4096,}/g)
+  const refs=new Map()
+  for(const m of blobs(before))refs.set(m[0],m.index)
+  const ops=[]
+  let cursor=0
+  function literal(end){
+    if(end>cursor)ops.push(word(end-cursor),after.subarray(cursor,end))
+  }
+  for(const m of blobs(after)){
+    const start=refs.get(m[0])
+    if(start===undefined)continue
+    literal(m.index)
+    ops.push(word(-m[0].length),word(start))
+    cursor=m.index+m[0].length
+  }
+  literal(after.length)
+  ops.push(word(0))
+  const header=['QR1',os,base,tag,hash(before),hash(after),after.length].join(' ')+'\n'
+  const payload=Buffer.concat([Buffer.from(header),gzipSync(Buffer.concat(ops),{level:9})])
+  const sig=sign(payload)
+  return Buffer.concat([word(sig.length),sig,payload])
+}
+
+// Always use the immutable full release as the base, never a previous
+// overlay. A client can skip versions or switch back to a full package.
+export function makePatches(version,output,java){
+  if(output!=='dist')return []
+  const tag='v'+version,root='.build/bases',work='.build/delta',patches=[]
+  const number=t=>t.slice(1).split('.').reduce((a,b)=>1000*a+Number(b),0)
+  const fingerprint=paths=>hash(paths.sort().map(f=>f+':'+hash(fs.readFileSync(f))).join('\n'))
+  const files=(dir,pattern)=>fs.readdirSync(dir).filter(x=>pattern.test(x)).map(x=>dir+'/'+x)
+  const common=['.build/signer.cer','tools/pack.mjs']
+  const host={
+    Windows:fingerprint([...common,...files('native/win',/\.(cs|manifest)$/),...files('.build/windows',/\.dll$/)]),
+    Android:fingerprint([...common,...files('native/android',/\.(java|xml)$/),...files('.build/assets',/\.qmap$/)])
+  }
+  fs.mkdirSync(root+'/'+tag,{recursive:true})
+  fs.mkdirSync(work,{recursive:true})
+  for(const os of Object.keys(host)){
+    const after=fs.readFileSync(os==='Android'?'.build/assets/index.html':'index.html')
+    if(after.length>50000000)throw Error('Exceeds legacy client page size limit')
+    fs.writeFileSync(root+'/'+tag+'/'+os+'.html',after)
+    for(const base of fs.readdirSync(root)){
+      const dir=root+'/'+base,meta=dir+'/host.json'
+      if(!/^v\d+\.\d+\.\d+$/.test(base)||number(base)>=number(tag)||!fs.existsSync(meta))continue
+      if(JSON.parse(fs.readFileSync(meta))[os]!==host[os]||!fs.existsSync(dir+'/'+os+'.html'))continue
+      const before=fs.readFileSync(dir+'/'+os+'.html')
+      const bytes=packet(os,base,tag,before,after,data=>{
+        fs.writeFileSync(work+'/content.bin',data)
+        java('native/Sign.java',work,tag,'content.bin')
+        return fs.readFileSync(work+'/release.sig')
+      })
+      const full=os==='Android'?'Qinling-Android.apk':'Qinling-Windows-x64.zip'
+      if(bytes.length>=fs.statSync(output+'/'+full).size||bytes.length>16000000)continue
+      const name='Qinling-'+os+'-'+base+'.qpatch'
+      fs.writeFileSync(output+'/'+name,bytes)
+      patches.push(name)
+    }
+  }
+  fs.writeFileSync(root+'/'+tag+'/host.json',JSON.stringify(host))
+  return patches
+}

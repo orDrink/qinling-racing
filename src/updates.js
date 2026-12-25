@@ -4,7 +4,7 @@ export function repository(value){
   const s=value.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'')
   return /^[a-z\d][a-z\d-]{0,38}\/[a-z\d_-][a-z\d._-]{0,99}$/i.test(s)?s:''
 }
-export function release(data,repo,current=version,mobile=platform==='Android'){
+export function release(data,repo,current=version,mobile=platform==='Android',base=window.qinlingBase||window.Qinling?.baseVersion?.()){
   const v=/^v?(\d{1,4})\.(\d{1,3})\.(\d{1,3})$/
   if(!v.test(data.tag_name)||data.draft||data.prerelease)throw Error('请使用 v1.0.1 这样的正式版本标签')
   const tuple=s=>s.match(v).slice(1).reduce((n,x)=>n*1000+Number(x),0)
@@ -13,7 +13,17 @@ export function release(data,repo,current=version,mobile=platform==='Android'){
   const url='https://github.com/'+repo+'/releases/download/'+data.tag_name+'/'+file
   const a=data.assets?.find(f=>f.name===file&&f.browser_download_url?.toLowerCase()===url.toLowerCase())
   if(!a||!/^sha256:[a-f0-9]{64}$/i.test(a.digest))throw Error('新版缺少 '+file+' 或 SHA-256 校验值')
-  return {url:a.browser_download_url,hash:a.digest.slice(7),tag:data.tag_name}
+  const result={url:a.browser_download_url,hash:a.digest.slice(7),tag:data.tag_name}
+  if(base&&base.startsWith('v')&&v.test(base)&&tuple(base)<=tuple(current)){
+    const name='Qinling-'+(mobile?'Android':'Windows')+'-'+base+'.qpatch'
+    const match=url.slice(0,-file.length)+name
+    const p=data.assets.find(f=>f.name===name&&f.browser_download_url?.toLowerCase()===match.toLowerCase())
+    if(p&&/^sha256:[a-f0-9]{64}$/i.test(p.digest)&&p.size>0&&p.size<=16000000&&p.size<a.size){
+      result.delta={url:p.browser_download_url,hash:p.digest.slice(7),tag:data.tag_name}
+      result.sizes=[p.size,a.size].map(n=>Math.max(.1,n/1048576).toFixed(1)+' MB')
+    }
+  }
+  return result
 }
 export function initUpdates({$,open,storage}){
   let repo=repository(storage.get('repository')??preset),auto=storage.get('auto')!==false,latest=null,checking=false,downloading=false
@@ -30,9 +40,11 @@ export function initUpdates({$,open,storage}){
   const button=()=>{
     badge();hint()
     $('#updates').classList.toggle('new',!!latest)
+    $('#fetchDelta').hidden=!packaged||!latest?.delta
+    if(latest?.delta)$('#fetchDelta').textContent='增量更新 · '+latest.sizes[0]+' · 无需重装'
     $('#fetchUpdate').hidden=!latest
-    $('#fetchUpdate').disabled=$('#check').disabled=$('#repo').disabled=downloading||checking
-    $('#fetchUpdate').textContent=packaged?'下载并更新至 '+(latest?.tag||''):'打开 GitHub 发布页'
+    $('#fetchDelta').disabled=$('#fetchUpdate').disabled=$('#check').disabled=$('#repo').disabled=downloading||checking
+    $('#fetchUpdate').textContent=latest?.delta?'完整更新 · '+latest.sizes[1]:packaged?'下载并更新至 '+(latest?.tag||''):'打开 GitHub 发布页'
   }
   async function check(){
     if(checking||downloading)return
@@ -65,18 +77,21 @@ export function initUpdates({$,open,storage}){
   status(repo?'当前版本 v'+version:'未配置更新仓库。可在发布后填写。')
   button()
   $('#updates').onclick=$('#updateSettings').onclick=()=>{open('update');$('#repo').value=repo;button()}
-  $('#repo').oninput=()=>{$('#fetchUpdate').hidden=true}
+  $('#repo').oninput=()=>{$('#fetchDelta').hidden=$('#fetchUpdate').hidden=true}
   $('#autoCheck').onclick=()=>{auto=!auto;storage.save('auto',auto);hint()}
   $('#check').onclick=()=>{
     const v=$('#repo').value
     if(v.trim()&&!repository(v)){status('请输入用户名/仓库名或完整 GitHub 仓库地址。');return}
     repo=repository(v);storage.save('repository',repo);$('#repo').value=repo;check()
   }
-  $('#fetchUpdate').onclick=()=>{
+  $('#fetchUpdate').onclick=()=>download(false)
+  $('#fetchDelta').onclick=()=>download(true)
+  function download(delta){
     if(!latest||downloading||repository($('#repo').value)!==repo)return
     if(!packaged){window.open('https://github.com/'+repo+'/releases/latest','_blank','noopener');return}
     downloading=true;button();status('等待确认下载 '+latest.tag);meter('等待系统确认')
-    send({op:'update',...latest})
+    const {url,hash,tag}=delta?latest.delta:latest
+    send({op:delta?'delta':'update',url,hash,tag})
   }
   listen(e=>{if(e.type==='progress'&&downloading){
     meter(e.message,e.done,e.total);status('更新至 '+latest.tag+' · 请保持游戏运行')

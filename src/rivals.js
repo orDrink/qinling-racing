@@ -36,6 +36,7 @@ export function opponents(scene,settings,release){
       r.root.position.set(x,y,z)
       r.root.rotation.set(road.grade*a.stage.dir,-heading,road.bank*a.stage.dir,'YXZ')
       if(r.hitch)trailerPose(r.hitch,road,station,a.stage.dir,heading)
+      r.light(a.weather,a.stage.course,station)
       r.animate(Math.abs(speed),!!brake,speed<-.3,dt,road,station,a.stage.course)
       r.wheels.forEach(w=>w.rotation.x-=dt*speed/r.radius)
     }

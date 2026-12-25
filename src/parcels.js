@@ -24,8 +24,11 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
   function point(i,k){
     const j=i*8,t=(a[j]+65536*a[j+1])*3
     const u=a[j+2*k+2]/32767,v=a[j+2*k+3]/32767
-    const A=idx[t]*3,B=idx[t+1]*3,C=idx[t+2]*3
-    return [0,1,2].map(h=>pos[A+h]*(1-u-v)+pos[B+h]*u+pos[C+h]*v)
+    const face=space.sourceFaces?.get(t)
+    const A=(face?face[0]:idx[t])*3,B=(face?face[1]:idx[t+1])*3,C=(face?face[2]:idx[t+2])*3
+    const point=[0,1,2].map(h=>pos[A+h]*(1-u-v)+pos[B+h]*u+pos[C+h]*v)
+    if(face)point[1]=space.groundAt(point[0],point[2])??point[1]
+    return point
   }
   const mask=new Set(),cell=(x,z)=>Math.floor(x/4)+8192*Math.floor(z/4)
   function clear(pts){

@@ -1,3 +1,4 @@
+import {bayWidth} from './bus.js'
 import {trailerPose} from './trailer.js'
 import {tunnels,tunnelDepth,transition} from './tunnels.js'
 import {raceGates} from './gates.js'
@@ -167,6 +168,7 @@ export function createView(canvas,settings){
     car.body.rotation.z=clamp(a.ay*(fleet?.003:.006),-.06,.06)
     car.body.rotation.x=a.ax*(fleet?.0016:.004)
     car.body.position.y=.002*Math.sin(clock*32)*Math.min(1,a.speed/12)
+    car.light(a.weather,a.stage.course,a.m)
     car.animate(a.speed,a.brake>.1||a.hand>.12,a.gear<0,dt,p,a.m,a.stage.course)
     for(const hub of car.uprights)hub.rotation.y=hub.position.z<0?-a.steer:0
     for(const wheel of car.wheels){
@@ -211,7 +213,7 @@ export function createView(canvas,settings){
       const behind=locate(cam.position.x,cam.position.z,a.m-dist*t)
       // Tall chase rigs pass under portal lintels and ceiling luminaires.
       const bore=fleet?transition(tunnelDepth(tunnels(a.stage.course),behind.m),-25,-3):0
-      const limit=widthAt(behind.m)-.18-bore*.91
+      const limit=widthAt(behind.m)+bayWidth(behind.m,Math.sign(behind.offset),a.stage.course.key)-.18-bore*.91
       const push=clamp(behind.offset,-limit,limit)-behind.offset
       cam.position.x+=behind.c*push;cam.position.z+=behind.s*push
       cam.position.y=Math.max(cam.position.y,behind.y+behind.bank*(behind.offset+push)+1.4)

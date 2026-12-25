@@ -2,6 +2,7 @@
 import {execFileSync} from 'node:child_process'
 import {randomBytes,createHash} from 'node:crypto'
 import fs from 'node:fs'
+import {makePatches} from './delta.mjs'
 import path from 'node:path'
 const env=process.env
 const output=process.argv.includes('--preview')?'dist/preview':'dist'
@@ -46,13 +47,13 @@ for(const name of files.slice(2,-1)){
 }
 fs.writeFileSync(win+'/Readme.txt','\ufeff秦岭竞速 v'+version+'\r\n请解压整个目录，双击 Qinling.exe。需要 Microsoft Edge WebView2 Runtime。\r\n好友房间使用 TCP 38107，邀请请私发。好友需使用相同版本。\r\n更新源请核对游戏里的公开仓库地址。\r\n署名与第三方许可见游戏赛道资料、game/index.html、LICENSE.txt 及 NOTICE.txt。\r\n')
 fs.writeFileSync('.build/version.cs','[assembly:System.Reflection.AssemblyVersion("'+version+'.0")]')
-run(compiler,'/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/win32icon:.build/app.ico','/win32manifest:native/win/app.manifest','/out:'+win+'/Qinling.exe','/resource:.build/signer.cer,signer.cer','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',...files.slice(3,5).map(x=>'/r:'+win+'/'+x),'native/win/Game.cs','native/win/Room.cs','native/win/Updater.cs','.build/version.cs')
+run(compiler,'/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/win32icon:.build/app.ico','/win32manifest:native/win/app.manifest','/out:'+win+'/Qinling.exe','/resource:.build/signer.cer,signer.cer','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',...files.slice(3,5).map(x=>'/r:'+win+'/'+x),'native/win/Game.cs','native/win/Room.cs','native/win/Updater.cs','native/win/Patch.cs','.build/version.cs')
 java('native/Sign.java',win,'v'+version,...files)
 run('python','tools/pack_assets.py','win',...files,'release.sig')
 run(process.execPath,'build.mjs','--android')
 run(B+'/aapt2.exe','compile','--dir','.build/res','-o','.build/res.zip')
 run(B+'/aapt2.exe','link','-0','qmap','-I',sdk,'-o','.build/raw.apk','-A','.build/assets','--manifest','native/android/AndroidManifest.xml','--version-code',code,'--version-name',version,'.build/res.zip')
-run(jdk+'/bin/javac.exe','-encoding','UTF-8','-source','8','-target','8','-bootclasspath',sdk+path.delimiter+B+'/core-lambda-stubs.jar','-d','.build/classes','native/android/Game.java','native/android/Room.java')
+run(jdk+'/bin/javac.exe','-encoding','UTF-8','-source','8','-target','8','-bootclasspath',sdk+path.delimiter+B+'/core-lambda-stubs.jar','-d','.build/classes','native/android/Game.java','native/android/Room.java','native/android/Patch.java')
 run(jdk+'/bin/jar.exe','cf','.build/code.jar','-C','.build/classes','.')
 java('-cp',B+'/lib/d8.jar','com.android.tools.r8.D8','--release','--min-api','29','--lib',sdk,'--output','.build','.build/code.jar')
 run('python','tools/pack_assets.py','dex')
@@ -62,6 +63,7 @@ java('-jar',B+'/lib/apksigner.jar','sign','--ks',ks,'--ks-pass','env:QINLING_KEY
 java('-jar',B+'/lib/apksigner.jar','verify','--verbose',apk)
 run(B+'/zipalign.exe','-c','4',apk)
 run(B+'/aapt.exe','dump','badging',apk)
-fs.writeFileSync(output+'/SHA256SUMS.txt',['Qinling-Windows-x64.zip','Qinling-Android.apk','Qinling-HTML.zip'].map(x=>hashFile(output+'/'+x)+'  '+x+'\n').join(''))
+const patches=makePatches(version,output,java)
+fs.writeFileSync(output+'/SHA256SUMS.txt',['Qinling-Windows-x64.zip','Qinling-Android.apk','Qinling-HTML.zip',...patches].map(x=>hashFile(output+'/'+x)+'  '+x+'\n').join(''))
 console.log('Built v'+version+' in '+output)
 

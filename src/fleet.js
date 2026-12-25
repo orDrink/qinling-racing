@@ -48,6 +48,7 @@ export function fleet(spec,canvasMap){
   const title=van?'SF  顺丰速运':rig?'秦 岭 物 流':coach?'商 洛 客 运':'商 州 公 交'
   const branding=badge(title,van?'#f3f3ef':'#faf8ef','#162433',van||rig)
   const destination=bus&&badge(coach?'商洛   ⇄   西安':'1路   商州','#101c20','#ffb831')
+  if(destination)destination.userData.luminous=true
   for(const s of [-1,1]){
     for(const [i,z] of axles.entries()){
       const hub=group(i<2?root:hitch,s*(W-.145),radius,z)
@@ -73,10 +74,21 @@ export function fleet(spec,canvasMap){
     box(dark,s*(W+.065),2.05,F+.17,.16,.44,.18,.05)
     box(steel,s*W,2.28,F+.17,.39,.066,.07)
     box(lamp,s*(W+.065),2.06,F+.263,.114,.34,.015)
+    box(amber,s*(W+.065),2.117,F+.073,.111,.043,.017)
+    // Continuous rub rails and reflectors on the passenger side panels.
+    if(bus){
+      box(dark,s*(W-.014),.537,.06,.049,.077,length-.32,.023)
+      box(ivory,s*(W-.026),.616,.06,.031,.021,length-.32)
+      box(steel,s*(W-.032),1.48,F+.23,.056,.51,.061,.021)
+      for(const z of [front,rear])for(let k=0;k<9;k++){
+        const a=(k-4)*.327
+        box(steel,s*(W+.012),radius+(radius+.088)*Math.cos(a),z+(radius+.088)*Math.sin(a),.039,.039,radius*.439,0,body,a)
+      }
+    }
   }
   if(bus){
     const belt=coach?1.68:1.27
-    box(paint,0,(H+.52)/2,0,width-.075,H-.52,length-.12,.17)
+    box(paint,0,(H+.52)/2,0,width-.075,H-.52,length-.12,.223)
     box(ivory,0,H-.12,0,width-.02,.20,length-.31,.08)
     box(ivory,0,H+.035,.63,width*.71,.22,2.9,.09)
     for(let i=0;i<9;i++)box(steel,0,H+.15,.12+i*.17,1.12,.015,.041)
@@ -85,6 +97,15 @@ export function fleet(spec,canvasMap){
     label(destination,0,H-.442,F-.041,1.78,.344,Math.PI)
     label(destination,0,H-.536,R+.027,1.23,.282)
     label(branding,0,H-1.72,R-.048,1.35,.28)
+    for(let j=0;j<5;j++)box(steel,0,H-.102,F+.83+j*.113,1.22,.033,.048)
+    box(ivory,0,H-.24,R-.104,width-.43,.115,.252,.049)
+    for(const s of [-1,1]){
+      box(dark,s*.43,1.266,F-.042,.732,.033,.024,.01)
+      box(rubber,s*.575,1.15,F-.058,.038,.243,.026,.012,body)
+      box(amber,s*(W-.255),H-.272,R-.025,.163,.048,.059,.019)
+      box(steel,s*.707,1.17,R-.028,.124,.422,.042,.017)
+      box(steel,s*(W-.46),.296,R-.18,.113,.144,.16,.033)
+    }
     box(dark,0,H-.165,R-.048,1.34,.067,.044)
     box(lit,0,H-.165,R-.021,1.04,.054,.018,0,stop)
     for(const s of [-1,1]){
@@ -117,6 +138,15 @@ export function fleet(spec,canvasMap){
     box(dark,0,1.01,F,1.44,.69,.083,.04)
     for(let i=0;i<4;i++)box(steel,0,.81+.135*i,F-.046,1.32,.049,.022)
     box(paint,0,2.55,F+.041,width-.21,.11,.25,.051)
+    for(const side of [-1,1]){
+      box(dark,side*.47,1.58,F-.065,.755,.03,.024)
+      box(steel,side*.57,1.495,F-.058,.038,.19,.04)
+      box(amber,side*.89,roof-.131,F+.018,.125,.057,.065,.018)
+      box(dark,side*(W-.024),1.297,F+cab*.44,.035,.037,cab*.66)
+      for(let i=0;i<2;i++)box(steel,side*(W-.067),.34+i*.196,F+cab-.39,.18,.052,.649)
+    }
+    box(steel,0,1.25,F-.064,.336,.075,.023,.009)
+    if(!rig)box(paint,0,2.75,F+cab*.65,width-.46,.498,1.024,.221,body,-.25)
     const start=rig?-.94:F+cab+.083,bottom=rig?1.17:.933
     const l=back-start,z=(start+back)/2,h=H-bottom
     box(ivory,0,bottom+h/2,z,width-.028,h,l,.052,tail)
@@ -135,6 +165,12 @@ export function fleet(spec,canvasMap){
       for(const y of [bottom+.22,H-.22])
         box(steel,s*W*.87,y,back+.017,.246,.078,.046,0,tail)
       box(dark,s*W*.383,bottom+.423,back+.058,W*.31,.055,.059,0,tail)
+      box(steel,s*W*.326,bottom+.424,back+.092,W*.177,.028,.022,0,tail)
+      for(const y of [bottom+.15,bottom+.55,H-.17]){
+        box(steel,s*W*.51,y,back+.036,.117,.105,.067,0,tail)
+        box(dark,s*W*.51,y,back+.073,.054,.021,.019,0,tail)
+      }
+      box(steel,s*W*.72,.766,back-.15,.12,.451,.13,0,tail)
       for(let i=0;i<4;i++)box(i%2?red:ivory,s*W*.947,bottom+.08+h*.236*(i+.5),back+.025,.055,h*.226,.014,0,tail)
       box(red,s*W*.818,H-.123,back+.029,.22,.065,.024,0,tail)
       box(lit,s*W*.818,H-.123,back+.045,.194,.05,.014,0,stop)

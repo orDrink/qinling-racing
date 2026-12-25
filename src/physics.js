@@ -1,3 +1,4 @@
+import {bayWidth} from './bus.js'
 import {conditions} from './weather.js'
 import {widthAt,at,locate,clamp,mix,wrap,activate} from './track.js'
 import {models,steering} from './models.js'
@@ -31,7 +32,7 @@ export class Car {
     const speed=Math.abs(this.u),forward=this.u>=0?1:-1
     const delta=wrap(this.yaw-this.road.yaw)
     const slope=this.road.grade*Math.cos(delta)+this.road.bank*Math.sin(delta)
-    const halfWidth=widthAt(this.m),traction=this.weather.traction
+    const halfWidth=widthAt(this.m)+bayWidth(this.m,Math.sign(this.offset),this.stage.course.key),traction=this.weather.traction
     const gravel=clamp((Math.abs(this.offset)-halfWidth+spec.size[1]/2)*2,0,1)
     if(key.down&&this.u<.25) this.reverseWait+=dt
     else this.reverseWait=0
@@ -97,7 +98,7 @@ export class Car {
     const a=wrap(this.yaw-road.yaw),sa=Math.sin(a),ca=Math.cos(a)
     // The tunnel kerbs and the divided road's median sit inside the painted edge.
     const ring=this.stage.course.key==='ring',inside=ring&&road.m>4496&&road.m<5032
-    const barrier=inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+.4
+    const barrier=inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+Math.max(.4,bayWidth(road.m,Math.sign(road.offset),this.stage.course.key))
     const edge=Math.max(0,barrier-(spec.size[1]*.5*Math.abs(ca)+spec.size[0]*.5*Math.abs(sa)))
     if(Math.abs(road.offset)>edge){
       const side=Math.sign(road.offset), lateral=(u*sa+this.v*ca)*side
@@ -120,7 +121,7 @@ export class Car {
       this.trailerYaw+=across*dt/base
       const dir=this.stage.dir,q=locate(this.x-pin*s-base*Math.sin(this.trailerYaw),
         this.z+pin*c+base*Math.cos(this.trailerYaw),this.m-(pin+base)*Math.sign(ca))
-      const clearance=ring&&(q.m>4496&&q.m<5032||q.offset*dir<0)?3.7:widthAt(q.m)+.2
+      const clearance=ring&&(q.m>4496&&q.m<5032||q.offset*dir<0)?3.7:widthAt(q.m)+Math.max(.2,bayWidth(q.m,Math.sign(q.offset),this.stage.course.key))
       const margin=clearance-spec.size[1]*.5
       const contact=q.offset-clamp(q.offset,-margin,margin)
       if(contact){
