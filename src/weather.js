@@ -46,13 +46,15 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
       #include <opaque_fragment>`)
   }
   sky.material.uniforms.climate=uniform
-  sky.material.fragmentShader='uniform vec4 climate;\n'+sky.material.fragmentShader.replace('gl_FragColor=vec4(rgb,1.);',`
+  sky.material.uniforms.haze={value:scene.fog.color}
+  sky.material.fragmentShader='uniform vec3 haze;uniform vec4 climate;\n'+sky.material.fragmentShader.replace('gl_FragColor=vec4(rgb,1.);',`
     float storm=climate.z+climate.w;
     vec3 night=mix(vec3(.037,.051,.102),vec3(.002,.005,.021),smoothstep(0.,.5,e));
     night+=smoothstep(.998,.9999,hash(floor(d.xz*500.)))*smoothstep(.19,.64,e)*.62;
     rgb=mix(rgb,mix(vec3(.43,.5,.56),vec3(.11,.15,.21),f),storm*.94);
     rgb=mix(night,rgb,climate.x);
     rgb+=climate.y*vec3(1.,.253,.032)*exp(-e*6.)*(.86-.49*storm);
+    rgb=mix(rgb,haze,storm*(1.-smoothstep(.075,.38,e)));
     gl_FragColor=vec4(rgb,1.);`)
   scene.traverse(o=>{
     const mat=o.material
@@ -121,7 +123,8 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
       if(!light.visible)continue
       light.angle=quality?.28:.34
       light.intensity=power*(quality?585:1070)
-      light.position.set(a.x+v*2.16+side*c*.68,y+.76,a.z-c*2.16+side*v*.68)
+      const reach=a.model.fleet?a.model.size[0]/2+.12:2.16,span=a.model.fleet?.94:.68
+      light.position.set(a.x+v*reach+side*c*span,y+.76,a.z-c*reach+side*v*span)
       light.target.position.set(a.x+v*23+c*side*1.8,y+a.road.grade*a.stage.dir*23-.79,a.z-c*23+v*side*1.8)
     }
     lamp.visible=lamps.length>0&&(stable||exterior>.07);lamp.material.opacity=exterior

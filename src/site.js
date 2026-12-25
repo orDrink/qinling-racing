@@ -1,3 +1,4 @@
+import {continuation,gradeLinks} from './continuations.js'
 import {isCulvert} from './roadside.js'
 import {levelDistrict} from './districts.js'
 import * as T from 'three'
@@ -98,17 +99,13 @@ export function grading(space,driving){
     for(const cut of space.ends){
       const x0=x-cut.x,z0=z-cut.z
       const a=(x0*cut.s-z0*cut.c)*cut.dir,u=x0*cut.c+z0*cut.s
-      if(cut.turnaround){
-        if(a>=0&&a<42&&Math.abs(u)<27){
-          const radius=Math.hypot(u,a-16)
-          const bench=cut.y+cut.grade*Math.min(a,10)+cut.bank*u-.46
-          h=mix(bench,h,clamp((radius-13)/11,0,1))
-        }
-        continue
+      if(a>=0&&a<42&&Math.abs(u)<27){
+        const radius=Math.hypot(u,a-16)
+        const bench=cut.y+cut.grade*Math.min(a,10)+cut.bank*u-.46
+        h=mix(bench,h,clamp((radius-13)/11,0,1))
       }
-      if(a>=-6&&a<185&&Math.abs(u)<cut.hw+17)h=Math.min(h,cut.y+cut.bank*u+cut.grade*a*cut.dir-1.2-Math.max(0,a-8)*.065)
     }
-    return h
+    return gradeLinks(space.linkGrid,x,z,h)
   }
 }
 export function riverDistance(x,z){
@@ -116,15 +113,13 @@ export function riverDistance(x,z){
 }
 
 export function endings(scene,space,driving){
-  const b=new Batch(),ring=current.key==='ring'
-  const grey=col(0x56585b),white=col(0xfff6da),yellow=col(0xf4b728)
+  const b=new Batch(),grey=col(0x56585b),white=col(0xfff6da)
   for(const dir of [-1,1]){
     const p=dir===1?points[points.length-1]:points[0],hw=widthAt(dir===1?length:0)
-    const lanes=ring?[0,-8.53*driving]:[0]
     if(dir>0&&current.key==='xiong')continue
     if(dir>0&&current.key==='song'){
-      // A summit turning court, with the reverse start behind the cones.
-      space.ends.push({...p,dir,turnaround:true})
+      // A summit turning court, with the reverse start inside the bollards.
+      space.ends.push({...p,dir})
       space.clear(p,0,29,66)
       const pt=(x,d,h=0)=>vertex(p,x,h+p.grade*Math.min(10,d),d)
       for(let k=0;k<2;k++){
@@ -144,28 +139,7 @@ export function endings(scene,space,driving){
       }
       continue
     }
-    space.clear({...p,x:p.x+p.s*dir*80,z:p.z-p.c*dir*80},0,ring?32:hw*2+9,161)
-    space.ends.push({...p,hw:ring?13:hw,dir})
-    const V=(x,d,h=0)=>vertex(p,x,h+p.grade*d*dir,d*dir)
-    const strip=(x,u,d,t,h,c)=>b.quad(V(x,d,h),V(u,d,h),V(u,t,h),V(x,t,h),c)
-    for(const centre of lanes){
-      const edge=ring?4.265:hw
-      strip(centre-edge,centre+edge,0,155,0,current.key==='xiong'?col(0xa6a29a):grey)
-      for(const k of [-1,1]){
-        const x=centre+k*edge
-        if(current.key!=='xiong')strip(x-k*.32,x-k*.19,0,153,.012,white)
-        b.quad(V(x,0,-14),V(x,155,-14),V(x,155,.52),V(x,0,.52),col(0x959087))
-        for(let j=0;j<148;j+=6)cube(b,p,x,j*p.grade*dir,.15,.96,.17,white,j*dir)
-        if(hw>5)for(let j=0;j<152;j+=10)strip(3.42*k,3.55*k,j,j+5,.02,white)
-      }
-      if(current.key!=='xiong')for(let j=0;j<151;j+=10)strip(centre-.065,centre+.065,j,j+6,.015,ring?white:yellow)
-    }
-    // A clear run-out lets the road continue naturally past either timer.
-    for(const side of [-1,1])for(let j=0;j<4;j++){
-      const u=side*(hw-.04),d=dir*(8+j*9)
-      cube(b,p,u,p.grade*d,.22,1.04,.24,col(0x374549),d)
-      cube(b,p,u,p.grade*d+.83,.24,.13,.26,col(0xf2ca73),d)
-    }
+    continuation(scene,space,dir,p,hw,driving)
   }
   b.draw(scene,vc(),true)
 }
@@ -185,7 +159,24 @@ export function waterways(scene){
       b.quad(a,v,e,q,col(0x347b80).multiplyScalar(.87+.1*Math.sin(i)))
       const h=lake?2.95:1.38
       walls.quad(point(i,-2,size),point(i+5,-2,size),point(i+5,h,size+2),point(i,h,size+2),col(0x928d81))
-      if(!lake||Math.abs(i)>10)walls.quad(point(i,h,size+2),point(i+5,h,size+2),point(i+5,h,size+6),point(i,h,size+6),col(0xbcb6a4))
+      if(lake&&(i>=10||i<=-15)){
+        // A stepped river walk, interrupted at both bridge abutments.
+        const beam=(lo,hi,a,z,c)=>walls.quad(point(i,lo,a),point(i+5,lo,a),point(i+5,hi,z),point(i,hi,z),c)
+        beam(-.2,.54,size+.5,size+.95,col(0x546566))
+        beam(.54,.55,size+.95,size+1.1,col(0xadad9c))
+        beam(2.72,h+.04,size+1.76,size+1.82,col(0xb9b5ab))
+        beam(h+.04,h+.05,size+1.82,size+2.35,col(0xe9deca))
+        const bank={...p,bank:0},rail=col(0x626c65)
+        for(const y of [.55,1.07])cube(walls,bank,i+2.5,h-3.21+y,5,.086,.12,rail,s*(size+2.12))
+        for(const u of [0,2.5]){
+          cube(walls,bank,i+u,h-3.21,.18,1.15,.19,col(0xc7c3b5),s*(size+2.12))
+          cube(walls,bank,i+u,h-2.08,.25,.09,.25,col(0xeae3cd),s*(size+2.12))
+        }
+        cube(walls,bank,i+2.5,h-3.21,5,.32,1.17,col(0x838674),s*(size+5.17))
+        for(let t=0;t<5;t++)
+          cube(walls,bank,i+t+.5,h-2.94,1,.47+.18*Math.cos(i+t),1.06,col(t%2?0x5f7836:0x526c39),s*(size+5.17))
+      }
+      if(!lake||Math.abs(i)>10||i===10)walls.quad(point(i,h,size+2),point(i+5,h,size+2),point(i+5,h,size+6),point(i,h,size+6),col(0xbcb6a4))
     }
   }
   b.draw(scene,new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:32,specular:0x476371}))

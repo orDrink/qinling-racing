@@ -4,6 +4,28 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
+## v1.3.0 · Beyond the finish line
+
+| Huangsha Bridge · SF Express van | Beikuanping · river road beyond the finish |
+| --- | --- |
+| ![New starting markers at Huangsha Bridge](screenshots/huangsha-start.jpg) | ![Road beyond the timing line](screenshots/beikuanping-finish.jpg) |
+
+**Follow the road.** The 19 underlying road surveys now have 36 scenic connections to the surrounding OpenStreetMap network. Each continues for roughly 800 m beyond the survey, using local elevation samples, curved roadbeds, new shoulders and a distance fade. Songduo Peak and Xianshenzhai retain their turning areas. The timed limits have not moved. Natural park entrances use low stone signs and timber shelters. The old town at Manchuanguan keeps its traditional gateway.
+
+**Explore Shangluo.** Right-drag or tap the rotation button and drag. Horizontal movement turns the terrain, vertical movement changes the viewing angle. Use the compass to reset. Nine model landmarks sit on the enlarged relief, including a suspension bridge, a dam and a transmitter. The combined climb is now Huangshaling–Songduo Peak.
+
+![Rotating the terrain and route network](screenshots/atlas-orbit.jpg)
+
+**Drive X211.** Follow the red greenway and the Huiyu River past Sandaohe, Hejiayuan and Xiaokuanping to Beikuanping. The reconstruction uses [local reporting on the villages](https://www.slrbs.com/news/shms/2026-10-31/1974481.html) and [a description of the riverside attractions](https://www.rongyaosx.com/jiankangshengtai/76019.htm). The game derives the cycle path and bridge crossing from the river banks. Exact positions were unavailable. Fuel stops and rest areas use nearby map features. Shelters, buildings and access layouts are illustrative scenery outside the race.
+
+| Huiyu River footbridge | Muwang Mountain trailhead |
+| --- | --- |
+| ![Footbridge over the Huiyu River](screenshots/huiyu-bridge.jpg) | ![Stone sign and visitor shelter](screenshots/muwang-park.jpg) |
+
+**Drive four new vehicles.** Try the SF Express box truck, articulated semi, city bus and long-distance coach. The live trailer uses a fifth-wheel steering model. Replays and multiplayer opponents approximate its angle from the road ahead of the trailer axle. Vehicle tuning, liveries and service displays are stylized.
+
+**Desktop graphics.** Fine and Ultra add higher resolution shadows, longer draw distances, denser trees, wheel spray in rain and sharper reflections. Mobile retains its two presets. Shadow movement, coplanar road markings and distant terrain edges have been adjusted to reduce shimmer.
+
 ## v1.2.1 · Smoother mountain bends
 
 Huangshaling now eases into bends gradually, especially under the viaduct near 1.8 km. The same alignment pass adapts to the original survey on the other mountain roads. The North Ring Road keeps its original centreline. The racing surface, paint, guardrails and retaining walls share cross-sections as close as 0.5 m on hairpins, while straight roads keep their 2 m spacing.
@@ -16,7 +38,7 @@ The offline map and route previews retain both timing marks and sample more dens
 
 Open the map to see all 21 routes on the mountain relief. The gold line marks the current course. Select a highlighted road or its label, choose your section, direction and conditions, and start the race. You can drag, pinch or scroll to explore. The compass resets the view and the 2D button switches to a flat map. On compact displays, tap the Shangzhou group or open the directory to pick between nearby runs.
 
-The offline atlas uses the same geographic origins as the timed routes. It combines [OpenStreetMap](https://www.openstreetmap.org/copyright) roads from the [Geofabrik Shaanxi extract](https://download.geofabrik.de/asia/china/shaanxi.html) with [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). The regional overview simplifies the road network and exaggerates vertical relief by 3.4×. Timing stations and in-race slopes are unchanged.
+The offline atlas uses the same geographic origins as the timed routes. It combines [OpenStreetMap](https://www.openstreetmap.org/copyright) roads from the [Geofabrik Shaanxi extract](https://download.geofabrik.de/asia/china/shaanxi.html) with [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). The regional overview simplifies the road network and exaggerates vertical relief by 4.6×. Timing stations and in-race slopes are unchanged.
 
 ![Tianzhu Mountain reverse grid with the new timing gate](screenshots/start-grid.jpg)
 
@@ -138,11 +160,11 @@ The game interface is in Simplified Chinese. Both native versions support offlin
 
 Drive with the arrow keys or WASD. Tap **Space** while turning to start a handbrake drift, then countersteer. Press **R** to recover with a three-second penalty, **C** to change the chase camera, **L** to toggle the racing line and **Esc** to pause. Blue suggests accelerating, green means hold your speed and red warns you to brake.
 
-Choose one of six cars and three steering presets. Each car has its own personal best for each direction of a stage. Season controls the scenery. Set the weather and time of day separately. Android starts in **流畅** (Smooth) mode with simpler trees, fewer lights and a lower rendering budget. Choose **高画质** (High) for real-time shadows and reservoir reflections.
+Choose one of ten vehicles and three steering presets. Each car has its own personal best for each direction of a stage. Season controls the scenery. Set the weather and time of day separately. Android starts in **流畅** (Smooth) mode with simpler trees, fewer lights and a lower rendering budget. Choose **高画质** (High) for real-time shadows and reservoir reflections.
 
 Drag horizontally on the car in the main menu to turn it around. Double-click the background to reset the view. Each model has a distinct roofline, wheel design, lighting and bodywork. The SU7's rear spoiler rises at speed and tilts under braking. These are stylized models with game-specific handling.
 
-![The six cars seen from the rear, side and front](lineup.jpg)
+![The ten vehicles seen from the rear, side and front](lineup.jpg)
 
 ## Race with friends
 
@@ -166,7 +188,7 @@ Huangshaling North is the descent from the summit on the full Huangshaling stage
 | Daiyun Mountain · From the fork | Huangshaling fork ↔ Songduo Peak TV tower | 3.988 km |
 | Majieling | South portal ↔ Majie town | 7.120 km |
 | Jianganling · Tiesuoguan | Gaoyao ↔ East slope of the pass | 11.894 km |
-| Huangshaling + Daiyun Mountain | Huangsha Bridge ↔ Songduo Peak TV tower | 9.456 km |
+| Huangshaling–Songduo Peak | Huangsha Bridge ↔ Songduo Peak TV tower | 9.456 km |
 | Niubeiliang · G211 | Western valley ↔ Huanghualing | 18.362 km |
 | Muwang Forest Park · G345 | North portal approach ↔ Eastern valley | 15.768 km |
 | Manchuanguan · G242 | Jinqian River valley ↔ West of the old town | 15.808 km |
@@ -192,7 +214,7 @@ The stages combine mapped roads, elevation data and hand-built scenery. About 5.
 
 Choose **驾驶音乐** in Settings for off, soft or standard volume. **M** mutes all audio. The clock stops at the line. Tap or press Space to skip the camera sequence.
 
-After rebaking terrain, run `python tools/parcels.py` with Shapely 2.1 or later to reproject nearby fields and solar arrays. Use `node tools/clearance.mjs --all` to sample all 34 directions.
+After rebaking terrain, run `python tools/parcels.py` with Shapely 2.1 or later to reproject nearby fields and solar arrays. Use `node tools/clearance.mjs --all` to sample all 110 timed directions.
 
 The game checks the latest stable GitHub release on startup. You can turn this off under **更新** (Updates). Downloads require confirmation. Both native builds verify the package before applying an update.
 

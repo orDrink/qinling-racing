@@ -3,6 +3,7 @@
 export function distanceFade(mat,start,end,instances=false,enter=0){
   const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey()
   mat.customProgramCacheKey=()=>[key,start,end,instances,enter].join(':')
+  mat.userData.fadeEnd=end
   mat.alphaToCoverage=true
   mat.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)

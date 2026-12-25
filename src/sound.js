@@ -1,5 +1,6 @@
 import {score} from './music.js'
 // Timbre, tonal ratios and cabin wind levels for each powertrain.
+const diesel=[.52,[.5,1,1.51,2,3.005,4.03],[.23,.19,.115,.087,.045,.026],1.12]
 const voices=[
  [1,[.5,1,2,3.01,4.02,6.04],[.152,.174,.076,.054,.026,.012],1],
  [.105,[.5,1,1.504,2.01,3.04,4.9],[.071,.054,.018,.024,.011,.004],.71],
@@ -48,7 +49,7 @@ export class Sound{
     this.master.gain.setTargetAtTime(on?.49:0,t,.048)
     if(!on)return
     const set=(g,v)=>g.gain.setTargetAtTime(v,t,.046)
-    const [pitch,ratio,level,wind]=voices[a.settings.model===5?2:a.settings.model||0]
+    const [pitch,ratio,level,wind]=a.model.fleet?diesel:voices[a.settings.model===5?2:a.settings.model||0]
     const ev=a.model.ev,load=a.throttle,cut=a.shift?.4:1
     this.bank.forEach(({o,g},i)=>{
       const hz=ev?48+a.rpm*pitch:a.rpm/30*pitch+Math.sin(t*29)*.47

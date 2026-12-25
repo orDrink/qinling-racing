@@ -1,3 +1,4 @@
+import {fleet} from './fleet.js'
 import {profiles,coachwork} from './coachwork.js'
 import {fascias} from './fascias.js'
 import * as T from 'three'
@@ -47,6 +48,7 @@ function lacquer(color,strength,shininess,environment){
 }
 export function makeCar(model=0,season=2){
   const spec=models[model]
+  if(spec.fleet)return fleet(spec,canvasMap)
   const root=new T.Group(), body=new T.Group()
   root.add(body)
   const shape=profiles[model]

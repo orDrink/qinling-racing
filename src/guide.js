@@ -5,10 +5,12 @@ import {widthAt,clamp,offset,wrap,at} from './track.js'
 // Long spans set up the entry and exit; short spans smooth the apex.
 export function plan(stage,spec,traction=1,previous){
   const {points:p,n}=stage.course
+  const margin=spec.trailer?2.04:spec.fleet?1.81:1.44
+  if(previous?.margin!==margin)previous=null
   const line=previous?.line||new Float32Array(n)
   const dir=stage.dir,start=stage.from/2,end=stage.to/2
   if(!previous){
-  const boundary=p.map((q,i)=>widthAt(i*2,stage.course)-1.44)
+  const boundary=p.map((q,i)=>Math.max(0,widthAt(i*2,stage.course)-margin))
   const prev=new Float32Array(n)
   for(const span of [26,18,12,8,6,4,3,2])for(let pass=0;pass<10;pass++){
     prev.set(line)
@@ -42,7 +44,7 @@ export function plan(stage,spec,traction=1,previous){
     if(q)steps[j]=Math.hypot(b[0]-q[0],b[1]-q[1],b[2]-q[2])
   }
   for(let j=0;j<n;j++){
-    const bend=turns[j],grip=7.1*spec.grip*traction-9.81*bank[j]
+    const bend=turns[j],grip=(spec.fleet?5.82:7.1)*spec.grip*traction-9.81*bank[j]
     speed[j]=Math.min(stage.course.limitAt?.(j*2)??stage.course.guideCeiling??(stage.course.key==='ring'?55:41),spec.top*.93,Math.sqrt(grip/bend))
   }
   // Work backwards from each apex so braking starts before the corner,
@@ -56,7 +58,7 @@ export function plan(stage,spec,traction=1,previous){
     const v=speed[i-dir],acc=traction*Math.min(spec.accel,spec.power/Math.max(1,v))-9.81*p[i].grade*dir
     speed[i]=Math.min(speed[i],Math.sqrt(v*v+4*acc))
   }
-  return {line,speed,traction,path,turns,bank,steps}
+  return {line,speed,traction,path,turns,bank,steps,margin}
 }
 
 export function guideHint(a){

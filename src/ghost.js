@@ -1,3 +1,4 @@
+import {trailerPose} from './trailer.js'
 import * as T from 'three'
 import {at,offset,wrap,mix,clamp} from './track.js'
 import {makeCar} from './car.js'
@@ -55,7 +56,7 @@ export function pose(data,t){
   const station=mix(m(i),m(i+4),jump?0:f)
   const road=at(station),l=mix(data[i+2],data[i+6],f)*.001
   const angle=data[i+3]*.0001
-  return {road,l,yaw:road.yaw+angle+wrap(data[i+7]*.0001-angle)*f}
+  return {road,l,station,yaw:road.yaw+angle+wrap(data[i+7]*.0001-angle)*f}
 }
 export function ghostView(scene,release){
   let obj,model
@@ -64,7 +65,7 @@ export function ghostView(scene,release){
     if(obj)obj.visible=false
     if(!g)return
     const [x,y,z]=offset(g.road,g.l,.018),distance=Math.hypot(x-a.x,z-a.z)
-    if(distance<3.8||distance>190)return
+    if(distance<(a.model.trailer?10:a.model.fleet?6:3.8)||distance>190)return
     if(model!==a.settings.model||!obj){
       if(obj)release(obj)
       model=a.settings.model
@@ -78,6 +79,8 @@ export function ghostView(scene,release){
       scene.add(obj)
     }
     obj.visible=true;obj.position.set(x,y,z)
+    const hitch=obj.getObjectByName('hitch')
+    if(hitch)trailerPose(hitch,g.road,g.station,a.stage.dir,g.yaw)
     obj.rotation.set(g.road.grade*a.stage.dir,-g.yaw,g.road.bank*a.stage.dir,'YXZ')
   }
 }

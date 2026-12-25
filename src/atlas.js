@@ -16,9 +16,13 @@ const seats=[['镇安',109.148,33.425],['柞水',109.106,33.681],['山阳',109.8
 export function atlas(cards,origins,levels,render,select){
   const map=$('#atlas'),canvas=$('#mapInk'),ctx=canvas.getContext('2d'),pins=$('#mapPins')
   const menu=$('#courseList'),directory=$('#courseMenu'),buttons=[],links=[]
-  let model,lines,towns,active,hover=-1,zoom=1,pitch=.57,cx=0,cz=0,scale,w,h,frame,dirty,entries=[]
-  const lift=()=>pitch?3.4:0
-  const view=(x,y,z)=>[w*.5+(x-cx)*scale,h*.5+((z-cz)*Math.cos(pitch)-y*lift()*Math.sin(pitch))*scale]
+  let model,lines,towns,active,hover=-1,zoom=1,pitch=.68,cx=0,cz=0,scale,w,h,frame,dirty,entries=[]
+  let bearing=0,orbit=false
+  const lift=()=>pitch?4.6:0
+  const view=(x,y,z)=>{
+    const u=x-cx,v=z-cz,s=Math.sin(bearing),c=Math.cos(bearing)
+    return [w*.5+(u*c-v*s)*scale,h*.5+((u*s+v*c)*Math.cos(pitch)-y*lift()*Math.sin(pitch))*scale]
+  }
   const stage=i=>stages[groups[i][0]]
   const matches=i=>!+$('#mapLevel').value||+$('#mapLevel').value===levels[i]
   const visible=()=>cards.map((_,i)=>i).filter(matches)
@@ -197,7 +201,8 @@ export function atlas(cards,origins,levels,render,select){
         ctx.setTransform(ratio,0,0,ratio,0,0)
       }
       scale=zoom*Math.min(w/231,(h-(h<500?73:118))/(166*Math.cos(pitch)))
-      model.draw(render,w,h,cx,cz,scale,pitch,lift())
+      model.draw(render,w,h,cx,cz,scale,pitch,lift(),bearing)
+      $('#recenter i').style.transform='rotate('+bearing+'rad)'
       const km=[1,2,5,10,20,50].find(v=>v*scale>=42)||50
       $('#mapScale').style.width=km*scale+'px';$('#mapScale').textContent=km+' km'
       $('#zoomOut').disabled=zoom<=1;$('#zoomIn').disabled=zoom>=8
@@ -214,8 +219,9 @@ export function atlas(cards,origins,levels,render,select){
   function transform(x,y,mult,dx=0,dy=0){
     const next=limit(zoom*mult,1,8)
     const shift=1-zoom/next
-    cx=limit(cx+((x-w/2)*shift-dx)/scale,-112,112)
-    cz=limit(cz+((y-h/2)*shift-dy)/(scale*Math.cos(pitch)),-73,73)
+    const u=((x-w/2)*shift-dx)/scale,v=((y-h/2)*shift-dy)/(scale*Math.cos(pitch))
+    cx=limit(cx+u*Math.cos(bearing)+v*Math.sin(bearing),-125,125)
+    cz=limit(cz-u*Math.sin(bearing)+v*Math.cos(bearing),-85,85)
     zoom=next
     if(zoom===1&&mult<1){cx=0;cz=-4}
     request(true)
@@ -232,7 +238,12 @@ export function atlas(cards,origins,levels,render,select){
     if(!moved&&Math.hypot(e.x-x,e.y-y)<4)return
     moved=true;pointers.set(e.pointerId,e)
     const [a,b,r]=snap()
-    transform(x,y,d&&r?r/d:1,a-x,b-y)
+    if(!d&&(orbit||e.buttons===2||e.shiftKey)){
+      bearing-=(a-x)*.007
+      pitch=limit((pitch||.68)+(b-y)*.004,.18,1.19)
+      $('#tilt').textContent='2D'
+      request(true)
+    }else transform(x,y,d&&r?r/d:1,a-x,b-y)
   }
   canvas.onpointerup=e=>{
     if(!pointers.delete(e.pointerId)||moved)return
@@ -241,20 +252,34 @@ export function atlas(cards,origins,levels,render,select){
       const [x,y]=view(...p),d=Math.hypot(e.x-x,e.y-y)
       if(d<best){best=d;found=i}
     }
+    if(found===undefined&&pitch)for(const {id,p,obj} of model.sites){
+      const [x,y]=view(...p)
+      if(matches(id)&&Math.hypot(x-e.x,y-e.y-1.65*scale*obj.scale.x)<24){found=id;break}
+    }
     if(found!==undefined)pick(found)
   }
   canvas.onlostpointercapture=canvas.onpointercancel=e=>pointers.delete(e.pointerId)
   canvas.onwheel=e=>{e.preventDefault();transform(e.x,e.y,Math.exp(-e.deltaY*.0015))}
   $('#zoomIn').onclick=()=>transform(w/2,h/2,1.45)
   $('#zoomOut').onclick=()=>transform(w/2,h/2,1/1.45)
-  $('#tilt').onclick=()=>{pitch=pitch?0:.57;$('#tilt').textContent=pitch?'2D':'3D';request(true)}
+  canvas.oncontextmenu=e=>e.preventDefault()
+  const setOrbit=value=>{
+    orbit=value
+    $('#orbit').setAttribute('aria-pressed',String(value))
+    canvas.style.cursor=orbit?'move':'grab'
+  }
+  $('#orbit').onclick=()=>{
+    setOrbit(!orbit)
+    if(orbit&&!pitch){pitch=.68;$('#tilt').textContent='2D';request(true)}
+  }
+  $('#tilt').onclick=()=>{setOrbit(false);bearing=0;pitch=pitch?0:.68;$('#tilt').textContent=pitch?'2D':'3D';request(true)}
   $('#recenter').onclick=reset
-  function reset(){zoom=1;cx=0;cz=-4;request(true)}
+  function reset(){zoom=1;cx=0;cz=-4;bearing=0;pitch=.68;setOrbit(false);$('#tilt').textContent='2D';request(true)}
   window.addEventListener('resize',()=>{if(model)request(true)})
   return {
     open(i,level,initial){
       if(!model){
-        model=makeRelief()
+        model=makeRelief(stage,origins)
         lines=cards.map((_,j)=>survey(j))
         towns=seats.map(([n,x,y])=>[n,model.survey(x,y)])
       }

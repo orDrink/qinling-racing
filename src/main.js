@@ -18,7 +18,10 @@ const storage={
   get(key){try{return JSON.parse(localStorage.getItem('qinling.v1.'+key))}catch{return null}},
   save(key,v){try{localStorage.setItem('qinling.v1.'+key,JSON.stringify(v))}catch{}}
 }
-const options={weather:0,hour:0,ghost:true,paints:{},quality:platform==='Android'?0:1,camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
+const mobile=platform==='Android'||matchMedia('(pointer:coarse)').matches
+const grades=mobile?['流畅','高画质']:['流畅','高画质','精细','超清']
+const options={weather:0,hour:0,ghost:true,paints:{},quality:mobile?0:2,camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
+options.quality=Math.min(grades.length-1,options.quality)
 options.byStage??={}
 const baseWeather=weatherOf(options)
 for(const {group} of stages)options.byStage[group]??={...baseWeather}
@@ -45,7 +48,7 @@ function preferences(){
   $('#paint').value='#'+(options.paints[options.model]??models[options.model].paint).toString(16).padStart(6,'0')
   ;[...document.querySelectorAll('#models i')].forEach((icon,i)=>icon.style.color='#'+(options.paints[i]??models[i].paint).toString(16).padStart(6,'0'))
   if(poster)poster.weather=conditions(options)
-  $('#quality b').textContent=options.quality?'高画质':'流畅'
+  $('#quality b').textContent=grades[options.quality]
   $('#camera b').textContent=options.camera?'近距离':'标准'
   $('#music b').textContent=['关闭','轻柔','标准'][options.music]+'  ›'
   $('#audio b').textContent=options.sound?'开启':'关闭'
@@ -333,7 +336,7 @@ const actions={start,again:start,resume,retry:start,quit:home,return:home,close,
   garage:()=>open('cars'),season:()=>open('climate'),line,
   steering(){options.steering=(options.steering+1)%steering.length;preferences()},
   flag:showResult,music(){options.music=(options.music+1)%3;preferences()},
-  audio:toggleSound,camera,quality(){options.quality=1-options.quality;preferences();view.resize()}}
+  audio:toggleSound,camera,quality(){options.quality=(options.quality+1)%grades.length;preferences();view.resize()}}
 function bind(){
   const showroom=$('#home')
   let drag

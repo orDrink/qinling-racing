@@ -1,3 +1,5 @@
+import {trailerPose} from './trailer.js'
+import {tunnels,tunnelDepth,transition} from './tunnels.js'
 import {raceGates} from './gates.js'
 import {ghostView} from './ghost.js'
 import * as T from 'three'
@@ -30,21 +32,26 @@ function particles(scene){
         o.material.opacity=o.life*.8;o.position.y+=dt*.61;o.scale.setScalar(2.3-o.life*1.7)
       }
     }
-    if(!running||a.slide<.34){
+    const spray=a.settings.quality>=2&&a.weather.rain>.22&&a.speed>9&&a.slide<.34
+    if(!running||a.slide<.34&&!spray){
       last=null
       if(!running&&lastTrack){v.fill(0);tracks.clearUpdateRanges();tracks.needsUpdate=true;k=0;lastTrack=false}
       return
     }
+    const axle=a.model.trailer?2:a.model.base*(1-a.model.front),tread=a.model.size[1]*.44
     let next=[]
     for(const s of [-1,1]){
       const o=smoke[j++%smoke.length]
-      o.position.set(s*.89,.135,1.34).applyQuaternion(car.quaternion).add(car.position)
-      o.life=.72+rnd()*.26
+      o.position.set(s*tread,.135,axle).applyQuaternion(car.quaternion).add(car.position)
+      o.life=spray?.33+rnd()*.19:.72+rnd()*.26
+      o.material.color.set(spray?0xc9e0ec:0xffffff)
+      if(spray)continue
       for(const x of [-.087,.087]){
-        const p=new T.Vector3(s*.89+x,.026,1.32).applyQuaternion(car.quaternion).add(car.position)
+        const p=new T.Vector3(s*tread+x,.026,axle).applyQuaternion(car.quaternion).add(car.position)
         next.push(p.toArray())
       }
     }
+    if(spray){last=null;return}
     if(last&&Math.abs(last[0][0]-next[0][0])+Math.abs(last[0][2]-next[0][2])<4){
       // Each pair of tyre marks occupies 36 consecutive floats, including
       // the last pair before the circular buffer wraps back to the start.
@@ -109,7 +116,9 @@ export function createView(canvas,settings){
   let dir=0,old=null,clock=0,lean=0
   let scale=1,seconds=0,samples=0,late=0,smooth=0
   function buffer(){
-    const ratio=Math.min(settings.quality?1.5:1,window.devicePixelRatio,Math.sqrt((settings.quality?2650000:720000)/(innerWidth*innerHeight)))*scale
+    const level=settings.quality
+    const pixels=[720000,2650000,4608000,8294400][level]
+    const ratio=Math.min([1,1.5,1.8,2.25][level],Math.max(devicePixelRatio,[1,1,1.14,1.4][level]),Math.sqrt(pixels/(innerWidth*innerHeight)))*scale
     if(canvas.width!==Math.floor(innerWidth*ratio)||canvas.height!==Math.floor(innerHeight*ratio))
       gl.setDrawingBufferSize(innerWidth,innerHeight,ratio)
   }
@@ -150,12 +159,13 @@ export function createView(canvas,settings){
     const p=a.road,rel=wrap(a.yaw-p.yaw)
     const t=Math.cos(rel),b=Math.sin(rel),pitch=p.grade*t+p.bank*b,roll=p.bank*t-p.grade*b
     const y=p.y+p.bank*a.offset+.003
-    const root=car.root
+    const root=car.root,{fleet,size,trailer}=a.model
+    if(car.hitch)trailerPose(car.hitch,p,a.m,a.stage.dir,a.yaw,menu?0:a.yaw-a.trailerYaw)
     root.position.set(a.x,y,a.z)
     root.rotation.set(pitch,-a.yaw,roll,'YXZ')
     if(menu)root.rotateY(showAngle)
-    car.body.rotation.z=clamp(a.ay*.006,-.06,.06)
-    car.body.rotation.x=a.ax*.004
+    car.body.rotation.z=clamp(a.ay*(fleet?.003:.006),-.06,.06)
+    car.body.rotation.x=a.ax*(fleet?.0016:.004)
     car.body.position.y=.002*Math.sin(clock*32)*Math.min(1,a.speed/12)
     car.animate(a.speed,a.brake>.1||a.hand>.12,a.gear<0,dt,p,a.m,a.stage.course)
     for(const hub of car.uprights)hub.rotation.y=hub.position.z<0?-a.steer:0
@@ -172,11 +182,16 @@ export function createView(canvas,settings){
     if(menu){
       const ratio=cam.aspect,portrait=ratio<1.06
       cam.fov=portrait?52:36
-      const scale=portrait?Math.max(.94,1.03/ratio):clamp(1.65/ratio,.89,1.4)
+      const framing=trailer?2.28:fleet?Math.max(size[0]/5.2,size[2]/2.21):1
+      const scale=framing*(portrait?Math.max(.94,1.03/ratio):clamp(1.65/ratio,.89,1.4))
       const side=(a.stage.course.key==='xiane'?3.22*a.stage.dir:-3.84)*scale,distance=(vehicle?7.94:7.51)*scale
       const co=Math.cos(a.yaw),si=Math.sin(a.yaw)
       cam.position.set(a.x+side*co-distance*si,y+1.72*scale+side*roll-distance*pitch,a.z+side*si+distance*co)
-      cam.lookAt(a.x,y+.63,a.z)
+      if(trailer){
+        const centre=new T.Vector3(0,0,2.83).applyQuaternion(root.quaternion)
+        cam.position.add(centre)
+        cam.lookAt(a.x+centre.x,y+centre.y+1.53,a.z+centre.z)
+      }else cam.lookAt(a.x,y+(fleet?size[2]*.41:.63),a.z)
       cam.setViewOffset(innerWidth,innerHeight,-innerWidth*(portrait?.005:.127),-innerHeight*(portrait?.189:.103),innerWidth,innerHeight)
     }else{
       const speed=clamp(a.speed/44,0,1)
@@ -184,28 +199,34 @@ export function createView(canvas,settings){
       if(old!==a||a.cameraReset){dir=desired;lean=0;a.cameraReset=false}
       dir+=wrap(desired-dir)*(1-Math.exp(-dt*8.6))
       lean=mix(lean,-a.ay*.0025,dt*5)
-      const close=settings.camera===1,dist=(close?5.23:7.22)+speed*.69+(vehicle?.35:0)
+      const close=settings.camera===1
+      const tail=trailer?trailer.pin+trailer.tail:size[0]/2
+      const dist=(fleet?tail+(close?7.46:9.32)+(trailer?1.78:0):(close?5.23:7.22)+(vehicle?.35:0))+speed*.69
+      const height=fleet?size[2]+(close?1.44:2.75)+(trailer?.96:0):close?1.91:2.78
       const z=Math.cos(dir),x=Math.sin(dir)
       cam.fov=(close?58:53)+speed*9+(cam.aspect<1.2?10:0)
-      cam.position.set(a.x-dist*x+shake*(rnd()-.5),y+(close?1.91:2.78)-pitch*dist+shake*rnd(),a.z+z*dist)
+      cam.position.set(a.x-dist*x+shake*(rnd()-.5),y+height-pitch*dist+shake*rnd(),a.z+z*dist)
       // On hairpins, keep the chase camera on this leg of the road and
       // clear of the retaining wall, even during a sideways slide.
       const behind=locate(cam.position.x,cam.position.z,a.m-dist*t)
-      const limit=widthAt(behind.m)-.18
+      // Tall chase rigs pass under portal lintels and ceiling luminaires.
+      const bore=fleet?transition(tunnelDepth(tunnels(a.stage.course),behind.m),-25,-3):0
+      const limit=widthAt(behind.m)-.18-bore*.91
       const push=clamp(behind.offset,-limit,limit)-behind.offset
       cam.position.x+=behind.c*push;cam.position.z+=behind.s*push
       cam.position.y=Math.max(cam.position.y,behind.y+behind.bank*(behind.offset+push)+1.4)
+      if(bore)cam.position.y=mix(cam.position.y,behind.y+behind.bank*(behind.offset+push)+5.06,bore)
       const forward=a.stage.dir
       const ahead=at(a.m+forward*(9+speed*13))
       const turn=clamp(wrap(ahead.yaw-p.yaw),-.65,.65)*clamp(a.u/16,0,1)*clamp(forward*t,0,1)
-      cam.lookAt(a.x+8*x+1.55*z*turn,y+.79+pitch*8,a.z-8*z+1.55*x*turn);cam.rotateZ(lean)
+      cam.lookAt(a.x+8*x+1.55*z*turn,y+(fleet?1.25+bore*1.96:.79)+pitch*8,a.z-8*z+1.55*x*turn);cam.rotateZ(lean)
     }
     if(a.coast){
       const f=a.coast,x=Math.sin(a.yaw),z=Math.cos(a.yaw)
-      cam.position.y+=1.36*f
+      cam.position.y+=1.36*f*(fleet?1-transition(tunnelDepth(tunnels(a.stage.course),a.m),-35,-6):1)
       cam.position.x-=x*f*1.45;cam.position.z+=z*f*1.45
       const aim=8-5*f
-      cam.lookAt(a.x+x*aim,y+.79+pitch*aim,a.z-z*aim)
+      cam.lookAt(a.x+x*aim,y+(fleet?1.25:.79)+pitch*aim,a.z-z*aim)
     }
     cam.updateProjectionMatrix()
     fx(a,root,dt,!menu)

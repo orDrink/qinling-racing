@@ -307,13 +307,9 @@ function wayside(scene,space,season,m,side,title){
   box(3,.09,0,6,.32,12,stone)
   const V=(a,y,d)=>vertex(p,u+side*a,y,d)
   entrance(scene,b,box,V,p,side,current.key,title,season===3)
-  const pavilion=current.key==='tian'||current.key==='jin',town=current.key==='man'
-  if(!pavilion)box(4,.4,0,3.5,3.7,10,town?cap:plaster)
-  else{
-    box(3,.4,0,.9,3.9,8,stone)
-    for(const d of [-4.7,4.7])box(5,.4,d,.5,3.8,.5,timber)
-  }
-  if(town)for(const s of [-1,1]){
+  if(current.key!=='man'){b.draw(scene,vc(),true).name='park visitor centre';return}
+  box(4,.4,0,3.5,3.7,10,cap)
+  for(const s of [-1,1]){
     // Stepped gables and red lanterns on the town approach.
     for(let j=0;j<3;j++){
       const d=s*5.1,h=4.28+j*.82
@@ -329,26 +325,17 @@ function wayside(scene,space,season,m,side,title){
   for(const i of [-5,-2.5,0,2.5,5]){
     box(.4,.38,i,.34,3.68,.34,timber)
     box(.4,3.83,i,.88,.31,.47,timber)
-    if(!pavilion)box(2.22,1.04,i*.83,.16,1.85,1.28,dark)
-    else box(2.48,.83,i*.68,.28,2.75,.42,plaster)
+    box(2.22,1.04,i*.83,.16,1.85,1.28,dark)
   }
   for(const s of [-1,1]){
     const V=(a,d)=>vertex(p,u+side*(3+s*a),5.74-.36*a+.32*Math.max(0,Math.abs(d)-5),d)
-    const span=town?5:6
+    const span=5
     for(let j=-span;j<span;j++)b.quad(V(0,j),V(0,j+1),V(4.6,j+1),V(4.6,j),roof)
     box(3+s*4.53,3.89,0,.16,.25,span*2,timber)
     box(-3,.09,6*s,4,.42,1.17,stone)
     box(-3,.51,6*s,4.17,.1,1.22,timber)
   }
-  box(3,5.72,0,.28,.2,town?10:12.5,roof)
-  if(pavilion){
-    for(const d of [-3,3]){
-      box(3,4.62,d,.54,3,.54,stone)
-      box(3,7.5,d,1.14,.28,1.14,roof)
-    }
-    box(3,6.68,0,.7,.48,8.8,timber)
-    box(3,7.3,0,.82,.22,8.4,roof)
-  }
+  box(3,5.72,0,.28,.2,10,roof)
   b.draw(scene,vc(),true)
 }
 // The last paved clearing is the timing point. The higher scree is on foot.

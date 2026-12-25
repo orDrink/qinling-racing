@@ -1,3 +1,5 @@
+import {greenway} from './greenway.js'
+import {ridgelines} from './continuations.js'
 import {roadSteps} from './alignment.js'
 import {visibleForest} from './forest.js'
 import {groundSampler} from './ground.js'
@@ -66,7 +68,7 @@ export function atmosphere(scene){
   sun.castShadow=true
   Object.assign(sun.shadow.camera,{left:-39,right:39,top:39,bottom:-39,near:.1,far:158})
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00024;sun.shadow.normalBias=.028
+  sun.shadow.bias=-.00032;sun.shadow.normalBias=.046
   scene.add(sun,sun.target,new T.HemisphereLight(0xfff8f2,0x9da6bd,1.52))
   
   scene.fog=new T.FogExp2(season===3?0xc3d3e0:0xacc8dc,[.00061,.00053,.00051,.00082][season])
@@ -140,11 +142,12 @@ function* terrain(scene,grade,space,lite){
     }
     colors[j]=c.r;colors[j+1]=c.g;colors[j+2]=c.b
   }
-  g.setAttribute('position',attr(pos,3));g.setAttribute('color',attr(colors,3))
   const U=a.length/4>=65536?Uint32Array:Uint16Array
   const idx=new U(tri.buffer,tri.byteOffset,tri.byteLength/U.BYTES_PER_ELEMENT)
-  g.setIndex(new T.BufferAttribute(idx,1));g.computeVertexNormals()
-  g.setAttribute('uv',attr(uv,2))
+  const landform=ridgelines(current.key,pos,idx,uv,colors,grade,season===3)
+  g.setAttribute('position',attr(landform.xyz,3));g.setAttribute('color',attr(landform.color,3))
+  g.setIndex(new T.BufferAttribute(landform.ids,1));g.computeVertexNormals()
+  g.setAttribute('uv',attr(landform.uv,2))
   yield 34
   lithology(g,a,space.region,season,space)
   const ground=vc()
@@ -269,9 +272,6 @@ function cementTexture(){
   tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=4
   return tx
 }
-function cyclePath(i){
-  return current.key==='mang'&&(i>=720&&i<4140||i>=4510&&i<5180||i>=7470&&i<9040)
-}
 function roads(scene,space,groundAt){
   const asphalt=new T.MeshLambertMaterial({map:asphaltTexture(),vertexColors:true,side:T.DoubleSide})
   const bores=tunnels(current)
@@ -288,6 +288,8 @@ function roads(scene,space,groundAt){
     }
   })
   const chevrons=new T.MeshLambertMaterial({map:signTex,side:T.DoubleSide})
+  const paint=vc()
+  paint.polygonOffset=true;paint.polygonOffsetFactor=-1;paint.polygonOffsetUnits=-1
   const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt
   const cement=(current.key==='song'||current.key==='xiong')?new T.MeshLambertMaterial({map:cementTexture(),vertexColors:true,side:T.DoubleSide}):null
   if(cement){cement.userData.asphalt=true;tiles.cement=cement}
@@ -479,17 +481,6 @@ function roads(scene,space,groundAt){
           if(i%3===0)drain(marks,p,hw,side,false)
           continue
         }
-        // A separate path on the river bench, behind the highway barrier.
-        // Share the banked road samples so its edges join across tile seams.
-        if(side===1&&cyclePath(i)&&p.side<.22&&q.side<.22){
-          const a=hw+.88,b=hw+2.61
-          ribbon(rail,a,b,.035,.035,season===3?col(0xbc9691):col(0xb74d38))
-          ribbon(rail,b,b,.035,-3.5,steel)
-          ribbon(rail,a,a,-.45,.035,steel)
-          ribbon(rail,b-.14,b-.07,.055,.055,white)
-          ribbon(rail,b-.06,b,.93,1,zinc)
-          if(i%2===0)cube(rail,p,b-.03,.04,.082,.93,.09,steel)
-        }
         if(ring)ribbon(marks,(hw+.82)*side,(hw+.95)*side,-.054,-.95,col(0x776551))
         else if(!onHuangsha()||i*2<fork-44||i*2>=fork+68){
           const edge=(p,w,j)=>{
@@ -593,7 +584,7 @@ function roads(scene,space,groundAt){
       marks.quad([x-c*.7,y,z-s*.7],[x+s,y+.011,z-c],[x+c*.59,y,z+s*.59],[x-s,y+.004,z+c],pick(leaves))
     }
     seed=saved
-    marks.draw(group,plain)
+    marks.draw(group,paint)
   }
   for(let start=0;start<n-1;start+=80){
     const group=new T.Group()
@@ -651,7 +642,7 @@ function roads(scene,space,groundAt){
     if(next)advance(next)
   }
   if(space.apron)space.apron.draw(scene,asphalt).name='junction pavement'
-  tiles.scenery=new Set([plain,masonry,chevrons])
+  tiles.scenery=new Set([plain,paint,masonry,chevrons])
   for(const tile of tiles)for(const child of tile.group.children)
     if(child.isMesh&&child.name!=='graded slopes')tiles.scenery.add(child.material)
   tiles.signTex=signTex
@@ -673,7 +664,7 @@ function model(parts){
   let geo=new T.BufferGeometry();geo.setAttribute('position',attr(v,3));geo.setAttribute('color',attr(c,3))
   geo.computeVertexNormals();return geo
 }
-function* forest(scene,space,groundAt,lite,inspectRoot){
+function* forest(scene,space,groundAt,lite,inspectRoot,level){
   const trees=(current.terrain??fields[current.key])[2],winter=season===3
   const data=new Int16Array(trees.buffer,trees.byteOffset,trees.length/2)
   const trunk=[new T.CylinderGeometry(.014,.031,.64,5),0,.18,0,1,1,1,col(0x574437)]
@@ -816,7 +807,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot){
     if(xiane&&j*2>length-220||current.key==='xiong'&&j*2>=length-54)continue
     for(const side of [-1,1])for(let t=0;t<(lite?1:2);t++){
       const [x,y,z]=offset(p,side*(widthAt(j*2)+1.23+rnd()*.55),-.29)
-      if(side===1&&cyclePath(j)||space.occupied(x,z)||space.cultivated(x,z)||space.gates.has(j*2+(side>0)))continue
+      if(space.occupied(x,z)||space.cultivated(x,z)||space.gates.has(j*2+(side>0)))continue
       let tile=sections.get(Math.floor(x/size)+Math.floor(z/size)*1000)
       if(tile){
         // Use one distance along the tangent, so brush never drifts across the shoulder.
@@ -839,7 +830,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot){
   }
   if(inspectRoot)for(const tile of sections.values())for(const list of tile.buckets)
     for(const [x,y,z] of list)inspectRoot(x,y,z)
-  return visibleForest(scene,sections,size,near,far,mat,lite)
+  return visibleForest(scene,sections,size,near,far,mat,lite,level)
 }
 
 // Reservoir viewed from the lower switchbacks and then from beside the crest.
@@ -1061,6 +1052,14 @@ export function world(scene,settings={},stage){
 export function* worldSteps(scene,settings,stage,focus){
   seed=83294;season=settings.season??2;ring=current.key==='ring';xiane=current.key==='xiane';driving=stage.dir
   const {sun,sky}=atmosphere(scene)
+  const level=settings.quality??1
+  // Project the moving shadow camera onto a fixed world-space texel grid.
+  // Snapping X/Z alone still crawls on gradients and diagonal sections.
+  const pixels=[1024,2048,3072,4096][level]
+  sun.shadow.mapSize.set(pixels,pixels)
+  const aim=new T.Vector3(-62,66,32),right=new T.Vector3(aim.z,0,-aim.x).normalize()
+  const up=new T.Vector3().crossVectors(aim,right).normalize(),pitch=78/pixels
+  const follow=new T.Vector3()
   const space=clearings()
   space.region=region()
   yield 11
@@ -1082,6 +1081,7 @@ export function* worldSteps(scene,settings,stage,focus){
   yield 41
   const ground=scene.getObjectByName('terrain').geometry
   const groundAt=space.groundAt
+  if(current.key==='mang')greenway(scene,current.streams[0],space,groundAt,lite)
   warnings(scene,driving)
   landmarks(scene,season,space,driving,water)
   if(xiane)dam(scene,water)
@@ -1089,11 +1089,17 @@ export function* worldSteps(scene,settings,stage,focus){
   const farms=yield* parcelsAlongRoad(scene,space,season,ground,lite)
   yield 64
   const tiles=roads(scene,space,groundAt)
-  const range=lite?390:510
+  for(const {deck,village} of space.linkDecks||[])deck.map=village?cementTexture():tiles.asphalt.map
+  space.linkGrid=space.linkDecks=null
+  const range=[390,510,610,710][level]
+  if(level>=2){
+    tiles.asphalt.map.anisotropy=16
+    if(tiles.cement)tiles.cement.map.anisotropy=8
+  }
   yield* tiles.prepare(focus,range)
   sun.castShadow=!lite
   if(lite){tiles.asphalt.map.anisotropy=2;if(tiles.cement)tiles.cement.map.anisotropy=1}
-  const woods=yield* forest(scene,space,groundAt,lite,settings.inspectRoot)
+  const woods=yield* forest(scene,space,groundAt,lite,settings.inspectRoot,level)
   space.banks=space.canopy=space.nearLane=null
   yield 85
   // Resolve all terrain anchors before streaming the visible triangle index.
@@ -1102,8 +1108,18 @@ export function* worldSteps(scene,settings,stage,focus){
     if(['mapped river','riverbank','shoreline','graded slopes'].includes(o.name)&&o.geometry.index.count>12000)
       streams.push(visibleRelief(o.geometry,96))
   }
+  // Beyond the end of a GPU fade the mesh contributes no samples.
+  // The axis-aligned bounds also cover switchbacks and both river banks.
+  const distant=[]
+  for(const mesh of scene.children){
+    const end=mesh.material?.userData?.fadeEnd
+    if(!end||!mesh.geometry||!['road continuation','Huiyu greenway','Beikuanping footbridge'].includes(mesh.name))continue
+    mesh.geometry.computeBoundingBox()
+    const {min,max}=mesh.geometry.boundingBox
+    distant.push({mesh,min,max,squared:(end+5)**2})
+  }
   yield 89
-  const signRange=lite?315:430,signs=details(scene,signRange),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
+  const signRange=[315,430,510,610][level],signs=details(scene,signRange),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
   const roadView=viewWindow(4)
   if(tiles.cement)tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
   // Leave margin for half a tile, lateral offsets and the chase camera.
@@ -1113,6 +1129,11 @@ export function* worldSteps(scene,settings,stage,focus){
   function draw(car,cam,t,quality,gl){
     sky.position.copy(cam.position);sky.material.uniforms.time.value=t
     updateSky(car,t,quality)
+    for(const {mesh,min,max,squared} of distant){
+      const x=cam.position.x,z=cam.position.z
+      const dx=x-clamp(x,min.x,max.x),dz=z-clamp(z,min.z,max.z)
+      mesh.visible=dx*dx+dz*dz<squared
+    }
     for(const update of streams)update(cam)
     woods(cam)
     farms?.(cam)
@@ -1120,7 +1141,12 @@ export function* worldSteps(scene,settings,stage,focus){
     const {x,z}=car,y=car.road.y
     tiles.signTex.repeat.x=car.stage.dir
     tiles.signTex.offset.x=car.stage.dir<0?1:0
-    sun.target.position.set(x,y,z);sun.position.set(x-62,y+66,z+32)
+    follow.set(x,y,z)
+    for(const axis of [right,up]){
+      const d=axis.dot(follow)
+      follow.addScaledVector(axis,pitch*Math.round(d/pitch)-d)
+    }
+    sun.target.position.copy(follow);sun.position.copy(follow).add(aim)
     for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<signRange**2
     tiles.update(car,range,roadView(cam),quality)
   }

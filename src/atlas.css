@@ -41,6 +41,8 @@ body:has(article.selecting) #home{visibility:hidden}
 #atlas button:is(:hover,:focus-visible),.exploring article.selecting #close:hover{color:var(--gold);border-color:var(--gold)}
 #atlas #mapPins button{
  position:absolute;top:0;left:0;pointer-events:auto;font-size:.94em;
+ /* A pin must move in the same frame as its leader and terrain anchor. */
+ transition-property:color,background-color,filter;
  height:2.33em;gap:.55em;padding:0 .83em 0 .59em;border-radius:.38em;
  background:#081a23ed;border:1px solid #90ccba96;box-shadow:0 2px 8px #03111e66
 }
@@ -105,3 +107,6 @@ body:has(article.selecting) #home{visibility:hidden}
  .exploring article.selecting #close{top:max(22px,env(safe-area-inset-top))}
  #mapHint{display:block;position:fixed;top:12.4%;width:100%;left:0;text-align:center;color:#89b2b5;letter-spacing:.13em}
 }
+#atlas #mapTools #orbit{font:600 .86em sans-serif;padding:0}
+#atlas #mapTools #orbit[aria-pressed=true]{background:var(--gold);color:#142329}
+@media(max-height:380px){#mapTools{gap:.18em;--tool:32px}}

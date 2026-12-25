@@ -17,6 +17,7 @@ export class Car {
   }
   reset(m,lateral=0){
     const road=at(m)
+    this.trailerYaw=road.yaw+(this.stage.dir<0?Math.PI:0)
     Object.assign(this,{x:road.x+road.c*lateral,z:road.z+road.s*lateral,m,road,offset:lateral,
       yaw:road.yaw+(this.stage.dir<0?Math.PI:0),u:0,v:0,r:0,steer:0,throttle:0,brake:0,hand:0,
       ax:0,ay:0,gear:1,rpm:930,slide:0,hit:0,wheelSpin:0,shift:0,reverseWait:0})
@@ -97,7 +98,7 @@ export class Car {
     // The tunnel kerbs and the divided road's median sit inside the painted edge.
     const ring=this.stage.course.key==='ring',inside=ring&&road.m>4496&&road.m<5032
     const barrier=inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+.4
-    const edge=barrier-(spec.size[1]*.5*Math.abs(ca)+spec.size[0]*.5*Math.abs(sa))
+    const edge=Math.max(0,barrier-(spec.size[1]*.5*Math.abs(ca)+spec.size[0]*.5*Math.abs(sa)))
     if(Math.abs(road.offset)>edge){
       const side=Math.sign(road.offset), lateral=(u*sa+this.v*ca)*side
       this.offset=edge*side
@@ -110,6 +111,23 @@ export class Car {
         this.r*=.5
         this.yaw-=Math.sign(a||1)*Math.min(Math.abs(a),.048*lateral)*Math.sign(ca)
       }
+    }
+    if(spec.trailer){
+      // The fifth wheel is behind the tractor centre. Resolve its velocity
+      // across the trailer axle, including reverse and low-speed manoeuvres.
+      const {pin,base}=spec.trailer,angle=wrap(this.yaw-this.trailerYaw)
+      const across=this.u*Math.sin(angle)+(this.v-this.r*pin)*Math.cos(angle)
+      this.trailerYaw+=across*dt/base
+      const dir=this.stage.dir,q=locate(this.x-pin*s-base*Math.sin(this.trailerYaw),
+        this.z+pin*c+base*Math.cos(this.trailerYaw),this.m-(pin+base)*Math.sign(ca))
+      const clearance=ring&&(q.m>4496&&q.m<5032||q.offset*dir<0)?3.7:widthAt(q.m)+.2
+      const margin=clearance-spec.size[1]*.5
+      const contact=q.offset-clamp(q.offset,-margin,margin)
+      if(contact){
+        this.trailerYaw+=clamp(contact*dir/base,-dt*1.4,dt*1.4)
+        this.u*=Math.max(.95,1-dt*Math.min(3,Math.abs(contact)))
+      }
+      this.trailerYaw=this.yaw-clamp(wrap(this.yaw-this.trailerYaw),-.99,.99)
     }
     if(this.progress < -4){
       this.reset(this.stage.from-3.9*this.stage.dir,this.offset)

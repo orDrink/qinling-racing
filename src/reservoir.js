@@ -141,7 +141,9 @@ export function reservoirSurface(land,season,level=-40.65){
     uniforms.hasMirror.value=!!(quality&&near)
     if(!uniforms.hasMirror.value)return
     plane.value=car.z>1336&&car.stage.course.key==='xiane'?-78.6:level
-    if(t-last<(nan?1/16:1/24)&&lastLevel===plane.value)return
+    const width=quality>=3?960:quality>=2?640:nan?288:384
+    if(target.width!==width)target.setSize(width,width*9/16)
+    if(t-last<(quality>=3?1/48:quality>=2?1/32:nan?1/16:1/24)&&lastLevel===plane.value)return
     last=t;lastLevel=plane.value
     cam.updateMatrixWorld()
     uniforms.mirrorVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)

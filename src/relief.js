@@ -1,10 +1,11 @@
+import {atlasSites} from './atlasSites.js'
 import * as T from 'three'
 import {unzlibSync} from 'three/examples/jsm/libs/fflate.module.js'
 import archive from './data/atlas.bin'
 import boundaries from './data/prefecture.json'
 
 // The overview and the stage locator use the same east/south survey origins.
-export function makeRelief(){
+export function makeRelief(stage,origins){
   const bytes=unzlibSync(archive),data=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
   const cols=data.getUint16(0,true),rows=data.getUint16(2,true)
   const [west,south,east,north]=[4,8,12,16].map(offset=>data.getFloat32(offset,true))
@@ -88,14 +89,14 @@ export function makeRelief(){
       uniform sampler2D ink;
       void main(){
         vec3 layer=texture2D(ink,st).rgb;
-        vec3 normal=normalize(terrain*vec3(2.8,1.,2.8));
+        vec3 normal=normalize(terrain*vec3(4.4,1.,4.4));
         float light=dot(normal,normalize(vec3(-.66,.63,-.52)));
         vec3 pine=mix(vec3(.065,.19,.215),vec3(.19,.37,.35),smoothstep(.23,1.32,altitude));
         vec3 hue=mix(pine,vec3(.56,.57,.41),smoothstep(1.16,2.05,altitude));
         hue=mix(hue,vec3(.91,.89,.76),smoothstep(2.01,2.78,altitude));
         vec3 rgb=hue*(.62+.71*light)+vec3(.05,.085,.105);
-        float contour=abs(fract(altitude*5.)-.5);
-        rgb*=.95+.05*smoothstep(0.,.18,contour);
+        float contour=abs(fract(altitude*6.)-.5);
+        rgb*=1.-.16*(1.-smoothstep(.0,.085,contour))*(1.-smoothstep(.03,.15,fwidth(altitude)));
         rgb=mix(rgb,vec3(.37,.8,.73),.53*layer.b);
         rgb=mix(rgb,vec3(.81,.86,.78),layer.g*.97);
         vec3 sea=vec3(.026,.066,.097);
@@ -107,12 +108,19 @@ export function makeRelief(){
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,1500)
   scene.background=new T.Color(0x071119)
   scene.add(new T.Mesh(mesh,material))
-  return {survey,draw(render,w,h,cx,cz,scale,pitch,lift){
+  const landmarks=atlasSites(scene,(course,p)=>{
+    const [x,y]=origins[course.key]
+    return survey(x+p.x/(course.key==='qin'?92336:92484),y-p.z/110921)
+  },stage)
+  return {survey,sites:landmarks.sites,draw(render,w,h,cx,cz,scale,pitch,lift,bearing){
+    landmarks.update(lift,scale,bearing)
     material.uniforms.relief.value=lift
     camera.left=-(camera.right=w/(2*scale))
     camera.bottom=-(camera.top=h/(2*scale))
-    camera.position.set(cx,500*Math.cos(pitch),cz+500*Math.sin(pitch))
+    const sn=Math.sin(bearing),cs=Math.cos(bearing),up=Math.cos(pitch),out=Math.sin(pitch)
+    camera.position.set(cx+sn*500*out,500*up,cz+cs*500*out)
+    camera.up.set(-sn*up,out,-cs*up)
     camera.lookAt(cx,0,cz);camera.updateProjectionMatrix()
     render(scene,camera)
-  },dispose(){mesh.dispose();material.dispose();ink.dispose()}}
+  },dispose(){landmarks.dispose();mesh.dispose();material.dispose();ink.dispose()}}
 }

@@ -36,6 +36,7 @@ export function inscription(scene,position,yaw,width,height,name,tone){
 // A lower pair of wings frames a raised centre bay. Each roof is a curved
 // hip with a fascia, soffit and ridge, all in the existing forecourt batch.
 export function entrance(scene,b,box,V,p,side,key,title,winter){
+  if(key!=='man')return trailhead(scene,b,box,V,p,side,key,title,winter)
   const forest=key==='mu',town=key==='man',ridge=key==='jin'
   const roof=col(winter?0xe4e6d9:forest?0x244139:0x29323c)
   const beam=forest?col(0x4c3325):town?timber:col(0x792b21)
@@ -118,4 +119,47 @@ export function entrance(scene,b,box,V,p,side,key,title,winter){
       box(-7.21,1.65,z*s,.35,.15,.35,roof)
     }
   }
+}
+
+// Offset the sign from the open trailhead. A shed roof, stone retaining
+// wall and cedar screens follow the contour rather than spanning the road.
+function trailhead(scene,b,box,V,p,side,key,title,winter){
+  const ridge=key==='jin',forest=key==='mu'
+  const rock=col(0x979380),pale=col(0xc7bdab),wood=col(0x985d36)
+  const pine=col(0x23443c),glazing=col(0x37575a),charcoal=col(0x42504b)
+  const accent=col(ridge?0xb65131:forest?0x316454:0x486778)
+  const base=-4.85
+  // A blade of locally coloured stone, open sky behind the trail sign.
+  box(base,.1,-4.7,2.1,.39,11.8,rock)
+  for(let i=0;i<10;i++){
+    const d=-9.8+i*1.15
+    box(base,.49,d,1.38,2.85+.19*Math.sin(i*2.5),1.144,i%3?rock:pale)
+  }
+  box(base-.79,.78,-4.4,.31,2.4,9.74,pine)
+  box(base-.92,3.19,-4.4,.63,.1,9.88,wood)
+  inscription(scene,V(base-.965,1.99,-4.4),-p.yaw-side*Math.PI/2,9.1,2.12,title,'#193e34')
+  box(base,.12,-10.41,1.92,4.65,1.4,accent)
+  for(let j=0;j<3;j++)box(base-.97,3.32+j*.27,-10.41,.04,.085,.85-.19*j,cap)
+  for(const s of [-1,1]){
+    const yaw=-p.yaw+(s>0?Math.PI:0)
+    box(-4.9,.1,s*13.9,5.1,1.83,1.17,rock)
+    inscription(scene,V(-4.9,1.15,s*14.51),yaw,4.9,1.42,forest?'木王山':ridge?'新开岭':'天竺山','#21463a')
+    for(let j=0;j<5;j++)box(-5.4+j,.09,s*15.4,.94,.72+.26*Math.sin(j*7),1.06,winter?cap:pine)
+  }
+  // Daylight through the central passage, a glazed ranger desk to one side.
+  box(3,.12,2.1,7.8,.39,15.8,pale)
+  for(const d of [-4.47,.3,5.4,9.47]){
+    for(const a of [.1,5.9])box(a,.41,d,.34,3.92,.34,wood)
+    box(3,4.18,d,7.9,.24,.29,wood)
+  }
+  box(3,.48,7.5,5.73,3.71,3.63,glazing)
+  for(let i=0;i<13;i++)box(-.05,.46,5.59+i*.31,.19,3.79,.089,wood)
+  box(3,.51,-2,5.57,3.68,4.31,accent)
+  for(let j=0;j<5;j++)box(.14,1.28,-3.53+j*.76,.24,2.08,.65,glazing)
+  const R=(a,d,h)=>V(a,4.94+h-a*.093,d)
+  for(const y of [0,.27])b.quad(R(-2,-6,y),R(-2,11,y),R(7.84,11,y),R(7.84,-6,y),y?winter?cap:charcoal:wood)
+  for(const d of [-6,11])b.quad(R(-2,d,0),R(-2,d,.27),R(7.84,d,.27),R(7.84,d,0),wood)
+  for(const a of [-2,7.84])b.quad(R(a,-6,0),R(a,11,0),R(a,11,.27),R(a,-6,.27),charcoal)
+  for(let j=0;j<4;j++)box(-1.99+j*.37,.1+j*.105,2.78,.42,.112,4.9,rock)
+  for(const d of [1.1,2.46,3.95,5.31,6.7])box(-5.8,.1,d,.17,.87,.17,wood)
 }
