@@ -1,6 +1,7 @@
 import {greenway,surveyGreenway} from './greenway.js'
 import {ridgelines,fitContinuations} from './continuations.js'
 import {roadSteps} from './alignment.js'
+import {profileFor,effectsFor} from './graphics.js'
 import {visibleForest} from './forest.js'
 import {groundSampler} from './ground.js'
 import {fitSlopes} from './embankments.js'
@@ -676,7 +677,7 @@ function model(parts){
   let geo=new T.BufferGeometry();geo.setAttribute('position',attr(v,3));geo.setAttribute('color',attr(c,3))
   geo.computeVertexNormals();return geo
 }
-function* forest(scene,space,groundAt,lite,inspectRoot,level){
+function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   const trees=(current.terrain??fields[current.key])[2],winter=season===3
   const data=new Int16Array(trees.buffer,trees.byteOffset,trees.length/2)
   const trunk=[new T.CylinderGeometry(.014,.031,.64,5),0,.18,0,1,1,1,col(0x574437)]
@@ -842,7 +843,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,level){
   }
   if(inspectRoot)for(const tile of sections.values())for(const list of tile.buckets)
     for(const [x,y,z] of list)inspectRoot(x,y,z)
-  return visibleForest(scene,sections,size,near,far,mat,lite,level)
+  return visibleForest(scene,sections,size,near,far,mat,lite,profile)
 }
 
 // Reservoir viewed from the lower switchbacks and then from beside the crest.
@@ -1064,13 +1065,13 @@ export function world(scene,settings={},stage){
   do{step=work.next()}while(!step.done)
   return step.value
 }
-export function* worldSteps(scene,settings,stage,focus){
+export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   seed=83294;season=settings.season??2;ring=current.key==='ring';xiane=current.key==='xiane';driving=stage.dir
   const {sun,sky}=atmosphere(scene)
-  const level=settings.quality??1
+  const profile=profileFor(settings),{tier:level,range,signRange}=profile
   // Project the moving shadow camera onto a fixed world-space texel grid.
   // Snapping X/Z alone still crawls on gradients and diagonal sections.
-  const pixels=[1024,2048,3072,4096][level]
+  const pixels=Math.min(profile.shadow,shadowLimit)
   sun.shadow.mapSize.set(pixels,pixels)
   const aim=new T.Vector3(-62,66,32),right=new T.Vector3(aim.z,0,-aim.x).normalize()
   const up=new T.Vector3().crossVectors(aim,right).normalize(),pitch=78/pixels
@@ -1085,7 +1086,7 @@ export function* worldSteps(scene,settings,stage,focus){
   yield 14
   endings(scene,space,driving)
   waterways(scene)
-  if(current.streams)valleys(scene,season,space,settings.quality===0)
+  if(current.streams)valleys(scene,season,space,level===0)
   const beforeCity=seed
   homes(scene,space,driving)
   seed=beforeCity
@@ -1093,7 +1094,7 @@ export function* worldSteps(scene,settings,stage,focus){
   junction(scene,space)
   localSites(scene,space,season)
   const grade=grading(space,driving)
-  const lite=settings.quality===0
+  const lite=level===0
   const water=yield* terrain(scene,grade,space,lite)
   yield 41
   const ground=scene.getObjectByName('terrain').geometry
@@ -1108,15 +1109,13 @@ export function* worldSteps(scene,settings,stage,focus){
   const tiles=roads(scene,space,groundAt)
   for(const {deck,village} of space.linkDecks||[])deck.map=village?cementTexture():tiles.asphalt.map
   space.linkGrid=space.linkDecks=space.sourceFaces=null
-  const range=[390,510,610,710][level]
   if(level>=2){
     tiles.asphalt.map.anisotropy=16
     if(tiles.cement)tiles.cement.map.anisotropy=8
   }
   yield* tiles.prepare(focus,range)
-  sun.castShadow=!lite
   if(lite){tiles.asphalt.map.anisotropy=2;if(tiles.cement)tiles.cement.map.anisotropy=1}
-  const woods=yield* forest(scene,space,groundAt,lite,settings.inspectRoot,level)
+  const woods=yield* forest(scene,space,groundAt,lite,settings.inspectRoot,profile)
   space.banks=space.canopy=space.nearLane=null
   yield 85
   // Resolve all terrain anchors before streaming the visible triangle index.
@@ -1136,7 +1135,7 @@ export function* worldSteps(scene,settings,stage,focus){
     distant.push({mesh,min,max,squared:(end+5)**2})
   }
   yield 89
-  const signRange=[315,430,510,610][level],signs=details(scene,signRange),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
+  const signs=details(scene,signRange),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
   const roadView=viewWindow(4)
   if(tiles.cement)tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
   // Leave margin for half a tile, lateral offsets and the chase camera.
@@ -1145,7 +1144,9 @@ export function* worldSteps(scene,settings,stage,focus){
   for(const mat of tiles.scenery)distanceFade(mat,range-210,range-114)
   function draw(car,cam,t,quality,gl){
     sky.position.copy(cam.position);sky.material.uniforms.time.value=t
-    updateSky(car,t,quality)
+    const effects=effectsFor(settings)
+    sun.castShadow=effects.shadows
+    updateSky(car,t,quality,effects)
     if(space.paneLight)space.paneLight.value=(1-(car.weather?.daylight??1))*.76
     for(const {mesh,min,max,squared} of distant){
       const x=cam.position.x,z=cam.position.z
@@ -1155,7 +1156,7 @@ export function* worldSteps(scene,settings,stage,focus){
     for(const update of streams)update(cam)
     woods(cam)
     farms?.(cam)
-    water?.draw(gl,cam,car,t,quality)
+    water?.draw(gl,cam,car,t,effects.reflections?Math.max(1,quality):0)
     const {x,z}=car,y=car.road.y
     tiles.signTex.repeat.x=car.stage.dir
     tiles.signTex.offset.x=car.stage.dir<0?1:0

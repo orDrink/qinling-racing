@@ -1,3 +1,4 @@
+import {effectsFor,graphicsOptions,renderSize} from './graphics.js'
 import {cabin,driverEye} from './cockpit.js'
 import {bayWidth} from './bus.js'
 import {trailerPose} from './trailer.js'
@@ -27,33 +28,38 @@ function particles(scene){
   const lines=new T.Mesh(marks,new T.MeshBasicMaterial({color:0x231c19,transparent:true,opacity:.38,side:T.DoubleSide,depthWrite:false}))
   lines.frustumCulled=false;scene.add(lines)
   let k=0,j=0,last=null,lastTrack=false
-  return (a,car,dt,running)=>{
+  return (a,car,dt,running,effects)=>{
+    if(lastTrack&&(!running||!effects.marks)){
+      v.fill(0);tracks.clearUpdateRanges();tracks.needsUpdate=true;k=0;lastTrack=false
+    }
+    lines.visible=lastTrack
     for(const o of smoke){
-      o.life-=dt;o.visible=o.life>0&&running
+      o.life=running&&(o.spray?effects.spray:effects.smoke)?o.life-dt:0;o.visible=o.life>0
       if(o.visible){
         o.material.opacity=o.life*.8;o.position.y+=dt*.61;o.scale.setScalar(2.3-o.life*1.7)
       }
     }
-    const spray=a.settings.quality>=2&&a.weather.rain>.22&&a.speed>9&&a.slide<.34
-    if(!running||a.slide<.34&&!spray){
-      last=null
-      if(!running&&lastTrack){v.fill(0);tracks.clearUpdateRanges();tracks.needsUpdate=true;k=0;lastTrack=false}
-      return
-    }
+    const drifting=a.slide>=.34
+    const spray=effects.spray&&!drifting&&a.weather.rain>.22&&a.speed>9
+    const mark=effects.marks&&drifting
+    const emit=spray||effects.smoke&&drifting
+    if(!running||!mark&&!emit){last=null;return}
     const axle=a.model.trailer?2:a.model.base*(1-a.model.front),tread=a.model.size[1]*.44
-    let next=[]
+    const next=mark?[]:null
     for(const s of [-1,1]){
-      const o=smoke[j++%smoke.length]
-      o.position.set(s*tread,.135,axle).applyQuaternion(car.quaternion).add(car.position)
-      o.life=spray?.33+rnd()*.19:.72+rnd()*.26
-      o.material.color.set(spray?0xc9e0ec:0xffffff)
-      if(spray)continue
+      if(emit){
+        const o=smoke[j++%smoke.length]
+        o.position.set(s*tread,.135,axle).applyQuaternion(car.quaternion).add(car.position)
+        o.spray=spray;o.life=spray?.33+rnd()*.19:.72+rnd()*.26
+        o.material.color.set(spray?0xc9e0ec:0xffffff)
+      }
+      if(!mark)continue
       for(const x of [-.087,.087]){
         const p=new T.Vector3(s*tread+x,.026,axle).applyQuaternion(car.quaternion).add(car.position)
         next.push(p.toArray())
       }
     }
-    if(spray){last=null;return}
+    if(!mark){last=null;return}
     if(last&&Math.abs(last[0][0]-next[0][0])+Math.abs(last[0][2]-next[0][2])<4){
       // Each pair of tyre marks occupies 36 consecutive floats, including
       // the last pair before the circular buffer wraps back to the start.
@@ -62,14 +68,18 @@ function particles(scene){
         v.set([...last[i],...last[i+1],...next[i+1],...last[i],...next[i+1],...next[i]],k)
         k=(k+18)%v.length
       }
-      tracks.needsUpdate=true;lastTrack=true
+      tracks.needsUpdate=true;lines.visible=lastTrack=true
     }
     last=next
   }
 }
 
-export function createView(canvas,settings){
+export function createView(canvas,settings,mobile=false){
   const gl=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  const context=gl.getContext()
+  const limit=Math.min(gl.capabilities.maxTextureSize,context.getParameter(context.MAX_RENDERBUFFER_SIZE),...context.getParameter(context.MAX_VIEWPORT_DIMS))
+  const shadowLimit=Math.min(mobile?2048:4096,limit)
+  const size=(config,scale)=>renderSize(config,innerWidth,innerHeight,devicePixelRatio,mobile,limit,scale)
   gl.info.autoReset=false
   gl.shadowMap.type=T.PCFSoftShadowMap
   const cam=new T.PerspectiveCamera(45,1,.55,8300)
@@ -95,7 +105,7 @@ export function createView(canvas,settings){
     group.removeFromParent()
   }
   function keyFor({course,dir}){
-    return course.key+settings.season+":"+settings.quality+":"+(course.key==='ring'?dir:0)
+    return course.key+settings.season+":"+(settings.graphics?.preset??settings.quality)+":"+(course.key==='ring'?dir:0)
   }
   function* prepare(a){
     const course=a.stage.course,key=keyFor(a.stage)
@@ -106,7 +116,7 @@ export function createView(canvas,settings){
       scene=new T.Scene()
       ghost=ghostView(scene,release)
       drawPeers=opponents(scene,settings,release)
-      drawWorld=yield* worldSteps(scene,settings,a.stage,a)
+      drawWorld=yield* worldSteps(scene,settings,a.stage,a,shadowLimit)
       finish=null;guide=makeGuide(scene);fx=particles(scene)
       layout=key;car=null
     }else yield* drawWorld.prepare(a)
@@ -119,17 +129,16 @@ export function createView(canvas,settings){
   let dir=0,old=null,clock=0,lean=0
   let scale=1,seconds=0,samples=0,late=0,smooth=0
   function buffer(){
-    const level=settings.quality
-    const pixels=[720000,2650000,4608000,8294400][level]
-    const ratio=Math.min([1,1.5,1.8,2.25][level],Math.max(devicePixelRatio,[1,1,1.14,1.4][level]),Math.sqrt(pixels/(innerWidth*innerHeight)))*scale
-    if(canvas.width!==Math.floor(innerWidth*ratio)||canvas.height!==Math.floor(innerHeight*ratio))
-      gl.setDrawingBufferSize(innerWidth,innerHeight,ratio)
+    const {width,height}=size(settings.graphics??graphicsOptions(settings,mobile),scale)
+    if(canvas.width!==width||canvas.height!==height)gl.setDrawingBufferSize(width,height,1)
   }
   // Only adjust the 3D surface for sustained pressure. Ignore pauses and
   // isolated stalls, and require five good windows before stepping back up.
   function pace(dt){
     if(!dt){seconds=samples=late=smooth=0;return}
-    if(dt>.12)return
+    if(settings.graphics?.dynamic===false)return
+    // A single long frame should not trigger a resize. Sustained low FPS should.
+    dt=Math.min(dt,.12)
     seconds+=dt;samples++
     if(dt>.022)late++
     if(seconds<1.5)return
@@ -141,14 +150,14 @@ export function createView(canvas,settings){
   function resize(){
     if(!innerWidth||!innerHeight)return
     scale=1;pace(0)
-    gl.shadowMap.enabled=!!settings.quality
+    gl.shadowMap.enabled=effectsFor(settings).shadows
     buffer()
     cam.aspect=innerWidth/innerHeight
     cam.updateProjectionMatrix()
   }
   resize();window.addEventListener('resize',resize)
   const ready=stage=>layout===keyFor(stage)
-  return {resize,pace,prepare,ready,drawAtlas:(s,c)=>gl.render(s,c),stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
+  return {size,resize,pace,prepare,ready,drawAtlas:(s,c)=>gl.render(s,c),stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
     gl.info.reset()
     if(!ready(a.stage)||vehicle!==settings.model){
       const work=prepare(a)
@@ -185,7 +194,7 @@ export function createView(canvas,settings){
     const onboard=mode===2||mode===3
     root.visible=!onboard
     driver=mode===3?a:null
-    let shake=a.hit*.042
+    const effects=effectsFor(settings),motion=effects.motion?1:0,shake=a.hit*.042*motion
     cam.clearViewOffset()
     if(menu){
       const ratio=cam.aspect,portrait=ratio<1.06
@@ -209,14 +218,14 @@ export function createView(canvas,settings){
       const ahead=at(a.m+a.stage.dir*(nose+10+speed*10))
       const lead=clamp(wrap(ahead.yaw-p.yaw),-.47,.47)*speed*.18
       const incline=mix(pitch,ahead.grade*t+ahead.bank*b,.32)
-      cam.rotation.set(incline-(driver?(fleet?.137:.096):.058)-clamp(a.ax*.001,-.012,.012),-a.yaw-lead,roll*.58-a.ay*.0016,'YXZ')
+      cam.rotation.set(incline-(driver?(fleet?.137:.096):.058)-motion*clamp(a.ax*.001,-.012,.012),-a.yaw-lead,roll*.58-motion*a.ay*.0016,'YXZ')
       dir=a.yaw;lean=0
     }else{
       const speed=clamp(a.speed/44,0,1)
       let desired=a.yaw+Math.atan2(a.v,Math.max(4,Math.abs(a.u)))*.5
       if(old!==a||a.cameraReset){dir=desired;lean=0;a.cameraReset=false}
       dir+=wrap(desired-dir)*(1-Math.exp(-dt*8.6))
-      lean=mix(lean,-a.ay*.0025,dt*5)
+      lean=motion?mix(lean,-a.ay*.0025,dt*5):0
       const close=mode===1,high=mode===4
       const tail=trailer?trailer.pin+trailer.tail:size[0]/2
       const dist=(fleet?tail+(close?7.46:9.32)+(trailer?1.78:0):(close?5.23:7.22)+(vehicle?.35:0))+speed*.69+(high?2:0)
@@ -247,7 +256,7 @@ export function createView(canvas,settings){
       cam.lookAt(a.x+x*aim,y+(fleet?1.25:.79)+pitch*aim,a.z-z*aim)
     }
     cam.updateProjectionMatrix()
-    fx(a,root,dt,!menu)
+    fx(a,root,dt,!menu,effects)
     drawWorld(a,cam,clock,settings.quality,gl)
     old=a
     // At this point the active lights, forest instances and guide are known.

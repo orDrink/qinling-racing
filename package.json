@@ -1,6 +1,6 @@
 {
   "name": "qinling-racing",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
@@ -12,6 +12,7 @@
     "test:clearance": "node tools/clearance.mjs",
     "test:weather": "node tools/conditions.mjs",
     "test:mobile": "node build.mjs --test && node tools/performance.mjs",
+    "test:graphics": "node tools/graphics.mjs",
     "test:browser": "node tools/play.mjs",
     "test:atlas": "node tools/atlas.mjs",
     "test:gates": "node tools/gates.mjs",

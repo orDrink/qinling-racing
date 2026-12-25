@@ -7,6 +7,8 @@ import {stages,peak,at,clamp,activate,wrap as yawDelta} from './track.js'
 import {steering,models,seasons} from './models.js'
 import {plan} from './guide.js'
 import {cameraNames} from './cockpit.js'
+import {graphicsOptions,profiles} from './graphics.js'
+import {graphicsPanel,graphicsLabel,frameMeter} from './graphicsPanel.js'
 import {createView} from './view.js'
 import {Car} from './physics.js'
 import {Sound} from './sound.js'
@@ -20,14 +22,17 @@ const storage={
   save(key,v){try{localStorage.setItem('qinling.v1.'+key,JSON.stringify(v))}catch{}}
 }
 const mobile=platform==='Android'||matchMedia('(pointer:coarse)').matches
-const grades=mobile?['流畅','高画质']:['流畅','高画质','精细','超清']
-const options={weather:0,hour:0,ghost:true,paints:{},quality:mobile?0:2,camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
-options.quality=Math.min(grades.length-1,options.quality)
+const options={weather:0,hour:0,ghost:true,paints:{},camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
+function setGraphics(config){
+  options.graphics=config
+  options.quality=profiles[config.preset].tier
+}
+setGraphics(graphicsOptions(options,mobile))
 options.byStage??={}
 const baseWeather=weatherOf(options)
 for(const {group} of stages)options.byStage[group]??={...baseWeather}
 let backToRoom=false
-let picker
+let picker,showGraphics,meter
 const audio=new Sound()
 let poster,rooms
 let showAngle=0,showTime=0,locationIndex=0
@@ -45,7 +50,7 @@ function preferences(){
   storage.save('options',options)
   $('#ghost b').textContent=options.ghost?'开启':'关闭'
   if(poster)poster.weather=conditions(options)
-  $('#quality b').textContent=grades[options.quality]
+  $('#quality b').textContent=graphicsLabel(options.graphics)
   $('#camera b').textContent=cameraNames[options.camera]+'  ›'
   $('#music b').textContent=['关闭','轻柔','标准'][options.music]+'  ›'
   $('#audio b').textContent=options.sound?'开启':'关闭'
@@ -89,6 +94,7 @@ function open(id=''){
   if(panel==='stagePanel'&&id!==panel){picker.end();dirty=true}
   panel=id;$('#backdrop').hidden=!id
   const dialog=$('#backdrop article')
+  dialog.classList.toggle('displaySettings',id==='graphics')
   dialog.classList.toggle('selecting',id==='stagePanel')
   dialog.scrollTop=0
   for(const p of document.querySelectorAll('article>div'))p.hidden=p.id!==id
@@ -102,7 +108,7 @@ function close(){
     if(backToRoom){open();$('#friends').click();return}
   }
   if(panel==='room'||panel==='results')home()
-  else if(panel==='update'&&mode==='pause')open('setup')
+  else if(panel==='graphics'||panel==='update'&&mode==='pause')open('setup')
   else if(panel==='paused')resume()
   else if(mode==='pause')open('paused')
   else open()
@@ -135,6 +141,7 @@ function setupRace(){
   $('#split').textContent=''
 }
 function countIn(){
+  meter(0)
   mode='count';open()
   $('#home').hidden=true;$('#hud').hidden=false
   countdown=rooms.active?Math.max(dt,-rooms.phase()):3
@@ -164,7 +171,7 @@ async function present(s,race=false,local=false){
     if(local||stage!==s||!poster)choose(s,local)
     else {poster.weather=conditions(options);best()}
     progress(9)
-    view??=createView($('#screen'),options)
+    view??=createView($('#screen'),options,mobile)
     if(race)setupRace()
     const menu=!race&&mode!=='pause'
     const a=menu?poster:car
@@ -218,7 +225,7 @@ function resume(){
   // Start the local clock on the first displayed frame after compositing
   // the paused panel. Room timing still comes from the host.
   prev=rooms.active?performance.now():null
-  view.pace(0)
+  meter(0);view.pace(0)
   if(rooms.active&&rooms.phase()>=0){mode='race';announce('')}
 }
 function announce(s,big=false){
@@ -342,8 +349,15 @@ const actions={again:start,resume,retry:start,quit:home,return:home,close,pause,
   ghost(){options.ghost=!options.ghost;preferences()},
   steering(){options.steering=(options.steering+1)%steering.length;preferences()},
   flag:showResult,music(){options.music=(options.music+1)%3;preferences()},
-  audio:toggleSound,camera,quality(){options.quality=(options.quality+1)%grades.length;preferences();view.resize()}}
+  audio:toggleSound,camera,quality(){open('graphics');showGraphics()}}
 function bind(){
+  meter=frameMeter($('#frameMeter'),$('#screen'))
+  showGraphics=graphicsPanel($,options,mobile,config=>view.size(config),config=>{
+    setGraphics(config)
+    preferences()
+    view.resize()
+    close()
+  },close)
   const showroom=$('#home')
   let drag
   showroom.onpointerdown=e=>{
@@ -435,6 +449,7 @@ function frame(now){
   const active=mode==='count'||mode==='race'
   if(active){
     if(mode==='race')view.pace(delta)
+    if(options.graphics.monitor)meter(now)
     acc+=delta
     while(acc>=dt){step();acc-=dt}
     if(!roll)audio.update(car,options.sound&&mode!=='results')

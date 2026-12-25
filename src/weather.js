@@ -102,7 +102,8 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
     {...at(lo),m:lo,dir:1},{...at(hi),m:hi,dir:-1}
   ])
   const stable=bores.length>0
-  return (a,t,quality)=>{
+  return (a,t,quality,effects)=>{
+    const enhanced=effects.lighting
     const {daylight:day,dusk,rain:r,snow:s}=a.weather||conditions(a.settings,t)
     const depth=tunnelDepth(bores,a.m),storm=r+s
     const inside=transition(depth,-12,8)
@@ -118,31 +119,31 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
     const power=Math.max(exterior,inside*.68)
     const c=Math.cos(a.yaw),v=Math.sin(a.yaw),y=a.road.y+a.offset*a.road.bank
     for(const head of lights){
-      const {light}=head,side=quality?head.side:0
-      light.visible=(stable||power>.02)&&(!!quality||head.side===1)
+      const {light}=head,side=enhanced?head.side:0
+      light.visible=(stable||power>.02)&&(enhanced||head.side===1)
       if(!light.visible)continue
-      light.angle=quality?.28:.34
-      light.intensity=power*(quality?585:1070)
+      light.angle=enhanced?.28:.34
+      light.intensity=power*(enhanced?585:1070)
       const reach=a.model.fleet?a.model.size[0]/2+.12:2.16,span=a.model.fleet?.94:.68
       light.position.set(a.x+v*reach+side*c*span,y+.76,a.z-c*reach+side*v*span)
       light.target.position.set(a.x+v*23+c*side*1.8,y+a.road.grade*a.stage.dir*23-.79,a.z-c*23+v*side*1.8)
     }
     lamp.visible=lamps.length>0&&(stable||exterior>.07);lamp.material.opacity=exterior
     for(let i=0;i<pools.length;i++){
-      if(!quality&&(i===0||i===3)){pools[i].visible=false;continue}
+      if(!enhanced&&(i===0||i===3)){pools[i].visible=false;continue}
       const m=32*(Math.round(a.m/32)+(i-1)*a.stage.dir)
       const o=pools[i],p=at(m),lampDepth=tunnelDepth(bores,m)
       const active=m>=0&&m<a.stage.course.length&&(ring?lampDepth<0:a.stage.course.key==='lake'&&m<960)
       o.visible=stable||power>.02&&active
       // Keep each pool attached to its fixture. Fade out before reusing
       // the light on the other side of the car, including in Smooth mode.
-      const reach=quality?64:32,dist=(m-a.m)*a.stage.dir
+      const reach=enhanced?64:32,dist=(m-a.m)*a.stage.dir
       const weight=stable?1-transition(Math.abs(dist-16),reach-11,reach):1
       o.intensity=(lampDepth>=0?36:active?exterior*135:0)*weight
       const u=lampDepth>=0?0:a.stage.dir*(widthAt(m)-1.1)
       o.position.set(p.x+p.c*u,p.y+(lampDepth>=0?5.23:6.9),p.z+p.s*u)
     }
-    rain.visible=r>.01&&depth<30;flakes.visible=s>.01&&depth<30
+    rain.visible=effects.weather&&r>.01&&depth<30;flakes.visible=effects.weather&&s>.01&&depth<30
     if(!rain.visible&&!flakes.visible)return
     const total=Math.floor(count*storm*(quality?1:.38))
     rain.material.opacity=.38*r;flakes.material.opacity=.88*s

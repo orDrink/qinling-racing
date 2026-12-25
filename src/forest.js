@@ -56,11 +56,10 @@ function stream(scene,geo,material,shadow){
   }
 }
 
-export function visibleForest(scene,sections,size,near,far,material,lite,level=1){
+export function visibleForest(scene,sections,size,near,far,material,lite,{detail,radius}){
   for(const cell of sections.values()){
     cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i):null)
   }
-  const detail=[62,133,151,173][level],radius=[475,862,980,1120][level]
   // Leave only the maximum camera travel between culling updates outside
   // each fade. Fully invisible instances still cost vertex processing.
   const pad=lite?5:6

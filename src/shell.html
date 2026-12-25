@@ -45,7 +45,7 @@
 </div>
 <section id="hud" hidden>
   <div id="order" hidden></div>
-  <div id="timer"><label><i data-i="timer"></i>赛段用时</label><div id="elapsed">00:00.000</div><div class="pb">个人最佳 <b class="best"></b></div><div id="delta" hidden></div></div>
+  <div id="timer"><label><i data-i="timer"></i><span>赛段用时</span><b id="frameMeter"></b></label><div id="elapsed">00:00.000</div><div class="pb">个人最佳 <b class="best"></b></div><div id="delta" hidden></div></div>
   <div id="progress"><span><b id="routename"></b></span><span id="distance"></span><div><i></i></div><small id="sector"></small></div>
   <nav><button id="switchView" aria-label="切换视角" data-i="view"></button><button class="sound" aria-label="声音"></button><button id="pause" title="暂停 (Esc)" aria-label="暂停" data-i="pause"></button></nav>
   <div id="cue"><b id="arrow"></b><span id="turn"></span></div>
@@ -169,11 +169,41 @@
         <div class="stepFoot"><div id="recap"><strong></strong><small></small></div><button id="saveStage">好友房间</button><button id="start" class="primary">开始比赛 <span data-i="go"></span></button></div>
       </section>
     </div>
+    <div id="graphics" hidden>
+      <div class="graphicsTitle">
+        <h2>画质与特效</h2>
+        <div aria-live="polite"><span id="pixelMode"></span><b id="pixelSize"></b></div>
+      </div>
+      <div id="graphicsBody">
+        <div>
+          <h3>画质预设</h3>
+          <div id="presets" role="group" aria-label="画质预设"></div>
+          <p>切换预设会重置特效，保留分辨率选择。</p>
+          <div class="resolutionRow">
+            <label for="resolution">渲染分辨率</label>
+            <select id="resolution"></select>
+          </div>
+          <button id="dynamic">动态分辨率</button>
+          <p id="resolutionHint"></p>
+        </div>
+        <div>
+          <h3>画面特效<span id="presetState"></span></h3>
+          <div id="effects"></div>
+          <p>关闭增强灯光仍有基础照明。雨雪粒子不影响抓地力。</p>
+          <button id="monitor">比赛中显示帧率与分辨率</button>
+        </div>
+      </div>
+      <div class="graphicsButtons">
+        <button id="recommend">恢复推荐</button>
+        <button id="cancelGraphics">取消</button>
+        <button id="applyGraphics" class="primary">应用设置</button>
+      </div>
+    </div>
     <div id="setup" hidden><h2>游戏设置</h2>
       <button id="steering"><span>转向响应</span><b></b></button>
       <button id="line"><span>建议走线与速度提示　L</span><b></b></button>
       <button id="ghost"><span>个人最佳幽灵车</span><b></b></button>
-      <button id="quality"><span>画面质量</span><b></b></button>
+      <button id="quality"><span>画质与特效</span><b></b></button>
       <button id="camera"><span>驾驶视角　C</span><b></b></button>
       <button id="audio"><span>游戏总声音　M</span><b></b></button>
       <button id="music"><span>驾驶音乐</span><b></b></button>

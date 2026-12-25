@@ -4,6 +4,16 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
+## v1.4.1 · Graphics on phones and desktops
+
+Open **游戏设置 → 画质与特效** from the main menu or during a pause. Power saver, Smooth, Balanced, High, Fine and Ultra change the drawing distance, vegetation detail, shadow resolution and automatic render budget. Selecting a preset resets all eight effects while keeping your resolution choice.
+
+- Choose automatic sizing, 50%, 75%, 100% or 125% of native resolution, or a short edge of 540, 720, 900, 1080 or 1440 pixels. Desktop also offers 2160p. The preview shows the effective size after hardware and pixel limits. Menus, instruments and touch targets keep their size.
+- Choosing a manual size turns dynamic resolution off. Enable it again to allow the 3D view to scale down to 80% per axis under sustained load. Enable the race monitor to see FPS and current pixel dimensions.
+- Toggle shadows, water reflections, enhanced lights, precipitation, tyre smoke, wheel spray, skid marks and camera movement independently. Weather still affects grip. Tap **应用设置** to save or **恢复推荐** to load the device defaults.
+
+[Mobile preview](screenshots/graphics-mobile-141.jpg) · [Desktop preview](screenshots/graphics-141.jpg)
+
 ## v1.4.0 · Choose a road, set up the race, then pick a car
 
 | 01 · Shangluo route atlas | 02 · Conditions and direction |
@@ -54,7 +64,7 @@ The Mangling path now follows the banks with clearance checks across the full de
 
 **Drive four new vehicles.** Try the SF Express box truck, articulated semi, city bus and long-distance coach. The live trailer uses a fifth-wheel steering model. Replays and multiplayer opponents approximate its angle from the road ahead of the trailer axle. Vehicle tuning, liveries and service displays are stylized.
 
-**Desktop graphics.** Fine and Ultra add higher resolution shadows, longer draw distances, denser trees, wheel spray in rain and sharper reflections. Mobile retains its two presets. Shadow movement, coplanar road markings and distant terrain edges have been adjusted to reduce shimmer.
+**Desktop graphics.** Fine and Ultra add higher resolution shadows, longer draw distances, denser trees, wheel spray in rain and sharper reflections. Shadow movement, coplanar road markings and distant terrain edges have been adjusted to reduce shimmer.
 
 ## v1.2.1 · Smoother mountain bends
 
@@ -190,7 +200,7 @@ The game interface is in Simplified Chinese. Both native versions support offlin
 
 Drive with the arrow keys or WASD. Tap **Space** while turning to start a handbrake drift, then countersteer. Press **R** to recover with a three-second penalty, **C** to switch between the five camera views, **L** to toggle the racing line and **Esc** to pause. Blue suggests accelerating, green means hold your speed and red warns you to brake.
 
-Choose one of ten vehicles and three steering presets. Each car has its own personal best for each direction of a stage. Season controls the scenery. Set the weather and time of day separately. Android starts in **流畅** (Smooth) mode with simpler trees, fewer lights and a lower rendering budget. Choose **高画质** (High) for real-time shadows and reservoir reflections.
+Choose one of ten vehicles and three steering presets. Each car has its own personal best for each direction of a stage. Season controls the scenery. Set the weather and time of day separately. Android starts in **流畅** (Smooth) mode with simpler trees, fewer lights and a lower rendering budget. Enable shadows and water reflections individually or choose **高画质** (High) for both.
 
 Drag horizontally on the car in the main menu to turn it around. Double-click the background to reset the view. Each model has a distinct roofline, wheel design, lighting and bodywork. The SU7's rear spoiler rises at speed and tilts under braking. These are stylized models with game-specific handling.
 
