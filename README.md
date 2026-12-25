@@ -4,6 +4,22 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
+## v1.4.0 · Choose a road, set up the race, then pick a car
+
+| 01 · Shangluo route atlas | 02 · Conditions and direction |
+| --- | --- |
+| ![Shangluo terrain and routes](screenshots/atlas-140.jpg) | ![Setting a stage on the Huiyu River](screenshots/setup-140.jpg) |
+| **03 · Garage and paint preview** | **On the road · bus cockpit** |
+| ![Rotate the selected vehicle](screenshots/garage-140.jpg) | ![Driver's seat in a city bus](screenshots/cockpit-140.jpg) |
+
+Open **选择赛道**. Tap a road or landmark, or browse the 21 routes in **赛道目录**. Zoom in to separate the routes around Shangzhou. The atlas uses a finer elevation grid and hillside road ribbons. Landmark models are stylized, including the Huiyu suspension bridge, forest, gorge, mountain pass and reservoirs.
+
+Set weather, time of day, season, section and direction. Choose a vehicle, drag to rotate it, adjust its paint and start. Use the back buttons to revise your choices before committing. The last step also lets you open a private room.
+
+Press **C** or tap the camera button for standard chase, close chase, front bumper, driver's seat and high chase. The simplified cockpit uses a moving steering wheel and live instruments. Taller vehicles have raised chase positions that lower at tunnel entrances. The mobile speed, gear and unit labels scale together.
+
+**Updating from v1.3.1** on Windows or Android? Select **增量更新** for the signed download of about 3.2 MB. Older native clients and standalone HTML players use the full package.
+
 ## v1.3.1 · Pull into a bus bay
 
 | Huangsha Bridge North · city bus | Mangling · Huiyu River trail |
@@ -124,11 +140,11 @@ Both short tunnels by Nanqin Lake and the twin bore on the North Ring Road now m
 
 ## 55 courses and sections
 
-Pick your car on the home screen, then open **选择地图**. Browse all 21 routes or filter by difficulty. Thirteen longer routes include 34 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 110 timed choices.
+Open **选择赛道** from the home screen. Browse all 21 routes or filter by difficulty. Thirteen longer routes include 34 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 110 timed choices.
 
 ![Choosing a section of the Nanqin Lake road](screenshots/highlands.jpg)
 
-Choose the distance, direction, season, time and weather, then select **开始比赛** to start. Use **仅保存** to set up a private race or **快速发车** to repeat the last run. Day and night now cycle over 12 minutes. The home camera changes location on the selected road while idle.
+Choose weather, time, season, section and direction. Select **选择车辆**, pick your car and use **开始比赛** or **好友房间**. Day and night now cycle over 12 minutes. The home camera changes location on the selected road while idle.
 
 **Huajin Road** follows the Luofu River into Dafu Gorge. The road now climbs steadily past gravel banks and exposed rock. Both stages share one continuous riverbed and meet at the same elevation. The river runs under the bridge about 8.16 km into the Wengongling stage.
 
@@ -172,7 +188,7 @@ The game interface is in Simplified Chinese. Both native versions support offlin
 - **Android 10 or later** — Install the APK and play in landscape with touch controls.
 - **macOS and browsers** — Extract `Qinling-HTML.zip` and open `index.html` locally in a current version of Chrome, Safari or Edge with WebGL 2 enabled. All assets are embedded. This edition supports solo play and links to new releases. Private rooms and in-app installation require a native build.
 
-Drive with the arrow keys or WASD. Tap **Space** while turning to start a handbrake drift, then countersteer. Press **R** to recover with a three-second penalty, **C** to change the chase camera, **L** to toggle the racing line and **Esc** to pause. Blue suggests accelerating, green means hold your speed and red warns you to brake.
+Drive with the arrow keys or WASD. Tap **Space** while turning to start a handbrake drift, then countersteer. Press **R** to recover with a three-second penalty, **C** to switch between the five camera views, **L** to toggle the racing line and **Esc** to pause. Blue suggests accelerating, green means hold your speed and red warns you to brake.
 
 Choose one of ten vehicles and three steering presets. Each car has its own personal best for each direction of a stage. Season controls the scenery. Set the weather and time of day separately. Android starts in **流畅** (Smooth) mode with simpler trees, fewer lights and a lower rendering budget. Choose **高画质** (High) for real-time shadows and reservoir reflections.
 

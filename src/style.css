@@ -109,11 +109,10 @@ kbd:last-of-type{margin-right:.21rem}
 #rev,#revBack{stroke-width:5;fill:none;stroke:#ffcc31}
 #revBack{stroke:#ffffff4a}
 #ticks text{fill:#fff;text-anchor:middle;font:14px Cond}
-#gear,#speed,#unit,#drift{position:absolute;left:50%;transform:translateX(-50%);line-height:1}
-#gear{top:25%;color:var(--gold);font:2rem Speed}
-#speed{top:39%;font:4.63rem/1 Speed}
-#unit{top:73%;font:1.14rem Cond;letter-spacing:.12em}
-#drift{bottom:0;font-weight:700;color:var(--gold)}
+#gear{fill:var(--gold);font:26px Speed}
+#speed{font:57px Speed}
+#unit{font:17px Cond;letter-spacing:2px}
+#drift{font-size:15px;font-weight:700;fill:var(--gold)}
 #mobile{display:none}
 #backdrop:has(#paused:not([hidden])){backdrop-filter:none;background:#050c15ba}
 #backdrop{background:#03090f99;backdrop-filter:blur(10px);display:grid;place-items:center;padding:1rem}
@@ -159,20 +158,10 @@ a{color:var(--gold)}
   .stats{margin:1.3rem 0}.keys{gap:1rem}
   #cue{top:16%}#gauge,#radar{width:10rem}
 }
-#garage span{font-size:.95rem;white-space:nowrap}
-#quick{display:flex;align-items:center;gap:.52rem;margin:1.1rem 0 0 -.18rem}
-#quick button{background:#101b26a1;border:1px solid #ffffff54;border-radius:.4rem;padding:.64rem .86rem;gap:.48rem;font-size:.94rem;font-weight:600;backdrop-filter:blur(8px)}
-#quick button:after{content:'›';color:#ffffffae;font:1rem Cond}
-#quick i{color:var(--gold)}
-#quick button:hover{border-color:var(--gold);color:var(--gold)}
-#seasons button,#models button{text-align:left;justify-content:flex-start;gap:1rem;padding:.63rem 1rem;height:4.66rem}
+#models button{text-align:left;justify-content:flex-start;gap:1rem;padding:.63rem 1rem;height:4.66rem}
 #models i{font-size:1.9rem}
 #models b{font:1.12rem Cond;margin-left:auto;color:#cad3df}
-#models small,#seasons small{display:block;font-weight:400;color:#c4ced7;margin-top:.21rem}
-#seasons i{width:2.8rem;height:2.8rem;clip-path:polygon(0 90%,25% 37%,35% 51%,60% 9%,100% 90%);background:linear-gradient(115deg,#94c866 48%,#ffd1ca 49%)}
-#seasons button:nth-child(2) i{background:linear-gradient(115deg,#3b8752 48%,#a1c544 49%)}
-#seasons button:nth-child(3) i{background:linear-gradient(115deg,#d84321 48%,#ffb621 49%)}
-#seasons button:nth-child(4) i{background:linear-gradient(115deg,#7e9ba9 48%,#f4faff 49%)}
+#models small{display:block;font-weight:400;color:#c4ced7;margin-top:.21rem}
 .blue{color:#55baff}.green{color:#55ebaf}.red{color:#ff644d}
 #advice{position:absolute;bottom:4%;left:50%;transform:translateX(-50%) skew(-7deg);background:#09131ecf;border-bottom:.2rem solid currentColor;border-radius:.3rem;font:1rem Cond;padding:.4rem 1.3rem;display:flex;align-items:baseline;gap:.38em;box-shadow:0 .2rem .7rem #0002}
 #advice span{font:700 1.04rem 'Microsoft YaHei',sans-serif;margin-right:.36em;letter-spacing:.08em}
@@ -180,7 +169,6 @@ a{color:var(--gold)}
 main{top:47.3%}
 .stats{margin:2rem 0}
 @media(max-aspect-ratio:106/100){
-  #quick button{padding:.6rem .8rem}
   main{top:13%;left:7%}
   .stats{margin:1.45rem 0}
   #advice{bottom:12.4%}
@@ -188,8 +176,6 @@ main{top:47.3%}
 @media(max-height:530px) and (min-aspect-ratio:106/100){
   main{top:50%}
   .stats{margin:1rem 0}
-  #quick{margin-top:.72rem}
-  #quick button{font-size:1.04rem;padding:.52rem .64rem}
   #advice{bottom:3%}
 }
 @media(max-height:400px) and (min-aspect-ratio:106/100){
@@ -226,13 +212,7 @@ main{top:47.3%}
 
 article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
 #stagePanel button{margin:0}
-.stageTop,.stageDirection,.stageChoices,.stageMaps,#routes{display:flex;align-items:center;gap:.55rem}
-.stageTop{margin:0 3.55rem 1.2rem 0}
-.stageTop h2{margin:0 1.35rem 0 0}
-.stageTop button{width:auto;padding:0 1.05rem;font-size:.93rem}
-.stageTop button,.stageDirection button{height:2.45rem;color:#ced8de}
 #stagePanel button.selected{color:var(--gold);border-color:#ffcb287d;background-color:#ffcb2812}
-#stageIndex{margin-left:auto;font:1.28rem Cond;letter-spacing:.08em;color:#bac8cf}
 .stageLayout{display:grid;grid-template-columns:1.45fr 1fr;gap:1.45rem}
 .stagePhoto{overflow:hidden;position:relative;isolation:isolate;border-radius:.58rem;touch-action:pan-y;min-height:22rem}
 #cover,.stagePhoto:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
@@ -242,9 +222,6 @@ article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
 .stageLabel b{display:inline-block;background:var(--gold);color:#111b23;text-shadow:none;padding:.21rem .6rem;border-radius:.18rem;margin-right:.65rem;font-size:.91rem}
 .stageCaption{bottom:1.45rem;color:#e4edf0}
 .stageCaption h3{margin:0 0 .48rem;color:white;font-size:2rem;letter-spacing:.02em;font-style:italic;font-weight:900}
-#stagePrev,#stageNext{position:fixed;z-index:4;top:50%;transform:translateY(-50%);width:clamp(34px,4.5vw,72px);height:clamp(64px,12vh,115px);font:3rem/1 Arial;background:#0a1424dc;padding-bottom:.4rem;border:1px solid #ffffff52;border-radius:.65rem}
-#stagePrev{left:max(5px,env(safe-area-inset-left))}#stageNext{right:max(5px,env(safe-area-inset-right))}
-#stagePrev:hover,#stageNext:hover{border-color:var(--gold);color:var(--gold)}
 #stagePanel select{background:#22323f;color:white;border:1px solid #ffffff30;border-radius:.36rem;font-weight:600;cursor:pointer;padding:0 .45rem}
 #leg,#difficulty{height:2.45rem;min-width:0;font-family:inherit;font-weight:600;font-size:.96rem}
 #leg{flex:1.8}
@@ -252,50 +229,32 @@ article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
 #difficulty{width:7.4rem}
 #gradeLabel{color:var(--gold);font-size:.92rem}
 .stageDirection button{flex:1}
-.launch #saveStage{height:3.08rem}
-.launch #confirmStage{flex:2.1;color:#111c29}
 #updateMeter{margin-top:1rem;font-size:.93rem;color:#c2d7df}
 #updateMeter progress{display:block;width:100%;height:.72rem;margin-top:.48rem;accent-color:var(--gold)}
-#routes{overscroll-behavior-x:contain}
 @media(min-width:620px){#backdrop article.selecting{max-width:87vw}}
-@media(max-width:619px){#stagePrev,#stageNext{top:calc(50% - min(22vh,16rem));height:55px}#gradeLabel{display:none}}
 .stageDetails{display:flex;flex-direction:column;justify-content:space-between;gap:.82rem}
 .stageMaps{justify-content:space-between;gap:.5rem;background:#030c1566;border-radius:.45rem;padding:.5rem .8rem .5rem .44rem;color:#c4d0d8;font-size:.9rem}
-#locator{width:37%}#trace{width:26%;border-left:1px solid #ffffff1c;padding-left:.42rem}
 .stageMaps div{text-align:right;white-space:nowrap}
 #stageKm{font:italic 2.05rem Speed;color:var(--gold)}
 #description{font-size:.95rem;line-height:1.65;color:#dbe5eb;min-height:4.95em}
-.stageChoices label{display:block;margin:0;flex:1;min-width:0;color:#b3c4ce;font-size:.82rem}
-.stageChoices select{display:block;margin-top:.32rem;width:100%;height:2.44rem;border:1px solid #ffffff29;border-radius:.32rem;background:#22323f;color:#fff;font-weight:600;font-family:inherit;font-size:.95rem;padding:0 .36rem;cursor:pointer}
 #confirmStage{height:3.08rem;width:100%;font-size:1.06rem}
-#routes{position:relative;overflow-x:auto;scrollbar-width:none;margin-top:1.16rem;gap:.56rem}
-#routes button{position:relative;flex:1 0 5.7rem;height:4.4rem;border:2px solid #ffffff15;background-size:cover;background-position:center;align-items:flex-end;padding:0 0 .42rem;font-size:.86rem;text-shadow:0 1px 5px #000;filter:saturate(.65);color:#e3ecf1}
-#routes button:hover,#stagePanel #routes button.selected{border-color:var(--gold);filter:none;color:white}
 @media(min-width:620px) and (max-height:510px){
  article.selecting{padding:1rem 1.2rem;width:min(70rem,96vw)}
  article.selecting #close{top:.8rem;right:1rem}
- .stageTop{margin-bottom:.65rem}
  .stageDetails{gap:.54rem}.stagePhoto{min-height:18rem}
  .stageMaps{padding:0 .75rem}#locator{height:5rem;width:7.3rem}#trace{height:4rem;width:6.4rem}
  #description{min-height:3.96em;line-height:1.38}
- #routes{margin-top:.7rem}#routes button{height:3.38rem}
- .stageChoices label{font-size:.9rem}.stageChoices select{margin-top:.1rem}
 }
 @media(max-width:619px){
  article.selecting{padding:1.2rem;width:94vw}
  .stageLayout{grid-template-columns:1fr;gap:.9rem}
  .stagePhoto{min-height:0;aspect-ratio:1.78}
  article.selecting #close{top:1.2rem;right:1.2rem}
- .stageTop{margin-right:3.2rem}.stageTop button{padding:0 .55rem}
- .stageTop h2{font-size:1.5rem;margin-right:.3rem}
  .stageCaption h3{font-size:1.73rem}
  .stageMaps{padding:.18rem .8rem}
- #locator{width:8.3rem}#trace{width:7rem}
  #description{min-height:auto;font-size:1.07rem}
  .stageDetails{gap:.78rem}
- .stageChoices select,.stageDirection button{height:3.1rem;font-size:1.08rem}
  #confirmStage{height:3.65rem}
- #routes button{flex-basis:6.6rem}
 }
 
 /* Route card and directional elevation profile */
@@ -308,12 +267,8 @@ article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
 .profileHead{display:flex;align-items:center;justify-content:space-between;margin:.95rem 0 .25rem;font-size:.83rem;color:#d9e5ee}
 .profileHead b{color:#ffda6e;font-weight:600}
 #relief{width:100%;display:block}
-#stagePanel .launch #confirmStage{font-weight:800}
-#stagePanel .launch #saveStage{color:#ecf4ff}
 #stagePanel .stageDirection .selected{color:#121c23;background:var(--gold)}
-#routes button{transition:filter .17s,border-color .17s}
-#routes button:focus-visible{outline-offset:-4px}
-#home .actions button:hover,#quick button:hover{box-shadow:0 .22rem 1.2rem #08111957}
+#home .actions button:hover{box-shadow:0 .22rem 1.2rem #08111957}
 #home .stats .best{font-variant-numeric:tabular-nums}
 
 /* Sector gates stay aligned to the same quarter-distance marks in the timing logic. */
@@ -354,15 +309,11 @@ article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
   .profileHead{margin-top:.55rem;font-size:.95rem}
   #relief{height:3.5rem}
   #home .place{font-size:.98rem}
-  #quick button{padding:.56rem .65rem}
 }
 @media(max-aspect-ratio:106/100){
   #progress{top:16%;width:79%}
   #cue{top:23%}#split{top:30%}
   #home main{left:5%;max-width:91vw}
-  #quick{gap:.4rem}
-  #quick button{font-size:.94rem;gap:.3rem;padding:.7rem .53rem}
-  #quick button:after{display:none}
   .place{font-size:.95rem;gap:.51rem}
   .stats{gap:1rem}.stats>div+div{padding-left:1rem}
   .profileHead{margin-top:.55rem;font-size:.87rem}
@@ -372,8 +323,6 @@ article.selecting{width:min(68rem,96vw);padding:1.5rem;overflow-x:hidden}
 }
 @media(max-width:360px){
   #region,.place .rule{display:none}
-  #quick button{padding:.68rem .4rem}
-  #quick i{display:none}
   .profileHead{font-size:.79rem}
   #sectors b{font-size:1rem}
 }

@@ -13,25 +13,26 @@ try{
  await p.goto(pathToFileURL('index.html').href)
  const tap=id=>p.locator(id).tap({timeout:20000})
  const shot=id=>p.screenshot({path:'.build/fold-'+id+'.jpg',quality:89})
- await tap('#garage')
- await tap('#models button:nth-child(6)')
  await tap('#route')
  for(let i=18;i<=21;i++){
    if(i>18)await tap('#backMap')
-   await tap('#mapPins button[data-course="'+(i-1)+'"]')
+   await tap('#directory')
+   await tap('#courseList button:nth-child('+i+')')
    await p.waitForFunction(()=>document.querySelector('.stagePhoto img')?.naturalWidth>0)
    console.log(i,await p.textContent('#stageTitle'))
  }
- await tap('#routes button:nth-child(20)')
+ await tap('#backMap')
+ await tap('#directory')
+ await tap('#courseList button:nth-child(20)')
  await shot('select')
- await tap('#saveStage')
- await p.waitForSelector('#load',{state:'hidden'})
+ await tap('#confirmStage')
+ await tap('#models button:nth-child(6)')
  for(const [width,height] of sizes){
    await p.setViewportSize({width,height})
    await p.waitForTimeout(120)
-   if(width>=720&&width<844)await shot('home-'+width)
+   if(width>=720&&width<844)await shot('cars-'+width)
    const box=await p.locator('#start').boundingBox()
-   assert.ok(box.y+box.height<=height&&box.x>=0,'quick start outside display at '+width)
+   assert.ok(box.y+box.height<=height&&box.x>=0,'start outside display at '+width)
  }
  await tap('#start')
  await p.waitForSelector('#hud')
@@ -54,6 +55,14 @@ try{
      const box=await p.locator(id).boundingBox()
      assert.ok(box.y+box.height<pad[0].top)
    }
+   const gauge=await p.locator('#gear,#speed,#unit,#drift').evaluateAll(nodes=>{
+     const speed=nodes[1],text=speed.textContent
+     speed.textContent='188'
+     const rects=nodes.slice(0,3).map(n=>n.getBoundingClientRect().toJSON())
+     speed.textContent=text
+     return rects
+   })
+   assert(gauge[0].bottom<gauge[1].top&&gauge[1].bottom<gauge[2].top,'overlapping gauge at '+width+' '+JSON.stringify(gauge))
    await shot('race-'+width)
  }
  await tap('#pause')

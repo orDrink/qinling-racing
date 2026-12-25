@@ -1,3 +1,4 @@
+import {cabin,driverEye} from './cockpit.js'
 import {bayWidth} from './bus.js'
 import {trailerPose} from './trailer.js'
 import {tunnels,tunnelDepth,transition} from './tunnels.js'
@@ -114,6 +115,7 @@ export function createView(canvas,settings){
       vehicle=settings.model;car=makeCar(vehicle,settings.season);scene.add(car.root)
     }
   }
+  let drawCabin,driver
   let dir=0,old=null,clock=0,lean=0
   let scale=1,seconds=0,samples=0,late=0,smooth=0
   function buffer(){
@@ -179,6 +181,10 @@ export function createView(canvas,settings){
       finish=raceGates(scene,a.stage)
     }
     finish?.show(a.m,menu)
+    const mode=menu||a.coast?0:settings.camera||0
+    const onboard=mode===2||mode===3
+    root.visible=!onboard
+    driver=mode===3?a:null
     let shake=a.hit*.042
     cam.clearViewOffset()
     if(menu){
@@ -195,16 +201,26 @@ export function createView(canvas,settings){
         cam.lookAt(a.x+centre.x,y+centre.y+1.53,a.z+centre.z)
       }else cam.lookAt(a.x,y+(fleet?size[2]*.41:.63),a.z)
       cam.setViewOffset(innerWidth,innerHeight,-innerWidth*(portrait?.005:.127),-innerHeight*(portrait?.189:.103),innerWidth,innerHeight)
+    }else if(onboard){
+      const speed=clamp(a.speed/44,0,1),x=Math.sin(a.yaw),z=Math.cos(a.yaw)
+      const [nose,side,eye]=driver?driverEye(a.model):[size[0]*.5+.09,0,fleet?1.63:.92]
+      cam.position.set(a.x+nose*x+side*z,y+eye+pitch*nose+roll*side+shake*.34,a.z-nose*z+side*x)
+      cam.fov=(driver?65:62)+speed*5+clamp(1.38-cam.aspect,0,.9)*27
+      const ahead=at(a.m+a.stage.dir*(nose+10+speed*10))
+      const lead=clamp(wrap(ahead.yaw-p.yaw),-.47,.47)*speed*.18
+      const incline=mix(pitch,ahead.grade*t+ahead.bank*b,.32)
+      cam.rotation.set(incline-(driver?(fleet?.137:.096):.058)-clamp(a.ax*.001,-.012,.012),-a.yaw-lead,roll*.58-a.ay*.0016,'YXZ')
+      dir=a.yaw;lean=0
     }else{
       const speed=clamp(a.speed/44,0,1)
       let desired=a.yaw+Math.atan2(a.v,Math.max(4,Math.abs(a.u)))*.5
       if(old!==a||a.cameraReset){dir=desired;lean=0;a.cameraReset=false}
       dir+=wrap(desired-dir)*(1-Math.exp(-dt*8.6))
       lean=mix(lean,-a.ay*.0025,dt*5)
-      const close=settings.camera===1
+      const close=mode===1,high=mode===4
       const tail=trailer?trailer.pin+trailer.tail:size[0]/2
-      const dist=(fleet?tail+(close?7.46:9.32)+(trailer?1.78:0):(close?5.23:7.22)+(vehicle?.35:0))+speed*.69
-      const height=fleet?size[2]+(close?1.44:2.75)+(trailer?.96:0):close?1.91:2.78
+      const dist=(fleet?tail+(close?7.46:9.32)+(trailer?1.78:0):(close?5.23:7.22)+(vehicle?.35:0))+speed*.69+(high?2:0)
+      const height=(fleet?size[2]+(close?2.64:4.46)+(trailer?1.14:0):close?1.91:2.78)+(high?(fleet?3.3:2.94):0)
       const z=Math.cos(dir),x=Math.sin(dir)
       cam.fov=(close?58:53)+speed*9+(cam.aspect<1.2?10:0)
       cam.position.set(a.x-dist*x+shake*(rnd()-.5),y+height-pitch*dist+shake*rnd(),a.z+z*dist)
@@ -212,7 +228,7 @@ export function createView(canvas,settings){
       // clear of the retaining wall, even during a sideways slide.
       const behind=locate(cam.position.x,cam.position.z,a.m-dist*t)
       // Tall chase rigs pass under portal lintels and ceiling luminaires.
-      const bore=fleet?transition(tunnelDepth(tunnels(a.stage.course),behind.m),-25,-3):0
+      const bore=fleet||high?transition(tunnelDepth(tunnels(a.stage.course),behind.m),-25,-3):0
       const limit=widthAt(behind.m)+bayWidth(behind.m,Math.sign(behind.offset),a.stage.course.key)-.18-bore*.91
       const push=clamp(behind.offset,-limit,limit)-behind.offset
       cam.position.x+=behind.c*push;cam.position.z+=behind.s*push
@@ -221,7 +237,7 @@ export function createView(canvas,settings){
       const forward=a.stage.dir
       const ahead=at(a.m+forward*(9+speed*13))
       const turn=clamp(wrap(ahead.yaw-p.yaw),-.65,.65)*clamp(a.u/16,0,1)*clamp(forward*t,0,1)
-      cam.lookAt(a.x+8*x+1.55*z*turn,y+(fleet?1.25+bore*1.96:.79)+pitch*8,a.z-8*z+1.55*x*turn);cam.rotateZ(lean)
+      cam.lookAt(a.x+8*x+1.55*z*turn,y+(fleet?2.42+bore*1.07:high?1.02:.79)+pitch*8,a.z-8*z+1.55*x*turn);cam.rotateZ(lean)
     }
     if(a.coast){
       const f=a.coast,x=Math.sin(a.yaw),z=Math.cos(a.yaw)
@@ -246,6 +262,7 @@ export function createView(canvas,settings){
   }}
   function render(){
     gl.render(scene,cam)
+    if(driver){drawCabin??=cabin();drawCabin(gl,driver,cam.aspect)}
     cold=false
     if(retired.size){
       for(const material of retired)material.dispose()

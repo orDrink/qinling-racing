@@ -97,8 +97,8 @@ body:has(article.selecting) #home{visibility:hidden}
 }
 #atlas #featuredRoute{display:none}
 @media(max-aspect-ratio:2/3) and (min-height:630px){
- #atlas #featuredRoute{display:flex;position:absolute;bottom:15%;left:5%;width:90%;border:1px solid #76c4bc59;height:9.4%;min-height:55px;text-align:left;padding:.45em .94em .45em .45em;gap:1em;justify-content:start}
- #featuredRoute img{height:100%;width:27%;border-radius:.26em;object-fit:cover}
+ #atlas #featuredRoute{display:flex;position:absolute;bottom:15%;left:5%;width:90%;border:1px solid #76c4bc59;height:13.8%;min-height:55px;text-align:left;padding:.45em .94em .45em .45em;gap:1em;justify-content:start}
+ #featuredRoute img{height:100%;width:32%;border-radius:.26em;object-fit:cover}
  #featuredRoute strong{font-size:1.1em}
  #featuredRoute small{display:block;margin-top:.41em;color:#a7c2c5}
  #featuredRoute b{margin-left:auto;color:var(--gold)}

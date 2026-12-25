@@ -205,7 +205,7 @@ export function hud(a,time){
   label('#distance',(progress*a.stage.len/1000).toFixed(2)+' / '+km(a.stage)+' KM')
   label('#speed',Math.round(3.6*a.speed))
   label('#gear',a.gear<0?'R':a.model.ev?'D':a.gear)
-  $('#drift').hidden=a.slide<.42
+  $('#drift').toggleAttribute('hidden',a.slide<.42)
   $('#rev').style.strokeDasharray=(a.rpm/80)+' 100'
   $('#rev').style.stroke=a.rpm>6600?'#ff5532':'#ffcb28'
   label('#height',Math.round(800+a.road.y))

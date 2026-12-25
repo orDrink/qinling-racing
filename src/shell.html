@@ -36,12 +36,8 @@
       <div><label><i data-i="peak"></i>最高海拔</label><b id="elevation"></b> <small>M</small></div>
       <div><label><i data-i="timer"></i>个人最佳</label><b class="best"></b></div>
     </div>
-    <div class="actions"><button id="garage" title="选择车型" class="secondary"><i data-i="car"></i><span></span></button><button id="route" class="primary"><span data-i="route"></span>选择地图<i></i></button></div>
-    <div id="quick">
-      <button id="start"><i data-i="go"></i>快速发车</button>
-      <button id="season" title="选择季节"><i data-i="leaf"></i><span></span></button>
-      <button id="reverse" title="调转起终点"><i data-i="swap"></i><span></span></button>
-    </div>
+    <div class="actions"><button id="route" class="primary"><span data-i="route"></span>选择赛道 <span data-i="go"></span><i></i></button></div>
+    <div id="lastRace"><i data-i="car"></i><span></span></div>
   </main>
   <footer><div class="keys">
     <span><kbd>↑</kbd>加速</span><span><kbd>↓</kbd>刹车 / 倒车</span><span><kbd>←</kbd><kbd>→</kbd>转向</span><span><kbd>Space</kbd>手刹漂移</span><span><kbd>R</kbd>复位</span><span><kbd>C</kbd>视角</span>
@@ -53,12 +49,16 @@
   <div id="progress"><span><b id="routename"></b></span><span id="distance"></span><div><i></i></div><small id="sector"></small></div>
   <nav><button id="switchView" aria-label="切换视角" data-i="view"></button><button class="sound" aria-label="声音"></button><button id="pause" title="暂停 (Esc)" aria-label="暂停" data-i="pause"></button></nav>
   <div id="cue"><b id="arrow"></b><span id="turn"></span></div>
-  <div id="message"></div><div id="split"></div>
+  <div id="viewName" role="status"></div><div id="message"></div><div id="split"></div>
   <div id="advice"><span></span><b></b> KM/H</div>
   <div id="radar"><canvas id="map" width="490" height="440"></canvas><div><i data-i="peak"></i> <b id="height"></b> M <span id="grade"></span></div></div>
   <div id="gauge">
-    <svg viewBox="0 0 230 214"><g id="ticks"></g><path id="revBack" pathLength="100"/><path id="rev" pathLength="100"/></svg>
-    <span id="gear">1</span><div id="speed">0</div><span id="unit">KM/H</span><b id="drift">漂移</b>
+    <svg viewBox="0 0 230 214"><g id="ticks"></g><path id="revBack" pathLength="100"/><path id="rev" pathLength="100"/>
+      <g text-anchor="middle" fill="white">
+        <text id="gear" x="115" y="75">1</text><text id="speed" x="115" y="143">0</text>
+        <text id="unit" x="115" y="181">KM/H</text><text id="drift" x="115" y="207" hidden>漂移</text>
+      </g>
+    </svg>
   </div>
   <div id="mobile">
     <div><button data-key="left">◀</button><button data-key="right">▶</button></div>
@@ -77,7 +77,7 @@
         <label for="nick">车手名</label>
         <input id="nick" maxlength="12" placeholder="输入昵称" autocomplete="off">
         <button id="host" class="primary">创建房间</button>
-        <div class="help" id="roomTrack"></div>
+        <div class="help" id="roomTrack"></div><button id="roomSetup">选择赛道与车辆</button>
         <label for="invite">朋友发来的邀请</label>
         <input id="invite" maxlength="52" placeholder="房主 IP:38107#房间密钥" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="none">
         <button id="join">加入房间</button>
@@ -112,8 +112,8 @@
         <canvas id="mapInk" aria-label="拖动地图，双指或滚轮缩放，点选赛道"></canvas>
         <div id="mapPins"></div>
         <div id="mapHeader">
-          <div class="mapTitle"><small>QINLING　/　ROUTE ATLAS</small><h2>商洛赛道<span id="mapCount"></span></h2></div>
-          <div class="mapActions"><select id="mapLevel" aria-label="地图难度筛选"></select>
+          <div class="mapTitle"><small>01　/　选择赛道</small><h2>商洛赛道<span id="mapCount"></span></h2></div>
+          <div class="mapActions"><select id="mapLevel" aria-label="地图难度筛选"><option value="0">全部难度</option><option value="1">入门</option><option value="2">进阶</option><option value="3">挑战</option></select>
             <button id="directory"><i></i>赛道目录</button></div>
         </div>
         <button id="featuredRoute"><img alt=""><span><strong></strong><small></small></span><b>详情　›</b></button>
@@ -132,51 +132,49 @@
         <aside id="courseMenu" hidden><div><strong id="listTitle"></strong><button id="hideList" aria-label="收起目录">×</button></div><div id="courseList"></div></aside>
         <small class="mapSource">© OpenStreetMap contributors　·　AWS Terrain Tiles</small>
       </section>
-      <section id="courseDetail">
-      <button id="stagePrev" aria-label="上一地图">‹</button>
-      <button id="stageNext" aria-label="下一地图">›</button>
-      <div class="stageTop">
-        <button id="backMap">‹　赛道地图</button>
-        <select id="difficulty" aria-label="难度筛选"><option value="0">全部难度</option><option value="1">入门</option><option value="2">进阶</option><option value="3">挑战</option></select>
-        <b id="gradeLabel"></b>
-        <span id="stageIndex"></span>
-      </div>
-      <div class="stageLayout">
-        <div class="stagePhoto">
-          <img id="cover" alt="" draggable="false">
-          <div class="stageLabel"><b id="roadRef"></b><span id="regionName"></span></div>
-          <div class="stageCaption" aria-live="polite"><h3 id="stageTitle"></h3><div id="stagePath"></div>
-            <div class="profileHead"><span id="startAltitude"></span><b id="ascent"></b><span id="endAltitude"></span></div>
-            <canvas id="relief" width="900" height="108" aria-label="按行驶方向绘制的海拔剖面"></canvas>
+      <section id="courseDetail" hidden>
+        <div class="stepBar"><button id="backMap">‹　赛道地图</button><span>01　选地图</span><b>02　比赛设置</b><span>03　选车</span></div>
+        <div class="stageLayout">
+          <div class="stagePhoto">
+            <img id="cover" alt="" draggable="false">
+            <div class="stageLabel"><b id="roadRef"></b><span id="regionName"></span></div>
+            <div class="stageCaption" aria-live="polite"><h3 id="stageTitle"></h3><div id="stagePath"></div>
+              <div class="profileHead"><span id="startAltitude"></span><b id="ascent"></b><span id="endAltitude"></span></div>
+              <canvas id="relief" width="900" height="108" aria-label="按行驶方向绘制的海拔剖面"></canvas>
+            </div>
+          </div>
+          <div class="stageDetails">
+            <div class="stageMaps">
+              <canvas id="trace" width="440" height="312" aria-label="白点为起点，方格旗为终点"></canvas>
+              <div><strong id="gradeLabel"></strong><br><b id="stageKm"></b> km<br><span id="stageRise"></span></div>
+            </div>
+            <div class="picks" id="localWeather" role="group" aria-label="天气"><span>天气</span></div>
+            <div class="picks" id="localHour" role="group" aria-label="时段"><span>时段</span></div>
+            <div class="picks" id="localSeason" role="group" aria-label="季节"><span>季节</span></div>
+            <div class="stageDirection"><select id="leg" aria-label="比赛分段"></select><button id="outward">正向</button><button id="inward">反向</button></div>
           </div>
         </div>
-        <div class="stageDetails">
-          <div class="stageMaps">
-            <canvas id="locator" width="360" height="252" aria-label="赛段在商洛及周边的位置"></canvas>
-            <canvas id="trace" width="440" height="312" aria-label="赛道线形，白点为起点，方格旗为终点"></canvas>
-            <div><b id="stageKm"></b> km<br><span id="stageRise"></span></div>
+        <div class="stepFoot"><div id="description"></div><button id="confirmStage" class="primary">选择车辆 <span data-i="go"></span></button></div>
+      </section>
+      <section id="cars" hidden>
+        <div class="stepBar"><button id="backSetup">‹　比赛设置</button><span>01　选地图</span><span>02　比赛设置</span><b>03　选车</b></div>
+        <div class="stageLayout">
+          <div class="studio">
+            <div class="modelHeading"><strong id="modelName"></strong><small id="modelDetail"></small></div>
+            <canvas id="showCar" aria-label="拖动车辆旋转查看，双击复位"></canvas>
+            <div class="paints"><label title="自定义车漆">车漆<input id="paint" type="color" aria-label="自定义车漆"></label><div id="swatches"></div><button id="factory">原色</button></div>
           </div>
-          <div id="description"></div>
-          <div class="stageDirection"><select id="leg" aria-label="比赛分段"></select><button id="outward">正向</button><button id="inward">反向</button></div>
-          <div class="stageChoices">
-            <label>季节<select id="localSeason"></select></label>
-            <label>时段<select id="localHour"></select></label>
-            <label>天气<select id="localWeather"></select></label>
-          </div>
-          <div class="stageDirection launch"><button id="saveStage">仅保存</button><button id="confirmStage" class="primary">开始比赛 <span data-i="go"></span><i></i></button></div>
+          <div id="models" role="group" aria-label="车型"></div>
         </div>
-      </div>
-      <div id="routes" aria-label="赛段缩略图"></div>
+        <div class="stepFoot"><div id="recap"><strong></strong><small></small></div><button id="saveStage">好友房间</button><button id="start" class="primary">开始比赛 <span data-i="go"></span></button></div>
       </section>
     </div>
-    <div id="cars" hidden><h2>车型与车漆</h2><div class="paints"><label>当前车漆<input id="paint" type="color"></label><div id="swatches"></div><button id="factory">原色</button></div><div id="models"></div><div class="help">在主菜单左右拖动车身可旋转查看，双击复位。个人最佳按车型、赛段和方向分别保存。</div></div>
-    <div id="climate" hidden><h2>季节与天气</h2><div class="forecast"><button id="weather"></button><button id="hour"></button></div><div id="seasons"></div><div class="help">点击上方按钮切换天气和时段。雨雪降低抓地力。动态天气每两分钟一轮，冬季降雪，其他季节降雨。昼夜循环每十二分钟一轮。</div></div>
     <div id="setup" hidden><h2>游戏设置</h2>
       <button id="steering"><span>转向响应</span><b></b></button>
       <button id="line"><span>建议走线与速度提示　L</span><b></b></button>
       <button id="ghost"><span>个人最佳幽灵车</span><b></b></button>
       <button id="quality"><span>画面质量</span><b></b></button>
-      <button id="camera"><span>第三人称视角</span><b></b></button>
+      <button id="camera"><span>驾驶视角　C</span><b></b></button>
       <button id="audio"><span>游戏总声音　M</span><b></b></button>
       <button id="music"><span>驾驶音乐</span><b></b></button>
       <button id="updateSettings">版本更新</button>

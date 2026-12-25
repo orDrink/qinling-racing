@@ -1,5 +1,12 @@
 import {unzlibSync} from 'three/examples/jsm/libs/fflate.module.js'
 
+export function roadBytes(bytes){
+  const planes=unzlibSync(bytes),road=new Uint8Array(planes.length)
+  let j=0
+  for(let c=0;c<24;c++)for(let i=c;i<road.length;i+=24)road[i]=planes[j++]
+  return road
+}
+
 const maps=new Map()
 let resident
 export function register(key,part,config){

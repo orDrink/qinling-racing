@@ -13,9 +13,9 @@ from scipy.ndimage import gaussian_filter
 from shapely import box, get_parts, line_merge, MultiLineString
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('reference')
-W, H = 521, 345
+W, H = 801, 529
 west, south, east, north = 108.38, 33., 111.22, 34.56
-levels = {'tertiary': 0, 'secondary': 1, 'primary': 2, 'trunk': 2, 'motorway': 3}
+levels = {'tertiary': 0, 'unclassified': 0, 'secondary': 1, 'primary': 2, 'trunk': 2, 'motorway': 3}
 
 
 def roads():
@@ -44,12 +44,12 @@ def relief():
             i, j = np.flatnonzero(y.astype(int) == lat), np.flatnonzero(x.astype(int) == lon)
             a, b = np.rint((lat + 1 - y[i]) * 3600).astype(int), np.rint((x[j] - lon) * 3600).astype(int)
             # Average a neighbourhood rather than aliasing 30 m peaks into 500 m cells.
-            for u in range(-6, 7, 3):
-                for v in range(-6, 7, 3):
+            for u in range(-4, 5, 2):
+                for v in range(-4, 5, 2):
                     data[np.ix_(i, j)] += tile[np.ix_((a+u).clip(0, 3600), (b+v).clip(0, 3600))] / 25
     assert data.min() > 0
     print('Elevation range', data.min(), data.max())
-    height = np.rint(gaussian_filter(data, .52) / 14).clip(0, 255).astype('u1')
+    height = np.rint(gaussian_filter(data, .43) / 14).clip(0, 255).astype('u1')
     return np.diff(height, axis=1, prepend=np.zeros((H, 1), 'u1')).tobytes()
 
 
@@ -64,9 +64,9 @@ def network():
     for rank, lines in enumerate(layers):
         count = 0
         for line in get_parts(line_merge(MultiLineString(lines)).intersection(extent)):
-            if line.geom_type != 'LineString' or line.length < (.024, .006, .001, .001)[rank]:
+            if line.geom_type != 'LineString' or line.length < (.018, .004, .0007, .0007)[rank]:
                 continue
-            pts = np.asarray(line.simplify((.0017, .001, .0008, .0008)[rank], preserve_topology=False).coords)
+            pts = np.asarray(line.simplify((.00135, .00088, .00067, .00067)[rank], preserve_topology=False).coords)
             xy = np.rint((pts-[west, north]) * [16384/(east-west), 16384/(south-north)]).astype('<i2')
             xy[1:] -= xy[:-1]
             assert len(xy) < 16384

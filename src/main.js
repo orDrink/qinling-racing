@@ -6,6 +6,7 @@ import {encode,decode,sample,referenceClock} from './ghost.js'
 import {stages,peak,at,clamp,activate,wrap as yawDelta} from './track.js'
 import {steering,models,seasons} from './models.js'
 import {plan} from './guide.js'
+import {cameraNames} from './cockpit.js'
 import {createView} from './view.js'
 import {Car} from './physics.js'
 import {Sound} from './sound.js'
@@ -25,7 +26,7 @@ options.quality=Math.min(grades.length-1,options.quality)
 options.byStage??={}
 const baseWeather=weatherOf(options)
 for(const {group} of stages)options.byStage[group]??={...baseWeather}
-function saveClimate(){options.byStage[stage.group]=weatherOf(options);preferences();best()}
+let backToRoom=false
 let picker
 const audio=new Sound()
 let poster,rooms
@@ -43,23 +44,16 @@ const dt=1/120
 function preferences(){
   storage.save('options',options)
   $('#ghost b').textContent=options.ghost?'开启':'关闭'
-  $('#weather').textContent='天气 · '+skies[options.weather]+'  ›'
-  $('#hour').textContent='时段 · '+times[options.hour]+'  ›'
-  $('#paint').value='#'+(options.paints[options.model]??models[options.model].paint).toString(16).padStart(6,'0')
-  ;[...document.querySelectorAll('#models i')].forEach((icon,i)=>icon.style.color='#'+(options.paints[i]??models[i].paint).toString(16).padStart(6,'0'))
   if(poster)poster.weather=conditions(options)
   $('#quality b').textContent=grades[options.quality]
-  $('#camera b').textContent=options.camera?'近距离':'标准'
+  $('#camera b').textContent=cameraNames[options.camera]+'  ›'
   $('#music b').textContent=['关闭','轻柔','标准'][options.music]+'  ›'
   $('#audio b').textContent=options.sound?'开启':'关闭'
   $('#line b').textContent=options.guide?'开启':'关闭'
   $('#steering b').textContent=steering[options.steering].name+'  ›'
-  $('#garage span').textContent=models[options.model].name
-  $('#season span').textContent=[seasons[options.season],times[options.hour],skies[options.weather]].join(' · ')
-  $('#reverse span').textContent=stage.dir>0?'正向':'反向'
-  for(const id of ['models','seasons']){
-    for(const [i,b] of [...$('#'+id).children].entries())b.classList.toggle('selected',i===(id==='models'?options.model:options.season))
-  }
+  $('#lastRace span').textContent=[models[options.model].name,skies[options.weather],times[options.hour],seasons[options.season]].join('　·　')
+  $('#hud').dataset.view=options.camera
+  $('#switchView').title='切换视角 · '+cameraNames[options.camera]+' (C)'
   for(const o of document.querySelectorAll('.sound')){
     o.innerHTML=icon(options.sound?'speaker':'mute')
     o.title=options.sound?'关闭声音 (M)':'开启声音 (M)'
@@ -103,7 +97,10 @@ function open(id=''){
   document.activeElement?.blur()
 }
 function close(){
-  if(panel==='stagePanel'&&picker.back())return
+  if(panel==='stagePanel'){
+    if(picker.back())return
+    if(backToRoom){open();$('#friends').click();return}
+  }
   if(panel==='room'||panel==='results')home()
   else if(panel==='update'&&mode==='pause')open('setup')
   else if(panel==='paused')resume()
@@ -323,17 +320,26 @@ function toggleSound(){
   options.sound=!options.sound;if(options.sound)audio.start();else audio.score?.stop()
   preferences();audio.update(car,options.sound&&(mode==='race'||mode==='count'))
 }
-function camera(){options.camera=1-options.camera;preferences()}
+let cameraTimer
+function camera(){
+  options.camera=(options.camera+1)%cameraNames.length
+  preferences()
+  if(panel)return
+  clearTimeout(cameraTimer)
+  $('#viewName').textContent=cameraNames[options.camera]
+  cameraTimer=setTimeout(()=>$('#viewName').textContent='',1450)
+}
+function raceSetup(room){
+  backToRoom=room
+  open('stagePanel')
+  picker.begin(stage,room)
+}
 function line(){options.guide=!options.guide;preferences()}
-const actions={start,again:start,resume,retry:start,quit:home,return:home,close,pause,
+const actions={again:start,resume,retry:start,quit:home,return:home,close,pause,
   switchView:camera,recover(){resume();reset()},
-  settings:()=>open('setup'),configure:()=>open('setup'),info:()=>open('about'),route:()=>{open('stagePanel');picker.begin(stage)},
-  reverse:()=>choose(stages[stage.id^1]),
-  weather(){options.weather=(options.weather+1)%4;saveClimate()},
-  hour(){options.hour=(options.hour+1)%4;saveClimate()},
+  settings:()=>open('setup'),configure:()=>open('setup'),info:()=>open('about'),route:()=>raceSetup(false),
+  roomSetup:()=>raceSetup(true),line,
   ghost(){options.ghost=!options.ghost;preferences()},
-  factory(){delete options.paints[options.model];preferences()},
-  garage:()=>open('cars'),season:()=>open('climate'),line,
   steering(){options.steering=(options.steering+1)%steering.length;preferences()},
   flag:showResult,music(){options.music=(options.music+1)%3;preferences()},
   audio:toggleSound,camera,quality(){options.quality=(options.quality+1)%grades.length;preferences();view.resize()}}
@@ -359,7 +365,7 @@ function bind(){
   picker=selector(options,(s,race)=>{
     if(loading)return
     open()
-    present(s,race,true)
+    present(s,race,true).then(()=>{if(!race&&!loading)$('#friends').click()})
   },(scene,cam)=>view.drawAtlas(scene,cam))
   rooms=createRooms({$,open,storage,options,choose:s=>present(s),start,home})
   initUpdates({$,open,storage})
@@ -371,25 +377,6 @@ function bind(){
   document.addEventListener('fullscreenchange',()=>{
     full.innerHTML=icon(document.fullscreenElement?'restore':'full');dirty=true
   })
-  const paint=value=>{options.paints[options.model]=parseInt(value.slice(1),16);preferences()}
-  $('#paint').oninput=e=>paint(e.target.value)
-  for(const value of ['#efefeb','#282d35','#c52b1f','#f8b321','#2265c7','#57cec8','#a26bd9']){
-    const b=document.createElement('button')
-    b.style.backgroundColor=value;b.ariaLabel='车漆 '+value;b.onclick=()=>paint(value)
-    $('#swatches').append(b)
-  }
-  for(const [i,m] of models.entries()){
-    const b=document.createElement('button')
-    b.innerHTML='<i style="color:#'+m.paint.toString(16).padStart(6,'0')+'">'+icon('car')+'</i><div>'+m.name+'<small>'+m.detail+'</small></div><b>'+m.mass+' KG</b>'
-    b.onclick=()=>{options.model=i;choose(stage);open()}
-    $('#models').appendChild(b)
-  }
-  for(const [i,name] of seasons.entries()){
-    const b=document.createElement('button')
-    b.innerHTML='<i></i><div>'+name+'<small>'+['嫩绿新叶与河谷花树','浓荫阔叶与山地松林','金黄栎叶与常绿松柏','落叶枝干与积雪松冠'][i]+'</small></div>'
-    b.onclick=()=>{options.season=i;saveClimate();open()}
-    $('#seasons').appendChild(b)
-  }
   $('#backdrop').onclick=e=>{if(e.target===$('#backdrop')&&panel!=='results')close()}
   const controls={KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Space:'hand'}
   window.addEventListener('keydown',e=>{
@@ -402,6 +389,7 @@ function bind(){
     if(roll&&['Escape','Space','Enter'].includes(k)){e.preventDefault();if(!e.repeat)showResult();return}
     if(k==='Escape'&&!e.repeat){if(panel)close();else pause();return}
     if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
+    if(panel==='stagePanel'&&k==='Enter'&&e.repeat){e.preventDefault();return}
     if(panel==='stagePanel'&&!(k==='Enter'&&e.target.closest?.('button'))&&picker.key(k)){e.preventDefault();return}
     if(k==='KeyM'&&!e.repeat){toggleSound();return}
     if(k==='KeyL'&&!e.repeat){line();return}

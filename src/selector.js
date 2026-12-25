@@ -5,7 +5,7 @@ import {seasons} from './models.js'
 import {skies,times} from './weather.js'
 import {$,overview,km} from './ui.js'
 import covers from './data/covers.json'
-import boundaries from './data/prefecture.json'
+import {showroom} from './showroom.js'
 
 // One location per timed pair. Regional coordinates follow the road's own
 // projection. Draw course geometry separately so short runs stay legible.
@@ -35,27 +35,6 @@ const cards=[
 const origins={jin:[110.554482,33.367925],ji:[109.547557,33.787781],mang:[110.134903,33.838976],dan:[110.50694,33.46297],
   lake:[109.94,33.91],song:[109.94,33.91],qin:[109.686,34.044],ring:[109.938,33.876],xiane:[109.926,33.913],ma:[109.852,33.929],arrow:[110.578,33.94],
   niu:[108.848018,33.777706],mu:[108.670951,33.448057],man:[110.011868,33.26283],tian:[110.071591,33.317406],nan:[109.829812,33.809077],luo:[109.961472,34.485233],wen:[109.995461,34.392634],xiong:[109.786922,33.910166]}
-function locate(stage){
-  const c=$('#locator').getContext('2d'),{points,key}=stage.course
-  c.clearRect(0,0,360,252)
-  const xy=(x,y)=>[15+131*(x-108.57),12+150*(34.53-y)]
-  for(const [name,coords] of boundaries){
-    c.beginPath()
-    coords.forEach(([x,y])=>c.lineTo(...xy(x,y)))
-    if(name!=='商洛市'){c.fillStyle='#324956';c.fill()}
-    c.lineWidth=name==='商洛市'?3:1.6;c.strokeStyle=name==='商洛市'?'#98aebe':'#648090';c.stroke()
-  }
-  const [lon,lat]=origins[key]
-  const geo=p=>xy(lon+p.x/(key==='qin'?92336:92484),lat-p.z/110921)
-  const [x,y]=geo(points[ Math.round((stage.from+stage.to)/4) ])
-  c.fillStyle='#e1e9ed';c.font='bold 25px Microsoft YaHei';c.fillText('商洛市',141,167)
-  c.beginPath();c.arc(x,y,17,0,7);c.fillStyle='#ffcd273e';c.fill()
-  c.beginPath();c.arc(x,y,8,0,7);c.fillStyle='#ffcf32';c.fill();c.lineWidth=3;c.strokeStyle='#10161c';c.stroke()
-  c.beginPath()
-  c.lineCap=c.lineJoin='round'
-  for(const p of previewLine(stage))c.lineTo(...geo(p))
-  c.strokeStyle='#ffcf32';c.lineWidth=4;c.stroke()
-}
 const settings=[['season','#localSeason',seasons],['hour','#localHour',times],['weather','#localWeather',skies]]
 // Measure ascent on the same two-metre stations used by the driving model.
 // Sample the plot in travel order so reversing also swaps climbs and descents.
@@ -103,38 +82,44 @@ function drawProfile(stage){
 }
 export const weatherOf=o=>({season:o.season,hour:o.hour,weather:o.weather})
 export function selector(options,apply,render){
-  let index=0,reverse=false,drag,drafts,legs
+  let index,reverse,draft,drafts,leg,level,roomMode
+  const garage=showroom(options,render)
   const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1]
-  const map=atlas(cards,origins,levels,render,(i,level)=>{
+  const selection=()=>stages[groups[index][leg]+Number(reverse)]
+  const map=atlas(cards,origins,levels,render,(i,filter)=>{
+    level=filter
+    if(index!==i){leg=0;reverse=false}
+    index=i
+    draft=drafts[i]??=weatherOf(options.byStage[i]??options)
     map.hide()
-    $('#courseDetail').hidden=false
-    $('#difficulty').value=level
-    show(i)
-    $('#backdrop article').scrollTop=0
+    settingsStep()
   })
-  $('#mapLevel').innerHTML=$('#difficulty').innerHTML
-  function explore(initial=false){
-    $('#courseDetail').hidden=true
-    map.open(index,$('#difficulty').value,initial)
-  }
-  $('#backMap').onclick=()=>explore()
-  const visible=i=>!+$('#difficulty').value||levels[i]===+$('#difficulty').value
-  const selection=()=>stages[groups[index][legs[index]||0]+Number(reverse)]
-  const move=dir=>{
-    let i=index
-    do{i=(i+dir+cards.length)%cards.length}while(!visible(i))
-    show(i)
-  }
-  $('#difficulty').onchange=()=>visible(index)?show(index):show(levels.findIndex((_,i)=>visible(i)))
-  $('#leg').onchange=()=>{legs[index]=+$('#leg').value;show(index)}
-  const list=$('#routes'),hero=$('.stagePhoto')
   const set=(key,value)=>$(key).textContent=value
   const selected=(el,yes)=>{
     el.classList.toggle('selected',yes)
     el.setAttribute('aria-pressed',String(yes))
   }
-  function show(i){
-    index=(i+cards.length)%cards.length
+  function step(cars){
+    $('#courseDetail').hidden=cars
+    $('#cars').hidden=!cars
+    $('#backdrop article').scrollTop=0
+    $('#close').ariaLabel='返回上一步'
+    document.activeElement?.blur()
+  }
+  function explore(initial=false){
+    $('#courseDetail').hidden=$('#cars').hidden=true
+    $('#close').ariaLabel='关闭地图'
+    map.open(index,level,initial)
+  }
+  function settingsStep(){
+    garage.hide()
+    step(false)
+    show()
+  }
+  $('#backMap').onclick=()=>explore()
+  $('#backSetup').onclick=settingsStep
+  $('#leg').onchange=()=>{leg=+$('#leg').value;show()}
+  function show(){
     const stage=selection(),course=stage.course
     const [name,region,title,desc]=cards[index]
     const leg=$('#leg')
@@ -145,7 +130,6 @@ export function selector(options,apply,render){
     selected($('#inward'),reverse);selected($('#outward'),!reverse)
     const [start,end]=[course.points[stage.from/2],course.points[stage.to/2]]
     const rise=Math.round(end.y-start.y)
-    set('#stageIndex',String(levels.slice(0,index+1).filter((_,i)=>visible(i)).length).padStart(2,'0')+' / '+levels.filter((_,i)=>visible(i)).length)
     set('#roadRef',course.ref);set('#regionName',region)
     set('#stageTitle',title??course.title)
     set('#stagePath',stage.route)
@@ -166,59 +150,52 @@ export function selector(options,apply,render){
       img.src=covers[index];img.alt=name+'实机画面'
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)img.animate([{opacity:.45,transform:'scale(1.035)'},{opacity:1,transform:'scale(1)'}],{duration:240})
     }
-    locate(stage)
     const trace=$('#trace')
     overview(trace,stage)
-    drafts[index]??=weatherOf(options.byStage[index]??options)
-    for(const [key,id] of settings)$(id).value=drafts[index][key]
-    for(const [j,b] of [...list.children].entries()){
-      b.hidden=!visible(j)
-      selected(b,j===index)
-    }
-    centerThumbnail()
+    for(const [key,id] of settings)
+      $(id).querySelectorAll('button').forEach((b,j)=>selected(b,draft[key]===j))
   }
-  function centerThumbnail(){
-    const item=list.children[index]
-    if(item&&list.clientWidth)list.scrollLeft=item.offsetLeft-(list.clientWidth-item.offsetWidth)/2
-  }
-  new ResizeObserver(centerThumbnail).observe(list)
-  for(const [j,[name]] of cards.entries()){
+  for(const [key,id,values] of settings)values.forEach((name,j)=>{
     const b=document.createElement('button')
-    b.style.backgroundImage='linear-gradient(0deg,#08121cdc,transparent),url('+covers[j]+')'
     b.textContent=name
-    b.onclick=()=>show(j)
-    list.appendChild(b)
+    b.onclick=()=>{
+      draft[key]=j
+      $(id).querySelectorAll('button').forEach((btn,k)=>selected(btn,j===k))
+    }
+    $(id).append(b)
+  })
+  $('#outward').onclick=()=>{reverse=false;show()}
+  $('#inward').onclick=()=>{reverse=true;show()}
+  $('#confirmStage').onclick=()=>{
+    const s=selection()
+    step(true)
+    set('#recap strong',cards[index][0]+' · '+(leg?'第 '+leg+' 段':'全程')+' · '+(reverse?'反向':'正向')+'　'+km(s)+' km')
+    set('#recap small',[skies[draft.weather],times[draft.hour],seasons[draft.season]].join('　·　'))
+    $('#saveStage').textContent=roomMode?'返回房间':'好友房间'
+    $('#saveStage').classList.toggle('primary',roomMode)
+    $('#start').hidden=roomMode
+    garage.show(draft.season)
   }
-  for(const [key,id,values] of settings){
-    values.forEach((v,i)=>$(id).add(new Option(v,i)))
-    $(id).onchange=()=>drafts[index][key]=Number($(id).value)
+  function commit(race){
+    options.byStage[index]={...draft}
+    garage.commit()
+    apply(selection(),race)
   }
-  $('#stagePrev').onclick=()=>move(-1)
-  $('#stageNext').onclick=()=>move(1)
-  $('#outward').onclick=()=>{reverse=false;show(index)}
-  $('#inward').onclick=()=>{reverse=true;show(index)}
-  for(const id of ['#saveStage','#confirmStage'])$(id).onclick=()=>{
-    Object.assign(options.byStage,drafts)
-    apply(selection(),id==='#confirmStage')
-  }
-  hero.onpointerdown=e=>{
-    if(e.target.closest('button')||!e.isPrimary)return
-    drag=[e.clientX,e.clientY];hero.setPointerCapture(e.pointerId)
-  }
-  hero.onpointerup=e=>{
-    if(!drag)return
-    const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=null
-    if(Math.abs(dx)>32&&Math.abs(dx)>Math.abs(dy))move(-Math.sign(dx))
-  }
-  hero.onpointercancel=()=>drag=null
+  $('#start').onclick=()=>commit(true)
+  $('#saveStage').onclick=()=>commit(false)
   return {
-    begin(stage){drafts={};legs={[stage.group]:stage.leg};reverse=stage.dir<0;$('#difficulty').value=0;index=stage.group;explore(true)},
+    begin(stage,room=false){
+      index=stage.group;leg=stage.leg;reverse=stage.dir<0;level=0;roomMode=room;drafts={}
+      garage.begin()
+      explore(true)
+    },
     back(){
       if(!$('#atlas').hidden)return map.back()
-      explore()
+      if(!$('#cars').hidden)settingsStep()
+      else explore()
       return true
     },
-    end(){map.dispose()},
+    end(){map.dispose();garage.hide();$('#close').ariaLabel='关闭'},
     key(code){
       if(!$('#atlas').hidden){
         if(code==='Enter')$('#directory').click()
@@ -227,9 +204,13 @@ export function selector(options,apply,render){
         else return false
         return true
       }
-      if(code==='ArrowLeft'||code==='ArrowRight'){move(code==='ArrowLeft'?-1:1);return true}
-      if(code==='Enter'){ $('#confirmStage').click();return true }
-      return false
+      if(!$('#cars').hidden&&['ArrowLeft','ArrowRight'].includes(code)){
+        garage.next(code==='ArrowLeft'?-1:1)
+        return true
+      }
+      if(code!=='Enter')return false
+      $(!$('#cars').hidden?(roomMode?'#saveStage':'#start'):'#confirmStage').click()
+      return true
     }
   }
 }

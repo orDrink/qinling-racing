@@ -18,7 +18,7 @@ export function atlas(cards,origins,levels,render,select){
   const menu=$('#courseList'),directory=$('#courseMenu'),buttons=[],links=[]
   let model,lines,towns,active,hover=-1,zoom=1,pitch=.68,cx=0,cz=0,scale,w,h,frame,dirty,entries=[]
   let bearing=0,orbit=false
-  const lift=()=>pitch?4.6:0
+  const lift=()=>pitch?4.15:0
   const view=(x,y,z)=>{
     const u=x-cx,v=z-cz,s=Math.sin(bearing),c=Math.cos(bearing)
     return [w*.5+(u*c-v*s)*scale,h*.5+((u*s+v*c)*Math.cos(pitch)-y*lift()*Math.sin(pitch))*scale]
@@ -88,10 +88,11 @@ export function atlas(cards,origins,levels,render,select){
   }
   function layout(){
     const indices=visible(),combined=city.filter(matches)
-    const collapse=combined.length>1&&(compact()&&zoom<2.15||w<500&&zoom<3.3)
+    const collapse=combined.length>1&&zoom<(compact()?3.45:2.7)
+    const budget=Math.min(indices.length,Math.round((w<500?4:compact()?5:w<1100?7:9)+Math.log2(zoom)*2))
     const margin=compact()?9:20,top=$('#mapHeader').getBoundingClientRect().bottom+5
     const portrait=matchMedia('(max-aspect-ratio:2/3) and (min-height:630px)').matches
-    const bottom=(portrait&&zoom<=1?h*.755:h-$('#mapFooter').offsetHeight)-6
+    const bottom=(portrait&&zoom<=1?h*.69:h-$('#mapFooter').offsetHeight)-6
     const occupied=[],rows=[]
     const tools=$('#mapTools').getBoundingClientRect()
     const used=new Set()
@@ -108,14 +109,13 @@ export function atlas(cards,origins,levels,render,select){
       card.onclick=()=>pick(preview)
     }
     if(collapse)cluster.innerHTML='<span>'+combined.length+'</span>商州赛道'
-    const order=[...city,2,16,13,19,17,20,11,12,14,15,7,9,10,18]
+    const order=new Set([active,combined[0],9,17,14,11,7,10,19,13,12,20,2,18,15,16,...city])
     for(const i of order){
       if(!indices.includes(i))continue
       if(collapse&&city.includes(i)&&i!==combined[0])continue
       const group=collapse&&i===combined[0],b=group?cluster:buttons[i]
       let [x,y]=view(...lines[i].center)
-      if(zoom>1)for(const p of lines[i].path){
-        const [u,v]=view(...p)
+      if(zoom>1)for(const [u,v] of lines[i].projected){
         if((u-w/2)**2+(v-h/2)**2<(x-w/2)**2+(y-h/2)**2){x=u;y=v}
       }
       if(x<0||x>w||y<0||y>h)continue
@@ -125,15 +125,23 @@ export function atlas(cards,origins,levels,render,select){
     for(const b of [...buttons,cluster])if(!used.has(b))b.hidden=true
     // Read the final font metrics together before writing any transforms.
     for(const r of rows){r.width=r.b.offsetWidth;r.height=r.b.offsetHeight}
+    const sites=model.sites.filter(s=>s.obj.visible).map(s=>{
+      const [x,y]=view(...s.p)
+      return [x,y-1.5*s.obj.scale.x*scale,2.13*s.obj.scale.x*scale]
+    })
     for(const r of rows){
       const {b,i,x,y,width,height}=r
-      const [side,dy]=r.group?[1,-1.5]:bearings[i]
+      if(occupied.length>=budget){b.hidden=true;continue}
+      const [side,dy]=r.group?[1,-1]:bearings[i]
       let best
-      for(const s of [side,-side])for(let j=0;j<12;j++)for(const k of [0,1,2]){
+      for(const s of [side,-side])for(let j=0;j<8;j++)for(const k of [0,1]){
         const row=dy+(j%2?-1:1)*Math.ceil(j/2)
         const px=limit(x+s*(width/2+(compact()?11:19)+k*(width*.74)),margin+width/2,w-margin-width/2)
         const py=limit(y+row*(height+5),top+height/2,bottom-height/2)
-        let score=Math.hypot(px-x,py-y)*.42+(s===side?0:35)+j*8+k*15
+        const length=Math.hypot(Math.max(0,Math.abs(px-x)-width/2),Math.max(0,Math.abs(py-y)-height/2))
+        if(length>(compact()?40:63)||length<7)continue
+        let score=length+(s===side?0:13)+j*6+k*12
+        if(sites.some(([a,b,r])=>Math.abs(px-a)<width/2+r&&Math.abs(py-b)<height/2+r))score+=1200
         if(px+width/2>tools.left-5&&py+height/2>tools.top-5&&py-height/2<tools.bottom+5)score+=10000
         for(const q of occupied){
           if(crosses(x,y,px,py,q.px,q.py,q.width+3,q.height+3))score+=210
@@ -144,7 +152,7 @@ export function atlas(cards,origins,levels,render,select){
         if(!best||score<best.score)best={px,py,score}
       }
       // A small viewport can run out of room. The full directory stays available.
-      if(best.score>=10000){b.hidden=true;continue}
+      if(!best||best.score>=1000){b.hidden=true;continue}
       Object.assign(r,best)
       b.style.transform='translate('+Math.round(best.px-width/2)+'px,'+Math.round(best.py-height/2)+'px)'
       occupied.push(r)
@@ -162,8 +170,9 @@ export function atlas(cards,origins,levels,render,select){
     }
     ctx.font='600 '+(compact()?11:13)+'px "Microsoft YaHei",sans-serif'
     ctx.textAlign='center';ctx.lineJoin=ctx.lineCap='round'
-    for(const [name,coord] of towns){
+    if(zoom>=1.6)for(const [name,coord] of towns){
       const [x,y]=view(...coord)
+      if(y<$('#mapHeader').offsetHeight+12||y>h-$('#mapFooter').offsetHeight||x>w-84||x<25)continue
       if(entries.some(q=>Math.abs(x-q.px)<q.width/2+21&&Math.abs(y-q.py)<q.height/2+16))continue
       ctx.fillStyle='#e2ede4c9';ctx.strokeStyle='#102127b3';ctx.lineWidth=3
       ctx.strokeText(name,x,y-7);ctx.fillText(name,x,y-7)
@@ -171,11 +180,14 @@ export function atlas(cards,origins,levels,render,select){
     }
     const matchesFocus=i=>i===focus
     for(const i of visible().sort((a,b)=>Number(matchesFocus(a))-Number(matchesFocus(b)))){
-      const path=new Path2D()
-      for(const p of lines[i].path)path.lineTo(...view(...p))
+      const path=lines[i].ink
       const on=matchesFocus(i)
-      stroke(path,'#0d191eaa',on?8:5.6)
-      stroke(path,on?'#f9a826':'#55f1d2',on?5.6:3.2)
+      stroke(path,'#06171ad1',on?7.2:4.6)
+      stroke(path,on?'#f9a826':'#55f1d2',on?5.1:2.6)
+      if(!entries.some(q=>q.i===i)&&(!city.includes(i)||cluster.hidden)){
+        const [x,y]=view(...lines[i].center)
+        dot(x,y,4.8,'#071f26');dot(x,y,3,on?'#ffd361':'#86ffe3')
+      }
       if(on)stroke(path,'#fff1a3',1.9)
     }
     for(const {x,y,b,px,py,i,group} of entries){
@@ -201,7 +213,12 @@ export function atlas(cards,origins,levels,render,select){
         ctx.setTransform(ratio,0,0,ratio,0,0)
       }
       scale=zoom*Math.min(w/231,(h-(h<500?73:118))/(166*Math.cos(pitch)))
-      model.draw(render,w,h,cx,cz,scale,pitch,lift(),bearing)
+      model.draw(render,w,h,cx,cz,scale,pitch,lift(),bearing,zoom,matches)
+      for(const line of lines){
+        line.ink=new Path2D()
+        line.projected=line.path.map(p=>view(...p))
+        for(const [x,y] of line.projected)line.ink.lineTo(x,y)
+      }
       $('#recenter i').style.transform='rotate('+bearing+'rad)'
       const km=[1,2,5,10,20,50].find(v=>v*scale>=42)||50
       $('#mapScale').style.width=km*scale+'px';$('#mapScale').textContent=km+' km'
@@ -228,12 +245,21 @@ export function atlas(cards,origins,levels,render,select){
   }
   canvas.onpointerdown=e=>{
     if(!directory.hidden){closeList();return}
-    if(!pointers.size)moved=false
+    if(!pointers.size){moved=false;highlight(-1)}
     pointers.set(e.pointerId,e);canvas.setPointerCapture(e.pointerId)
     if(pointers.size>1)moved=true
   }
   canvas.onpointermove=e=>{
-    if(!pointers.has(e.pointerId))return
+    if(!pointers.has(e.pointerId)){
+      if(e.pointerType==='mouse'&&directory.hidden&&lines){
+        const i=nearest(e.x,e.y)
+        highlight(i??-1)
+        canvas.style.cursor=i!=null?'pointer':orbit?'move':'grab'
+        if(i!=null)canvas.title=cards[i][0]+' · '+km(stage(i))+' km'
+        else canvas.removeAttribute('title')
+      }
+      return
+    }
     const [x,y,d]=snap()
     if(!moved&&Math.hypot(e.x-x,e.y-y)<4)return
     moved=true;pointers.set(e.pointerId,e)
@@ -245,18 +271,25 @@ export function atlas(cards,origins,levels,render,select){
       request(true)
     }else transform(x,y,d&&r?r/d:1,a-x,b-y)
   }
-  canvas.onpointerup=e=>{
-    if(!pointers.delete(e.pointerId)||moved)return
+  canvas.onpointerleave=()=>highlight(-1)
+  function nearest(ax,ay){
     let best=14,found
-    for(const i of visible())for(const p of lines[i].path){
-      const [x,y]=view(...p),d=Math.hypot(e.x-x,e.y-y)
+    for(const i of visible())for(const [x,y] of lines[i].projected||[]){
+      const d=Math.hypot(ax-x,ay-y)
       if(d<best){best=d;found=i}
     }
     if(found===undefined&&pitch)for(const {id,p,obj} of model.sites){
       const [x,y]=view(...p)
-      if(matches(id)&&Math.hypot(x-e.x,y-e.y-1.65*scale*obj.scale.x)<24){found=id;break}
+      if(obj.visible&&matches(id)&&Math.hypot(x-ax,y-ay-1.65*scale*obj.scale.x)<24){found=id;break}
     }
-    if(found!==undefined)pick(found)
+    return found
+  }
+  canvas.onpointerup=e=>{
+    if(!pointers.delete(e.pointerId)||moved)return
+    const found=nearest(e.x,e.y)
+    if(found===undefined)return
+    if(city.includes(found)&&!cluster.hidden)showList(city.filter(matches))
+    else pick(found)
   }
   canvas.onlostpointercapture=canvas.onpointercancel=e=>pointers.delete(e.pointerId)
   canvas.onwheel=e=>{e.preventDefault();transform(e.x,e.y,Math.exp(-e.deltaY*.0015))}
@@ -286,6 +319,7 @@ export function atlas(cards,origins,levels,render,select){
       active=i;$('#mapLevel').value=level
       $('#backdrop').classList.add('exploring')
       map.hidden=false;closeList()
+      $('#mapHint').textContent=matchMedia('(pointer:coarse)').matches?'拖动平移　双指缩放　点选赛道或地标':'拖动平移　右键拖动旋转　滚轮缩放'
       if(initial)reset()
       else request(true)
     },

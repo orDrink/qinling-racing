@@ -26,7 +26,55 @@ export function atlasSites(scene,project,stage){
     }
     cone(0,-.1,0,1.58,1.07,1.1,0x9b8055,10)
     cone(0,.52,0,1.55,1.62,.21,brass,10)
-    if(type==='bridge'){
+    const crag=(x,z,r,h,tint)=>{
+      const g=new T.CylinderGeometry(r*.49,r,h,7,3)
+      const v=g.attributes.position
+      for(let j=0;j<v.count;j++){
+        const a=v.getX(j),b=v.getY(j),c=v.getZ(j)
+        const k=1+.12*Math.sin(a*12+b*3-c*9)
+        v.setXYZ(j,a*k+.087*b,b+.14*Math.sin(a*4+c*2),c*k)
+      }
+      g.computeVertexNormals()
+      put(g,x,.54+h/2,z,tint)
+    }
+    if(type==='gorge'){
+      for(const s of [-1,1]){
+        crag(s*.89,.3,.71,2.15+s*.35,0x91674e)
+        crag(s*.65,-.56,.89,3.24-s*.31,0xb98865)
+        for(let i=0;i<3;i++)pine(s*(.58+i*.22),-.43,.62+i*.16)
+        pine(s*1.3,.84,.88)
+      }
+      box(0,.71,.2,.78,.18,2.74,0x3fbdc8)
+      box(0,1.84,-.58,.55,2.56,.13,0x8ad8e0)
+      box(0,1.07,.88,2.22,.123,.37,wood)
+      for(const s of [-1,1])box(0,1.33,.88+s*.155,2.1,.048,.042,brass)
+    }else if(type==='forest'){
+      for(let j=-2;j<=2;j++){
+        const r=1.4-.19*Math.abs(j)
+        const x=j*.57,z=.45*Math.cos(j*4)
+        cone(x,.61+r*.18,z,.077,.1,r*.8,wood)
+        for(let n=0;n<3;n++)cone(x,.92+r*(.49+n*.41),z,.046,r*(.58-n*.11),r*1.33,[0x1b5846,0x368850,0x8dac4f][n],7)
+      }
+      box(.15,.92,1.05,1.06,.63,.64,0xe2bb86)
+      for(const s of [-1,1])box(.15+s*.33,1.41,1.05,.84,.13,.88,clay,-s*.53)
+      box(.15,.88,1.39,.24,.53,.04,wood)
+    }else if(type==='spire'){
+      for(let j=-2;j<=2;j++){
+        const h=[1.44,2.83,4.21,2.37,1.78][j+2]
+        crag(j*.59,j%2*.42,.67,h,j%2?0x92877a:0xb6a692)
+      }
+      pine(-.85,.75,.86);pine(.67,.86,1.34)
+    }else if(type==='pass'){
+      for(const s of [-1,1]){
+        crag(1.1*s,-.55,.72,1.4,0x738477)
+        box(s*.84,1.28,.51,.54,1.46,.75,0x908875)
+      }
+      box(0,1.98,.51,2.46,.32,.79,0xa49b87)
+      box(0,2.43,.51,1.74,.77,.65,clay)
+      for(const s of [-1,1])box(.51*s,2.92,.51,1.36,.21,1.16,ink,-s*.36)
+      box(0,2.44,.86,.8,.36,.05,brass)
+    }else if(type==='bridge'){
+      box(0,.48,0,3.54,.19,1.93,0x2eafbc)
       box(0,1,0,6,.34,1.15,ivory)
       for(const s of [-1,1]){
         for(const z of [-.53,.53])box(1.61*s,1.6,z,.23,3.8,.23,clay)
@@ -48,6 +96,13 @@ export function atlasSites(scene,project,stage){
       for(let i=-3;i<=3;i++)box(i*.51,.53,.62-.043*i*i,.51,1.43,.33,ivory)
       for(const x of [-1.18,0,1.18])box(x,1.39,.47,.26,.4,.36,ink)
       pine(-.98,-.72,.94);pine(.55,-1,1.33)
+      if(id===13){
+        crag(.4,-.93,.94,1.52,0x718574)
+        for(const x of [.1,.78]){
+          box(x,1.36,-.15,.51,.72,.23,ink)
+          cone(x,1.69,-.15,.28,.28,.46,ivory)
+        }
+      }
     }else if(type==='town'){
       for(const s of [-1,1])box(.83*s,1.47,0,.55,2.15,.83,clay)
       for(let j=0;j<2;j++){
@@ -69,14 +124,15 @@ export function atlasSites(scene,project,stage){
     sites.push({id,obj,p})
   }
   site(4,6800,'lake');site(5,0,'radio');site(9,8610,'peak')
-  site(10,5912,'peak');site(11,15226,'town');site(12,22672,'peak')
-  site(13,1880,'lake');site(17,9144,'peak');site(19,18882,'bridge')
-  return {sites,update(lift,scale,bearing){
-    for(const {obj,p} of sites){
-      obj.visible=!!lift
+  site(7,9600,'pass');site(10,5912,'forest');site(11,15226,'town');site(12,22672,'spire')
+  site(13,1880,'lake');site(17,9144,'gorge');site(19,18882,'bridge')
+  return {sites,update(lift,scale,bearing,zoom,matches){
+    for(const {id,obj,p} of sites){
+      obj.visible=!!lift&&matches(id)&&(zoom>1.65||![4,5,12].includes(id))
+      if(id===4&&matches(5)&&scale<23)obj.visible=false
       obj.position.y=p[1]*lift
       obj.rotation.y=bearing*.24-.27
-      obj.scale.setScalar(Math.min(2.07,Math.max(.38,13/scale)))
+      obj.scale.setScalar(Math.min(2.6,Math.max(.38,(zoom>1.65?16:11)/scale)))
     }
   },dispose(){for(const {obj} of sites)obj.geometry.dispose();material.dispose()}}
 }

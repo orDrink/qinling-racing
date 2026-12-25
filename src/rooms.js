@@ -24,6 +24,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
   function page(waiting){
     $('#connect').hidden=waiting;$('#lobby').hidden=!waiting
     $('#host').disabled=$('#join').disabled=!!role||!packaged
+    $('#roomSetup').disabled=!!role
     $('#nick').disabled=$('#invite').disabled=!!role
     $('#share').hidden=!host()
   }

@@ -6,6 +6,18 @@ import {deflateSync} from 'node:zlib'
 // All original bytes (including triangle order for the field anchors) survive.
 export function packMaps(android){
   return {name:'course-data',setup(b){
+    // Keep the centreline bit-exact. Separate the bytes of each float
+    // channel before compression so nearby stations share leading bytes.
+    b.onResolve({filter:/^road-packed:/},args=>({namespace:'road-z',path:args.path.slice(12)}))
+    b.onLoad({filter:/.*/,namespace:'road-z'},({path:file})=>{
+      const bytes=fs.readFileSync(file),planes=Buffer.alloc(bytes.length)
+      let j=0
+      for(let c=0;c<24;c++)for(let i=c;i<bytes.length;i+=24)planes[j++]=bytes[i]
+      return {contents:deflateSync(planes,{level:9}),loader:'binary'}
+    })
+    b.onLoad({filter:/[\\/]road\.bin$/},({path:file})=>({
+      contents:"import bytes from "+JSON.stringify('road-packed:'+file)+";import {roadBytes} from './maps.js';export default roadBytes(bytes)",resolveDir:path.resolve('src')
+    }))
     const files=new Map()
     b.onLoad({filter:/[\\/](land|trees|tri)\.bin$/},({path:file})=>{
       const dir=path.dirname(file),key=path.basename(dir)
