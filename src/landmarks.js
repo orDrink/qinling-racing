@@ -1,3 +1,4 @@
+import {turnout} from './turnouts.js'
 import {entrance,inscription} from './entrance.js'
 import {terrace} from './embankments.js'
 import * as T from 'three'
@@ -286,7 +287,7 @@ export function portals(scene,driving){
 // The visitor pavilion backs the stalls, clear of both entry tapers.
 function wayside(scene,space,season,m,side,title){
   const forest=current.key==='mu',r=at(m),w=widthAt(m)
-  const u=side*(forest?67.5:w+29.5)
+  const u=side*(forest?67.5:turnout(m).centre+15)
   const p={...r,y:r.y+r.bank*w*side-.09,bank:0}
   const b=new Batch(),[x,y,z]=offset(p,u)
   space.block({...p,x,y:y-1.1,z},28,51)

@@ -1,5 +1,9 @@
 # Road width audit for v1.5.0
 
+## v1.11.0 update
+
+The table below still describes the motor lanes. The North Ring has an estimated 2.55 m cycle lane along each outer edge on open stretches. The Huangsha Bridge town approach shared by Huangshaling and Songduofeng uses up to 2.35 m on each side. The margins narrow at junctions and tunnel portals. The [local road description](https://eslrb.slrbs.com/slrb/20160119/mhtml/page_08_content_20160119009001.htm) reports four lanes and 26 m overall on the ring. It does not specify individual cycle lane widths. These scene dimensions are estimates. The atlas now lists 20 routes, with Huangshaling North selectable as a section.
+
 The 21 route choices use 19 road geometries. Huangshaling has a separate north-slope start. Songduofeng has a second start that includes the approach from Huangsha Bridge. Splits and reverse runs use the same surface.
 
 ## What the map can tell us

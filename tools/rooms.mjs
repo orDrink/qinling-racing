@@ -47,7 +47,7 @@ async function client(mobile){
  if(mobile){await p.click('#friends');await p.click('#roomSetup')}
  else await p.click('#route')
  await p.click('#directory')
- await p.click(mobile?'#courseList button:nth-child(20)':'#courseList button:nth-child(14)')
+ await p.click(mobile?'#courseList button[data-course="19"]':'#courseList button[data-course="13"]')
  assert.equal(await p.isHidden('#fieldSetup'),mobile)
  await p.click('#confirmStage')
  if(mobile)await p.click('#models button:nth-child(8)')

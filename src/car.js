@@ -268,9 +268,14 @@ function buildCar(model,season,skyLight,compact){
     o.receiveShadow=true
   }})
   const shade=canvasMap(128,256,(ctx,w,h)=>{
-    ctx.filter='blur(8px)';ctx.fillStyle='#000';ctx.fillRect(18,22,w-36,h-44)
+    // Keep the falloff soft on WebViews without Canvas filter support.
+    ctx.scale(w/2,h/2)
+    const g=ctx.createRadialGradient(1,1,.18,1,1,1)
+    g.addColorStop(0,'#000');g.addColorStop(.58,'#000d')
+    g.addColorStop(.85,'#0004');g.addColorStop(1,'#0000')
+    ctx.fillStyle=g;ctx.fillRect(0,0,2,2)
   })
-  const ao=mesh(new T.PlaneGeometry(2.86,5.66),new T.MeshBasicMaterial({map:shade,transparent:true,opacity:.84,depthWrite:false}),0,.035,0,root)
+  const ao=mesh(new T.PlaneGeometry(2.86,5.66),new T.MeshBasicMaterial({map:shade,transparent:true,opacity:.63,depthWrite:false}),0,.035,0,root)
   ao.rotation.x=-Math.PI/2
   // Keep the contact shadow out of the light's shadow map.
   root.traverse(o=>{if(o.material?.transparent)o.castShadow=o.receiveShadow=false})

@@ -14,8 +14,8 @@ try{
  const tap=id=>p.locator(id).tap({timeout:20000})
  const shot=id=>p.screenshot({path:'.build/fold-'+id+'.jpg',quality:89})
  await tap('#route')
- for(let i=18;i<=21;i++){
-   if(i>18)await tap('#backMap')
+ for(let i=17;i<=20;i++){
+   if(i>17)await tap('#backMap')
    await tap('#directory')
    await tap('#courseList button:nth-child('+i+')')
    await p.waitForFunction(()=>document.querySelector('.stagePhoto img')?.naturalWidth>0)
@@ -23,7 +23,7 @@ try{
  }
  await tap('#backMap')
  await tap('#directory')
- await tap('#courseList button:nth-child(20)')
+ await tap('#courseList button[data-course="19"]')
  await shot('select')
  await tap('#confirmStage')
  await tap('#models button:nth-child(6)')

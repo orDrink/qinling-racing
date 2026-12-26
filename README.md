@@ -1,5 +1,17 @@
 # Qinling Racing
 
+## v1.11.0 · Turn off the highway
+
+| Parking access on the old Qinling road | Cycle lanes on the North Ring |
+| --- | --- |
+| ![A two-way entrance with planted islands](screenshots/turn-1110.jpg) | ![The barrier follows the outside edge of the cycle lane](screenshots/ring-1110.jpg) |
+
+At **14 parking lots, park entrances and rest stops**, slow down and turn between the planted islands. The arrows lead into the parking aisle. Use the same junction on the way out. The six [fuel stations](screenshots/fuel-1110.jpg) and the bus stops retain their tapered bays. Watch the trailer during tight turns. Parking time still counts.
+
+Parts of the North Ring and the [Huangsha Bridge approach](screenshots/huangsha-1110.jpg) have cycle lanes. The racing line stays in the motor lanes. Roadside widths and entrances are scene estimates. On [Wengongling](screenshots/wen-1110.jpg), the terrain now blends between adjacent hairpins. Moving shadows fade at the edge of the shadow map.
+
+The map now groups **北坡** under **黄沙岭**, with the original records and ghosts. The [atlas](screenshots/atlas-landmark.jpg) separates course names from landmark labels. Look for the [North Ring underpasses](screenshots/ring-underpass.jpg), [Mangling greenway](screenshots/mang-greenway.jpg), [Nanqin dam](screenshots/nan-dam.jpg) and [motorway crossings](screenshots/nan-crossing.jpg). Side roads outside the timed course are closed during races.
+
 ## v1.10.0 · Pull in, park and rejoin the road
 
 | Muwang Mountain parking entrance | Tianzhu Mountain service area |
@@ -103,7 +115,7 @@ Open **游戏设置 → 画质与特效** from the main menu or during a pause. 
 | **03 · Garage and paint preview** | **On the road · bus cockpit** |
 | ![Rotate the selected vehicle](screenshots/garage-140.jpg) | ![Driver's seat in a city bus](screenshots/cockpit-140.jpg) |
 
-Open **选择赛道**. Tap a road or landmark, or browse the 21 routes in **赛道目录**. Zoom in to separate the routes around Shangzhou. The atlas uses a finer elevation grid and hillside road ribbons. Landmark models are stylized, including the Huiyu suspension bridge, forest, gorge, mountain pass and reservoirs.
+Open **选择赛道**. Tap a road or landmark, or browse the 20 routes in **赛道目录**. Zoom in to separate nearby routes around Shangzhou. Leader lines connect route names to the course. Green labels mark landmarks at their geographic locations. Landmark models are stylized, including the Huiyu suspension bridge, forest, gorge, mountain pass and reservoirs.
 
 Set weather, time of day, season, section and direction. Choose a vehicle, drag to rotate it, adjust its paint and start. Use the back buttons to revise your choices before committing. The last step also lets you open a private room.
 
@@ -157,7 +169,7 @@ The offline map and route previews retain both timing marks and sample more dens
 
 ![Three-dimensional route atlas of Shangluo](screenshots/shangluo-atlas.jpg)
 
-Open the map to see all 21 routes on the mountain relief. The gold line marks the current course. Select a highlighted road or its label, choose your section, direction and conditions, and start the race. You can drag, pinch or scroll to explore. The compass resets the view and the 2D button switches to a flat map. On compact displays, tap the Shangzhou group or open the directory to pick between nearby runs.
+Open the map to see all 20 routes on the mountain relief. The gold line marks the current course. Select a highlighted road or its label, choose your section, direction and conditions, and start the race. You can drag, pinch or scroll to explore. The compass resets the view and the 2D button switches to a flat map. On compact displays, tap the Shangzhou group or open the directory to pick between nearby runs.
 
 The offline atlas uses the same geographic origins as the timed routes. It combines [OpenStreetMap](https://www.openstreetmap.org/copyright) roads from the [Geofabrik Shaanxi extract](https://download.geofabrik.de/asia/china/shaanxi.html) with [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). The regional overview simplifies the road network and exaggerates vertical relief by 4.6×. Timing stations and in-race slopes are unchanged.
 
@@ -231,7 +243,7 @@ Both short tunnels by Nanqin Lake and the twin bore on the North Ring Road now m
 
 ## 55 courses and sections
 
-Open **选择赛道** from the home screen. Browse all 21 routes or filter by difficulty. Thirteen longer routes include 34 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 110 timed choices.
+Open **选择赛道** from the home screen. Browse all 20 routes or filter by difficulty. Thirteen longer routes include 35 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 110 timed choices.
 
 ![Choosing a section of the Nanqin Lake road](screenshots/highlands.jpg)
 
@@ -296,14 +308,13 @@ Drag horizontally on the car in the main menu to turn it around. Double-click th
 
 The host listens on TCP port 38107 while the room is open. Use a shared LAN or a directly reachable host address. There is no public lobby, relay or automatic NAT traversal. The host handles contact between cars. The clock keeps running during multiplayer pauses, and the room closes when the host leaves.
 
-## Stage guide · 21 base routes plus 34 sections
+## Stage guide · 20 base routes plus 35 sections
 
-Huangshaling North is the descent from the summit on the full Huangshaling stage. Both have their own timing and personal bests.
+Select **黄沙岭 → 北坡** to drive the 5.452 km descent from the summit to Erlongshan Reservoir. This section keeps its existing times and ghosts in both directions.
 
 | Stage | Route | Distance |
 | --- | --- | ---: |
 | Huangshaling Pass | Huangsha Bridge ↔ Erlongshan Reservoir | 11.020 km |
-| Huangshaling North | Summit ↔ Erlongshan Reservoir | 5.452 km |
 | Old Qinling Highway | Xiaoshangyuan ↔ Qinlingtou | 17.348 km |
 | Shangzhou North Ring Road | Dan River west bank ↔ eastern ramp | 6.940 km |
 | Xian'e Lake | Foot of the dam ↔ Huangshaling foothills | 7.340 km |

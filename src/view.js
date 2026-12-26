@@ -1,3 +1,4 @@
+import {cycleRoom} from './cycleways.js'
 import {turnout,pavement,insideLot} from './turnouts.js'
 import {effectsFor,graphicsOptions,renderSize} from './graphics.js'
 import {cabin,driverEye} from './cockpit.js'
@@ -12,6 +13,17 @@ import {makeCar,canvasMap} from './car.js'
 import {worldSteps,rnd} from './world.js'
 import {makeGuide} from './guide.js'
 import {opponents,localOpponents} from './rivals.js'
+
+// The directional map covers a moving 78 m square. Feather receivers in
+// light space, before the PCF kernel reaches a clamped texel. This applies
+// to streamed meshes and cars as well as terrain, with no extra texture taps.
+// Three shares getShadow between sun and spotlights. Only the sun casts.
+const shadowMix='return mix( 1.0, shadow, shadowIntensity );'
+T.ShaderChunk.shadowmap_pars_fragment=T.ShaderChunk.shadowmap_pars_fragment.replace(shadowMix,`
+  vec2 edgeDistance=min(shadowCoord.xy,1.0-shadowCoord.xy);
+  vec2 weight=smoothstep(vec2(0.012),vec2(0.24),edgeDistance);
+  float depthWeight=smoothstep(0.,.08,min(shadowCoord.z,1.-shadowCoord.z));
+  return mix(1.0,shadow,shadowIntensity*weight.x*weight.y*depthWeight);`)
 
 function particles(scene){
   const texture=canvasMap(64,64,c=>{
@@ -331,7 +343,7 @@ export function createView(canvas,settings,mobile=false){
       const parking=lot?clamp((lot.s*a.offset-widthAt(a.m)+.7)/3.8,0,1):0
       // Tall chase rigs pass under portal lintels and ceiling luminaires.
       const bore=fleet||high?transition(tunnelDepth(tunnels(a.stage.course),behind.m),-25,-3):0
-      const limit=widthAt(behind.m)+bayWidth(behind.m,Math.sign(behind.offset),a.stage.course.key)-.18-bore*.91
+      const limit=widthAt(behind.m)+cycleRoom(behind.m,Math.sign(behind.offset),a.stage)+bayWidth(behind.m,Math.sign(behind.offset),a.stage.course.key)-.18-bore*.91
       const open=lot&&insideLot(lot,cam.position.x,cam.position.z,.7)
       const push=(clamp(behind.offset,-limit,limit)-behind.offset)*(open?0:1-parking)
       cam.position.x+=behind.c*push;cam.position.z+=behind.s*push

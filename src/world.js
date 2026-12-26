@@ -1,4 +1,7 @@
-import {accessAt} from './turnouts.js'
+import {cycleWidth} from './cycleways.js'
+import {surveyCrossings} from './crossroads.js'
+import {benches,gradeBlocks} from './benches.js'
+import {accessAt,turnout} from './turnouts.js'
 import {greenway,surveyGreenway} from './greenway.js'
 import {stitchTerrain,terrainSamples} from './terrainEdges.js'
 import {ridgelines,fitContinuations} from './continuations.js'
@@ -53,6 +56,22 @@ import arrowLand from './data/arrow/land.bin'
 import arrowTri from './data/arrow/tri.bin'
 import arrowTrees from './data/arrow/trees.bin'
 const fields={song:[songLand,songTri,songTrees],ma:[maLand,maTri,maTrees],arrow:[arrowLand,arrowTri,arrowTrees],lake:[lakeLand,lakeTri,lakeTrees],qin:[qinLand,qinTri,qinTrees],ring:[ringLand,ringTri,ringTrees],xiane:[xianeLand,xianeTri,xianeTrees]}
+function cycleStencil(b,p,s,u,white){
+  // Project both wheel rings and the bicycle frame onto the banked verge.
+  const pen=(x,d)=>vertex(p,s*(u+x),.029+p.grade*d*s,d*s)
+  const bar=(x,z,y,w)=>{
+    const l=.045/Math.hypot(y-x,w-z),a=(w-z)*l,c=(x-y)*l
+    b.quad(pen(x+a,z+c),pen(x-a,z-c),pen(y-a,w-c),pen(y+a,w+c),white)
+  }
+  for(const d of [-.69,.69]){
+    const wheel=(i,r)=>pen(.21+r*Math.cos(i*Math.PI/6),d+r*Math.sin(i*Math.PI/6))
+    for(let i=0;i<12;i++)b.quad(wheel(i,.41),wheel(i,.31),wheel(i+1,.31),wheel(i+1,.41),white)
+  }
+  bar(.21,-.69,-.32,-.31);bar(.21,-.69,.21,.02);bar(.21,.02,-.43,-.39)
+  bar(-.43,-.61,-.43,-.21);bar(.21,.02,-.28,.48);bar(.21,.69,-.55,.38)
+  bar(-.32,-.31,-.28,.48);bar(-.55,.38,-.55,.69)
+}
+
 const onBridge=m=>[[365,1045],[2060,2395],[2520,2696],[3385,3554],[4060,4435],[5070,5540],[6700,6985]].some(([lo,hi])=>m>=lo&&m<=hi)
 const tunnel=m=>m>=4500&&m<5028
 const plants=[
@@ -73,6 +92,7 @@ export function atmosphere(scene){
   sun.castShadow=true
   Object.assign(sun.shadow.camera,{left:-39,right:39,top:39,bottom:-39,near:.1,far:158})
   sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.intensity=.84
   sun.shadow.bias=-.00032;sun.shadow.normalBias=.046
   scene.add(sun,sun.target,new T.HemisphereLight(0xfff8f2,0x9da6bd,1.52))
   
@@ -141,11 +161,23 @@ function* terrain(scene,grade,space,lite){
     c.lerp(earth,clamp((d-90)/510,.09,.88)).multiplyScalar(.67+rnd()*.39)
     if(d<15)c.lerp(d<6?sand:grass,clamp((16-d)*.085,0,1))
     if(season===3)c.lerp(snow,clamp(.91-d*.00058,.38,.95))
+    if((current.key==='mang'||current.key==='wen')&&d>5&&d<23&&season!==3)
+      c.lerp(grass,.38+.16*Math.sin(x*.09+z*.06))
     if(ring&&d<16)c.set(0x747570)
     if(xiane&&y< -36&&y> -42&&d>5)c.lerp(col(0x9d9273),.75)
-    if(current.key==='nan'&&z< -4990&&x<2300&&d>6&&y< -24){
+    if(space.dam&&x>2035&&x<2440&&z> -5780&&z< -5230){
+      const p=space.dam,dx=x-p.x,dz=z-p.z
+      const u=dx*p.c+dz*p.s,v=Math.abs(dx*p.s-dz*p.c)
+      if(u>8&&v<110&&u<104){
+        const shade=.86+.06*Math.sin(v*.37)+.04*Math.cos(u*.57)
+        c.lerp(season===3?snow:earth,.48).multiplyScalar(shade)
+      }
+    }
+    if(space.dam&&z< -4990&&x<2300&&d>6&&y< -24){
+      const p=space.dam,dx=x-p.x,dz=z-p.z
+      const faced=Math.abs(dx*p.s-dz*p.c)<96&&Math.abs(dx*p.c+dz*p.s)<43
       const wet=clamp((-26.8-y+.51*Math.sin(x*.22+z*.06))*.52,0,1)
-      c.lerp(grass,.52).lerp(sand,wet).multiplyScalar(.87+.09*Math.sin(x*.36+z*.47)-.21*wet)
+      c.lerp(grass,.52).lerp(faced?earth:sand,wet).multiplyScalar(.87+.09*Math.sin(x*.36+z*.47)-.21*wet)
     }
     colors[j]=c.r;colors[j+1]=c.g;colors[j+2]=c.b
   }
@@ -155,7 +187,30 @@ function* terrain(scene,grade,space,lite){
   stitchTerrain(ridges.xyz,ridges.uv,ridges.ids,idx.length)
   const landform=fitContinuations(ridges,space)
   g.setAttribute('position',attr(landform.xyz,3));g.setAttribute('color',attr(landform.color,3))
-  g.setIndex(new T.BufferAttribute(landform.ids,1));g.computeVertexNormals()
+  g.setIndex(new T.BufferAttribute(landform.ids,1))
+  const groundAt=groundSampler(g)
+  if(space.gradeRoads||space.blocks){
+    const cut=benches(g)
+    if(space.blocks)gradeBlocks(space.blocks,groundAt,cut)
+    space.gradeRoads?.(groundAt,cut)
+    // The two ring-road decks share a centre 4.265 m from the driving
+    // spline. Lower triangles spanning the far verge after fitting pads.
+    if(ring)for(let i=0;i<points.length;i+=3){
+      const p=points[i],u=-4.265*driving,[x,y,z]=offset(p,u)
+      cut({...p,x,z},15.6,4,y-.66-11.8*Math.abs(p.bank),6,Infinity)
+    }
+    // Refinement changes triangle diagonals at the edge of a cut. Refit
+    // the new vertices to the same surveyed shoulder and yard constraints.
+    if(space.refineStreet){
+      const p=landform.xyz
+      for(let i=ridges.xyz.length;i<p.length;i+=3)
+        p[i+1]=Math.min(p[i+1],grade(p[i],p[i+2],p[i+1]))
+      for(const yard of new Set([...space.pads.values()].flat())){
+        if(space.refineStreet(yard.x,yard.z,25))cut(yard,8,8,yard.y-.43,3,Infinity)
+      }
+    }
+  }
+  g.computeVertexNormals()
   g.setAttribute('uv',attr(landform.uv,2))
   yield 34
   lithology(g,a,space.region,season,space)
@@ -201,7 +256,6 @@ function* terrain(scene,grade,space,lite){
       }`)
   }
   yield 37
-  const groundAt=groundSampler(g)
   space.groundAt=groundAt
   yield 39
   fitSlopes(scene,space,groundAt,season,lite,ground)
@@ -347,8 +401,8 @@ function roads(scene,space,groundAt){
   if(ring||onHuangsha())for(let i=0;i<Math.min(n-1,ring?n:480);i+=16){
     if(ring&&tunnel(i*2))continue
     for(const side of [-1,1]){
-      if(ring&&side>0&&space.gates.has(2*i+1))continue
-      const u=side*(ring&&side!==driving?12.8:widthAt(i*2)+.89)
+      if(ring&&space.gates.has(2*i+(side>0)))continue
+      const u=side*((ring&&side!==driving?12.8:widthAt(i*2)+.89)+cycleWidth(i*2,current.key))
       tiles.lamps.push(new T.Vector3(...offset(points[i],u-side*1.89,7.29)))
     }
   }
@@ -364,7 +418,7 @@ function roads(scene,space,groundAt){
     for(let i=start;i<Math.min(start+80,n-1);i++){
       if(i>start&&(i-start)%16===0)yield
       let p=points[i],q=points[i+1]
-      const hw=widthAt(2*i),inset=3.6-hw,dw=widthAt(2*i+2)-hw
+      const hw=widthAt(2*i),dw=widthAt(2*i+2)-hw
       // All longitudinal strips share the same spline samples and UV phase,
       // including both ends of a tile. Allocate extra sections only on bends.
       const steps=roadSteps(p,q,hw),cuts=steps>1?[p]:null
@@ -372,8 +426,9 @@ function roads(scene,space,groundAt){
         for(let j=1;j<steps;j++)cuts.push(at(2*(i+j/steps)))
         cuts.push(q)
       }
+      let delta=dw
       function ribbon(layer,l,r,y0,y1,color){
-        const edge=x=>Math.abs(x)>=Math.min(3,hw-.34)?x+Math.sign(x)*dw:x
+        const edge=x=>Math.abs(x)>=Math.min(3,hw-.34)?x+Math.sign(x)*delta:x
         const L=edge(l),R=edge(r)
         let a=offset(p,l,y0),b=offset(p,r,y1)
         for(let j=1;j<=steps;j++){
@@ -383,6 +438,8 @@ function roads(scene,space,groundAt){
           a=d;b=c
         }
       }
+      const extra=cycleWidth(i*2,current.key),nextExtra=cycleWidth(i*2+2,current.key)
+      const rim=hw+extra,rimChange=dw+nextExtra-extra
       const bore=ring?tunnel(i*2):inBore(i*2),span=ring&&onBridge(i*2)
       const rural=onConcrete(i*2),mouth=onHuangsha()&&i*2>=fork-8&&i*2<fork+24
       if(rural)ribbon(slabs,-hw,hw,0,0,col([0xf9f9f8,0xf1f1ed,0xf5f5f3,0xfffdf8][Math.floor(i/2.5)%4]))
@@ -407,7 +464,11 @@ function roads(scene,space,groundAt){
         for(let edge of [-3.43,3.3])ribbon(marks,u+edge,u+edge+.13,.02,.02,white)
         if(i%6<3)ribbon(marks,u-.07,u+.07,.02,.02,white)
         if(!bore){
-          if(s===1||!space.gates.has(2*i+1))ribbon(rail,-12.55*s,-12.55*s,-.2,1.07,zinc)
+          if(!space.gates.has(2*i+(s<0))){
+            delta=rimChange
+            ribbon(rail,-(12.55+extra)*s,-(12.55+extra)*s,-.2,1.07,zinc)
+            delta=dw
+          }
           ribbon(rail,-3.9*s,-4.13*s,-.14,.65,col(0x949387))
           ribbon(rail,-4.13*s,-4.13*s,.65,1.01,col(0xb3b1aa))
           ribbon(rail,-4.13*s,-4.43*s,1.01,1.01,white)
@@ -415,10 +476,14 @@ function roads(scene,space,groundAt){
           if(i%5===0)cube(rail,p,-4.095*s,.75,.095,.18,.22,yellow)
         }
         if(span){
-          ribbon(rail,-12.57*s,-12.57*s,-1.6,0,steel)
-          ribbon(rail,4.38*s,4.38*s,-1.6,0,steel)
-          ribbon(rail,-12.57*s,4.38*s,-1.6,-1.6,steel)
+          delta=rimChange
+          ribbon(rail,-(12.57+extra)*s,-(12.57+extra)*s,-1.6,0,steel)
+          ribbon(rail,(4.38+extra)*s,(4.38+extra)*s,-1.6,0,steel)
+          ribbon(rail,-(12.57+extra)*s,(4.38+extra)*s,-1.6,-1.6,steel)
+          delta=dw
           if(i%16===0)for(const x of [0,u]){
+            const [cx,,cz]=offset(p,x)
+            if(space.roadConflict?.({...p,x:cx,z:cz},5,5,true))continue
             cube(rail,p,x,-68,1.9,65.4,2.32,col(0x9a9690))
             cube(rail,p,x,-3.25,7.55,2.15,3.81,steel)
           }
@@ -457,8 +522,8 @@ function roads(scene,space,groundAt){
       }
       if((ring&&!bore||onHuangsha()&&i<480)&&i%16===0){
         for(const side of [-1,1]){
-          if(ring&&side>0&&space.gates.has(2*i+1))continue
-          const u=side*(ring&&side!==driving?12.8:hw+.89)
+          if(ring&&space.gates.has(2*i+(side>0)))continue
+          const u=side*((ring&&side!==driving?12.8:hw+.89)+extra)
           cube(rail,p,u,-.33,.275,1.2,.275,col(0x535d60))
           cube(rail,p,u,.87,.23,.1,.23,zinc)
           cube(rail,p,u,-.45,.126,8.05,.13,steel)
@@ -470,33 +535,47 @@ function roads(scene,space,groundAt){
         }
       }
       for(const side of [-1,1]){
+        delta=dw
         if(current.key==='xiong'&&i*2>=length-50)continue
-        if(bayWidth(i*2+1,side,current.key)>0||accessAt(i*2+1,side)){
-          if(i%3!==0)ribbon(marks,(hw-.27)*side,(hw-.13)*side,.018,.018,white)
+        if(space.junctions?.has(i*2+(side>0))||bayWidth(i*2+1,side,current.key)>0||accessAt(i*2+1,side)){
+          const lot=turnout(i*2+1)
+          if(i%3!==0||lot?.branch&&side===lot.s&&Math.abs(lot.m-i*2-1)>14)ribbon(marks,(hw-.27)*side,(hw-.13)*side,.018,.018,white)
           continue
         }
         if(!rural&&!mouth)ribbon(marks,(hw-(xiane?.3:.206))*side,(hw-(xiane?.21:.074))*side,.014,.014,white)
-        if(rural&&mouth&&space.gates.has(i*2+(side>0)))ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(0xe5e7ee))
-        else if(rural)ribbon(marks,hw*side,(hw+.83)*side,0,-.06,col(0x95876c))
-        else ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(mouth&&space.gates.has(i*2+(side>0))?0xe5e7ee:0xffe4be))
+        if(extra||nextExtra){
+          const far=ring&&side!==driving
+          const w=far?12.68:hw,d=far?0:dw
+          const tint=col(town?0x647b74:0x697674)
+          for(let j=0;j<steps;j++){
+            const v=(a,f)=>offset(cuts?cuts[a]:a?q:p,side*(w+d*a/steps+mix(extra,nextExtra,a/steps)*f))
+            marks.quad(v(j,0),v(j,1),v(j+1,1),v(j+1,0),tint)
+          }
+          delta=rimChange
+          if(extra>1.1)ribbon(marks,side*(w+extra-.21),side*(w+extra-.1),.016,.016,white)
+          if(i%32===12&&extra>2.1)cycleStencil(marks,p,side,w+extra*.5,white)
+        }
+        if(rural&&mouth&&space.gates.has(i*2+(side>0)))ribbon(road,rim*side,(rim+.83)*side,0,-.06,col(0xe5e7ee))
+        else if(rural)ribbon(marks,rim*side,(rim+.83)*side,0,-.06,col(0x95876c))
+        else ribbon(road,rim*side,(rim+.83)*side,0,-.06,col(mouth&&space.gates.has(i*2+(side>0))?0xe5e7ee:0xffe4be))
         if(!rural&&!mouth&&i%5===0){
-          const u=(hw-.067)*side
+          const u=(rim-.067)*side
           cube(rail,p,u,.013,.105,.027,.137,ring&&side!==driving?yellow:white)
         }
         if(space.gates.has(i*2+(side>0))||bore||small||culvert||ring&&side!==driving)continue
         if(!town&&highStreet(i*2)&&Math.abs(p.side)<.27&&Math.abs(p.bend)<.018){
-          const a=(hw+.38)*side,b=(hw+1.93)*side
+          const a=(rim+.38)*side,b=(rim+1.93)*side
           const edge=j=>space.gates.has(j*2+(side>0))?.008:.122
-          const A=offset(p,a,edge(i-1)),B=offset(p,b,edge(i-1)),C=offset(q,b+dw*side,edge(i+1)),D=offset(q,a+dw*side,edge(i+1))
+          const A=offset(p,a,edge(i-1)),B=offset(p,b,edge(i-1)),C=offset(q,b+rimChange*side,edge(i+1)),D=offset(q,a+rimChange*side,edge(i+1))
           rail.quad(A,B,C,D,col(i%2?0xb6aea2:0xbdb6a9))
           const lip=(r,k,h,u)=>offset(r,k+.135*side,edge(h)+u)
-          rail.quad(lip(p,a,i-1,.009),lip(q,a+dw*side,i+1,.009),D,A,col(0xddd7c9))
-          rail.quad(A,D,offset(q,a+dw*side,-.1),offset(p,a,-.1),zinc)
+          rail.quad(lip(p,a,i-1,.009),lip(q,a+rimChange*side,i+1,.009),D,A,col(0xddd7c9))
+          rail.quad(A,D,offset(q,a+rimChange*side,-.1),offset(p,a,-.1),zinc)
           if(i%2===0)rail.quad(lip(p,a,i-1,.011),lip(p,b-.135*side,i-1,.011),offset(p,b,edge(i-1)-.005),A,soil)
-          rail.quad(B,C,offset(q,b+dw*side,-2),offset(p,b,-2),soil)
-          if(i%4===1)drain(marks,p,hw,side,false)
+          rail.quad(B,C,offset(q,b+rimChange*side,-2),offset(p,b,-2),soil)
+          if(i%4===1)drain(marks,p,rim,side,false)
           if(i%17===0&&!space.gates.has(2*i-2+(side>0))&&!space.gates.has(2*i+2+(side>0))){
-            const u=side*(hw+1.45)
+            const u=side*(rim+1.45)
             roundedBlock(rail,p,u,.12,0,.79,.48,1.86,col(0x977858),.115,space.lite)
             roundedBlock(rail,p,u,.59,0,.75,.62,1.77,col(season===3?0xc3c8c1:0x517047),.29,space.lite)
             if(!space.lite&&season!==3)for(const z of [-.54,.01,.51])
@@ -505,25 +584,26 @@ function roads(scene,space,groundAt){
           continue
         }
         if(town){
-          const x=side*(hw+.53),end=side*(hw+5.1)
+          const x=side*(rim+.53),end=side*(hw+5.1)
           ribbon(rail,x,x,-.1,.15,zinc)
-          ribbon(rail,x,end,.15,.15,col(i%2?0xa8a398:0xaca69b))
+          rail.quad(offset(p,x,.15),offset(p,end,.15),offset(q,end+side*dw,.15),offset(q,x+side*rimChange,.15),col(i%2?0xa8a398:0xaca69b))
+          delta=dw
           ribbon(rail,end,end,.15,-1.82,steel)
-          if(i%3===0)drain(marks,p,hw,side,false)
+          if(i%3===0)drain(marks,p,rim,side,false)
           continue
         }
-        if(ring)ribbon(marks,(hw+.82)*side,(hw+.95)*side,-.054,-.95,col(0x776551))
+        if(ring)ribbon(marks,(rim+.82)*side,(rim+.95)*side,-.054,-.95,col(0x776551))
         else if(!onHuangsha()||i*2<fork-44||i*2>=fork+68){
           const edge=(p,w,j)=>{
             const v=.93+.16*Math.sin(j*.51+side)+.11*Math.sin(j*1.73)
             return offset(p,(w+.83+v)*side,-.54-.19*v)
           }
-          const A=offset(p,(hw+.83)*side,-.06),B=offset(q,(hw+dw+.83)*side,-.06)
-          const C=edge(q,hw+dw,i+1),D=edge(p,hw,i)
+          const A=offset(p,(rim+.83)*side,-.06),B=offset(q,(rim+rimChange+.83)*side,-.06)
+          const C=edge(q,rim+rimChange,i+1),D=edge(p,rim,i)
           let inner=A,outer=D
           for(let j=1;j<=steps;j++){
             const t=j/steps
-            const a=j===steps?B:offset(cuts[j],(hw+dw*t+.83)*side,-.06)
+            const a=j===steps?B:offset(cuts[j],(rim+rimChange*t+.83)*side,-.06)
             const b=j===steps?C:[mix(D[0],C[0],t),mix(D[1],C[1],t),mix(D[2],C[2],t)]
             marks.fade(inner,a,b,outer,soil,verge)
             inner=a;outer=b
@@ -534,13 +614,15 @@ function roads(scene,space,groundAt){
             marks.quad(D,C,[C[0],C[1]-6,C[2]],[D[0],D[1]-6,D[2]],soil)
           }
         }
-        const u=(hw+.49)*side
-        const wall=!ring&&p.side*side>.265
+        const u=(rim+.49)*side
+        const graded=current.key==='mang'||current.key==='wen'
+        const cut=graded?.61:.265
+        const wall=!ring&&p.side*side>cut
         if(wall){
-          outcrop(rail,i,side,season===3,groundAt)
+          if(!graded)outcrop(rail,i,side,season===3,groundAt)
           // Step down into the next guardrail over three sections, keeping
           // the cap, backfill and masonry on the same shared cross sections.
-          const wallAt=j=>points[j]?.side*side>.265&&!space.gates.has(j*2+(side>0))
+          const wallAt=j=>points[j]?.side*side>cut&&!space.gates.has(j*2+(side>0))
           const height=j=>{
             for(let k=0;k<3;k++)if(!wallAt(j-1-k)||!wallAt(j+k))return .75+.27*k
             return 1.58
@@ -550,19 +632,19 @@ function roads(scene,space,groundAt){
             return [v(.49,-.16),v(.98,h-.05),v(.84,h-.13),v(.84,h),v(1.19,h),v(2.25,-.57)]
           }
           const h=height(i),k=height(i+1)
-          const A=section(p,hw,h),B=section(q,hw+dw,k)
+          const A=section(p,rim,h),B=section(q,rim+rimChange,k)
           let prev=A
           for(let j=1;j<=steps;j++){
-            const t=j/steps,next=j===steps?B:section(cuts[j],hw+dw*t,mix(h,k,t))
+            const t=j/steps,next=j===steps?B:section(cuts[j],rim+rimChange*t,mix(h,k,t))
             wallFace.quad(prev[0],next[0],next[1],prev[1],col(0x948e85),(i+(j-1)/steps)*.5,0,(i+t)*.5,1)
             rail.fade(prev[4],next[4],next[5],prev[5],soil,verge)
             rail.quad(prev[2],next[2],next[3],prev[3],col(0xadaba2))
             rail.quad(prev[3],next[3],next[4],prev[4],col(0xb6b2a9))
             prev=next
           }
-          ribbon(rail,hw*side,u,-.002,-.025,col(0x787970))
+          ribbon(rail,rim*side,u,-.002,-.025,col(0x787970))
           ribbon(rail,u,u+side*.085,.045,.185,steel)
-          if(i%4===0)drain(marks,p,hw,side,false)
+          if(i%4===0)drain(marks,p,rim,side,false)
           if(i%8===0&&h>1.2)cube(rail,p,u+side*.247,.92,.14,.16,.24,white)
           for(const end of [A,B])if(end===A?!wallAt(i-1):!wallAt(i+1))
             rail.quad(end[0],end[3],end[4],end[5],col(0x857b67))
@@ -576,11 +658,11 @@ function roads(scene,space,groundAt){
           ribbon(rail,fold,u,.67,.752,zinc)
           ribbon(rail,u,u+side*.155,.752,.752,col(0xe3e3de))
           if(i%2===0){
-            cube(rail,p,(4.19-inset)*side,-.26,.128,1.012,.122,steel)
+            cube(rail,p,(rim+.59)*side,-.26,.128,1.012,.122,steel)
             cube(rail,p,u-side*.026,.557,.078,.068,.137,dark)
             if(i%4===0){
-              cube(rail,p,(4.16-inset)*side,.765,.10,.151,.06,white)
-              cube(rail,p,(4.16-inset)*side,.794,.087,.078,.064,yellow)
+              cube(rail,p,(rim+.56)*side,.765,.10,.151,.06,white)
+              cube(rail,p,(rim+.56)*side,.794,.087,.078,.064,yellow)
             }
           }
           if(!span&&!current.bridge?.some(([l,r])=>i*2>=l-4&&i*2<=r+4)){
@@ -589,7 +671,7 @@ function roads(scene,space,groundAt){
           }
         }
         if(Math.abs(p.bend)>.024&&p.bend*side<0&&i%5===0){
-          const post=(4.17-inset)*side
+          const post=(rim+.57)*side
           cube(rail,p,post+.085*side,-.14,.066,2.28,.067,steel)
           const v=(k,y)=>{let f=offset(p,post,y);return [f[0]+p.s*k,f[1],f[2]-p.c*k]}
           signs.quad(v(-.69,1.62),v(.69,1.62),v(.69,2.31),v(-.69,2.31),white)
@@ -854,8 +936,8 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
     if(ring||onHuangsha()&&j<225){
       const street=ring?!onBridge(j*2)&&!tunnel(j*2):j>36
       if(j%7===0&&street)for(const side of [-1,1]){
-        if(ring&&side>0&&space.gates.has(2*j+1))continue
-        const u=side*(ring?(side===driving?6.6:14.2):widthAt(j*2)+2.69)
+        if(ring&&space.gates.has(2*j+(side>0)))continue
+        const u=side*(ring?(side===driving?6.6:14.8)+cycleWidth(j*2,current.key):widthAt(j*2)+2.69+cycleWidth(j*2,current.key)*.59)
         const [x,y,z]=offset(p,u,ring?-.29:.14)
         if(space.occupied(x,z))continue
         const tile=section(x,z)
@@ -971,8 +1053,9 @@ function homes(scene,space){
   mat.userData.windows=true;return mat
   })
   if(ring){
-    streetBlocks(scene,space,materials)
-    return districts(scene,space,materials,season)
+    space.blocks=[]
+    const blocks=streetBlocks(scene,space,materials),city=districts(scene,space,materials,season)
+    return ground=>{blocks(ground);city(ground)}
   }
   const storefronts=['秦岭山货','桥头面馆','商山茶舍','山城旅店','果蔬商店','早点铺','修车行','商州小吃']
   const shopMap=cachedMap('storefronts',768,1024,(c,w)=>{
@@ -1015,7 +1098,7 @@ function details(scene,range){
       c.font='600 49px Microsoft YaHei';c.fillText(cap,256,254,443)
       c.fillRect(32,179,448,5)
     })
-    const post=(widthAt(m)+(kind&&highStreet(m)?2.18:1.32))*d
+    const post=(widthAt(m)+cycleWidth(m,current.key)+(kind&&highStreet(m)?2.18:1.32))*d
     cube(posts,p,post,-.61,.104,2.6,.104,col(0x858889))
     const g=new T.Group()
     const board=new T.Mesh(new T.BoxGeometry(2,.14+1.11,.09),new T.MeshLambertMaterial({color:0x747a7a}))
@@ -1028,8 +1111,8 @@ function details(scene,range){
   for(let i=0;i<n;i+=125){
     const p=points[i]
     if(reserved(i*2,1)||p.side>.26||ring||xiane&&i*2>length-221)continue
-    cube(posts,p,widthAt(i*2)+1.02,-.4,.23,1.55,.23,col(0xefe8d6))
-    cube(posts,p,widthAt(i*2)+1.02,.91,.24,.12,.24,col(0xba2315))
+    cube(posts,p,widthAt(i*2)+cycleWidth(i*2,current.key)+1.02,-.4,.23,1.55,.23,col(0xefe8d6))
+    cube(posts,p,widthAt(i*2)+cycleWidth(i*2,current.key)+1.02,.91,.24,.12,.24,col(0xba2315))
   }
   distanceFade(mat,range-126,range-36)
   posts.draw(scene,mat,true)
@@ -1059,8 +1142,10 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   space.region=region()
   yield 11
   if(current.key==='mang')surveyGreenway(space,current.streams[0])
+  surveyCrossings(space,driving)
   restArea(scene,space)
   villages(scene,season,space)
+  settings.inspectPlots?.(space.pads)
   yield 14
   endings(scene,space,driving)
   waterways(scene)
@@ -1078,6 +1163,8 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   const ground=scene.getObjectByName('terrain').geometry
   const groundAt=space.groundAt
   buildDistricts?.(groundAt)
+  space.buildRoads?.(scene,groundAt)
+  space.blocks=space.buildRoads=space.gradeRoads=space.refineStreet=null
   if(current.key==='mang')greenway(scene,space,groundAt,lite)
   warnings(scene,driving)
   landmarks(scene,season,space,driving,water)
@@ -1109,7 +1196,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   const distant=[]
   for(const mesh of scene.children){
     const end=mesh.material?.userData?.fadeEnd
-    if(!end||!mesh.geometry||!['road continuation','Huiyu greenway','Beikuanping footbridge'].includes(mesh.name))continue
+    if(!end||!mesh.geometry||!['Motorway crossing','Street below ring','Side junction','road continuation','Huiyu greenway','Beikuanping footbridge'].includes(mesh.name))continue
     mesh.geometry.computeBoundingBox()
     const {min,max}=mesh.geometry.boundingBox
     distant.push({mesh,min,max,squared:(end+5)**2})

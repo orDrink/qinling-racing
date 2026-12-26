@@ -1,3 +1,4 @@
+import {foundation} from './benches.js'
 import {highStreet,reserved} from './streets.js'
 import {channelMask} from './riverbank.js'
 import {terrace} from './embankments.js'
@@ -374,6 +375,7 @@ export function villages(scene,season,space){
       }
     }
     const [x,,z]=offset(p,u)
+    if(space.roadConflict?.({...p,x,z},13,17))continue
     if(space.riverPath&&space.riverPath.some(({path})=>path.some(q=>(q.x-x)**2+(q.z-z)**2<13**2)))continue
     // Leave clearance to both legs of switchbacks and to adjacent plots.
     if(key==='wen'&&s>0&&Math.abs(m-17600)<24)continue
@@ -452,13 +454,24 @@ export function villages(scene,season,space){
   }
 }
 export function streetBlocks(scene,space,material){
-  const walls=material.map(()=>new Batch()),caps=new Batch()
+  const walls=material.map(()=>new Batch()),caps=new Batch(),lots=[],sites=[]
   for(const [x,z,y,w,d,yaw] of structures.blocks){
     const p={x,y,z,c:Math.cos(yaw),s:Math.sin(yaw),bank:0}
     if(Math.abs(x+2256+(z+1659)*.36)<60)continue
+    if(space.roadConflict?.(p,w,d))continue
+    space.clear(p,0,w+5,d+5)
+    lots.push({p,w,d})
+  }
+  space.blocks.push(...lots)
+  return ground=>{
+  for(const lot of lots){
+    if(lot.skip)continue
+    const depth=foundation(lot,ground)
+    if(!depth)continue
+    const {p,w,d}=lot,{x,z}=p
+    sites.push({p,w,d})
     const b=walls[Math.abs(Math.round(x+z))%4]
-    space.block(p,w,d)
-    cube(caps,p,0,-4,w+.86,4,d+.86,mortar)
+    cube(caps,p,0,-depth,w+.86,depth,d+.86,mortar)
     const h=(2+Math.floor(Math.abs(Math.sin(x*4+z))*3))*3.15
     const wall=col([0xf1ede1,0xd5c2af,0xd0d3cb][Math.abs(Math.floor(x))%3])
     for(const s of [-1,1]){
@@ -469,5 +482,8 @@ export function streetBlocks(scene,space,material){
     cube(caps,p,0,h-.22,w+.49,.31,d+.49,stone)
     cube(caps,p,0,h,w*.3,1.9,d*.34,mortar)
   }
-  walls.forEach((b,i)=>b.draw(scene,material[i],true));caps.draw(scene,vc(),true)
+  walls.forEach((b,i)=>b.draw(scene,material[i],true))
+  const mesh=caps.draw(scene,vc(),true)
+  if(mesh){mesh.name="North Ring foundations";mesh.userData.sites=sites}
+  }
 }

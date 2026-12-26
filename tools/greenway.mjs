@@ -14,7 +14,7 @@ globalThis.document={createElement:()=>({getContext:()=>ctx})}
 
 const stage=stages[90];activate(stage.course)
 for(const quality of [0,1]){
-  const scene=new T.Scene();world(scene,{season:1,quality},stage);scene.updateMatrixWorld(true)
+  const scene=new T.Scene();world(scene,{season:1,quality,inspectRoot:()=>{}},stage);scene.updateMatrixWorld(true)
   const ground=groundSampler(scene.getObjectByName('terrain').geometry)
   const bed=groundSampler(scene.getObjectByName('riverbank').geometry)
   const bins=new Map(),cell=(x,z)=>Math.floor(x/20)+4096*Math.floor(z/20)
@@ -25,13 +25,14 @@ for(const quality of [0,1]){
       bins.get(key).push(i*2)
     }
   })
-  let headroom=Infinity
+  let headroom=Infinity,turn=0
   let tested=0,maxGrade=0,buried=0,wet=0,ceiling=0,errors=[]
   for(const {userData} of scene.children){
     const path=userData.deck
     if(!path)continue
     for(let i=1;i<path.length;i++){
       const p=path[i-1],q=path[i],dist=Math.hypot(p.x-q.x,p.z-q.z)
+      turn=Math.max(turn,Math.acos(Math.max(-1,Math.min(1,p.c*q.c+p.s*q.s))))
       maxGrade=Math.max(maxGrade,Math.abs(q.y-p.y)/dist)
       for(const side of [-1.35,-.45,0,.45,1.35]){
         const a=offset(p,side),b=offset(q,side)
@@ -64,6 +65,6 @@ for(const quality of [0,1]){
       bridgeGap=Math.min(bridgeGap,y-Math.max(ground(x,z)??-Infinity,bed(x,z)??-Infinity))
     }
   }
-  console.log({quality,bridgeGap,tested,headroom,maxGrade,buried,wet,ceiling,errors})
-  if(bridgeGap<.04||!isFinite(bridgeGap)||buried||wet||ceiling||!isFinite(headroom)||tested<160000||maxGrade>.12)throw Error('Unsafe greenway')
+  console.log({quality,turn,bridgeGap,tested,headroom,maxGrade,buried,wet,ceiling,errors})
+  if(turn>.12||bridgeGap<.04||!isFinite(bridgeGap)||buried||wet||ceiling||!isFinite(headroom)||tested<160000||maxGrade>.12)throw Error('Unsafe greenway')
 }

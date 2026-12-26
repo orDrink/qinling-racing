@@ -1,3 +1,4 @@
+import {cycleWidth} from './cycleways.js'
 import * as T from 'three'
 import {current,widthAt,onHuangsha,fork,points,n,at} from './track.js'
 import {Batch,col,vc,vertex,cube} from './geometry.js'
@@ -9,7 +10,7 @@ const cream=col(0xdcd7c9)
 // rises out of the cut and its last ledge dies into the actual graded mesh.
 export function outcrop(b,i,side,winter,groundAt){
   if(Math.max(points[i].side*side,points[i+1].side*side)<=.32)return
-  const slate=current.key==='luo',ochre=current.key==='wen'
+  const slate=current.key==='luo'
   const section=j=>{
     const p=points[j],w=widthAt(j*2)
     const V=(u,h)=>vertex(p,side*(w+u),h)
@@ -19,7 +20,7 @@ export function outcrop(b,i,side,winter,groundAt){
     const exposure=Math.min(1,Math.max(0,(side*p.side-.32)*5))
     const seam=Math.sin(j*.11+side)*.5+Math.sin(j*.46)*.25+Math.sin(j*1.71)*.11
     const band=.79+.22*Math.sin(j*.135)+.28*Math.cos(j*.053)
-    const h=exposure*Math.max(0,band)*Math.max(1.55,Math.min(7.2,rise+.85+(slate?1.6:ochre?2.3:1.1)+seam))
+    const h=exposure*Math.max(0,band)*Math.max(1.55,Math.min(7.2,rise+.85+(slate?1.6:1.1)+seam))
     const fracture=.5+.3*Math.sin(j*.32)+.2*Math.sin(j*.83+side)
     const lip=1.75+.23*seam,face=2.51+.41*seam+.31*Math.sin(j*2.91)
     const shelf=h*(.45+.19*fracture)
@@ -30,7 +31,6 @@ export function outcrop(b,i,side,winter,groundAt){
   }
   const a=section(i),q=section(i+1)
   const colors=slate?[0x696463,0x827e79,0x554e49,0xb2a99e,0x958e8a,0x817a68,0x676849]:
-    ochre?[0x936a46,0xb38862,0x774d37,0xbd9568,0xad8051,0xa48a66,0x807849]:
     [0x786954,0x9a805e,0x6f5947,0xb0987e,0x988066,0x938665,0x72743e]
   const shade=Math.sin(i*.27)*.067+.09*Math.cos(i*2.63)
   for(let k=0;k<colors.length;k++){
@@ -191,7 +191,7 @@ export function warnings(scene,dir){
   const b=new Batch(),boards=new Batch(),hw=current.halfWidth,ring=current.key==='ring'
   const sign=(m,d,id)=>{
     if(onHuangsha()&&Math.abs(m-fork)<36)return
-    const p=at(m),u=(widthAt(m)+.92)*d
+    const p=at(m),u=(widthAt(m)+cycleWidth(m,current.key)+.92)*d
     const size=ring?1.34:1.11
     cube(b,p,u,-.62,.108,3.42,.108,steel)
     for(const s of [1,-1]){

@@ -1,3 +1,4 @@
+import {cycleWidth} from './cycleways.js'
 import {bayWidth} from './bus.js'
 import {continuation} from './continuations.js'
 import {isCulvert} from './roadside.js'
@@ -9,6 +10,7 @@ import {current,onHuangsha,points,offset,widthAt,clamp,mix,at,length} from './tr
 // query is used for terrain vertices and vegetation roots.
 export function grading(space,driving){
   const grid=new Map(),ring=current.key==='ring',lake=onHuangsha()
+  const ridge=current.key==='wen',wide=ridge||current.key==='mang'
   const margin=current.key==='xiane'?8:6
   const key=(x,z)=>Math.floor(x/32)+Math.floor(z/32)*2048
   for(let i=0;i<points.length;i+=3){
@@ -27,7 +29,7 @@ export function grading(space,driving){
       const p=points[i],dx=x-p.x,dz=z-p.z
       if(y!=null&&Math.abs(p.y-y)>2.5||Math.abs(dx*p.s-dz*p.c)>3.8)continue
       const u=dx*p.c+dz*p.s+(ring?4.265*driving:0)
-      if(Math.abs(u)<(ring?9:widthAt(i*2)+.9))return true
+      if(Math.abs(u)<(ring?11.45:widthAt(i*2)+cycleWidth(i*2,current.key)+.9))return true
     }
     return false
   }
@@ -53,7 +55,35 @@ export function grading(space,driving){
     if(index!=null){
       const p=points[index],dx=x-p.x,dz=z-p.z,along=p.s*dx-p.c*dz
       const u=p.c*dx+p.s*dz,m=index*2+along,y=p.y+p.grade*along+p.bank*u
-      const edge=widthAt(m)+bayWidth(m,Math.sign(u),current.key)
+      const edge=widthAt(m)+cycleWidth(m,current.key)+bayWidth(m,Math.sign(u),current.key)
+      if(wide&&h>y-.4&&Math.abs(u)>edge&&dist<31*31){
+        // Leave the stream bed alone. Grade the high bank back in three
+        // dimensions, with a shallow toe and a smooth return to the DEM.
+        const t=clamp((Math.sqrt(dist)-(ridge?17:14))/(ridge?14:17),0,1)
+        const reach=Math.max(0,Math.abs(u)-edge-3.4)
+        const bench=y-.41+(ridge?.61:.49)*reach*reach/(reach+2.3)
+        h=mix(Math.min(h,bench),h,t*t*(3-2*t))
+      }
+      // Opposite legs below the Wen summit can be only 24 m apart with
+      // an 18 m vertical gap. Blend the two edge elevations across the
+      // cut rather than switching abruptly at the nearest-road bisector.
+      if(ridge&&dist<27*27&&Math.abs(u)>edge+3.6){
+        let far=28*28,other
+        for(const j of list){
+          if(Math.abs(j-index)<32)continue
+          const q=points[j],r=(x-q.x)**2+(z-q.z)**2
+          if(r<far){far=r;other=q}
+        }
+        if(other&&Math.abs(other.y-p.y)>3){
+          const a=Math.sqrt(dist),b=Math.sqrt(far)
+          const dx=x-other.x,dz=z-other.z
+          const alt=other.y+other.grade*(dx*other.s-dz*other.c)+other.bank*(dx*other.c+dz*other.s)
+          const bottom=y<alt?a:b,top=y<alt?b:a
+          const t=clamp((bottom-edge-3.6)/Math.max(.1,top+bottom-2*edge-4.2),0,1)
+          const f=clamp((28-b)/7,0,1)*clamp((Math.abs(alt-y)-3)/5,0,1)
+          h=mix(h,mix(Math.min(y,alt),Math.max(y,alt),t)-.46,f*clamp((Math.abs(u)-edge-3.6)/1.5,0,1))
+        }
+      }
       if(isCulvert(m)&&Math.abs(u)<11)h=Math.min(h,y-1.94)
       if(lake&&m<70&&m>0){
         const w=Math.abs(m-31)
@@ -84,6 +114,12 @@ export function grading(space,driving){
       // Cut after grading yards. Otherwise a level uphill yard can lift a
       // terrain triangle through the asphalt between adjacent road samples.
       if(d<(ring?13:edge+(current.key==='xiane'?4.3:3.6)))h=Math.min(y-.24,h)
+    }
+    if(space.dam){
+      const p=space.dam,dx=x-p.x,dz=z-p.z
+      const u=Math.abs(dx*p.c+dz*p.s),v=Math.abs(dx*p.s-dz*p.c)
+      const f=clamp(Math.min(26-u,(77-v)*.75)/9,0,1)
+      h=mix(h,Math.min(h,p.y-1.1-Math.max(0,u-4)/1.15),f*f*(3-2*f))
     }
     const city=space.urban.get(key(x,z))
     if(city)for(const pad of city){

@@ -1,0 +1,368 @@
+import * as T from 'three'
+import {Batch,vc,vertex,col,cube} from './geometry.js'
+import {at,offset,widthAt,current,points,clamp,mix,fork} from './track.js'
+import {reserved} from './streets.js'
+import {distanceFade} from './transition.js'
+import data from './data/crossings.json'
+
+const asphalt=col(0x666769),paint=col(0xf3eee1),ochre=col(0xeab456),stone=col(0xbfc2bd)
+const shadow=col(0x868d91),iron=col(0x637480),soil=col(0x93836c),grass=col(0x637448)
+const ease=t=>t*t*(3-2*t),limit=x=>clamp(x,0,1)
+const cell=(x,z)=>Math.floor(x/24)+Math.floor(z/24)*4096
+const dir=(x,z,y=0)=>new T.Vector3(x,y,z)
+function sample(vertices,step){
+  const curve=new T.CatmullRomCurve3(vertices)
+  const length=curve.getLength(),n=Math.ceil(length/step),rows=[]
+  for(let i=0;i<=n;i++){
+    const {x,z}=curve.getPointAt(i/n),t=curve.getTangentAt(i/n)
+    rows.push({x,z,s:t.x,c:-t.z,y:0,bank:0,d:i*length/n})
+  }
+  return rows
+}
+function approach(m,s,controls,driving,ring){
+  const p=at(m),edge=ring?(s===driving?widthAt(m):12.68):widthAt(m)
+  const place=(u,l)=>dir(p.x+s*u*p.c+l*p.s,p.z+s*u*p.s-l*p.c)
+  const vertices=[place(edge,0),place(edge+3,0)]
+  for(const [u,l] of controls){
+    if(u<edge+8||u<14)continue
+    const q=place(u,l*ease(limit((u-edge)/28)))
+    if(q.distanceTo(vertices.at(-1))>4)vertices.push(q)
+  }
+  // Very short mapped driveways continue around a bend behind vegetation.
+  if(vertices.length<4){
+    const [u,l]=controls.at(-1),grade=clamp(l/u,-.9,.9)
+    const a=Math.max(u,edge+10)
+    vertices.push(place(a+16,l+grade*16),place(a+33,l+grade*30+12),place(a+48,l+grade*48+42))
+  }
+  const line=sample(vertices,3)
+  line[0].s=s*p.c;line[0].c=-s*p.s
+  return line
+}
+function roadIndex(){
+  const bins=new Map()
+  for(let i=0;i<points.length;i+=2){
+    const p=points[i],k=cell(p.x,p.z)
+    let list=bins.get(k)
+    if(!list)bins.set(k,list=[])
+    list.push(p)
+  }
+  return p=>{
+    const k=cell(p.x,p.z)
+    let min=1e6,y=-Infinity
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const near=bins.get(k+i+j*4096)
+      if(near)for(const q of near){
+        const d=(q.x-p.x)**2+(q.z-p.z)**2
+        if(d<min){min=d;y=q.y}
+      }
+    }
+    p.clearance=Math.sqrt(min);p.roadY=y
+  }
+}
+
+// The route remains a closed race course. The wider swept gate is for
+// turn-in geometry, fencing, vegetation and approach markings only.
+export function surveyCrossings(space,driving){
+  const {key}=current,ring=key==='ring',source=data[key==='song'?'lake':key]
+  if(!source)return
+  const roads=[],near=roadIndex(),gates=space.junctions=new Set()
+  for(const [id,signed,w,controls] of source.arms){
+    const m=Math.abs(signed),s=Math.sign(signed)
+    if(key==='song'&&m>fork-70||reserved(m,s))continue
+    const line=approach(m,s,controls,driving,ring)
+    for(let i=0;i<line.length;i++){
+      const p=line[i]
+      near(p)
+      if(p.d>23&&p.clearance<(ring?21:12)){line.length=i;break}
+    }
+    if(line.length<8)continue
+    for(let i=Math.floor((m-w-3.4)/2);i<Math.ceil((m+w+3.4)/2);i++){
+      const gate=i*2+(s>0)
+      gates.add(gate);space.gates.add(gate)
+    }
+    roads.push({id,line,w,m,s,ring,driving})
+  }
+  for(const [id,w,coords] of source.decks){
+    if(id===463855379){
+      // Wenwei Road's western link goes under the bridge, curves around
+      // the embankment, then comes back up to the eastbound shoulder.
+      const m=2486,s=1,r=at(m)
+      const local=coords.slice().reverse().map(([x,z])=>[(x-r.x)*r.c+(z-r.z)*r.s,(x-r.x)*r.s-(z-r.z)*r.c])
+      const line=approach(m,s,local.slice(0,7),driving,true)
+      const tail=sample(coords.slice(0,-6).reverse().map(([x,z])=>dir(x,z)),4)
+      const start=line.at(-1).d
+      for(const p of tail.slice(1)){p.d+=start;line.push(p)}
+      line.forEach(near)
+      for(let i=1240;i<1247;i++){gates.add(i*2+1);space.gates.add(i*2+1)}
+      roads.push({id,w,line,m,s,under:true,ring,driving})
+      continue
+    }
+    const line=sample(coords.map(([x,z])=>dir(x,z)),ring?4:10)
+    line.forEach(near)
+    roads.push({id,line,w,under:ring,over:!ring})
+  }
+  const index=new Map(),refine=new Set()
+  for(const road of roads){
+    const {line,w,over}=road
+    for(const p of line){
+      if(!over)space.clear(p,0,w*2+3,5)
+      const k=cell(p.x,p.z)
+      if(!over)for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)refine.add(k+i+j*4096)
+      let list=index.get(k)
+      if(!list)index.set(k,list=[])
+      list.push([p,w,road])
+    }
+  }
+  // Reuse the conforming edge splitter used for the road continuations.
+  // Its field triangle mapping remains valid after each local refinement.
+  space.refineStreet=(x,z,l2)=>{
+    const k=cell(x,z)
+    if(!refine.has(k))return false
+    if(l2>256)return true
+    const reach=10+Math.sqrt(l2)/2
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const list=index.get(k+i+j*4096)
+      if(list)for(const [p,,road] of list)
+        if(!road.over&&(p.x-x)**2+(p.z-z)**2<reach*reach)return true
+    }
+    return false
+  }
+  space.roadConflict=(p,w,d,underOnly=false)=>{
+    const reach=Math.ceil((Math.hypot(w,d)/2+10)/24),k=cell(p.x,p.z)
+    for(let i=-reach;i<=reach;i++)for(let j=-reach;j<=reach;j++){
+      const list=index.get(k+i+j*4096)
+      if(list)for(const [q,r,road] of list){
+        if(underOnly&&!road.under)continue
+        const dx=q.x-p.x,dz=q.z-p.z
+        if(Math.abs(dx*p.c+dz*p.s)<r+w/2+2&&Math.abs(dx*p.s-dz*p.c)<r+d/2+2)return true
+      }
+    }
+    return false
+  }
+  space.gradeRoads=(ground,cut)=>{
+    for(const [index,road] of roads.entries()){
+      const {line,w,over,under,m,s}=road
+      if(over){
+        // Adjacent motorway carriageways face opposite directions. Fit
+        // both to the same crossing heights. Propagate the required clear
+        // span at a bounded grade instead of holding a kilometre-long slab
+        // at the elevation of the highest pass.
+        const mate=roads[index+((roads.length-index)%2?-1:1)].line
+        const levels=line.map((p,i)=>{
+          const q=mate[Math.round((1-i/(line.length-1))*(mate.length-1))]
+          return Math.max(p.clearance<28?p.roadY+13:-Infinity,q.clearance<28?q.roadY+13:-Infinity)
+        })
+        const cap=line[1].d*.047
+        for(let i=1;i<line.length;i++)levels[i]=Math.max(levels[i],levels[i-1]-cap)
+        for(let i=line.length-2;i>=0;i--)levels[i]=Math.max(levels[i],levels[i+1]-cap)
+        for(const [i,p] of line.entries()){
+          const h=ground(p.x,p.z)??0
+          // Blend the distant approaches back into their hillside.
+          p.y=Math.max(levels[i],Math.min(h-3,levels[i]+9))
+          if(!isFinite(p.y))p.y=h+10
+        }
+        for(let k=0;k<9;k++){
+          const heights=line.map(p=>p.y)
+          for(let i=1;i<line.length-1;i++)line[i].y=(heights[i-1]+2*heights[i]+heights[i+1])*.25
+        }
+        for(let i=1;i<line.length;i++)line[i].y=Math.max(line[i].y,line[i-1].y-cap)
+        for(let i=line.length-2;i>=0;i--)line[i].y=Math.max(line[i].y,line[i+1].y-cap)
+        for(const p of line)if(p.y>(ground(p.x,p.z)??0)-11)space.clear(p,0,w*2+8,21)
+        continue
+      }
+      const link=m?at(m):null
+      // Low-pass the longitudinal profile, respecting underpass headroom.
+      // One flat cross section replaces the old four independent DEM heights.
+      let profile=line.map(p=>ground(p.x,p.z)??0)
+      for(let k=0;k<12;k++)profile=profile.map((h,i)=>((profile[i-1]??h)+2*h+(profile[i+1]??h))*.25)
+      for(const [i,p] of line.entries()){
+        p.y=profile[i]+.19
+        if(under&&(!m||p.d>85)&&p.clearance<22)p.y=Math.min(p.y,p.roadY-9.3)
+      }
+      if(link){
+        const edge=ring&&s!==driving?12.68:widthAt(m)
+        line[0].y=link.y+link.bank*s*edge
+      }
+      const relax=(a,b,h)=>{a.y=clamp(a.y,b.y-h,b.y+h)}
+      if(under)for(let i=line.length-2;i>=0;i--){
+        const a=line[i],b=line[i+1]
+        a.y=Math.min(a.y,b.y+.078*(b.d-a.d))
+      }
+      for(let i=1;i<line.length;i++){
+        const a=line[i],b=line[i-1],h=(a.d-b.d)*(ring?.078:.096)
+        if(under&&!link)a.y=Math.min(a.y,b.y+h)
+        else relax(a,b,h*limit(a.d/11))
+      }
+      for(let k=0;k<5;k++){
+        const heights=line.map(p=>p.y)
+        for(let i=1;i<line.length-1;i++)line[i].y=(heights[i-1]+2*heights[i]+heights[i+1])*.25
+      }
+      if(road.id===756753535){
+        // Close the east roundabout with a continuous profile.
+        const level=(line[0].y+line.at(-1).y)/2
+        for(const p of line)p.y=mix(level,p.y,ease(limit(Math.min(p.d,line.at(-1).d-p.d)/42)))
+      }
+      // A link can join sections with unequal sample spacing. Anchor the
+      // mouth and apply the grade limit to the final profile in metres.
+      if(ring){
+        const loop=road.id===756753535
+        for(let i=1;i<line.length;i++){
+          const a=line[i],b=line[i-1],h=.078*(a.d-b.d)
+          relax(a,b,h)
+          if(loop)relax(a,line[0],.078*(line.at(-1).d-a.d))
+        }
+      }
+      for(const p of line)if(!m||p.d>4){
+        const fill=p.clearance>33&&!space.nearRiver(p,w+6,7)&&(!ring||Math.abs(p.x+2256+(p.z+1659)*.36)>64)
+        cut(p,w+2.9,4,p.y-.84,fill?13:5,fill?.52:Infinity)
+      }
+    }
+    // Where curved approaches overlap, a later fill must never lift the
+    // inner verge through the other lane.
+    for(const {line,w,m,over} of roads)if(!over)for(const p of line)
+      if(!m||p.d>4)cut(p,w+3,4,p.y-.53,3,Infinity)
+  }
+  space.buildRoads=(scene,ground)=>{
+    const mats=[distanceFade(vc(),space.lite?105:155,space.lite?160:225),distanceFade(vc(),space.lite?260:450,space.lite?390:630)]
+    for(const road of roads){
+      const {line,over}=road
+      if(!over&&ring){
+        space.canopy??=[]
+        for(let i=6;i<line.length-2;i+=5){
+          const p=line[i]
+          for(const k of [-1,1]){
+            const [x,,z]=offset(p,k*(road.w+3.5)),y=ground(x,z)
+            if(y!=null&&!space.occupied(x,z)&&p.clearance>22)space.canopy.push([x,y,z])
+          }
+        }
+      }
+      if(!over)draw(scene,ground,road,mats[0],space.lite)
+      else for(let i=0;i<line.length-1;i+=46){
+        draw(scene,ground,{...road,line:line.slice(i,i+47)},mats[1],space.lite)
+      }
+    }
+  }
+}
+
+function draw(scene,ground,road,mat,lite){
+  const {line,w,over,under,m,s,ring,driving}=road
+  const b=new Batch(),edge=!m?0:ring&&s!==driving?12.68:widthAt(m)
+  const length=line.at(-1).d
+  let post=-1,pier=line[0].d+13
+  for(const p of line){
+    const tip=Math.min(p.d,length-p.d)
+    const flare=!m?0:2.8*(1-ease(limit(p.d/9)))
+    p.width=w+flare
+    p.ends=over||road.id===756753535?0:ease(limit(1-(!m?tip:length-p.d)/25))
+    const pavement=p.width+2.55
+    p.drop=p.y-(ground(p.x,p.z)??p.y)
+    p.verge=[-1,1].map(k=>{
+      const [x,,z]=offset(p,k*pavement)
+      return (ground(x,z)??p.y)-.1
+    })
+  }
+  for(let i=1;i<line.length;i++){
+    const p=line[i-1],q=line[i]
+    const V=(r,u,y=0)=>{
+      if(m&&r.d<6){
+        const t=1-ease(r.d/6),a=at(m-u*s)
+        const e=ring&&s!==driving?edge:widthAt(m-u*s)
+        const [x,h,z]=offset(a,s*(e-.05),.011)
+        const v=offset(r,u,y)
+        return [mix(v[0],x+s*r.d*a.c,t),mix(v[1],h+y,t),mix(v[2],z+s*r.d*a.s,t)]
+      }
+      return offset(r,u,y)
+    }
+    const ribbon=(u,v,h,H,c)=>b.quad(V(p,u,h),V(q,u,h),V(q,v,H),V(p,v,H),c)
+    const A=p.width,B=q.width
+    const a=asphalt.clone().lerp(soil,p.ends),c=asphalt.clone().lerp(soil,q.ends)
+    const slices=m&&p.d<6?10:1
+    for(let j=0;j<slices;j++){
+      const u=2*j/slices-1,v=2*(j+1)/slices-1
+      b.fade(V(p,u*A),V(p,v*A),V(q,v*B),V(q,u*B),a,c)
+    }
+    const paintLine=p.ends<.04&&(under||over||p.d>8)
+    if(paintLine&&w>3&&i%2)ribbon(-.064,.064,.026,.026,over?paint:ochre)
+    for(const k of [-1,1]){
+      const u=k*w
+      if(paintLine)ribbon(u-k*.39,u-k*.28,.022,.022,paint)
+      if(over){
+        ribbon(u,u,.85,-.42,stone)
+        ribbon(u,u-k*1.1,-.42,-1.54,shadow)
+        ribbon(u-k*1.1,u-k*1.1,-1.54,-1.93,stone)
+        ribbon(u,u-k*.34,.85,.85,paint)
+        ribbon(u,u,1,1.13,iron)
+      }else{
+        const h=k>0?1:0
+        const foot=r=>V(r,k*(r.width+2.55),r.verge[h]-r.y)
+        if(Math.max(p.drop,q.drop)>3.9){
+          ribbon(u,u,.42,-.62,shadow)
+          ribbon(u,u-k*.22,.42,.42,stone)
+        }else b.fade(V(p,k*A),V(q,k*B),foot(q),foot(p),grass,soil)
+        if(under&&paintLine){
+          ribbon(u,u+k*.84,.12,.12,stone)
+          ribbon(u,u,.12,-.13,shadow)
+          ribbon(u+k*.84,u+k*.84,.12,-.36,shadow)
+        }
+      }
+    }
+    if(over){
+      ribbon(1.1-w,w-1.1,-1.93,-1.93,shadow)
+      if(p.d>pier&&p.clearance>19){
+        const h=p.y-(ground(p.x,p.z)??p.y)
+        if(h>2.5){
+          cube(b,p,0,-h-2,2.35,h-.15,2.38,stone)
+          cube(b,p,0,-3.1,2*w-2.3,1.22,2.9,shadow)
+        }
+        pier=p.d+34
+      }
+    }else if(Math.max(p.drop,q.drop)>3.9){
+      ribbon(-w,w,-.62,-.62,shadow)
+      if(p.d>pier&&p.clearance>16){
+        cube(b,p,0,-p.drop-1,1.1,p.drop+.43,1.3,stone)
+        pier=p.d+14
+      }
+    }else if(!lite&&p.d>post&&paintLine&&w>3){
+      cube(b,p,w+.33,-.68,.12,6.5,.12,iron)
+      cube(b,p,w-.42,5.76,1.62,.1,.12,iron)
+      cube(b,p,w-1,5.63,.68,.13,.32,paint)
+      post=p.d+32
+    }
+  }
+  if(m){
+    const r=line[2]
+    // A stop bar and striped temporary markers close the race to cross traffic.
+    b.quad(vertex(r,-w+.25,.05),vertex(r,w-.25,.05),vertex(r,w-.25,.05,.3),vertex(r,-w+.25,.05,.3),paint)
+    for(const k of [-1,0,1]){
+      const u=k*w*.67
+      cube(b,r,u,0,.47,.1,.47,iron)
+      cube(b,r,u,.1,.22,.64,.22,col(0xe15a26))
+      cube(b,r,u,.46,.23,.14,.23,paint)
+    }
+  }
+  if(over)for(let i=1;i+1<line.length;i++){
+    const p=line[i]
+    for(const side of [-1,1]){
+      const rise=line[i+side].drop
+      if(p.drop<-.25||rise>-.25||p.clearance<19||p.drop<.4&&rise>-.9)continue
+      // Rising cuts hide the transition from viaduct to covered roadway.
+      // Recess the lining inside the hill, with a dark opening facing the valley.
+      if(line[Math.max(0,Math.min(line.length-1,i+2*side))].drop> -5)continue
+      const v=(u,y,d)=>vertex(p,u,y,d*side)
+      const arch=(j,r,d)=>v(Math.cos(j*Math.PI/16)*r,2.65+Math.sin(j*Math.PI/16)*r,d)
+      for(let j=0;j<16;j++){
+        b.quad(arch(j,w+1,-4),arch(j+1,w+1,-4),arch(j+1,w,-4),arch(j,w,-4),stone)
+        b.quad(arch(j,w,-4),arch(j+1,w,-4),arch(j+1,w,11),arch(j,w,11),iron)
+        b.quad(arch(j,w+1,-4),arch(j+1,w+1,-4),arch(j+1,w+1,13),arch(j,w+1,13),shadow)
+        b.quad(arch(j,w,1),arch(j+1,w,1),v(0,0,1),v(0,0,1),col(0x202936))
+      }
+      for(const k of [-1,1]){
+        cube(b,p,(w+.5)*k,-1,1,3.67,16,stone,4*side)
+        b.quad(v(0,0,1),v(w*k,0,1),v(w*k,2.66,1),v(0,0,1),col(0x202936))
+      }
+    }
+  }
+  const mesh=b.draw(scene,mat,true)
+  mesh.name=over?'Motorway crossing':under?'Street below ring':'Side junction'
+  mesh.userData.crossing=road
+}

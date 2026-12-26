@@ -92,12 +92,15 @@ export function selector(options,apply,render,desktop){
   let index,reverse,draft,drafts,leg,level,roomMode
   const garage=showroom(options,render)
   const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1]
-  const selection=()=>stages[groups[index][leg]+Number(reverse)]
+  // The original north-slope pair keeps its record, ghost and LAN IDs.
+  const sections=groups.map((g,i)=>i===0?[...g,groups[1][0]]:g)
+  const selection=()=>stages[sections[index][leg]+Number(reverse)]
+  const caption=s=>s.group===1?'北坡':s.leg?'第 '+s.leg+' 段':'全程'
   const map=atlas(cards,origins,levels,render,(i,filter)=>{
     level=filter
     if(index!==i){leg=0;reverse=false}
     index=i
-    draft=drafts[i]??=weatherOf(options.byStage[i]??options)
+    draft=drafts[i]??=weatherOf(options.byStage[selection().group]??options)
     map.hide()
     settingsStep()
   })
@@ -132,17 +135,17 @@ export function selector(options,apply,render,desktop){
   $('#leg').onchange=()=>{leg=+$('#leg').value;show()}
   function show(){
     const stage=selection(),course=stage.course
-    const [name,region,title,desc]=cards[index]
-    const leg=$('#leg')
-    leg.replaceChildren(...groups[index].map((id,j)=>new Option(j?'第 '+j+' 段 · '+km(stages[id])+' km':'全程 · '+km(stages[id])+' km',j)))
-    leg.disabled=groups[index].length===1
-    leg.value=stage.leg
+    const [name,region,title,desc]=cards[stage.group]
+    const picker=$('#leg')
+    picker.replaceChildren(...sections[index].map((id,j)=>new Option(caption(stages[id])+' · '+km(stages[id])+' km',j)))
+    picker.disabled=sections[index].length===1
+    picker.value=leg
     set('#gradeLabel',['','入门','进阶','挑战'][levels[index]])
     selected($('#inward'),reverse);selected($('#outward'),!reverse)
     const [start,end]=[course.points[stage.from/2],course.points[stage.to/2]]
     const rise=Math.round(end.y-start.y)
     set('#roadRef',course.ref);set('#regionName',region)
-    set('#stageTitle',title??course.title)
+    set('#stageTitle',stage.leg&&index===0?name+' · '+caption(stage):title??course.title)
     set('#stagePath',stage.route)
     const {heights,high}=drawProfile(stage)
     if(stage.leg||reverse){
@@ -157,8 +160,8 @@ export function selector(options,apply,render,desktop){
     set('#stageKm',km(stage))
     set('#stageRise',(rise<0?'净下降 ':'净爬升 ')+Math.abs(rise)+' m')
     const img=$('#cover')
-    if(img.getAttribute('src')!==covers[index]){
-      img.src=covers[index];img.alt=name+'实机画面'
+    if(img.getAttribute('src')!==covers[stage.group]){
+      img.src=covers[stage.group];img.alt=name+'实机画面'
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)img.animate([{opacity:.45,transform:'scale(1.035)'},{opacity:1,transform:'scale(1)'}],{duration:240})
     }
     const trace=$('#trace')
@@ -180,7 +183,7 @@ export function selector(options,apply,render,desktop){
   $('#confirmStage').onclick=()=>{
     const s=selection()
     step(true)
-    set('#recap strong',cards[index][0]+' · '+(leg?'第 '+leg+' 段':'全程')+' · '+(reverse?'反向':'正向')+'　'+km(s)+' km')
+    set('#recap strong',cards[index][0]+' · '+caption(s)+' · '+(reverse?'反向':'正向')+'　'+km(s)+' km')
     set('#recap small',[skies[draft.weather],times[draft.hour],seasons[draft.season]].join('　·　')+fieldLabel())
     $('#saveStage').hidden=!!fieldLabel()
     $('#saveStage').textContent=roomMode?'返回房间':'好友房间'
@@ -205,6 +208,7 @@ export function selector(options,apply,render,desktop){
   }
   function commit(race){
     options.byStage[index]={...draft}
+    if(!index)options.byStage[1]={...draft}
     if(race){options.opponents=+rivals.value;options.skill=+skill.value}
     if(first)Object.assign(options,first,{second:garage.choice()})
     else garage.commit()
@@ -214,7 +218,8 @@ export function selector(options,apply,render,desktop){
   $('#saveStage').onclick=()=>commit(false)
   return {
     begin(stage,room=false){
-      index=stage.group;leg=stage.leg;reverse=stage.dir<0;level=0;roomMode=room;drafts={}
+      index=stage.group===1?0:stage.group
+      leg=sections[index].indexOf(stage.id-(stage.dir<0?1:0));reverse=stage.dir<0;level=0;roomMode=room;drafts={}
       $('#fieldSetup').hidden=roomMode
       rivals.value=options.opponents;skill.value=options.skill;rivals.onchange()
       first=null;garage.begin()

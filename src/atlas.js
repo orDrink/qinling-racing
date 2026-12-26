@@ -10,7 +10,7 @@ const limit=(x,a,b)=>Math.min(b,Math.max(a,x))
 const bearings=[[1,-2.7],[1,-1.4],[-1,-1],[1,1],[-1,-2.7],[-1,1],[-1,-1.4],
   [1,-1],[1,2.4],[-1,-1],[-1,1],[-1,1],[1,-1],[-1,1],[-1,0],[1,.2],
   [-1,-1],[1,1],[1,1],[1,1],[1,-1]]
-const city=[0,1,3,4,5,6,8]
+const city=[0,3,4,5,6,8]
 const seats=[['镇安',109.148,33.425],['柞水',109.106,33.681],['山阳',109.874,33.532],
   ['洛南',110.143,34.092],['丹凤',110.33,33.696],['商南',110.88,33.528],['商州',109.936,33.865]]
 
@@ -21,7 +21,7 @@ export function atlas(cards,origins,levels,render,select){
   let bearing=0,orbit=false
   const projection=atlasCamera(),{view}=projection
   const stage=i=>stages[groups[i][0]]
-  const matches=i=>!+$('#mapLevel').value||+$('#mapLevel').value===levels[i]
+  const matches=i=>i!==1&&(!+$('#mapLevel').value||+$('#mapLevel').value===levels[i])
   const visible=()=>cards.map((_,i)=>i).filter(matches)
   const compact=()=>w<700||h<490
   function survey(i){
@@ -41,6 +41,7 @@ export function atlas(cards,origins,levels,render,select){
     const indices=subset||visible()
     $('#listTitle').textContent=subset?'商州 · 相邻赛道':'赛道目录'
     for(const [i,b] of links.entries()){
+      if(!b)continue
       b.hidden=!indices.includes(i)
       b.classList.toggle('chosen',active===i)
     }
@@ -54,13 +55,15 @@ export function atlas(cards,origins,levels,render,select){
     select(i,+$('#mapLevel').value)
   }
   for(const [i,[name]] of cards.entries()){
+    if(i===1)continue // Huangshaling north slope is selected in the stage panel.
     const button=document.createElement('button'),link=document.createElement('button')
     button.type=link.type='button'
-    const num=String(i+1).padStart(2,'0')
+    const num=String(i||1).padStart(2,'0')
     button.innerHTML='<span>'+num+'</span>'+name
     button.dataset.course=i
     button.onclick=()=>pick(i)
     link.innerHTML='<span>'+num+'</span>'+name+'<small>'+km(stage(i))+' km</small>'
+    link.dataset.course=i
     link.onclick=()=>pick(i)
     for(const el of [button,link]){
       el.onpointerenter=e=>{if(e.pointerType==='mouse')highlight(i)}
@@ -68,8 +71,8 @@ export function atlas(cards,origins,levels,render,select){
       el.onfocus=()=>highlight(i)
       el.onblur=()=>highlight(-1)
     }
-    buttons.push(button);pins.append(button)
-    links.push(link);menu.append(link)
+    buttons[i]=button;pins.append(button)
+    links[i]=link;menu.append(link)
   }
   const cluster=document.createElement('button')
   cluster.id='cityGroup';pins.append(cluster)
@@ -111,16 +114,20 @@ export function atlas(cards,origins,levels,render,select){
       if(!indices.includes(i))continue
       if(collapse&&city.includes(i)&&i!==combined[0])continue
       const group=collapse&&i===combined[0],b=group?cluster:buttons[i]
-      const anchor=!group&&model.sites.find(s=>s.id===i)
-      let [x,y]=view(...(anchor?anchor.p:lines[i].center))
-      if(!anchor&&zoom>1)for(const [u,v] of lines[i].projected){
-        if((u-w/2)**2+(v-h/2)**2<(x-w/2)**2+(y-h/2)**2){x=u;y=v}
+      // Only projected vertices of the highlighted line can own a race pin.
+      const path=lines[i].projected
+      const [cx,cy]=view(...lines[i].center)
+      let x=-1,y=-1,best=Infinity
+      for(const [u,v] of path){
+        if(u<1||u>w-1||v<top||v>bottom)continue
+        const d=zoom>1?(u-w/2)**2+(v-h/2)**2:(u-cx)**2+(v-cy)**2
+        if(d<best){best=d;x=u;y=v}
       }
       if(x<0||x>w||y<0||y>h)continue
       used.add(b);b.hidden=false
       rows.push({b,i,x,y,group})
     }
-    for(const b of [...buttons,cluster])if(!used.has(b))b.hidden=true
+    for(const b of [...buttons,cluster])if(b&&!used.has(b))b.hidden=true
     // Read the final font metrics together before writing any transforms.
     for(const r of rows){r.width=r.b.offsetWidth;r.height=r.b.offsetHeight}
     const sites=model.sites.filter(s=>s.shown).map(s=>{
@@ -157,7 +164,26 @@ export function atlas(cards,origins,levels,render,select){
       b.style.transform='translate('+Math.round(best.px-width/2)+'px,'+Math.round(best.py-height/2)+'px)'
       occupied.push(r)
     }
+    // Place landmark captions last. They are never candidates for a race
+    // leader and don't displace a route button on a narrow screen.
     entries=occupied
+    ctx.font='600 '+(compact()?11:13)+'px "Microsoft YaHei",sans-serif'
+    for(const site of model.sites){
+      site.label=null
+      if(!site.shown||zoom<(compact()?1.95:1.35))continue
+      const [x,y]=view(...site.p),width=ctx.measureText(site.name).width+14,height=20
+      if(x<0||x>w||y<top||y>bottom)continue
+      for(const dy of [17,-17-(pitch?projection.pixels(site.p)*site.obj.scale.x*3:0)]){
+        const py=y+dy
+        if(x<margin+width/2||x>w-margin-width/2||py<top+11||py>bottom-11)continue
+        if(x+width/2>tools.left-5&&py+11>tools.top&&py-11<tools.bottom)continue
+        if(occupied.some(q=>Math.abs(x-q.px)<(width+q.width)/2+3&&Math.abs(py-q.py)<(height+q.height)/2+4||
+          crosses(q.x,q.y,q.px,q.py,x,py,width,height)))continue
+        if(model.sites.some(q=>q.label&&Math.abs(x-q.label.x)<(width+q.label.width)/2+3&&Math.abs(py-q.label.y)<24))continue
+        site.label={x,y:py,width}
+        break
+      }
+    }
   }
   function drawInk(){
     ctx.clearRect(0,0,w,h)
@@ -173,6 +199,7 @@ export function atlas(cards,origins,levels,render,select){
     if(zoom>=1.6)for(const [name,coord] of towns){
       const [x,y]=view(...coord)
       if(y<$('#mapHeader').offsetHeight+12||y>h-$('#mapFooter').offsetHeight||x>w-84||x<25)continue
+      if(model.sites.some(s=>s.label&&Math.abs(x-s.label.x)<s.label.width/2+21&&Math.abs(y-s.label.y)<26))continue
       if(entries.some(q=>Math.abs(x-q.px)<q.width/2+21&&Math.abs(y-q.py)<q.height/2+16))continue
       ctx.fillStyle='#e2ede4c9';ctx.strokeStyle='#102127b3';ctx.lineWidth=3
       ctx.strokeText(name,x,y-7);ctx.fillText(name,x,y-7)
@@ -197,6 +224,13 @@ export function atlas(cards,origins,levels,render,select){
       dot(x,y,pitch?4:7,'#0e2434')
       dot(x,y,pitch?2.4:4.8,color)
       if(!pitch)dot(x,y,2,'#0e2434')
+      if(site.label){
+        const {x,y,width}=site.label
+        ctx.fillStyle='#123635e8'
+        ctx.fillRect(x-width/2,y-10,width,20)
+        ctx.fillStyle='#b9f1cb'
+        ctx.fillText(site.name,x,y+4)
+      }
     }
     for(const {x,y,b,px,py,i,group} of entries){
       const on=matchesFocus(i)||group&&city.includes(focus)
@@ -292,6 +326,8 @@ export function atlas(cards,origins,levels,render,select){
     let found,best=Infinity
     for(const site of model?.sites||[]){
       if(!site.shown)continue
+      const box=site.label
+      if(box&&Math.abs(ax-box.x)<box.width/2&&Math.abs(ay-box.y)<11)return site
       const [x,y]=view(...site.p),k=pitch?projection.pixels(site.p)*site.obj.scale.x:0
       if(x===-10000)continue
       const d=Math.hypot(x-ax,limit(ay,y-k*3.6*Math.sin(pitch),y)-ay)
@@ -344,7 +380,7 @@ export function atlas(cards,origins,levels,render,select){
       active=i;$('#mapLevel').value=level
       $('#backdrop').classList.add('exploring')
       map.hidden=false;closeList()
-      $('#mapHint').textContent=matchMedia('(pointer:coarse)').matches?'拖动平移　双指缩放　点选赛道或地标':'拖动平移　右键拖动旋转　滚轮缩放'
+      $('#mapHint').textContent=matchMedia('(pointer:coarse)').matches?'拖动平移　双指缩放　点选赛道或地标':'编号为赛道　绿字为地标　滚轮缩放 · 右键旋转'
       if(initial)reset()
       else request(true)
     },

@@ -7,7 +7,7 @@ import {stages,groups,activate,at,offset,wrap,widthAt,clamp} from './src/track.j
 import {snapshot,validFrame} from './src/networkRace.js'
 import {lotOverlap,locateCar} from './src/contact.js'
 import {sample,encode,decode,pose} from './src/ghost.js'
-import {stops,turnout,local,point} from './src/turnouts.js'
+import {stops,turnout,local,point,insideLot} from './src/turnouts.js'
 
 export function run(assert){
   const dt=1/120
@@ -83,25 +83,31 @@ export function run(assert){
   }
   // One continuous manoeuvre with just steering and pedals. Drive from
   // the road into a marked stall, back out along the turn, then rejoin.
-  function roundTrip(stage,lot,stall){
-    const {m,s}=lot,tag=stage.course.key+' '+m
-    const a=new Car(stage,m-51*s,1.36*s)
-    const tEnd=stall.d*s,radius=6.4,left=-8.6,arcEnd=left+radius
+  function roundTrip(stage,lot,model){
+    const {m,s}=lot,dir=stage.dir,tag=[stage.course.key,m,dir,model].join(' ')
+    const a=new Car(stage,m-37*dir,s*(model===7?-.68:1.36),{model})
+    const radius=model===7?15:model?12:9.5,base=-lot.centre+(model===7?-.68:1.36)
+    const stall=lot.stalls.find(v=>Math.abs(v.d)<1.6)
+    const d=!model&&stall?stall.d:model===7?2.2*dir:0,goal=!model&&stall?stall.u:-7.8
     const entry=[],exit=[]
-    const line=(v,u)=>point(lot,u,v*s)
-    for(let v=-52;v<=tEnd-radius;v+=.2){
-      const t=clamp((v+36)/22,0,1)
-      entry.push(line(v,-lot.centre+1.36+(lot.centre-1.36+left)*t*t*(3-2*t)))
+    const line=(v,u)=>point(lot,u,v*dir)
+    for(let v=-37;v<=d*dir-radius;v+=.2){
+      const [x,,z]=offset(at(m+dir*v),s*(model===7?-.68:1.36))
+      const [tx,tz]=line(v,base),t=clamp((v+26)/10,0,1)
+      entry.push([x+(tx-x)*t,z+(tz-z)*t])
     }
-    for(let angle=0;angle<Math.PI/2;angle+=.03)
-      entry.push(line(tEnd-radius+radius*Math.sin(angle),left+radius*(1-Math.cos(angle))))
-    for(let u=arcEnd;u<stall.u;u+=.18)entry.push(line(tEnd,u))
-    entry.push(line(tEnd,stall.u))
-    const back=entry.filter(([x,z])=>local(lot,x,z).d*s>tEnd-radius-3.6).reverse()
-    for(let v=tEnd-radius-4;v<45;v+=.2){
-      const t=clamp((v-6)/24,0,1)
-      exit.push(line(v,left+(-lot.centre+1.36-left)*t*t*(3-2*t)))
+    for(let angle=0;angle<Math.PI/2;angle+=.025)
+      entry.push(line(d*dir-radius+radius*Math.sin(angle),base+radius*(1-Math.cos(angle))))
+    for(let u=base+radius;u<goal;u+=.18)entry.push(line(d*dir,u))
+    entry.push(line(d*dir,goal))
+    const back=entry.filter(([x,z])=>local(lot,x,z).d*dir> -20).reverse()
+    for(let v=-20;v<46;v+=.2){
+      const [x,,z]=offset(at(m+dir*v),s*1.36)
+      exit.push([x,z])
     }
+    const p=point(lot,-15.4,10)
+    assert(!insideLot(lot,...p),tag+' island accepted as parking')
+    assert(lotOverlap(carAt(stage,lot,-15,5.45,0))?.type==='island')
     function follow(path,reverse=false){
       const dir=reverse?-1:1
       const dist=i=>Math.hypot(path[i][0]-a.x,path[i][1]-a.z)
@@ -109,24 +115,27 @@ export function run(assert){
       for(let tick=0;tick<6200;tick++){
         while(i<path.length-1&&dist(i+1)<=dist(i))i++
         const left=dist(path.length-1)
-        if(left<.35)break
+        if(left<.37||reverse&&i===path.length-1)break
         let j=i
         while(j<path.length-1&&dist(j)<2.65)j++
         const [x,z]=path[j],angle=wrap(Math.atan2(x-a.x,a.z-z)-a.yaw-(reverse?Math.PI:0))
         const axis=dir*Math.atan2(2*a.model.base*Math.sin(angle),Math.max(1,dist(j)))/steeringLimit(a.model,a.speed,steering[0])
-        const target=Math.min(2.7,Math.sqrt(left*2.6))
+        const target=Math.min(reverse?1.8:2.7,Math.sqrt(left*2.55))
         const drive=clamp((target-dir*a.u)*.81+.065,0,1)
         step(a,{axis:clamp(axis,-1,1),up:reverse?0:drive,down:reverse?Math.max(.05,drive):clamp((a.u-target-.06)*.42,0,1)})
         assert(!a.hit,tag+' contact '+JSON.stringify(local(lot,a.x,a.z)))
       }
       for(let k=0;k<130;k++)step(a,{hand:true})
-      assert(dist(path.length-1)<.7&&a.speed<.06,tag+' missed stop '+[dist(path.length-1),reverse,a.m,a.speed])
+      assert(dist(path.length-1)<(reverse?1.3:.7)&&a.speed<.06,tag+' missed stop '+[dist(path.length-1),reverse,a.m,a.speed])
     }
     follow(entry);checkReplay(a)
-    follow(back,true)
-    follow(exit)
-    assert(s*(a.m-m)>42&&Math.abs(a.offset)<widthAt(a.m))
-    console.log('Continuous trip',tag,'OK')
+    assert(s*a.offset>widthAt(m)+9,tag+' did not turn')
+    if(model===0){
+      follow(back,true)
+      follow(exit)
+      assert(dir*(a.m-m)>42&&Math.abs(a.offset)<widthAt(a.m))
+    }
+    merges++
   }
   function collide(stage,lot,u,d,yaw,type,model=0){
     const a=carAt(stage,lot,u,d,yaw,model)
@@ -151,8 +160,7 @@ export function run(assert){
     activate(stage.course)
     for(const [m,s] of stops(key)){
       const lot=turnout(m)
-      for(const dir of [1,-1])for(const model of [0,8,7])merge(stages[dir>0?id:id+1],lot,model)
-      if(m===1768||m===8948)roundTrip(stages[s>0?id:id+1],lot,lot.stalls.find(v=>Math.abs(v.d)<2)||lot.stalls[0])
+      for(const dir of [1,-1])for(const model of [0,8,7])(lot.branch?roundTrip:merge)(stages[dir>0?id:id+1],lot,model)
       for(const bay of lot.stalls)stall(stage,lot,bay)
       const yaw=s*Math.PI/2
       if(lot.kind==='forest'){
@@ -188,7 +196,7 @@ export function run(assert){
           contacts++
         }
         if(lot.kind==='camp')collide(stage,lot,-6,0,yaw,'bikes')
-        collide(stage,lot,-10,-s*11.92,yaw,'sign')
+        collide(stage,lot,-8.55,-s*11.67,yaw,'sign')
       }
       console.log(key,m,lot.kind,lot.stalls.length,'free spaces')
     }

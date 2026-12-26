@@ -39,10 +39,11 @@ export function point(lot,u,d){
   return [p.x+p.c*s*u+p.s*d,p.z+p.s*s*u-p.c*d]
 }
 function layout(m,s,kind='parking',name){
-  const r=at(m),w=widthAt(m),centre=w+14.5
+  const r=at(m),w=widthAt(m),branch=kind!=='fuel'
+  const centre=kind==='forest'?26.5:w+(branch?22.5:14.5)
   const [x,,z]=offset(r,s*centre),level=r.y+r.bank*w*s
   const p={...r,x,z,y:level-.07,bank:0}
-  const lot={m,s,kind,name,p,centre,level,rows:[],solids:[],cars:[],stalls:[]}
+  const lot={m,s,kind,name,p,centre,level,branch,islands:[],rows:[],solids:[],cars:[],stalls:[]}
   // Invert the projection of the actual road edge onto the forecourt axis.
   // The two short sides of the slab then meet a sample exactly, even on bends.
   for(let j=-72;j<=72;j++){
@@ -54,7 +55,7 @@ function layout(m,s,kind='parking',name){
       if(n<2)station+=d-q.d
     }
     const blend=smooth(clamp((halfAccess-Math.abs(d))/(halfAccess-halfDeck),0,1))
-    const out=mix(q.u+.4,-6.5,blend)
+    const out=branch&&Math.abs(d)>=halfDeck?q.u+.4:mix(q.u+.4,-6.5,blend)
     const road=at(station),angle=road.yaw-r.yaw
     const slope=s*(road.bank*Math.cos(angle)+road.grade*Math.sin(angle))
     lot.rows.push({d,u:q.u,y:edge[1],slope,out})
@@ -71,6 +72,31 @@ function layout(m,s,kind='parking',name){
     if(Math.abs((a.d+b.d)*.5)<halfDeck)continue
     const angle=Math.atan2(s*(b.out-a.out),b.d-a.d)
     add('curb',(a.out+b.out)*.5+.13,(a.d+b.d)*.5,.26,Math.hypot(b.d-a.d,b.out-a.out)+.04,0,r.yaw+angle)
+  }
+  if(branch){
+    // Two flared corners lead to a two-way throat. Leave a turning aisle
+    // between the islands and the first row of stalls. Both the visual
+    // kerbs and the collision segments use this same half-metre section.
+    const kerb=(a,b,field)=>{
+      const du=b[field]-a[field],dd=b.d-a.d
+      add('island',(a[field]+b[field])/2,(a.d+b.d)/2,.22,Math.hypot(dd,du)+.03,0,r.yaw+Math.atan2(s*du,dd))
+    }
+    for(const side of [-1,1]){
+      const strip=[]
+      for(let j=0;j<=16;j++){
+        const d=side*(5.5+j*.5),edge=lot.rows[72+2*d].u+.4
+        const spread=Math.sqrt(1-(1-j/16)**2)
+        const inner=mix(edge,-11.5,.56)
+        const row={d,left:mix(inner,edge,spread),right:mix(inner,-11.5,spread)}
+        if(j){
+          kerb(strip[j-1],row,'left')
+          kerb(strip[j-1],row,'right')
+        }
+        strip.push(row)
+      }
+      lot.islands.push(strip)
+      add('curb',-9,side*13.46,5.1,.24)
+    }
   }
   const car=(u,d,angle,id)=>{
     lot.cars.push({u,d,angle,id})
@@ -180,6 +206,11 @@ export function insideLot(lot,x,z,tolerance=0){
   const {u,d}=local(lot,x,z),a=Math.abs(d)
   if(lot.kind==='forest'&&Math.abs(u+lot.centre-40)<19.5+tolerance&&a<31.5+tolerance)return true
   if(a>halfAccess+tolerance)return false
+  if(lot.branch&&a>=5.5&&a<=halfDeck){
+    const strip=lot.islands[+(d>0)],t=(a-5.5)*2,j=Math.min(15,Math.floor(t))
+    if(u>mix(strip[j].left,strip[j+1].left,t-j)+tolerance&&
+      u<mix(strip[j].right,strip[j+1].right,t-j)-tolerance)return false
+  }
   const row=lot.rows[clamp(Math.round(d*2)+72,0,144)]
   return u>=row.u-tolerance&&u<=(a<=halfDeck+tolerance?6.5:row.out)+tolerance
 }

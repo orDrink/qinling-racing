@@ -87,14 +87,14 @@ export function continuation(scene,space,dir,p,hw,driving){
 // midpoint. Keep source triangle IDs for the field archive.
 export function fitContinuations(land,space){
   const grid=space.linkGrid
-  if(!grid)return land
+  if(!grid&&!space.refineStreet)return land
   const {xyz,ids,uv,color}=land
   const step=7
   const n=xyz.length/3,extra=[],paint=[],texture=[],faces=[],splits=new Map()
   const coord=(i,k)=>i<n?xyz[3*i+k]:extra[3*(i-n)+k]
   const tint=(i,k)=>i<n?color[3*i+k]:paint[3*(i-n)+k]
   const nearest=(x,z)=>{
-    const list=grid.get(cell(x,z))
+    const list=grid?.get(cell(x,z))
     if(!list)return
     let d2=Infinity,height,edge,behind
     for(const s of list){
@@ -109,14 +109,15 @@ export function fitContinuations(land,space){
   function split(a,b){
     const x=coord(a,0),z=coord(a,2),u=coord(b,0)-x,v=coord(b,2)-z
     const l2=u*u+v*v
-    if(l2<=step*step)return 0
+    if(l2<=9)return 0
     const mx=x+.5*u,mz=z+.5*v
-    if(!grid.has(cell(mx,mz)))return 0
+    const street=space.refineStreet?.(mx,mz,l2)
+    if(!street&&(l2<=step*step||!grid?.has(cell(mx,mz))))return 0
     const key=Math.min(a,b)*1048576+Math.max(a,b)
     if(splits.has(key))return splits.get(key)
-    const q=nearest(mx,mz),l=Math.sqrt(l2)
-    const distance=Math.max(q.gap,q.behind)-l*.5
-    if(distance>30||l<step+.68*Math.max(0,distance)){
+    const q=!street&&nearest(mx,mz),l=Math.sqrt(l2)
+    const distance=q?Math.max(q.gap,q.behind)-l*.5:0
+    if(!street&&(distance>30||l<step+.68*Math.max(0,distance))){
       splits.set(key,0)
       return 0
     }
@@ -132,7 +133,16 @@ export function fitContinuations(land,space){
     if(!ab&&!bc&&!ca){faces.push(a,b,c);return}
     if(!ab)return refine(b,c,a,bc,ca,ab)
     if(!bc&&ca)return refine(c,a,b,ca,ab,bc)
-    if(!bc){sub(a,ab,c);sub(ab,b,c);return}
+    if(!bc){
+      // Both untouched sides already satisfy their local resolutions. At
+      // a coarse/fine boundary a new median can be longer than the edge
+      // being split. Keep it intact in that case to prevent endless fans.
+      const length2=(u,v)=>(coord(u,0)-coord(v,0))**2+(coord(u,2)-coord(v,2))**2
+      const mid=length2(ab,c)<length2(a,b)*.95?split(ab,c):0
+      refine(a,ab,c,split(a,ab),mid,0)
+      refine(ab,b,c,split(ab,b),0,mid)
+      return
+    }
     sub(ab,b,bc)
     if(!ca){sub(a,ab,c);sub(ab,bc,c);return}
     sub(a,ab,ca);sub(c,ca,bc);sub(ab,bc,ca)

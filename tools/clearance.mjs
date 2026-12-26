@@ -4,17 +4,17 @@ const code=(await build({stdin:{contents:`
   import * as T from 'three'
   import {world} from './src/world.js'
   import {stages,activate,at,widthAt,offset} from './src/track.js'
-  import {villages,clearings} from './src/villages.js'
-  import {stops,turnout,point,rampHeight} from './src/turnouts.js'
+  import {cycleWidth} from './src/cycleways.js'
+  import {stops,turnout,point,rampHeight,insideLot} from './src/turnouts.js'
   import {vertex} from './src/geometry.js'
   import {groundSampler} from './src/ground.js'
   import {tunnels} from './src/tunnels.js'
   globalThis.tunnelTest={groundSampler,tunnels}
-  globalThis.urbanTest={vertex,stops,turnout,point,rampHeight}
-  globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset,villages,clearings]
+  globalThis.urbanTest={vertex,stops,turnout,point,rampHeight,insideLot,cycleWidth}
+  globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset]
 `,resolveDir:process.cwd()},bundle:true,loader:{'.bin':'binary'},platform:'node',write:false})).outputFiles[0].text
 new Function(code)()
-const [T,world,stages,activate,at,widthAt,offset,villages,clearings]=globalThis.testWorld
+const [T,world,stages,activate,at,widthAt,offset]=globalThis.testWorld
 const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},{get:(o,k)=>o[k]??(()=>ctx)})
 globalThis.document={createElement:()=>({getContext:()=>ctx})}
 function inspect(stage,season=2,quality=1){
@@ -24,7 +24,8 @@ function inspect(stage,season=2,quality=1){
   const roots=[]
   // Forest meshes now hold only the current view. Capture every placement
   // at generation time so rear-facing and distant roots are checked too.
-  world(scene,{season,quality,inspectRoot:(x,y,z)=>roots.push(x,y,z)},stage)
+  let plots
+  world(scene,{season,quality,inspectPlots:pads=>{plots=pads},inspectRoot:(x,y,z)=>roots.push(x,y,z)},stage)
   scene.updateMatrixWorld(true)
   const grid=new Map(),issues=new Map(),samples=[]
   const cell=n=>Math.floor(n/8),key=(x,z)=>cell(z)*65536+cell(x)
@@ -62,8 +63,6 @@ function inspect(stage,season=2,quality=1){
       grid.get(k).push(sample)
     }
   }
-  const plots=clearings()
-  villages(new T.Scene(),season,plots)
   let extra=0
   function addProbe([x,y,z],m,plot){
     if(!Number.isFinite(x+y+z))throw Error('Invalid coordinates: '+plot)
@@ -72,20 +71,30 @@ function inspect(stage,season=2,quality=1){
     grid.get(k).push({x,y,z,m,plot})
     extra++
   }
-  const {stops,turnout,point,rampHeight}=globalThis.urbanTest
+  const {stops,turnout,point,rampHeight,insideLot,cycleWidth}=globalThis.urbanTest
+  for(let m=0;m<course.length;m++){
+    const w=cycleWidth(m,course.key)
+    if(w<.8)continue
+    const ring=course.key==='ring'
+    for(const s of [-1,1]){
+      const base=ring&&s!==stage.dir?12.68:widthAt(m)
+      for(const t of [.22,.5,.78])addProbe(offset(at(m),s*(base+t*w)),m,'cycle lane')
+    }
+  }
   for(const [m] of stops(course.key)){
     const lot=turnout(m)
     // Sample inside each half-metre strip. Float32 rounding of a shared
     // outer endpoint can otherwise put the probe outside both triangles.
     for(let i=1;i<lot.rows.length;i++){
       const a=lot.rows[i-1],b=lot.rows[i],d=(a.d+b.d)/2
-      const edge=(a.u+b.u)/2,out=(a.out+b.out)/2
+      const edge=(a.u+b.u)/2,out=lot.branch&&Math.abs(d)<13.5?-6.5:(a.out+b.out)/2
       for(const t of [.06,.25,.5,.75,.94]){
         const u=edge+(out-edge)*t,[x,z]=point(lot,u,d)
+        if(lot.branch&&Math.abs(d)<13.5&&!insideLot(lot,x,z,-.25))continue
         addProbe([x,rampHeight(lot,u,d),z],m,'access')
       }
     }
-    if(lot.kind==='forest')for(let u=-6.4;u<2;u++)for(let d=-12;d<=12;d++){
+    if(lot.kind==='forest')for(let u=-6.4;u<20.5-lot.centre;u+=.25)for(let d=-12;d<=12;d++){
       const [x,z]=point(lot,u,d)
       addProbe([x,lot.level,z],m,'access')
     }
@@ -159,7 +168,31 @@ function inspect(stage,season=2,quality=1){
       for(let i=0;i<=16;i++)addProbe(p.map((v,k)=>v+(q[k]-v)*i/16),m,'village turnoff')
     }
   }
-  const pads=new Set([...plots.pads.values()].flat())
+  const junctions=new Set(),overpasses=new Set()
+  for(const mesh of scene.children){
+    const road=mesh.userData.crossing
+    if(!road)continue
+    const {line,over,under,id,w}=road
+    if(over)overpasses.add(id)
+    else junctions.add(road.m?road.m*road.s:id)
+    for(let j=1;j<line.length;j++){
+      const a=line[j-1],b=line[j]
+      const grade=Math.abs(a.y-b.y)/(b.d-a.d)
+      if(!Number.isFinite(grade)||grade>(over?.049:course.key==='ring'?.082:.1))hit('side road grade',id,grade)
+      if(over){
+        if(a.clearance<15&&a.y-a.roadY<8)hit('motorway headroom',id,a.y-a.roadY)
+        continue
+      }
+      if(road.m&&a.d<6)continue
+      for(const k of [-.96,-.4,0,.4,.96]){
+        const p=offset(a,w*k),q=offset(b,w*k)
+        addProbe(p,id,'side street')
+        addProbe(p.map((v,i)=>(v+q[i])*.5),id,'side street')
+      }
+    }
+  }
+  if(junctions.size||overpasses.size)console.log(course.key,'side roads',junctions.size,'motorway carriageways',overpasses.size)
+  const pads=new Set([...plots.values()].flat())
   for(const p of pads){
     for(let j=-2;j<=2;j++)for(let i=0;i<=15;i++)addProbe(p.drive(j,i/15),p.m,'driveway')
     for(const a of [-5,0,5])for(const b of [-5,0,5]){
@@ -213,7 +246,7 @@ function inspect(stage,season=2,quality=1){
           if(l<-.0003||r<-.0003||l+r>1.0003)continue
           const h=P.getY(a)*(1-l-r)+P.getY(b)*l+P.getY(c)*r-p.y
           if(p.plot){
-            if(p.plot==='access'){
+            if(p.plot==='access'||p.plot==='cycle lane'){
               if(Math.abs(h)<.025&&tag!=='terrain')p.paved=true
               if(h>.055&&h<3.8&&tag!=='terrain')hit('obstructed access '+tag,p.m,h)
             }
@@ -226,7 +259,7 @@ function inspect(stage,season=2,quality=1){
       }
     }
   })
-  for(const list of grid.values())for(const p of list)if(p.plot==='access'&&!p.paved)hit('uncovered access',p.m,1)
+  for(const list of grid.values())for(const p of list)if((p.plot==='access'||p.plot==='cycle lane')&&!p.paved)hit('uncovered access',p.m,1)
   for(const p of samples)if(!p.deck)hit('missing deck',p.m,1)
   console.log(stage.name,samples.length,'samples',pads.size,'yards',extra,'extra probes',issues.size,'flags')
   for(const [name,list] of issues){
@@ -239,7 +272,12 @@ const checked=new Set()
 const courseFilter=process.argv.find(a=>a.startsWith('--course='))?.slice(9)
 for(const s of stages){
   if(courseFilter&&s.course.key!==courseFilter)continue
-  if(process.argv.includes('--parking')){
+  if(process.argv.includes('--courses')){
+    const id=s.course.key+(s.course.key==='ring'?s.dir:'')
+    if(checked.has(id))continue
+    checked.add(id)
+    inspect(s)
+  }else if(process.argv.includes('--parking')){
     if(!globalThis.urbanTest.stops(s.course.key).length||checked.has(s.course.key))continue
     checked.add(s.course.key)
     inspect(s)

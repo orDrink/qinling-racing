@@ -64,7 +64,7 @@ try{
  await p.keyboard.press('Escape');await p.click('#quit');await launch('#start')
  await p.keyboard.press('Escape');await p.click('#quit');await p.click('#route')
  await p.click('#directory')
- await p.click('#courseList button:nth-child(14)')
+ await p.click('#courseList button[data-course="13"]')
  assert.equal(await p.inputValue('#leg'),'1')
  assert.equal(await p.inputValue('#localSeason'),'1')
  assert.deepEqual(errors,[])

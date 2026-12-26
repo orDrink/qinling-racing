@@ -245,24 +245,32 @@ function reservoirDam(b,space){
   const a=[2059,-5594],v=[107,-63],len=Math.hypot(...v),w=len+58
   const p={x:a[0]+v[0]/2,z:a[1]+v[1]/2,y:-26,s:v[0]/len,c:-v[1]/len,bank:0}
   // Embed both abutments into the natural hills beyond the water polygon.
-  cube(b,p,0,-29,10,29,w,stone)
-  cube(b,p,0,0,10,.09,w,steel)
-  space.clear(p,0,15,w)
+  const concrete=col(0xd1d4d3),coping=col(0xe8e9e4),joint=col(0x838e94)
+  cube(b,p,0,-29,10,29,w,joint)
+  cube(b,p,0,0,10,.09,w,concrete)
+  space.dam=p
+  space.clear(p,0,50,w+10)
   for(const side of [-1,1])for(let j=0;j<5;j++){
-    cube(b,p,0,-22,16+j*3,22+j*.47,6.8,stone,side*(len/2+3+j*6))
+    cube(b,p,0,-22,16+j*3,22+j*.47,6.8,concrete,side*(len/2+3+j*6))
   }
   for(const s of [-1,1]){
-    for(let j=0;j<4;j++){
-      const A=(d,n)=>vertex(p,s*(5+n*4),-n*4,d)
-      b.quad(A(-w/2,j),A(w/2,j),A(w/2,j+1),A(-w/2,j+1),j%2?stone:steel)
+    // Panel joints follow the inclined face down to the waterline.
+    const A=(d,n)=>vertex(p,s*(5+n*1.15),-n,d)
+    for(let j=0;j<6;j++)for(let i=-13;i<13;i++){
+      const a=i*w/26,l=(i+1)*w/26,h=j*3
+      const shade=concrete.clone().multiplyScalar((.96+.04*Math.sin(i*19+j*7))*(j===0?1.04:j===1?.83:.69))
+      b.quad(A(a,h),A(l-.105,h),A(l-.105,h+2.91),A(a,h+2.91),shade)
+      b.quad(A(l-.105,h),A(l,h),A(l,h+3),A(l-.105,h+3),joint)
+      b.quad(A(a,h+2.91),A(l-.105,h+2.91),A(l-.105,h+3),A(a,h+3),joint)
     }
-    cube(b,p,4.7*s,.09,.18,.8,w,plaster)
-    for(let i=-55;i<=55;i+=10)cube(b,p,4.7*s,.81,.36,.26,.36,red,i)
+    cube(b,p,4.7*s,.09,.4,.76,w,concrete)
+    cube(b,p,4.7*s,.85,.53,.12,w,coping)
+    for(let i=-55;i<=55;i+=10)cube(b,p,4.7*s,.97,.36,.24,.36,concrete,i)
   }
   // Segmented revetment and a gated spillway at the intake tower.
   for(let j=-6;j<=6;j++){
     const d=j*9
-    cube(b,p,0,.09,9.35,.016,.13,stone,d)
+    cube(b,p,0,.09,9.35,.016,.13,joint,d)
     for(const s of [-1,1]){
       cube(b,p,s*4.5,.9,.15,.27,.22,tile,d)
       cube(b,p,s*4.5,1.17,.11,.1,9.05,steel,d)

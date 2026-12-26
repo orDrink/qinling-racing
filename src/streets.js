@@ -47,8 +47,8 @@ export function streetSigns(){
     }
   }
   for(const [m,s,kind,name] of stops(current.key)){
-    const label=kind==='fuel'?'加油站':kind==='service'||kind==='camp'||kind==='forest'?name:'P  停车区'
-    cards.push([m-s*86,s,label,'前方 50 m','parking'])
+    const label=kind==='fuel'?'加油站':kind==='service'||kind==='camp'||kind==='forest'||kind==='visitor'?name:'P  停车区'
+    cards.push([m-s*(kind==='fuel'?86:64),s,label,kind==='fuel'?'前方 50 m':'前方 50 m 右转','parking'])
   }
   for(const [m,s,name] of busStops(current.key))cards.push([m-s*68,s,name+'站','前方公交停靠区','bus'])
   return cards
@@ -88,9 +88,17 @@ function accessRamp(b,space,lot){
     const [x,,z]=offset(q,s*(u+5.1))
     space.block({...q,x,z,y:Math.min(q.y,level)-.79},12,6)
   }
+  if(lot.branch){
+    const [x,z]=point(lot,-13,0)
+    space.block({...p,x,z,y:level-1.2},19,30)
+  }
   const verges=[[],[]],lane=col(0x5a5d60),pad=lot.kind==='forest'?asphalt:col(0x787b7e)
   for(let i=1;i<rows.length;i++){
-    const a=rows[i-1],c=rows[i]
+    let a=rows[i-1],c=rows[i]
+    if(lot.branch&&Math.abs(a.d+c.d)<halfDeck*2){
+      if(Math.abs(a.d)===halfDeck)a={...a,out:-6.5}
+      if(Math.abs(c.d)===halfDeck)c={...c,out:-6.5}
+    }
     const across=(r,t,h=0)=>V(r,r.u+(r.out-r.u)*t,h)
     const count=Math.max(1,Math.ceil(Math.max(a.out-a.u,c.out-c.u)))
     const tint=t=>lane.clone().lerp(pad,t*Math.min(1,(a.out-a.u)/8))
@@ -113,9 +121,50 @@ function accessRamp(b,space,lot){
     verge.push(edge(c))
   }
   for(const v of verges)embankment(space,v)
-  // Pull in gradually on either approach. Dashes guide the driver to the
-  // clear aisle, leaving the mouth free for longer vehicles.
-  for(let i=5;i<rows.length-5;i+=9){
+  if(lot.branch){
+    // Raised planted islands wrap the radius on both sides of the turn.
+    // Use the ramp height at each vertex, including the stop bar.
+    for(const strip of lot.islands){
+      const k=Math.sign(strip[0].d)
+      for(let j=1;j<strip.length;j++){
+        const a=strip[j-1],c=strip[j]
+        const kerbAt=(row,side,u,h)=>V(row,(side===1?row.left:row.right)+side*u,h)
+        const line=(side,u,y,v,h,color)=>b.quad(kerbAt(a,side,u,y),kerbAt(c,side,u,y),kerbAt(c,side,v,h),kerbAt(a,side,v,h),color)
+        for(const side of [-1,1]){
+          line(side,-.09,-.06,-.09,.16,kerb)
+          line(side,-.09,.16,.1,.16,j%6<3?kerb:paint)
+          if(j<13||side<0)line(side,-.42,.026,-.31,.026,paint)
+        }
+        b.quad(V(a,a.left,.154),V(c,c.left,.154),V(c,c.right,.154),V(a,a.right,.154),col(j%6<3?0x748857:0x768957))
+      }
+      const e=strip.at(-1)
+      b.quad(V(e,e.left,.16),V(e,-11.5,.16),V(e,-11.5,-2),V(e,e.left,-2),kerb)
+      b.quad(V(e,-11.5,.16),V(e,-6.5,.16),V(e,-6.5,.002),V(e,-11.5,.002),kerb)
+      // Low shrubs sit within the kerb rather than in the sight triangle.
+      for(let j=0;j<6;j++){
+        const u=-13.1-j*.99,d=k*(11.37+.33*Math.cos(j*3))
+        cube(b,p,s*u,rampHeight(lot,u,d)-p.y+.136,.95,.47+.14*Math.sin(j*2),1.11,col(j%3?0x546d45:0x728345),d)
+      }
+      const end=[V(e,e.left,.16),V({d:e.d+4*k},e.left,.01)]
+      const shoulder=[end]
+      for(let t=1;t<=16;t++){
+        const u=e.left+(-6.5-e.left)*t/16
+        shoulder.push([V(e,u,.14),V({d:e.d+k*4},u,.01)])
+      }
+      embankment(space,shoulder)
+    }
+    const xy=(u,d)=>V({d:s*d},u,.033)
+    const stripe=(x,y,z,w,color)=>b.quad(xy(x,z),xy(y,z),xy(y,w),xy(x,w),color)
+    for(let u=-21;u< -12;u+=.5)stripe(u,u+.5,-.074,.074,gold)
+    for(let d=.5;d<4.6;d+=.5)stripe(-20.8,-20.42,d,d+.5,paint)
+    for(const dir of [-1,1]){
+      const x=-16.1,y=-dir*2.54
+      stripe(x-1.34,x+1.34,y-.105,y+.105,paint)
+      const tip=xy(x+2.42*dir,y)
+      b.quad(xy(x+dir,y-.68),xy(x+dir,y+.68),tip,tip,paint)
+    }
+  }
+  if(!lot.branch)for(let i=5;i<rows.length-5;i+=9){
     const a=rows[i],c=rows[i+4]
     if(Math.min(a.out-a.u,c.out-c.u)<2.4)continue
     b.quad(V(a,a.u+1.34,.021),V(c,c.u+1.34,.021),V(c,c.u+1.46,.021),V(a,a.u+1.46,.021),paint)
@@ -138,7 +187,7 @@ function layby(scene,space,signs,m){
   }
   const wall=col(0x827c72),base=col(0x787b7e),white=col(0xf3f0d8),dark=col(0x263441),gold=col(0xefb32f)
   const box=(u,h,d,w,v,l,c)=>cube(b,p,s*u,h,w,v,l,c,d)
-  space.block({...p,y:p.y-.84},22,38)
+  space.block({...p,y:p.y-.84},30,42)
   terrace(space,p,13,27,4,-s,23,1.28)
   box(0,-8,0,13,8,27,wall)
   box(0,0,0,13,.07,27,base)
@@ -157,7 +206,7 @@ function layby(scene,space,signs,m){
   box(post,2.7,entry+s*1.36,.29,1.24,3.32,trim)
   panel(post-.17,2.91,entry+s*1.36,3.26,.84,type)
   box(post,2.68,entry+s*1.36,.32,.074,3.38,gold)
-  for(const z of [-8.1,8.1]){
+  if(fuel)for(const z of [-8.1,8.1]){
     box(-2.69,.078,z,.23,.014,1.68,white)
     const v=(x,d)=>vertex(p,s*(-2.69+x),.093,z+s*d)
     b.quad(v(-.65,.45),v(.65,.45),v(0,1.63),v(0,1.63),white)

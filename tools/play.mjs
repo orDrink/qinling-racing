@@ -15,7 +15,7 @@ try{
  const choose=async i=>{
    await page.click('#route')
    await page.click('#directory')
-   await page.locator('#courseList button').nth(i).click()
+   await page.locator('#courseList button[data-course="'+i+'"]').click()
    await page.waitForSelector('#courseDetail')
  }
  const saveStage=async()=>{
@@ -78,7 +78,7 @@ try{
  await page.click('#directory')
  assert.equal(await page.locator('#courseList button:visible').count(),9)
  await shot('highlands')
- await page.click('#courseList button:nth-child(17)')
+ await page.click('#courseList button[data-course="16"]')
  await page.click('#inward')
  await saveStage()
  assert.equal(await page.innerText('#km'),'5.31')

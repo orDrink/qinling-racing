@@ -1,3 +1,5 @@
+import {cycleWidth} from './cycleways.js'
+import {foundation} from './benches.js'
 import * as T from 'three'
 import {at,widthAt,offset,current} from './track.js'
 import {Batch,vertex,cube,col,vc} from './geometry.js'
@@ -86,7 +88,7 @@ export function districts(scene,space,materials,season,shopMap){
       const s=Math.sign(u),near=type===shops
       const yaw=r.yaw+angle,[x,,z]=offset(r,u)
       const p={x,z,y:r.y+r.bank*s*widthAt(m)+.15,bank:0,c:Math.cos(yaw),s:Math.sin(yaw)}
-      if(lots.some(other=>overlaps({p,w,d},other)))continue
+      if(lots.some(other=>overlaps({p,w,d},other))||space.roadConflict?.(p,w+3,d+3))continue
       if(near){
         // A DEM face can span the whole rear corner of a shop. Extend the
         // cut behind it without filling the pavement on the downhill side.
@@ -98,7 +100,8 @@ export function districts(scene,space,materials,season,shopMap){
       lots.push({m,s,p,w,d,levels,id,type})
     }
   }
-  const streets=ring?[[2130,2360,72],[2890,3156,42],[2920,3280,120],[5220,5490,79],[6150,6560,31]]:
+  if(ring)space.blocks.push(...lots)
+  const streets=ring?[]:
     [[74,293,42],[80,192,-37],[303,541,15],[574,653,59],[685,915,11]]
   for(const [from,to,u] of streets){
     const line=[]
@@ -124,7 +127,33 @@ export function districts(scene,space,materials,season,shopMap){
       return ground(x,z)??p.y
     }
     for(const lot of lots){
+      if(lot.skip)continue
       const {p,m,w,d,type}=lot
+      if(ring){
+        const depth=foundation(lot,ground)
+        if(!depth)continue
+        const g=group(m)
+        g.sites.push({p,w,d})
+        if(type===court){
+          cube(g.base,p,0,-depth,w,depth,d,stone)
+          sports(g,p,w,d,()=>p.y)
+        }else{
+          building(g,lot,depth,space,season)
+          // A paved apron, planted edge and entrance steps distinguish the
+          // foot of each apartment row from the surrounding hillside.
+          const u=-lot.s*(w/2+1.22)
+          cube(g.base,p,0,-.4,w+1.53,.41,d+1.41,stone)
+          cube(g.base,p,u,-.45,2.64,.52,d+.85,path)
+          for(const k of [-1,1]){
+            const l=d*.3,z=k*d*.315
+            cube(g.base,p,u,.07,1.28,.33,l,stone,z)
+            cube(g.base,p,u,.4,1.17,.38,l-.18,season===3?snow:garden,z)
+            if(d>14)space.canopy.push(vertex(p,u,.62,z))
+          }
+          for(let j=0;j<3;j++)cube(g.base,p,u-lot.s*(1.5+j*.32),-.79,.36,.79-j*.13,3.86,stone)
+        }
+        continue
+      }
       const levels=[h(p,0,0)]
       for(const a of [-1,1])for(const k of [-1,1])levels.push(h(p,w*a/2,d*k/2))
       levels.sort((a,b)=>a-b)
@@ -286,7 +315,7 @@ function building(g,{p,w,d,m,s,levels,id,type},depth,space,season){
   }
   for(const z of [-D,D])b.quad(link(z,0),porch(z,0),porch(z,4),link(z,4),stone)
   g.sites.push({p,w,d})
-  const curb=offset(at(m),s*(widthAt(m)+2.81),.15)
+  const curb=offset(at(m),s*(widthAt(m)+2.81+cycleWidth(m,current.key)*.52),.15)
   const q={...p,x:curb[0],y:curb[1],z:curb[2]}
   if(m<195||s<0){
     cube(b,q,0,0,1.48,.39,3.91,stone)

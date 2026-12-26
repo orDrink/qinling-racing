@@ -44,6 +44,33 @@ function footbridge(b,a,e){
   }
 }
 
+// Fair the offset (not the stream itself), then follow a uniform cubic
+// B-spline. Subdivide bends by chord error. Piers keep the survey spacing.
+function fairBank(knots){
+  for(let iteration=0;iteration<4;iteration++){
+    knots=knots.map((p,i)=>{
+      const a=knots[i-1],b=knots[i+1]
+      if(!a||!b)return p
+      return {x:(a.x+p.x*2+b.x)*.25,z:(a.z+p.z*2+b.z)*.25,water:p.water}
+    })
+  }
+  const curve=[]
+  for(let i=0;i<knots.length-1;i++){
+    const b=knots[i],c=knots[i+1],a=knots[i-1]||b,d=knots[i+2]||c
+    const bend=Math.max(Math.hypot(a.x+c.x-2*b.x,a.z+c.z-2*b.z),Math.hypot(b.x+d.x-2*c.x,b.z+d.z-2*c.z))
+    const count=Math.min(8,Math.max(1,Math.ceil(Math.sqrt(bend/.22))))
+    for(let j=0;j<count+(i===knots.length-2);j++){
+      const t=j/count,k=1-t
+      const value=f=>(k**3*a[f]+(4-6*t*t+3*t**3)*b[f]+(4-6*k*k+3*k**3)*c[f]+t**3*d[f])/6
+      const slope=f=>(k*k*(b[f]-a[f])+(1+2*t*k)*(c[f]-b[f])+t*t*(d[f]-c[f]))*.5
+      const p=axis(value('x'),value('z'),0,slope('x'),slope('z'))
+      p.water=value('water');p.station=i+t
+      curve.push(p)
+    }
+  }
+  return curve
+}
+
 // The stream is sampled independently of the road. Keep the whole riding
 // surface clear of traffic and reserve space before houses and trees are placed.
 export function surveyGreenway(space,line){
@@ -84,11 +111,7 @@ export function surveyGreenway(space,line){
       const X=x+u*s*reach/r,Z=z+v*s*reach/r
       knots.push({x:X,z:Z,water:y})
     }
-    const path=knots.map((v,i)=>{
-      const a=knots[Math.max(0,i-1)],c=knots[Math.min(knots.length-1,i+1)]
-      const avg=k=>(a[k]+2*v[k]+c[k])*.25
-      const p=axis(avg('x'),avg('z'),0,c.x-a.x,c.z-a.z)
-      p.water=avg('water')
+    const path=fairBank(knots).map(p=>{
       const {m,d}=closest(p.x,p.z)
       if(d<widthAt(m??0)+4){
         p.ceiling=points[m/2].y-4.7
@@ -100,7 +123,7 @@ export function surveyGreenway(space,line){
           cuts.get(k).push(p)
         }
       }
-      space.clear(p,0,6.8,11)
+      if(Number.isInteger(p.station))space.clear(p,0,7.4,12)
       return p
     })
     space.riverPath.push({path,s})
@@ -116,8 +139,9 @@ function fitDeck(path,groundAt){
     const p=path[i-1],q=path[i]
     for(const u of [-1.43,-.72,0,.72,1.43]){
       const a=offset(p,u),b=offset(q,u)
-      for(let k=0;k<=8;k++){
-        const t=k/8,y=groundAt(a[0]+(b[0]-a[0])*t,a[2]+(b[2]-a[2])*t)
+      const steps=Math.max(2,Math.ceil((q.station-p.station)*8))
+      for(let k=0;k<=steps;k++){
+        const t=k/steps,y=groundAt(a[0]+(b[0]-a[0])*t,a[2]+(b[2]-a[2])*t)
         if(y==null)continue
         p.y=Math.max(p.y,y+.32);q.y=Math.max(q.y,y+.32)
       }
@@ -133,8 +157,17 @@ function fitDeck(path,groundAt){
     (p,q,h)=>p.ceiling=Math.min(p.ceiling??Infinity,(q.ceiling??Infinity)+h)]){
     sweep(1,path.length,1,relax);sweep(path.length-2,-1,-1,relax)
   }
+  // Subdivision creates uneven sample spacing. Smooth in metres, then
+  // re-apply the grade envelope to both edges of each transition.
   const h=path.map(p=>p.y)
-  path.forEach((p,i)=>{p.y=Math.min(p.ceiling,Math.max(p.y,((h[i-1]??p.y)+p.y*2+(h[i+1]??p.y))*.25))})
+  for(let i=1;i<path.length-1;i++){
+    const p=path[i],a=path[i-1],b=path[i+1]
+    const u=Math.hypot(p.x-a.x,p.z-a.z),v=Math.hypot(b.x-p.x,b.z-p.z)
+    p.y=Math.max(p.y,(p.y+(h[i-1]*v+h[i+1]*u)/(u+v))*.5)
+  }
+  const raise=(p,q,h)=>{p.y=Math.max(p.y,q.y-h)}
+  sweep(1,path.length,1,raise);sweep(path.length-2,-1,-1,raise)
+  for(const p of path)p.y=Math.min(p.y,p.ceiling)
 }
 
 export function greenway(scene,space,groundAt,lite){
@@ -144,9 +177,9 @@ export function greenway(scene,space,groundAt,lite){
     fitDeck(path,groundAt)
     ends.push(s<0?path[path.length-1]:path[0])
     const mat=distanceFade(vc(),lite?184:340,lite?265:450)
-    for(let base=0;base<path.length-1;base+=42){
+    for(let base=0;base<path.length-1;base+=104){
       const b=new Batch()
-      for(let i=base;i<Math.min(path.length-1,base+42);i++){
+      for(let i=base;i<Math.min(path.length-1,base+104);i++){
         const p=path[i],q=path[i+1]
         const strip=(l,r,a,h,c)=>b.quad(offset(p,l,a),offset(p,r,h),offset(q,r,h),offset(q,l,a),c)
         strip(-1.36,1.36,0,0,redway)
@@ -154,22 +187,23 @@ export function greenway(scene,space,groundAt,lite){
           strip(d*1.35,d*1.35,0,-.46,steel)
           strip(d*1.18,d*1.27,.012,.012,linePaint)
         }
-        if(!lite&&i%2===0)strip(-.045,.045,.014,.014,pale)
+        if(!lite&&Math.floor(p.station)%2===0)strip(-.045,.045,.014,.014,pale)
         const u=-s*1.31
         strip(u,u,1.03,1.15,rail)
         if(!lite)strip(u,u,.45,.53,timber)
+        if(!Number.isInteger(p.station))continue
         cube(b,p,u,0,.087,1.2,.089,steel)
         const foot=Math.min(p.water-.78,groundAt(p.x,p.z)??p.water)-p.y
         cube(b,p,0,foot,.48,-foot-.12,.51,steel)
         cube(b,p,0,-.49,2.78,.22,.37,timber)
-        if(i%35===7&&!p.under){
+        if(p.station%35===7&&!p.under){
           cube(b,p,-u,0,.12,2.4,.12,steel)
           cube(b,p,-u,2.35,.53,.13,.54,pale)
         }
       }
       const mesh=b.draw(scene,mat)
       mesh.name='Huiyu greenway'
-      mesh.userData.deck=path.slice(base,base+43)
+      mesh.userData.deck=path.slice(base,base+105)
     }
   }
   const b=new Batch()
