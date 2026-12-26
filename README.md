@@ -4,6 +4,20 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
+## v1.8.0 · Driver's view and Shangluo from above
+
+| Driver's view on Huangsha Ridge | Perspective map of Shangluo |
+| --- | --- |
+| ![Driver instruments and live route display](screenshots/cockpit-180.jpg) | ![Oblique view of Shangluo's terrain and roads](screenshots/atlas-180.jpg) |
+
+Press **C** or tap the camera icon until you reach **驾驶位**. The wheel turns with the front wheels. The cluster shows speed, gear and engine speed. Electric cars show a power gauge based on accelerator and brake input. The navigation screen follows the actual stage in either direction. Rain activates the wipers, and the cabin lights respond to daylight and tunnels. These are stylized interiors shared by vehicle class.
+
+The rear view now keeps its own terrain and tree buffers. At a steady 60 FPS the mirror targets 24–30 updates per second on desktop, 20–24 on mobile and 15 per player in split screen.
+
+Open **选择赛道** and drag with the right mouse button, or tap **旋转** and drag to orbit. Pitch changes keep a fixed focal length. A denser elevation grid, mapped river lines and hill shading bring out the valleys. **2D** gives a straight overhead view.
+
+Terrain loading repairs collapsed and folded triangles, and hillside fields use more stable edge shading. Race setup and pause actions now line up. Touch controls have distinct icons and pressed states.
+
 ## v1.7.0 · LAN races with up to ten cars
 
 | Four players and six AI drivers at Nanqin Lake | Shangluo relief map with independent landmark positions |

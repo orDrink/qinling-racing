@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {terrainSamples} from './terrainEdges.js'
 import {Batch,col,vc,cube} from './geometry.js'
 import {contours} from './contours.js'
 import {visibleRelief} from './mobile.js'
@@ -117,6 +118,7 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
     g.computeVertexNormals()
     if(indices.length>18000)cull=visibleRelief(g)
     const material=vc()
+    material.onBeforeCompile=terrainSamples
     material.map=canvasMap(1024,1024,(c,w,h)=>{
       const edges=[0,237,420,684,816,w]
       const tint=['#fbfbd4','#daeba9','#ddd9ac','#f9eddc','#c3d1be','#f5dfa7']
@@ -140,7 +142,9 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
       }
     })
     material.map.wrapS=material.map.wrapT=T.RepeatWrapping
-    material.polygonOffset=true;material.polygonOffsetFactor=-1;material.polygonOffsetUnits=-1
+    // At grazing angles a slope-scaled bias can pull a distant contour
+    // through the one in front of it. Only separate depth quantisation ties.
+    material.polygonOffset=true;material.polygonOffsetFactor=0;material.polygonOffsetUnits=-2
     const m=new T.Mesh(g,material);m.name='fields';m.receiveShadow=true;scene.add(m)
   }
   if(!panels.pos.length)return cull
@@ -154,8 +158,8 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
   panels.draw(rack,material,true).name='solar'
   posts.draw(rack,vc())
   const bounds=new T.Box3().setFromObject(rack)
-  return cam=>{
-    cull?.(cam)
+  return (cam,rear)=>{
+    cull?.(cam,rear)
     rack.visible=bounds.distanceToPoint(cam.position)<(lite?330:560)
   }
 }

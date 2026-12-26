@@ -32,6 +32,8 @@ try{
    await p.waitForTimeout(120)
    if(width>=720&&width<844)await shot('cars-'+width)
    const box=await p.locator('#start').boundingBox()
+   const room=await p.locator('#saveStage').boundingBox()
+   assert.ok(Math.abs(box.width-room.width)<1,'unequal start buttons at '+width)
    assert.ok(box.y+box.height<=height&&box.x>=0,'start outside display at '+width)
  }
  await tap('#start')
@@ -66,6 +68,8 @@ try{
    await shot('race-'+width)
  }
  await tap('#pause')
+ const buttons=await p.locator('#paused button:visible').evaluateAll(list=>list.map(b=>b.offsetWidth))
+ assert.equal(new Set(buttons).size,1,'unequal pause buttons')
  await tap('#resume')
  await p.keyboard.down('ArrowUp')
  await p.waitForFunction(()=>+document.querySelector('#speed').textContent>15)

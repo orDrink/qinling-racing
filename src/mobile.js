@@ -5,15 +5,16 @@ import * as T from 'three'
 // The padding covers camera motion between tests, including fast steering.
 export function visibleRelief(geometry,size=128){
   // The archive is reused when changing seasons. Keep its triangle IDs immutable.
-  const index=geometry.index.clone(),src=index.array,pos=geometry.attributes.position.array
+  const input=geometry.index.array,src=new input.constructor(input.length*2)
+  const index=new T.BufferAttribute(src,1),pos=geometry.attributes.position.array
   geometry.setIndex(index)
   const cells=new Map()
-  for(let j=0;j<src.length;j+=3){
-    const a=src[j]*3,k=Math.floor(pos[a]/size)+Math.floor(pos[a+2]/size)*4096
+  for(let j=0;j<input.length;j+=3){
+    const a=input[j]*3,k=Math.floor(pos[a]/size)+Math.floor(pos[a+2]/size)*4096
     let c=cells.get(k)
     if(!c){c={lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity],ids:[]};cells.set(k,c)}
     for(let v=j;v<j+3;v++){
-      const i=src[v]*3;c.ids.push(src[v])
+      const i=input[v]*3;c.ids.push(input[v])
       for(let l=0;l<3;l++){
         const x=pos[i+l]
         if(x<c.lo[l])c.lo[l]=x
@@ -26,21 +27,27 @@ export function visibleRelief(geometry,size=128){
     c.box=new T.Box3(new T.Vector3(...c.lo),new T.Vector3(...c.hi)).expandByScalar(18)
     c.ids=new src.constructor(c.ids)
   }
-  const update=viewWindow(8)
+  // Two packed regions of one GPU buffer keep the rear and forward views
+  // resident. Each view owns its culling history and upload range.
+  const half=input.length
+  const views=[list,list.map(c=>({box:c.box,ids:c.ids}))]
+  const update=[viewWindow(8),viewWindow(8)],counts=[0,0]
   index.setUsage(T.DynamicDrawUsage)
-  return cam=>{
-    const frustum=update(cam)
+  return (cam,rear=false)=>{
+    const id=rear?1:0,base=id*half
+    geometry.setDrawRange(base,counts[id])
+    const frustum=update[id](cam)
     if(!frustum)return
     let changed=false
-    for(const c of list){
+    for(const c of views[id]){
       const inside=frustum.intersectsBox(c.box)
       if(c.visible!==inside){c.visible=inside;changed=true}
     }
     if(!changed)return
     // Keep the packed order stable. A turn often changes just the far
     // edge of the view, leaving most of the index in place.
-    let n=0,lo=src.length,hi=0
-    for(const c of list){
+    let n=base,lo=src.length,hi=0
+    for(const c of views[id]){
       if(!c.visible){c.offset=-1;continue}
       if(c.offset!==n){
         c.offset=n
@@ -49,7 +56,8 @@ export function visibleRelief(geometry,size=128){
       }
       n+=c.ids.length
     }
-    geometry.setDrawRange(0,n)
+    counts[id]=n-base
+    geometry.setDrawRange(base,counts[id])
     if(hi>lo){
       // A culled mesh may still have an upload pending from a previous frame.
       for(const r of index.updateRanges){

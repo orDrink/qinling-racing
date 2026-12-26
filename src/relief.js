@@ -17,8 +17,24 @@ export function makeRelief(){
     let h=0
     for(let j=0;j<cols;j++)heights[i*cols+j]=h=(h+bytes[offset++])&255
   }
-  // Use typed arrays directly. Keep the overview light on phones and only
-  // allocate the denser mesh when the user zooms in.
+  // Fixed geometry prevents ridges moving under the roads during zoom.
+  // Bake fine relief and local valley shading at the full DEM resolution.
+  const step=2
+  const pixels=new Uint8Array(heights.length*4)
+  const pack=x=>Math.max(0,Math.min(255,Math.round(x)))
+  for(let row=0,i=0;row<rows;row++)for(let col=0;col<cols;col++,i++){
+    const left=i-Math.min(col,1),right=i+Math.min(cols-col-1,1)
+    const north=i-cols*Math.min(row,1),south=i+cols*Math.min(rows-row-1,1)
+    const relief=col>6&&col<cols-7&&row>6&&row<rows-7?
+      y(i-6)+y(i+6)+y(i-6*cols)+y(i+6*cols)-4*y(i):0
+    pixels[i*4]=pack(128+(y(left)-y(right))*64*(cols-1)/width)
+    pixels[i*4+1]=pack(128+(y(north)-y(south))*64*(rows-1)/depth)
+    pixels[i*4+2]=heights[i]
+    pixels[i*4+3]=pack(128-relief*76)
+  }
+  const reliefMap=new T.DataTexture(pixels,cols,rows)
+  reliefMap.generateMipmaps=true;reliefMap.minFilter=T.LinearMipmapLinearFilter
+  reliefMap.magFilter=T.LinearFilter;reliefMap.needsUpdate=true
   function grid(step){
     const nx=(cols-1)/step,nz=(rows-1)/step,count=(nx+1)*(nz+1)
     const pts=new Float32Array(count*3),uv=new Float32Array(count*2)
@@ -37,15 +53,18 @@ export function makeRelief(){
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(pts,3));g.setAttribute('uv',new T.BufferAttribute(uv,2))
     g.setIndex(new T.BufferAttribute(faces,1))
-    g.computeVertexNormals()
     return g
   }
-  const mesh=grid(2)
-  let detailed
+  const mesh=grid(step)
   function survey(lon,lat){
     const u=(lon-west)/(east-west),v=(north-lat)/(north-south)
-    const a=T.MathUtils.clamp(u*(cols-1),0,cols-1.00001),b=T.MathUtils.clamp(v*(rows-1),0,rows-1.00001),i=Math.floor(a)+Math.floor(b)*cols
-    const h=T.MathUtils.lerp(T.MathUtils.lerp(y(i),y(i+1),a%1),T.MathUtils.lerp(y(i+cols),y(i+cols+1),a%1),b%1)
+    // Sample the exact diagonal and weights used by grid().
+    const a=T.MathUtils.clamp(u*(cols-1),0,cols-1.00001)/step
+    const b=T.MathUtils.clamp(v*(rows-1),0,rows-1.00001)/step
+    const i=(Math.floor(a)+Math.floor(b)*cols)*step
+    const x=a%1,z=b%1
+    const h=y(i+step)*Math.min(x,1-z)+y(i+step*cols)*Math.min(z,1-x)+
+      y(i)*Math.max(0,1-x-z)+y(i+step*(cols+1))*Math.max(0,x+z-1)
     return [(u-.5)*width,h,(v-.5)*depth]
   }
 
@@ -71,7 +90,7 @@ export function makeRelief(){
     ctx.setLineDash(main?[]:[5,6]);ctx.stroke()
   }
   ctx.setLineDash([])
-  const paths=Array.from({length:4},()=>new Path2D())
+  const paths=Array.from({length:5},()=>new Path2D())
   // Main roads are continuous ribbons with a local elevation at each
   // station. Local lanes remain in the terrain texture.
   const vertices=[],indices=[],classes=[]
@@ -96,62 +115,71 @@ export function makeRelief(){
     }
   }
   while(offset<bytes.length){
-    const code=data.getUint16(offset,true),rank=code>>14,path=paths[rank],line=[];offset+=2
+    const code=data.getUint16(offset,true),rank=code>>13,path=paths[rank],line=[];offset+=2
     let x=0,z=0
-    for(let i=0;i<(code&16383);i++){
+    for(let i=0;i<(code&8191);i++){
       x+=data.getInt16(offset,true);z+=data.getInt16(offset+2,true);offset+=4
-      if(rank>=2)line.push([x/16384,z/16384])
+      if(rank>=2&&rank<4)line.push([x/16384,z/16384])
       if(!i)path.moveTo(x*w/16384,z*h/16384)
       else path.lineTo(x*w/16384,z*h/16384)
     }
     if(line.length)ribbon(line,rank)
   }
-  paths.forEach((path,i)=>{
+  paths.slice(0,4).forEach((path,i)=>{
     ctx.lineWidth=[1.18,1.68,2.32,3.75][i]
     ctx.strokeStyle=['#007000','#009600','#00b500','#00d400'][i];ctx.stroke(path)
   })
+  // Store waterways in inverse alpha, keeping the three ink channels.
+  ctx.globalCompositeOperation='destination-out';ctx.strokeStyle='rgba(0,0,0,.77)'
+  ctx.lineWidth=2.45;ctx.stroke(paths[4])
   const ink=new T.CanvasTexture(image)
   ink.anisotropy=2
   const material=new T.ShaderMaterial({
-    uniforms:{ink:{value:ink},relief:{value:3.4}},
+    uniforms:{ink:{value:ink},relief:{value:3.35},detail:{value:reliefMap}},
     vertexShader:`
       varying vec2 st;
-      varying vec3 terrain;
-      varying float altitude;
+      varying float range;
       uniform float relief;
       void main(){
         st=uv;
-        altitude=position.y;
-        terrain=normal;
         vec3 p=position;
         p.y*=relief;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        range=relief>0.?-eye.z:0.;
+        gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`
       varying vec2 st;
-      varying vec3 terrain;
-      varying float altitude;
-      uniform sampler2D ink;
+      varying float range;
+      uniform sampler2D ink,detail;
       void main(){
-        vec3 layer=texture2D(ink,st).rgb;
-        vec3 normal=normalize(terrain*vec3(3.25,1.,3.25));
-        float light=dot(normal,normalize(vec3(-.66,.63,-.52)));
-        vec3 pine=mix(vec3(.08,.21,.225),vec3(.225,.415,.36),smoothstep(.23,1.32,altitude));
-        vec3 hue=mix(pine,vec3(.59,.58,.435),smoothstep(1.16,2.05,altitude));
-        hue=mix(hue,vec3(.91,.89,.76),smoothstep(2.01,2.78,altitude));
-        vec3 rgb=hue*(.73+.58*light)+vec3(.05,.085,.105);
-        float contour=abs(fract(altitude*6.)-.5);
-        rgb*=1.-.16*(1.-smoothstep(.0,.085,contour))*(1.-smoothstep(.03,.15,fwidth(altitude)));
-        rgb=mix(rgb,vec3(.48,.89,.78),.72*layer.b);
-        rgb=mix(rgb,vec3(.84,.86,.79),layer.g*.83);
-        vec3 sea=vec3(.026,.066,.097);
+        vec4 layer=texture2D(ink,st);
+        vec2 dims=vec2(textureSize(detail,0));
+        vec4 slope=texture2D(detail,(vec2(st.x,1.-st.y)*(dims-1.)+.5)/dims);
+        vec2 grad=(slope.rg*255.-128.)/128.;
+        vec3 n=normalize(vec3(grad.x*2.6,1.,grad.y*2.6));
+        float light=dot(n,normalize(vec3(-.61,.66,-.49)));
+        float alt=slope.b*3.57;
+        vec3 low=mix(vec3(.46,.53,.39),vec3(.235,.365,.29),smoothstep(.32,.99,alt));
+        vec3 tint=mix(low,vec3(.49,.505,.39),smoothstep(.97,1.71,alt));
+        tint=mix(tint,vec3(.75,.69,.55),smoothstep(1.61,2.34,alt));
+        tint=mix(tint,vec3(.94,.90,.83),smoothstep(2.25,2.96,alt));
+        vec3 rgb=tint*(.58+.55*light+.34*(slope.a-.5))+vec3(.035,.056,.077);
+        float contour=abs(fract(alt*5.+.5)-.5);
+        float fw=fwidth(alt)*5.;
+        rgb*=1.-.14*(1.-smoothstep(.0,.024+fw,contour))*(1.-smoothstep(.14,.51,fw));
+        rgb=mix(rgb,vec3(.27,.675,.91),1.-layer.a);
+        rgb=mix(rgb,vec3(.85,.89,.81),layer.g*.73);
+        rgb=mix(rgb,vec3(.86,.89,.81),.64*layer.b);
+        rgb=mix(rgb,vec3(.49,.63,.72),.29*smoothstep(242.,453.,range));
+        vec3 base=vec3(.047,.09,.139);
         float edge=min(min(st.x,st.y),min(1.-st.x,1.-st.y));
-        rgb=mix(sea,rgb,smoothstep(0.,.053,edge)*(.35+.65*layer.r));
+        rgb=mix(base,rgb,smoothstep(0.,.061,edge)*(.24+.76*layer.r));
         gl_FragColor=vec4(rgb,1.);
       }`
   })
-  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,1500)
-  scene.background=new T.Color(0x071119)
+  const scene=new T.Scene()
+  scene.background=new T.Color(0x0c1723)
   const mountain=new T.Mesh(mesh,material)
   const roads=new T.BufferGeometry()
   roads.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
@@ -166,7 +194,7 @@ export function makeRelief(){
         road=rank;
         coord=vec2(.5+position.x/${width.toFixed(4)},.5-position.z/${depth.toFixed(4)});
         vec3 p=position;
-        p.y=(p.y+.028)*relief+.035;
+        p.y=(p.y+.009)*relief+.012;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`uniform sampler2D ink;
@@ -181,17 +209,9 @@ export function makeRelief(){
   corridors.renderOrder=1
   scene.add(mountain,corridors)
   const landmarks=atlasSites(scene,survey)
-  return {survey,sites:landmarks.sites,draw(render,w,h,cx,cz,scale,pitch,lift,bearing,zoom,matches){
-    if(zoom>1.8&&!detailed)detailed=grid(1)
-    mountain.geometry=zoom>1.8?detailed:mesh
-    landmarks.update(lift,scale,bearing,zoom,matches)
+  return {survey,sites:landmarks.sites,draw(render,{camera,lift},zoom,matches,pixels){
+    landmarks.update(lift,zoom,matches,pixels)
     material.uniforms.relief.value=lift
-    camera.left=-(camera.right=w/(2*scale))
-    camera.bottom=-(camera.top=h/(2*scale))
-    const sn=Math.sin(bearing),cs=Math.cos(bearing),up=Math.cos(pitch),out=Math.sin(pitch)
-    camera.position.set(cx+sn*500*out,500*up,cz+cs*500*out)
-    camera.up.set(-sn*up,out,-cs*up)
-    camera.lookAt(cx,0,cz);camera.updateProjectionMatrix()
     render(scene,camera)
-  },dispose(){landmarks.dispose();mesh.dispose();detailed?.dispose();roads.dispose();paving.dispose();material.dispose();ink.dispose()}}
+  },dispose(){landmarks.dispose();mesh.dispose();reliefMap.dispose();roads.dispose();paving.dispose();material.dispose();ink.dispose()}}
 }

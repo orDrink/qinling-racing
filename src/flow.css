@@ -4,9 +4,68 @@
 }
 /* A single path from atlas to race, with space for touch targets. */
 #home #route{width:15.4rem;justify-content:space-evenly;padding-right:1rem}
+/* Keep the whole face of each control tappable, including the inset edge. */
+#home nav button,#hud nav button,#backdrop article:not(.selecting) #close{
+ background:linear-gradient(#233544dd,#091520df);border:1px solid #cedff14a;
+ box-shadow:inset 0 1px #fff2,0 3px 9px #07101c38
+}
+#home nav button:hover,#hud nav button:hover{color:var(--gold);border-color:#e5c265}
+#backdrop article:not(.selecting){
+ border-color:#93acc143;background:linear-gradient(142deg,#1a2d3efc,#0d1a28fd 60%,#0b1522);
+ box-shadow:inset 0 1px #ffffff12,0 1.6rem 5rem #030b16a8;scrollbar-width:thin
+}
+#backdrop :is(#paused,#results,#room,#update) button:not(.primary,.pair button),#stagePanel .stepFoot button:not(.primary){
+ background:linear-gradient(#ffffff0e,#c7e5ff06);border-color:#c2d7ef2e;box-shadow:inset 0 1px #ffffff08,0 2px 4px #0001
+}
+#backdrop #paused button{width:100%;height:clamp(40px,3.52rem,68px);font-size:1.05rem;letter-spacing:.055em}
+#backdrop #paused button:not(.primary) i{color:#9eb9cc}
+#backdrop #paused button:is(:hover,:focus-visible):not(.primary),#stagePanel .stepFoot button:not(.primary):hover{
+ border-color:#ffdb738c;background:#ffcf3212;color:#ffda78
+}
+#backdrop article .primary,#home .primary{
+ background:linear-gradient(169deg,#ffde65,#ffca29 66%,#faba1c);color:#121d26;
+ border:1px solid #ffdc66;box-shadow:inset 0 1px #fff8,inset 0 -2px #c7842677,0 3px 9px #050b143b
+}
+#backdrop article .primary:hover,#home .primary:hover{filter:brightness(1.09);transform:translateY(-1px)}
+#backdrop article .primary:active,#home .primary:active{transform:translateY(1px);filter:brightness(.95)}
+#stagePanel #cars .stepFoot button{width:clamp(98px,11.1rem,21vw);min-width:0;padding:0 .45em;gap:.4em;white-space:nowrap}
+#stagePanel #cars .stepFoot:has(#saveStage[hidden]) #start{width:14.5rem}
+@media(max-width:619px){
+ #stagePanel #cars .stepFoot button{width:auto;flex:1 1 0;letter-spacing:0}
+ #stagePanel #cars #start span[data-i]{display:none}
+}
+@media(max-height:490px){
+ #backdrop #paused h2{margin-bottom:.45rem}
+ #backdrop article:has(>#paused:not([hidden])){padding:1.3rem 1.7rem}
+}
+@media(any-pointer:coarse){
+ #hud #mobile button{
+  border-radius:calc(var(--pad)*.22);border:1px solid #d7ebff83;
+  background:linear-gradient(165deg,#425260c9,#0c1925de 69%,#142232d9);
+  box-shadow:inset 0 1px 0 #fff4,inset 0 -3px 0 #0309124d,0 3px 8px #03081246;
+  flex-direction:column;gap:.12em;line-height:1.1;letter-spacing:.03em;font-size:clamp(11px,calc(var(--pad)*.205),18px);
+  transition:transform 70ms,filter 70ms
+ }
+ #mobile button>*{pointer-events:none}
+ #hud #mobile button>svg{width:56%;height:56%}
+ #hud #mobile button i svg{width:calc(var(--pad)*.36);height:calc(var(--pad)*.36)}
+ #hud #mobile button[data-key=up]{background:linear-gradient(155deg,#ffe38d,#ffcb2ef5 51%,#fbb820fa);border-color:#ffea9d;color:#131d26}
+ #hud #mobile button[data-key=down] i{color:#ffab89}
+ #hud #mobile button.pressed{transform:translateY(2px) scale(.96);color:#0e2130;background:#ffdb62;box-shadow:inset 0 2px 5px #502e1d63,0 0 0 3px #ffe18850}
+ #hud #mobile button[data-key=down].pressed{color:white;background:#df4529}
+ #hud #mobile button[data-key=down].pressed i{color:white}
+}
 #lastRace{display:flex;align-items:center;gap:.66em;font-size:1.01rem;color:#e3ecf1;margin-top:1.14rem;text-shadow:0 1px 6px #02101d}
 #lastRace i{color:var(--gold);font-size:1.36em}
-#hud[data-view="3"] #advice{bottom:23.5%}
+#hud[data-view="3"] #advice{bottom:39.6%;pointer-events:none}
+#hud[data-view="3"] #gauge{display:none}
+#hud[data-view="3"] #order{top:33%}
+@media(max-aspect-ratio:5/4){
+ #hud[data-view="3"] #radar{width:min(20vw,9rem);bottom:42%;left:1%}
+ #hud[data-view="3"] #radar div{font-size:clamp(10px,2.4vw,13px);white-space:nowrap;gap:.23em}
+ #hud[data-view="3"] #radar #grade{margin-left:0}
+ #hud[data-view="3"] #cue{left:25%;top:24%}
+}
 #viewName:not(:empty){position:absolute;top:calc(4vh + max(38px,3.7rem));right:3%;background:#061321cc;color:#fff;padding:.5em 1em;border-radius:.5em;font-weight:700}
 #backdrop:not(.exploring) article.selecting{
   --control:clamp(36px,5.5vh,54px);width:min(72rem,96vw);max-width:96vw;padding:1.48rem;

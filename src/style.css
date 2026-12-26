@@ -68,8 +68,8 @@ label i{color:var(--gold)}
 .stats .best{font-size:1.91rem;line-height:2.14rem}
 .actions{gap:1.23rem;transform:skew(-10deg)}
 .primary,.secondary{position:relative;border-radius:.28rem;height:3.84rem;font-size:1.18rem;font-weight:800;letter-spacing:.095em}
-.primary{background:var(--gold);color:#131819;width:13.1rem;box-shadow:0 .5rem 2rem #0002;overflow:hidden}
-.primary i{position:absolute;right:.4rem;top:0;height:100%;width:1.08rem;border-left:4px solid #15110024;border-right:9px solid #15110024}
+.primary{background:var(--gold);color:#131819;box-shadow:0 .5rem 2rem #0002;overflow:hidden}
+.actions .primary i{position:absolute;right:.4rem;top:0;height:100%;width:1.08rem;border-left:4px solid #15110024;border-right:9px solid #15110024}
 .secondary{font-size:1.01rem;letter-spacing:.07em;width:10.45rem;border:1px solid #ffffff92;background:#15202c88;backdrop-filter:blur(6px)}
 .primary:hover{background:#ffdf54;transform:translateY(-.17rem);box-shadow:0 .33rem 1.85rem #ffbf2433}
 .secondary:hover{background:#ffffff36;transform:translateY(-.17rem)}
@@ -121,7 +121,7 @@ h2{font-size:1.7rem;font-weight:900;letter-spacing:.05em;font-style:italic;margi
 h2:before{display:inline-block;content:"";transform:skew(-13deg);width:.28rem;height:1.06em;background:var(--gold)}
 #close{position:absolute;top:1.5rem;right:1.5rem;width:2.45rem;height:2.45rem}
 article div button{border:1px solid #ffffff21;background:#ffffff09;margin-top:.65rem;font-size:1.03rem;height:3.53rem;font-weight:700;border-radius:.4rem;width:100%}
-article .primary{background:var(--gold);color:#121922}
+article .primary{background:var(--gold);color:#121922;width:100%}
 article div button:hover{border-color:var(--gold);color:var(--gold)}
 article .primary:hover{color:#10151a;background:#ffdf54}
 #setup button{justify-content:space-between;padding:0 1.03rem}

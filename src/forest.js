@@ -71,8 +71,9 @@ export function visibleForest(scene,sections,size,near,far,material,lite,{detail
     if(!groups[id]){
       const group=new T.Group(),mat=material.clone()
       mat.onBeforeCompile=material.onBeforeCompile
-      const distance=id?Math.max(45,Math.round(detail*.68)):detail
-      group.updateForest=forestStream(group,sections,size,near,far,mat,lite,distance,radius,id>0)
+      const rear=id>=3
+      const distance=rear?32:id?Math.max(45,Math.round(detail*.68)):detail
+      group.updateForest=forestStream(group,sections,size,near,far,mat,lite||rear,distance,rear?Math.min(345,radius):radius,id>0)
       scene.add(group);groups[id]=group
     }
     if(active)active.visible=false

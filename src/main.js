@@ -245,10 +245,10 @@ function pause(){
   if(mode!=='race'&&mode!=='count')return
   $('#pausedTitle').textContent=rooms.active?'联机中 · 计时继续':'比赛暂停'
   $('#recover').hidden=mode!=='race'||!!car.done
-  $('#recover').textContent=(duo?'1P ':'')+'复位并继续　+3 秒'
+  $('#recover span').textContent=(duo?'1P ':'')+'复位并继续　+3 秒'
   $('#recover2').hidden=!duo||mode!=='race'||!!second?.done
   $('#again').hidden=$('#updateSettings').hidden=rooms.active
-  $('#quit').textContent=rooms.active?'退出房间':'返回主菜单'
+  $('#quit span').textContent=rooms.active?'退出房间':'返回主菜单'
   phaseBeforePause=mode;mode='pause';audio.score?.stop();keys={};keys2={};audio.update(car,false);open('paused')
 }
 function resume(){
@@ -571,8 +571,8 @@ function bind(){
   })
   window.addEventListener('keyup',e=>{if(controls[e.code])keys[controls[e.code]]=false;if(secondKeys[e.code])keys2[secondKeys[e.code]]=false})
   for(const b of document.querySelectorAll('[data-key]')){
-    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true}
-    b.onpointerup=b.onlostpointercapture=b.onpointercancel=()=>{keys[b.dataset.key]=false}
+    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('pressed');keys[b.dataset.key]=true}
+    b.onpointerup=b.onlostpointercapture=b.onpointercancel=()=>{b.classList.remove('pressed');keys[b.dataset.key]=false}
   }
   window.addEventListener('blur',pause)
   document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();audio.score?.stop();audio.update(car,false)}})

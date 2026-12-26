@@ -25,7 +25,7 @@ body:has(article.selecting) #home{visibility:hidden}
 .mapActions{display:flex;gap:.72em;pointer-events:auto}
 #atlas button,#atlas select,.exploring article.selecting #close{
  width:auto;height:var(--tool);font:600 .94em "Microsoft YaHei",sans-serif;letter-spacing:.04em;
- color:#eaf6f7;border:1px solid #bddad34d;background:#0c2029ef;border-radius:.5em;
+ color:#eaf6f7;border:1px solid #bddad34d;background:#122335f2;border-radius:.5em;
  margin:0;white-space:nowrap;box-shadow:0 3px 12px #00111824
 }
 .exploring article.selecting #close{top:var(--top);right:var(--inset);width:var(--tool);z-index:10;font-size:var(--map-size)}
@@ -44,17 +44,19 @@ body:has(article.selecting) #home{visibility:hidden}
  /* A pin must move in the same frame as its leader and terrain anchor. */
  transition-property:color,background-color,filter;
  height:2.33em;gap:.55em;padding:0 .83em 0 .59em;border-radius:.38em;
- background:#081a23ed;border:1px solid #90ccba96;box-shadow:0 2px 8px #03111e66
+ background:#0b1929eb;border:1px solid #a1bbcf79;box-shadow:0 2px 8px #03111e66
 }
-#mapPins span,#courseList span{color:#76dfc6;font:600 1.03em Cond,sans-serif;font-variant-numeric:tabular-nums}
+#mapPins span,#courseList span{color:#a5d8ee;font:600 1.03em Cond,sans-serif;font-variant-numeric:tabular-nums}
 #atlas #mapPins button:is(:hover,:focus-visible,.chosen){background:var(--gold);color:#101d22;border-color:#ffe582;box-shadow:0 3px 18px #ffa81d52}
 #atlas #mapPins button:is(:hover,:focus-visible,.chosen) span{color:#76510d}
 #mapFooter{bottom:0;padding:.88em var(--inset) max(4.3vh,calc(env(safe-area-inset-bottom) + 18px));font-size:.84em;color:#c0d1d5;background:linear-gradient(transparent,#04121bd9)}
-#mapLegend{display:flex;gap:1.6em}
+#mapLegend{display:flex;gap:1.1em;white-space:nowrap}
+@media(max-width:460px){#mapLegend{gap:.72em}#mapLegend b:before{max-width:1em}}
 #mapLegend b{font-weight:500}
-#mapLegend b:before{content:"";display:inline-block;vertical-align:middle;width:1.6em;margin-right:.6em;border-top:3px solid #60efd0}
+#mapLegend b:before{content:"";display:inline-block;vertical-align:middle;width:1.6em;margin-right:.6em;border-top:3px solid #9ee2fa}
 #mapLegend b:nth-child(2):before{border-color:#b1bdae;border-width:2px}
-#mapLegend b:nth-child(3):before{border-color:#659993;border-width:2px;border-style:dashed none none}
+#mapLegend b:nth-child(4):before{border-color:#479edc;border-width:2px}
+#mapLegend b:nth-child(3):before{border-color:#ced9d3;border-width:2px;border-style:dashed none none}
 #mapScale{text-align:center;font:1.14em Cond,sans-serif;white-space:nowrap;position:relative}
 #mapScale:after{display:block;content:"";height:4px;border:solid #dfefea;border-width:0 1px 1px}
 .mapSource{position:absolute;bottom:max(1.4vh,env(safe-area-inset-bottom));left:var(--inset);color:#93a9ad;font:.73em Cond,sans-serif;pointer-events:none}

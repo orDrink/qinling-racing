@@ -187,7 +187,7 @@ export function selector(options,apply,render,desktop){
     $('#saveStage').classList.toggle('primary',roomMode)
     $('#start').hidden=roomMode
     $('#duel').hidden=roomMode||!desktop
-    $('#start').textContent='开始比赛'
+    $('#start span').textContent='开始比赛'
     $('#cars .stepBar b').textContent='03　选车'
     $('#backSetup').textContent='‹　比赛设置'
     garage.show(draft.season)
@@ -197,7 +197,7 @@ export function selector(options,apply,render,desktop){
     garage.begin(options.second||{model:first.model===1?0:1,paints:{}})
     garage.show(draft.season)
     $('#duel').hidden=$('#saveStage').hidden=true
-    $('#start').textContent='双人发车'
+    $('#start span').textContent='双人发车'
     $('#cars .stepBar b').textContent='03　2P 选车'
     $('#backSetup').textContent='‹　1P 选车'
     set('#recap strong','1P  '+models[first.model].name+'　·　请选择 2P 车辆')

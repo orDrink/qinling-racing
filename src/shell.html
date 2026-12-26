@@ -62,8 +62,8 @@
     </svg>
   </div>
   <div id="mobile">
-    <div><button data-key="left">◀</button><button data-key="right">▶</button></div>
-    <div><button data-key="hand">漂移</button><button data-key="down">制动</button><button data-key="up">油门</button></div>
+    <div><button data-key="left" aria-label="左转" data-i="left"></button><button data-key="right" aria-label="右转" data-i="right"></button></div>
+    <div><button data-key="hand"><i data-i="hand"></i>漂移</button><button data-key="down"><i data-i="down"></i>制动</button><button data-key="up"><i data-i="up"></i>油门</button></div>
   </div>
 </section>
 <button id="flag" hidden aria-label="查看完赛成绩">
@@ -124,7 +124,7 @@
         </div>
         <button id="featuredRoute"><img alt=""><span><strong></strong><small></small></span><b>详情　›</b></button>
         <div id="mapFooter">
-          <div id="mapLegend"><b>赛道</b><b>公路</b><b>市界</b></div>
+          <div id="mapLegend"><b>赛道</b><b>公路</b><b>市界</b><b>河流</b></div>
           <span id="mapHint">拖动平移　右键拖动或点旋转调视角　滚轮或双指缩放</span>
           <div id="mapScale"></div>
         </div>
@@ -176,7 +176,7 @@
           </div>
           <div id="models" role="group" aria-label="车型"></div>
         </div>
-        <div class="stepFoot"><div id="recap"><strong></strong><small></small></div><button id="duel" hidden>同屏双人</button><button id="saveStage">好友房间</button><button id="start" class="primary">开始比赛 <span data-i="go"></span></button></div>
+        <div class="stepFoot"><div id="recap"><strong></strong><small></small></div><button id="duel" hidden>同屏双人</button><button id="saveStage">好友房间</button><button id="start" class="primary"><span>开始比赛</span> <span data-i="go"></span></button></div>
       </section>
     </div>
     <div id="graphics" hidden>
@@ -230,10 +230,15 @@
       <small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a><br>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</small>
     </div>
     <div id="paused" hidden><h2 id="pausedTitle">比赛暂停</h2>
-      <button class="primary" id="resume">继续比赛</button><button id="recover2" hidden>2P 复位并继续　+3 秒</button><button id="recover">复位并继续　+3 秒</button><button id="again">重新发车</button><button id="configure">游戏设置</button><button id="quit">返回主菜单</button>
+      <button class="primary" id="resume"><i data-i="play"></i>继续比赛</button>
+      <button id="recover2" hidden><i data-i="swap"></i>2P 复位并继续　+3 秒</button>
+      <button id="recover"><i data-i="swap"></i><span>复位并继续　+3 秒</span></button>
+      <button id="again"><i data-i="restart"></i>重新发车</button>
+      <button id="configure"><i data-i="gear"></i>游戏设置</button>
+      <button id="quit"><i data-i="exit"></i><span>返回主菜单</span></button>
     </div>
     <div id="results" hidden><h2>赛段完成</h2><label id="record"></label><div id="resultTime"></div>
-      <div id="summary"></div><div id="sectors"></div><div id="ranking" hidden></div><button class="primary" id="retry">再跑一次</button><button id="return">返回主菜单</button>
+      <div id="summary"></div><div id="sectors"></div><div id="ranking" hidden></div><button class="primary" id="retry"><i data-i="restart"></i>再跑一次</button><button id="return">返回主菜单</button>
     </div>
   </article>
 </div>

@@ -17,6 +17,10 @@ npm run test:field
 npm run test:opponents
 npm run test:duo
 npm run test:lan
+npm run test:visuals
+npm run test:cockpit
+npm run test:atlas
+npm run test:fold
 ```
 
 Use `node tools/field.mjs --all` for six-car dry and snow simulations across all 110 timed directions. The shorter test includes passing on both sides, blocked lanes, contact, recovery protection and changing grip. On Windows with Edge, `npm run bench:split` reports frame submission plus a one-pixel GPU readback at fixed 1120 × 630 resolution, with zero and six opponents. It measures rendering at prescribed positions, excluding gameplay simulation and input latency.
@@ -26,6 +30,10 @@ The clearance check samples the generated road deck at five offsets per metre an
 Open `index.html` in a browser with WebGL 2. On Windows with Edge, `npm run test:browser` exercises the game. With the JDK on PATH and the .NET Framework compiler installed, `npm run test:rooms` connects the two native transports over loopback using browser clients. It also tests release selection against a simulated GitHub response.
 
 Use `npm run test:lan` to check the ten-car grid in all 110 directions and exercise host contact resolution, acknowledgements, recovery, disconnection and AI finishes. Use `node tools/rooms.mjs --ai` for six opponents with each native transport hosting in turn. This also checks that changing the difficulty clears guest readiness. Add `--android-assets` after packing to test the Android map files.
+
+The visual checks cover terrain topology and the atlas camera. The cockpit test uses Edge to count rear-view renders per simulated second and to exercise all ten vehicles. It does not measure device FPS.
+
+To regenerate the world map, run `python tools/atlas.py <data-directory>` with NumPy, SciPy, Shapely 2 and pyosmium. The input folder needs shaanxi.osm.pbf and eight Skadi tiles from N33E108 through N34E111 in .hgt.gz format. The packed network uses three bits for the four road classes and rivers, plus thirteen bits for the point count. Keep the decoder in src/relief.js in sync with the generated archive.
 
 ## Native builds
 

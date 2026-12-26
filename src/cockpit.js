@@ -1,3 +1,6 @@
+import {display} from './instruments.js'
+import {tunnels,tunnelDepth,transition} from './tunnels.js'
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
@@ -20,6 +23,7 @@ export function cabin(){
   sun.position.set(-3,5,2);scene.add(sky,sun)
   const pieces=[]
   const part=(g,x,y,z,color,a=0)=>{
+    if(g.index)g=g.toNonIndexed()
     g.rotateZ(a);g.translate(x,y,z)
     const c=new T.Color(color),v=new Float32Array(g.attributes.position.count*3)
     for(let j=0;j<v.length;j+=3)c.toArray(v,j)
@@ -27,138 +31,219 @@ export function cabin(){
   }
   const box=(x,y,z,w,h,d,c,a)=>part(new T.BoxGeometry(w,h,d),x,y,z,c,a)
   const ring=(x,y,z,r,t,c)=>part(new T.TorusGeometry(r,t,8,56),x,y,z,c)
-  const metal=0x707f86,leather=0x252a30,rubber=0x10171f
+  const metal=0x95a4ad,brushed=0x566774,leather=0x282d36,rubber=0x10141b,grain=0x3a424c
+  const cream=0xdce7ec
+  // A small repeating grain follows local geometry as the wheel turns.
+  // Mip filtering keeps the texture stable on lower-resolution displays.
+  const fibers=new Uint8Array(128*128*4)
+  for(let i=0;i<fibers.length;i+=4){
+    const grey=212+(Math.imul((i*37)^(i>>5),0x5692a57)>>>27)
+    fibers.set([grey,grey,grey,255],i)
+  }
+  const grainMap=new T.DataTexture(fibers,128,128)
+  grainMap.wrapS=grainMap.wrapT=T.RepeatWrapping
+  grainMap.generateMipmaps=true;grainMap.magFilter=T.LinearFilter
+  grainMap.minFilter=T.LinearMipmapLinearFilter;grainMap.needsUpdate=true
+  // Rounded pieces are batched by moving assembly. Small decorative parts
+  // share a material and the same draw call as the part they attach to.
+  const soft=(x,y,z,w,h,d,r,c,a=0)=>part(new RoundedBoxGeometry(w,h,d,1,r),x,y,z,c,a)
   function mesh(){
-    const m=new T.Mesh(mergeGeometries(pieces),new T.MeshStandardMaterial({vertexColors:true,roughness:.63}))
+    const m=new T.Mesh(mergeGeometries(pieces),new T.MeshStandardMaterial({vertexColors:true,roughness:.58}))
     for(const g of pieces)g.dispose()
     pieces.length=0;scene.add(m);return m
   }
-  // Metres relative to a left-hand driver's eyes. The centre stack is
-  // on the passenger side of the binnacle, the near pillar is much closer.
-  box(.45,-.575,-.855,2.2,.46,.57,leather)
-  box(.45,-.392,-.556,2.18,.017,.032,metal)
-  box(.45,-.415,-.552,2.18,.018,.028,rubber)
-  box(-.015,-.309,-.765,.444,.205,.213,rubber)
-  box(-.015,-.201,-.757,.451,.021,.24,leather)
-  for(const side of [-1,1]){
-    box(-.015+side*.214,-.252,-.742,.026,.135,.21,leather,side*.24)
+  function upholstery(){
+    const m=mesh(),{position:p,uv}=m.geometry.attributes
+    for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)+p.getZ(i)*.41)*5,(p.getY(i)+p.getZ(i)*.8)*5)
+    m.material.map=grainMap
+    return m
   }
-  for(const x of [-.348,.43,.99]){
-    box(x,-.358,-.559,.174,.048,.02,rubber)
-    for(let k=-5;k<=5;k++)box(x+k*.014,-.358,-.547,.003,.04,.004,metal,.15)
-    box(x,-.354,-.541,.043,.006,.009,metal)
-  }
-  box(.432,-.308,-.671,.31,.193,.04,rubber)
-  box(.432,-.308,-.648,.285,.166,.009,0x132433)
-  for(let j=0;j<7;j++)box(.32+j*.037,-.317,-.639,.021,.05+.019*Math.sin(j),.004,0x49899a)
-  box(.432,-.25,-.638,.245,.006,.003,0xc5a978)
-  for(const x of [.304,.557]){
-    ring(x,-.426,-.541,.022,.004,metal)
-    box(x,-.406,-.536,.003,.009,.004,0xf6c78f)
-  }
-  box(-.425,-.39,-.23,.135,.38,.84,rubber,.22)
-  box(-.37,-.296,-.32,.041,.027,.41,metal,.15)
-  for(const x of [-.23,.193])box(x,-.338,-.537,.145,.016,.019,rubber,x*.53)
-  const dash=mesh()
   function rod(x1,y1,z1,x2,y2,z2,r,c){
     const a=new T.Vector3(x1,y1,z1),b=new T.Vector3(x2,y2,z2)
-    const geo=new T.CylinderGeometry(r*.84,r,a.distanceTo(b),8)
+    const geo=new T.CylinderGeometry(r*.84,r,a.distanceTo(b),12)
     geo.rotateX(Math.PI/2);geo.lookAt(b.clone().sub(a))
     part(geo,(x1+x2)/2,(y1+y2)/2,(z1+z2)/2,c)
   }
-  rod(-.61,-.4,-1.14,-.45,.39,-.42,.054,leather)
-  rod(-.575,-.4,-1.14,-.424,.39,-.42,.019,rubber)
-  rod(1.375,-.4,-1.14,1.21,.39,-.42,.055,leather)
-  box(.375,.423,-.575,2.04,.131,.238,rubber)
+  // Wrap the passenger trim around the cowl. The returns meet the doors.
+  soft(.4,-.597,-.972,2.06,.41,.507,.045,leather)
+  soft(.4,-.429,-.963,2.07,.092,.49,.037,grain)
+  soft(.4,-.514,-.726,2.06,.172,.079,.028,leather)
+  soft(.4,-.438,-.685,2.03,.009,.012,.004,metal)
+  box(.4,-.453,-.684,2.03,.006,.01,rubber)
+  for(let i=0;i<114;i++)box(-.527+i*.015,-.411,-.715,.009,.0015,.006,0xcfa889)
+  // A raised cowl blends into the centre stack and masks its mounting rail.
+  soft(.406,-.405,-.831,.39,.158,.247,.026,leather)
+  soft(.41,-.437,-.715,.394,.097,.079,.019,rubber)
+  for(const x of [-.372,.859]){
+    soft(x,-.374,-.83,.255,.2,.267,.031,leather)
+    soft(x,-.327,-.704,.253,.132,.039,.019,grain)
+  }
+  // Sculpted instrument hood, dark recess and bright inner lip.
+  soft(-.008,-.299,-.917,.527,.213,.345,.066,leather)
+  soft(-.008,-.293,-.761,.466,.18,.058,.026,brushed)
+  soft(-.008,-.293,-.755,.455,.172,.059,.023,rubber)
+  soft(-.008,-.203,-.809,.471,.032,.222,.015,grain)
+  for(const side of [-1,1]){
+    soft(-.008+side*.242,-.284,-.808,.038,.203,.178,.018,leather,side*.205)
+    rod(.09*side,-.356,-.616,.255*side,-.335,-.604,.009,rubber)
+    soft(.238*side,-.333,-.606,.063,.026,.029,.01,rubber,.15*side)
+    for(let k=0;k<4;k++)box((.244+k*.005)*side,-.334,-.591,.001,.014,.002,metal)
+  }
+  function vent(x,y,z,width){
+    soft(x,y,z,width,.075,.072,.015,metal)
+    soft(x,y,z+.006,width-.006,.069,.069,.014,rubber)
+    for(let i=-2;i<=2;i++)box(x,y+i*.011,z+.041,width-.019,.003,.008,brushed)
+    box(x,y,z+.044,.004,.057,.006,grain)
+    soft(x,y,z+.049,.049,.009,.014,.003,metal)
+  }
+  vent(-.372,-.318,-.692,.158)
+  vent(.323,-.427,-.693,.132)
+  vent(.502,-.427,-.693,.132)
+  vent(.859,-.311,-.698,.216)
+  for(let j=0;j<3;j++){
+    const t=Math.PI*2*j/3
+    box(.412+.009*Math.sin(t),-.427-.009*Math.cos(t),-.649,.03,.004,.005,0xf35542,t)
+  }
+  for(const x of [.29,.542]){
+    ring(x,-.484,-.655,.025,.005,metal)
+    ring(x,-.484,-.652,.019,.004,brushed)
+    box(x,-.466,-.648,.003,.012,.004,cream)
+  }
+  // Near door cap, window sill, latch surround and tweeter.
+  soft(-.498,-.474,-.386,.167,.48,.99,.036,rubber,.17)
+  soft(-.452,-.334,-.458,.102,.13,.75,.032,grain,.17)
+  soft(-.389,-.333,-.431,.041,.019,.431,.007,metal,.14)
+  rod(-.478,-.275,-.878,-.39,-.255,-.23,.018,rubber)
+  const dash=upholstery()
+  for(const [x,width] of [[-.342,.206],[.818,.443]]){
+    box(x,-.452,-.673,width,.003,.004,0xffffff)
+  }
+  const accent=mesh()
+  dash.add(accent)
+  const instruments=display(768,238,.419,.136)
+  instruments.panel.position.set(-.008,-.287,-.723);dash.add(instruments.panel)
+
+  // Navigation unit leans in towards the driver.
+  soft(0,0,0,.33,.18,.04,.017,brushed)
+  soft(0,0,.006,.325,.176,.04,.015,rubber)
+  box(0,-.083,.026,.069,.002,.002,metal)
+  const consoleUnit=mesh(),nav=display(512,264,.303,.151)
+  nav.panel.position.z=.027;consoleUnit.add(nav.panel)
+  consoleUnit.rotation.order='YXZ';consoleUnit.rotation.set(-.17,-.24,0,'YXZ')
+  // Weather strips, layered A pillars, visor and the mirror socket.
+  for(const [x,end] of [[-.63,-.44],[1.39,1.22]]){
+    const s=Math.sign(x)
+    rod(x,-.399,-1.12,end,.426,-.43,.058,grain)
+    rod(x-s*.037,-.399,-1.12,end-s*.04,.426,-.43,.022,rubber)
+    rod(x+s*.049,-.399,-1.12,end+s*.049,.426,-.43,.015,rubber)
+  }
+  soft(.375,.44,-.575,2.04,.136,.245,.036,leather)
+  soft(-.063,.425,-.566,.568,.112,.113,.024,grain)
   const pillars=mesh()
-  // A shallow painted bonnet and parked wipers are below the sight line.
   const hood=new T.BoxGeometry(1.74,.079,1.06,15,1,4)
   const skin=hood.attributes.position
   for(let i=0;i<skin.count;i++)skin.setY(i,skin.getY(i)-.054*skin.getX(i)**2+.095*skin.getZ(i))
   hood.computeVertexNormals()
   part(hood,.394,-.51,-1.51,0xffffff)
   const bonnet=mesh()
-  for(const x of [-.18,.46]){
-    rod(x+.27,-.364,-1.09,x-.255,-.333,-1.08,.006,rubber)
-    rod(x+.17,-.387,-1.08,x-.178,-.348,-1.07,.008,leather)
+  // A wiper spindle is fixed at the windscreen base. Both blades rotate
+  // through the raked glass plane when it rains.
+  const arms=[]
+  for(const x of [.097,.757]){
+    rod(0,0,0,-.39,.032,0,.008,brushed)
+    rod(-.126,.02,0,-.65,.052,0,.007,rubber)
+    rod(-.156,.027,0,-.615,.055,0,.003,grain)
+    const arm=mesh();arm.position.set(x,-.351,-1.065)
+    arms.push(arm)
   }
-  const wipers=mesh()
-  box(.37,.28,-.625,.035,.178,.04,rubber)
-  box(.358,.225,-.55,.324,.095,.045,rubber,-.031)
-  box(.358,.225,-.525,.302,.073,.006,0x445965,-.031)
-  box(.358,.242,-.521,.296,.03,.004,0x8c9fa7,-.031)
+  rod(.015,.046,-.054,.015,.46,-.068,.016,rubber)
+  soft(0,0,-.019,.339,.104,.047,.019,leather)
+  soft(0,0,-.006,.333,.097,.027,.013,rubber)
+  soft(0,-.051,-.003,.075,.011,.014,.005,brushed)
+  box(.106,-.044,.009,.009,.002,.003,0x75dbb2)
   const mirror=mesh()
-  const glass=new T.Mesh(new T.PlaneGeometry(.294,.071),new T.MeshBasicMaterial({color:0xe0e6ea}))
-  glass.position.set(.358,.225,-.516);glass.rotation.z=-.031;mirror.add(glass)
-  // Higher windscreen and a vertical divider on commercial vehicles.
+  const glass=new T.Mesh(new T.PlaneGeometry(.309,.077),new T.MeshBasicMaterial({color:0xe0e6ea}))
+  glass.position.z=.008;mirror.add(glass)
+  // Higher windscreen and a metal mirror arm on commercial vehicles.
   rod(-.775,-.52,-1.09,-.686,.63,-.94,.052,rubber)
   rod(1.45,-.52,-1.09,1.37,.63,-.94,.052,rubber)
-  box(.66,.041,-1.08,.023,1.32,.023,leather)
-  box(-.82,-.054,-1.02,.15,.278,.048,rubber)
-  box(-.82,-.054,-.992,.132,.256,.009,0x617683)
+  rod(-.71,-.48,-1.09,-.622,.63,-.94,.012,brushed)
+  box(.79,.041,-1.08,.019,1.72,.023,leather)
   const cab=mesh()
-  const sideGlass=new T.Mesh(new T.PlaneGeometry(.127,.25),new T.MeshBasicMaterial({color:0xcadae2}))
-  sideGlass.position.set(-.82,-.054,-.984);cab.add(sideGlass)
-  ring(0,0,0,.335,.035,leather)
-  ring(0,0,.022,.321,.007,metal)
-  for(const s of [-1,1]){
-    box(s*.2,0,0,.22,.076,.036,leather,s*.14)
-    box(s*.2,-.034,.025,.22,.009,.01,metal,s*.14)
-    box(s*.16,.009,.027,.054,.025,.01,rubber)
+  soft(0,0,0,.158,.291,.062,.024,rubber)
+  soft(0,0,.023,.149,.274,.024,.011,brushed)
+  rod(.026,.088,-.053,.152,.14,-.082,.013,rubber)
+  rod(.026,-.088,-.053,.152,-.14,-.082,.013,rubber)
+  const sideMirror=mesh()
+  const sideGlass=new T.Mesh(new T.PlaneGeometry(.135,.256),new T.MeshBasicMaterial({color:0xcadae2}))
+  sideGlass.position.z=.036;sideMirror.add(sideGlass)
+  // Contoured rim, thumb rests, twin switch packs and a centre marker.
+  const radius=.194
+  part(new T.TorusGeometry(radius,.0185,16,100),0,0,0,leather)
+  ring(0,0,.012,radius-.013,.0018,brushed)
+  ring(0,0,.012,radius+.013,.0013,0x866349)
+  for(const side of [-1,1]){
+    const s=side
+    soft(s*.129,.007,-.002,.131,.053,.033,.012,grain,s*.13)
+    soft(s*.126,-.017,.006,.112,.012,.023,.005,metal,s*.13)
+    soft(s*.137,.009,.016,.075,.046,.02,.009,rubber,s*.13)
+    for(let i=0;i<3;i++){
+      soft(s*(.118+i*.017),.009+i*.002,.025,.014,.024,.008,.003,brushed,s*.13)
+      box(s*(.118+i*.017),.009+i*.002,.029,.008,.0016,.002,cream)
+    }
+    soft(s*.18,.04,0,.04,.086,.038,.017,leather,s*.23)
+    ring(s*.18,0,0,.015,.002,grain)
+    soft(s*.127,.039,-.023,.032,.068,.014,.006,brushed,s*.38)
   }
-  box(0,-.19,0,.085,.244,.036,metal)
-  box(0,-.19,.022,.055,.247,.01,rubber)
-  part(new T.CylinderGeometry(.123,.132,.08,24).rotateX(Math.PI/2),0,0,.015,leather)
-  for(const s of [-1,1])box(s*.019,.003,.06,.014,.057,.006,0xd7e3ed,s*.59)
-  box(0,.33,.009,.029,.066,.056,0xf2ad36)
-  const wheel=mesh()
-  const panel=document.createElement('canvas')
-  panel.width=768;panel.height=240
-  const ctx=panel.getContext('2d'),tex=new T.CanvasTexture(panel)
-  tex.colorSpace=T.SRGBColorSpace
-  const instruments=new T.Mesh(new T.PlaneGeometry(.387,.121),new T.MeshBasicMaterial({map:tex}))
-  instruments.position.set(-.015,-.278,-.651)
-  scene.add(instruments)
-  let previous=''
-  return (gl,a,aspect,reflection)=>{
-    const fleet=!!a.model.fleet
+  soft(0,-.117,-.002,.056,.122,.037,.011,metal)
+  soft(0,-.117,.008,.038,.126,.033,.011,leather)
+  soft(0,0,.019,.175,.127,.066,.032,leather)
+  soft(0,.014,.043,.124,.072,.024,.011,grain)
+  for(const s of [-1,1])box(s*.007,.024,.056,.006,.021,.002,cream,s*.63)
+  box(.017,.024,.056,.005,.021,.002,cream,.63)
+  const wheel=upholstery()
+  part(new T.TorusGeometry(radius,.0193,14,6,.098),0,0,0,0xffbb32,Math.PI/2-.049)
+  const stripe=mesh();wheel.add(stripe)
+  return (gl,a,aspect,reflection,clock)=>{
+    const fleet=!!a.model.fleet,ev=!!a.model.ev
     const span=Math.min(1,aspect/.94)
     camera.aspect=aspect;camera.fov=68+Math.max(0,1-aspect)*21;camera.updateProjectionMatrix()
-    camera.position.set(.078*span,0,0)
+    camera.position.set(.06*span,0,0)
     camera.rotation.y=-.032
     bonnet.visible=pillars.visible=mirror.visible=!fleet
-    cab.visible=fleet
+    cab.visible=sideMirror.visible=fleet
     bonnet.material.color.set(a.settings.paints?.[a.settings.model]??a.model.paint)
-    mirror.position.x=Math.min(0,aspect*.31-.44)
-    mirror.position.y=.032
-    glass.visible=!!reflection
+    const k=Math.min(1,aspect*.94)
+    mirror.position.set(Math.min(.417,aspect*.32-.055),.206,-.579)
+    mirror.rotation.z=-.029;mirror.scale.set(k,k,1)
+    const narrow=aspect<1.53
+    const edge=camera.position.x+1.02*Math.tan(.032-Math.atan(aspect*Math.tan(camera.fov*Math.PI/360)))
+    sideMirror.position.set(narrow?edge+.08:-.921,-.034,-1.057)
+    sideMirror.scale.x=sideGlass.scale.x=narrow?-1:1
+    glass.visible=sideGlass.visible=!!reflection
     if(reflection)(fleet?sideGlass:glass).material.map=reflection
-    const light=a.weather?.daylight??1
-    sky.intensity=.42+light*.95;sun.intensity=.28+light*1.58
-    const kph=Math.round(a.speed*3.6),gear=a.gear<0?'R':a.model.ev?'D':a.gear
-    const readout=[kph,gear,Math.round(a.rpm/240),fleet].join('/')
-    if(previous!==readout){
-      previous=readout
-      ctx.fillStyle='#07121a';ctx.fillRect(0,0,768,240)
-      ctx.textAlign='center';ctx.lineWidth=13
-      for(const side of [-1,1]){
-        const x=384+side*176
-        for(const [portion,ink] of [[1,'#263f49'],[Math.min(1,side<0?kph/(fleet?130:235):a.rpm/7600),side<0?'#7ce6e5':'#ffbb58']]){
-          ctx.beginPath();ctx.arc(x,120,83,2.42,2.42+portion*4.59);ctx.strokeStyle=ink;ctx.stroke()
-        }
-        ctx.fillStyle='#f5f8f8';ctx.font='bold 71px Arial';ctx.fillText(side<0?kph:gear,x,136)
-        ctx.font='22px Arial';ctx.fillText(side<0?'KM/H':'GEAR',x,179)
-      }
-      tex.needsUpdate=true
+    const bore=transition(tunnelDepth(tunnels(a.stage.course),a.m),-12,8)
+    const light=(a.weather?.daylight??1)*(1-.87*bore)
+    sky.intensity=.55+light*1.08;sun.intensity=.22+light*1.74
+    dash.material.color.set(ev?0xd2eeff:fleet?0xfff0d4:0xf5f7ff)
+    accent.material.color.set(ev?0x64d9ff:fleet?0xa9c5b4:0xd09554)
+    accent.material.emissive.copy(accent.material.color).multiplyScalar(.36*(1-light))
+    instruments.update(a,light);nav.update(a,light)
+    const drop=(fleet?.021:0)+(1-span)*.021
+    dash.position.y=bonnet.position.y=-drop
+    consoleUnit.position.set(.412,(ev?-.263:-.278)-drop,-.717)
+    consoleUnit.scale.set(ev?1.09:1,ev?1.16:1,1)
+    const rain=a.weather?.rain||0
+    for(const arm of arms){
+      arm.rotation.x=fleet?.08:.61
+      arm.rotation.z=rain?-.65*(1-Math.cos(clock*(4+rain*3))):0
+      arm.position.y=-.351-drop
     }
-    const drop=(fleet?.022:0)+(1-span)*.036
-    dash.position.y=wipers.position.y=bonnet.position.y=-drop
-    instruments.position.y=-.264-drop
-    instruments.material.color.setScalar(.64+.36*light)
-    wheel.scale.setScalar(fleet?.568:.513)
-    wheel.position.set(-.018,-.436-drop,-.516)
+    stripe.visible=!ev&&!fleet
+    wheel.scale.setScalar(fleet?1.063:1)
+    wheel.position.set(-.003,-.329-drop,-.567)
     wheel.rotation.order='YXZ'
-    wheel.rotation.x=fleet?-.58:-.265
+    wheel.rotation.x=fleet?-.52:-.24
     wheel.rotation.z=-a.steer*5.9
     const auto=gl.autoClear
     gl.autoClear=false;gl.clearDepth();gl.render(scene,camera);gl.autoClear=auto

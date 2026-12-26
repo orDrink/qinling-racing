@@ -1,6 +1,6 @@
 {
   "name": "qinling-racing",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
@@ -20,6 +20,8 @@
     "test:graphics": "node tools/graphics.mjs",
     "test:browser": "node tools/play.mjs",
     "test:atlas": "node tools/atlas.mjs",
+    "test:visuals": "node tools/visuals.mjs",
+    "test:cockpit": "node build.mjs --test && node tools/cockpit.mjs",
     "test:gates": "node tools/gates.mjs",
     "test:fold": "node tools/fold.mjs",
     "test:cars": "node tools/cars.mjs",

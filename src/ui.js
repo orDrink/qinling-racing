@@ -3,6 +3,14 @@ import {widthAt,points,fork,climbing,huangsha,onHuangsha,clamp,wrap,n,current} f
 import {guideHint} from './guide.js'
 export const $=s=>document.querySelector(s)
 const icons={
+ left:'<path stroke-width="3.2" d="m14 5-7 7 7 7"/><path opacity=".55" d="m20 5-7 7 7 7"/>',
+ right:'<path stroke-width="3.2" d="m10 5 7 7-7 7"/><path opacity=".55" d="m4 5 7 7-7 7"/>',
+ play:'<path fill="currentColor" d="m6 4 13 8-13 8z"/>',
+ restart:'<path d="M4 10a8.2 8.2 0 1 1 .8 6M4 4v6h6"/>',
+ exit:'<path d="M14 5V3H4v18h10v-2m-4-7h11m-5-5 5 5-5 5"/>',
+ hand:'<path d="M6 13 4 6l4-3 9 3 2 7-3 2zm2-8 7 2m-6 8c-8 1 2 4-6 6m12-4c-8 1 1 3-5 5"/>',
+ down:'<circle cx="12" cy="12" r="7.2"/><path d="M12 8v5m0 3v.1M4 5a11 11 0 0 0 0 14M20 5a11 11 0 0 1 0 14"/>',
+ up:'<path stroke-width="2.6" d="m5 11 7-6 7 6M5 19l7-6 7 6"/>',
  view:'<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
  friends:'<circle cx="9" cy="7" r="3.5"/><path d="M2 20v-2a6 5 0 0114 0v2M16 4a3.4 3.4 0 010 6.5m2 3a5 5 0 014 5v1"/>',
  car:'<path d="M3 11l3-6h12l3 6v8h-3v-2H6v2H3v-8zM3 11h18M6 14h2m8 0h2"/>',

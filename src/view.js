@@ -113,7 +113,7 @@ export function createView(canvas,settings,mobile=false){
       layout=null
       if(scene)release(scene)
       cold=true
-      for(const seat of chase){seat.old=null;seat.last=0}
+      for(const seat of chase){seat.old=null;seat.next=0}
       second=secondFx=null
       scene=new T.Scene()
       ghost=ghostView(scene,release)
@@ -136,15 +136,20 @@ export function createView(canvas,settings,mobile=false){
       eye.mirror=new T.WebGLRenderTarget(320,80)
       eye.mirror.texture.repeat.x=-1;eye.mirror.texture.offset.x=1
     }
-    if(eye.old!==a||!eye.last||clock-eye.last>((mobile||a.other)?.14:.086)){
+    // Carry fractional frame time forward to avoid refreshing one frame
+    // late on displays whose refresh rate is not a multiple of the mirror.
+    const hz=a.other?15:mobile?(settings.quality?24:20):settings.quality?30:24
+    const period=1/hz
+    if(!eye.next||eye.old!==a||clock+1e-6>=eye.next){
       const dist=truck?-a.model.size[0]*.35:a.model.size[0]*.42
       const left=truck?a.model.size[1]*.5+.26:0,s=Math.sin(a.yaw),c=Math.cos(a.yaw)
-      eye.mirror.setSize(truck?112:320,truck?220:80)
+      const wide=!mobile&&!a.other&&settings.quality
+      eye.mirror.setSize(truck?(wide?152:112):(wide?448:320),truck?(wide?300:220):(wide?112:80))
       rearCamera.aspect=eye.mirror.width/eye.mirror.height
       rearCamera.fov=truck?54:19;rearCamera.updateProjectionMatrix()
       rearCamera.position.set(a.x-dist*s-left*c,a.road.y+a.offset*a.road.bank+(truck?2.24:1.26)-pitch*dist,a.z+dist*c-left*s)
       rearCamera.rotation.set(-pitch-(truck?.24:.055),Math.PI-a.yaw,0,'YXZ')
-      // Render the real road and approaching vehicles at a low refresh rate.
+      // Render the real road and approaching vehicles into the mirror.
       // Reuse the main shadow map and never recurse into reservoir reflections.
       drawWorld(a,rearCamera,clock,settings.quality,gl,true,seat)
       gl.setRenderTarget(eye.mirror)
@@ -152,7 +157,8 @@ export function createView(canvas,settings,mobile=false){
       gl.shadowMap.autoUpdate=false
       try{gl.render(scene,rearCamera)}
       finally{gl.shadowMap.autoUpdate=update;gl.setRenderTarget(null)}
-      eye.last=clock
+      eye.next=eye.old===a&&eye.next&&clock-eye.next<period?eye.next+period:clock+period
+      eye.refreshes=(eye.refreshes||0)+1
     }
     return eye.mirror.texture
   }
@@ -188,7 +194,7 @@ export function createView(canvas,settings,mobile=false){
   }
   resize();window.addEventListener('resize',resize)
   const ready=stage=>layout===keyFor(stage)
-  return {size,resize,pace,prepare,ready,drawAtlas:(s,c)=>gl.render(s,c),stats:()=>({...gl.info.render,programs:gl.info.programs.length}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
+  return {size,resize,pace,prepare,ready,drawAtlas:(s,c)=>gl.render(s,c),stats:()=>({...gl.info.render,programs:gl.info.programs.length,mirrors:chase.map(s=>s.refreshes||0)}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
     gl.info.reset()
     if(!ready(a.stage)||vehicle!==settings.model){
       const work=prepare(a)
@@ -339,6 +345,7 @@ export function createView(canvas,settings,mobile=false){
       cam.lookAt(a.x+x*aim,y+(fleet?1.25:.79)+pitch*aim,a.z-z*aim)
     }
     cam.updateProjectionMatrix()
+    if(!driver)chase[seat].next=0
     glass=driver?rearView(a,seat,pitch):null
     drawWorld(a,cam,clock,settings.quality,gl,false,seat)
     chase[seat].dir=dir;chase[seat].lean=lean;chase[seat].old=a
@@ -360,7 +367,7 @@ export function createView(canvas,settings,mobile=false){
   }
   function render(){
     gl.render(scene,cam)
-    if(driver){drawCabin??=cabin();drawCabin(gl,driver,cam.aspect,glass)}
+    if(driver){drawCabin??=cabin();drawCabin(gl,driver,cam.aspect,glass,clock)}
     cold=false
     if(retired.size){
       for(const material of retired)material.dispose()

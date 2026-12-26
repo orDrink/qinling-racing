@@ -134,14 +134,16 @@ export function atlasSites(scene,survey){
     sites.push({id,obj,p,name})
   }
   landmarks.forEach(site)
-  return {sites,update(lift,scale,bearing,zoom,matches){
+  return {sites,update(lift,zoom,matches,pixels){
     for(const entry of sites){
       const {id,obj,p}=entry
       entry.shown=matches(id)&&(![4,5,13].includes(id)||zoom>=2.4)
-      obj.visible=!!lift&&entry.shown
+      const scale=lift?pixels(p):0
+      obj.visible=entry.shown&&scale>0
+      if(!obj.visible)continue
       obj.position.y=p[1]*lift
-      obj.rotation.y=bearing*.24-.27
-      obj.scale.setScalar(Math.min(2.6,Math.max(.22,(zoom>1.65?11:8)/scale)))
+      obj.rotation.y=-.27
+      obj.scale.setScalar(Math.min(2.6,Math.max(.22,(8+Math.min(3,2.2*(zoom-1)))/scale)))
     }
   },dispose(){for(const {obj} of sites)obj.geometry.dispose();material.dispose()}}
 }

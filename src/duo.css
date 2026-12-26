@@ -1,6 +1,8 @@
 @media(min-width:900px) and (min-aspect-ratio:4/3){
-  #hud[data-view="3"] #gauge{display:none}
-  #hud[data-view="3"] #advice{left:71%;bottom:9%}
+  #hud[data-view="3"] #advice{left:auto;right:3%;bottom:10%;white-space:nowrap;transform:skew(-7deg)}
+}
+@media(any-pointer:coarse) and (min-width:900px) and (min-aspect-ratio:4/3){
+  #hud[data-view="3"] #advice{bottom:calc(6% + var(--pad))}
 }
 #sectors.twoTimes{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6em}
 #sectors.twoTimes b{font:1.65rem Speed}

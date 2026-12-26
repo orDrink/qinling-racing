@@ -1,4 +1,5 @@
 import {greenway,surveyGreenway} from './greenway.js'
+import {stitchTerrain,terrainSamples} from './terrainEdges.js'
 import {ridgelines,fitContinuations} from './continuations.js'
 import {roadSteps} from './alignment.js'
 import {profileFor,effectsFor} from './graphics.js'
@@ -149,7 +150,9 @@ function* terrain(scene,grade,space,lite){
   }
   const U=a.length/4>=65536?Uint32Array:Uint16Array
   const idx=new U(tri.buffer,tri.byteOffset,tri.byteLength/U.BYTES_PER_ELEMENT)
-  const landform=fitContinuations(ridgelines(current.key,pos,idx,uv,colors,grade,season===3),space)
+  const ridges=ridgelines(current.key,pos,idx,uv,colors,grade,season===3)
+  stitchTerrain(ridges.xyz,ridges.uv,ridges.ids,idx.length)
+  const landform=fitContinuations(ridges,space)
   g.setAttribute('position',attr(landform.xyz,3));g.setAttribute('color',attr(landform.color,3))
   g.setIndex(new T.BufferAttribute(landform.ids,1));g.computeVertexNormals()
   g.setAttribute('uv',attr(landform.uv,2))
@@ -170,24 +173,29 @@ function* terrain(scene,grade,space,lite){
   // Rock strata use world coordinates. Their width stays consistent across
   // irregular DEM triangles and separate tunnel mantles.
   ground.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 reliefPoint; varying float steepness;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    terrainSamples(shader)
+    shader.vertexShader='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       reliefPoint=position;
       steepness=smoothstep(.10,.43,1.-abs(normal.y));`)
-    shader.fragmentShader='varying vec3 reliefPoint; varying float steepness;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       // Filter the high-frequency rock bands before they shrink below
       // a pixel. Keep the distant ridge lit by the shared terrain normals.
       float rock=steepness*(1.-smoothstep(250.,820.,length(reliefPoint-cameraPosition)));
+      // Derivatives must be evaluated in uniform control flow. A fragment
+      // quad can straddle both the rock threshold and a terrain silhouette.
+      vec3 p=reliefPoint,du=dFdx(p),dv=dFdy(p);
+      float footprint=abs(dot(du,vec3(.18,1.,-.08)))+abs(dot(dv,vec3(.18,1.,-.08)))+.12*(length(du)+length(dv));
       if(rock>.01){
-        vec3 p=reliefPoint;
         float h=p.y+.18*p.x-.08*p.z+2.6*sin(p.x*.069+p.z*.037)+.6*sin(p.z*.41+p.x*.13);
         h+=1.56*sin(p.x*.126-p.z*.114+p.y*.078)+.78*sin(p.z*.48+p.x*.26);
         float seam=abs(fract(h*.19)-.5);
-        float crack=1.-smoothstep(.016,.085+fwidth(h)*.15,seam);
-        float shade=1.+.072*sin(h*.68)+(.055*sin(h*2.33)-.17*crack)*(1.-smoothstep(.4,2.3,fwidth(h)));
-        vec3 face=normalize(cross(dFdx(p),dFdy(p)));
-        shade+=.14*dot(face,normalize(vec3(-.6,.8,.22)));
+        float crack=1.-smoothstep(.016,.085+footprint*.15,seam);
+        float shade=1.+.072*sin(h*.68)+(.055*sin(h*2.33)-.17*crack)*(1.-smoothstep(.4,2.3,footprint));
+        vec3 axis=cross(du,dv);
+        vec3 face=axis*inversesqrt(max(1.e-12,dot(axis,axis)));
+        shade+=.085*dot(face,normalize(vec3(-.6,.8,.22)));
         diffuseColor.rgb*=mix(1.,shade,rock);
       }`)
   }
@@ -1192,9 +1200,9 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
       const dx=x-clamp(x,min.x,max.x),dz=z-clamp(z,min.z,max.z)
       mesh.visible=dx*dx+dz*dz<squared
     }
-    for(const update of streams)update(cam)
-    woods(cam,car.other?seat:null)
-    farms?.(cam)
+    for(const update of streams)update(cam,rear)
+    woods(cam,rear?seat+2:car.other?seat:null)
+    farms?.(cam,rear)
     water?.draw(gl,cam,car,t,!rear&&effects.reflections?Math.max(1,quality):0,seat)
     const {x,z}=car,y=car.road.y
     tiles.signTex.repeat.x=car.stage.dir

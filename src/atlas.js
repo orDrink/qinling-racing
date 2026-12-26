@@ -1,5 +1,6 @@
 import {previewLine} from './alignment.js'
 import covers from './data/covers.json'
+import {atlasCamera} from './atlasCamera.js'
 import {makeRelief} from './relief.js'
 import {groups,stages} from './track.js'
 import {$,km} from './ui.js'
@@ -16,13 +17,9 @@ const seats=[['镇安',109.148,33.425],['柞水',109.106,33.681],['山阳',109.8
 export function atlas(cards,origins,levels,render,select){
   const map=$('#atlas'),canvas=$('#mapInk'),ctx=canvas.getContext('2d'),pins=$('#mapPins')
   const menu=$('#courseList'),directory=$('#courseMenu'),buttons=[],links=[]
-  let model,lines,towns,active,hover=-1,zoom=1,pitch=.68,cx=0,cz=0,scale,w,h,frame,dirty,entries=[]
+  let model,lines,towns,active,hover=-1,zoom=1,pitch=.78,cx=0,cz=1,scale,w,h,frame,dirty,entries=[]
   let bearing=0,orbit=false
-  const lift=()=>pitch?4.15:0
-  const view=(x,y,z)=>{
-    const u=x-cx,v=z-cz,s=Math.sin(bearing),c=Math.cos(bearing)
-    return [w*.5+(u*c-v*s)*scale,h*.5+((u*s+v*c)*Math.cos(pitch)-y*lift()*Math.sin(pitch))*scale]
-  }
+  const projection=atlasCamera(),{view}=projection
   const stage=i=>stages[groups[i][0]]
   const matches=i=>!+$('#mapLevel').value||+$('#mapLevel').value===levels[i]
   const visible=()=>cards.map((_,i)=>i).filter(matches)
@@ -129,7 +126,8 @@ export function atlas(cards,origins,levels,render,select){
     const sites=model.sites.filter(s=>s.shown).map(s=>{
       const [x,y]=view(...s.p)
       if(!pitch)return [x,y,9]
-      return [x,y-1.5*s.obj.scale.x*scale,2.13*s.obj.scale.x*scale]
+      const px=s.obj.scale.x*projection.pixels(s.p)
+      return [x,y-1.4*px,1.91*px]
     })
     for(const r of rows){
       const {b,i,x,y,width,height}=r
@@ -184,11 +182,11 @@ export function atlas(cards,origins,levels,render,select){
     for(const i of visible().sort((a,b)=>Number(matchesFocus(a))-Number(matchesFocus(b)))){
       const path=lines[i].ink
       const on=matchesFocus(i)
-      stroke(path,'#06171ad1',on?7.2:4.6)
-      stroke(path,on?'#f9a826':'#55f1d2',on?5.1:2.6)
+      stroke(path,'#0b2137ed',on?7.2:4.6)
+      stroke(path,on?'#f9a826':'#9ee2fa',on?5.1:2.6)
       if(!model.sites.some(s=>s.id===i)&&!entries.some(q=>q.i===i)&&(!city.includes(i)||cluster.hidden)){
         const [x,y]=view(...lines[i].center)
-        dot(x,y,4.8,'#071f26');dot(x,y,3,on?'#ffd361':'#86ffe3')
+        dot(x,y,4.8,'#071f26');dot(x,y,3,on?'#ffd361':'#aaebfd')
       }
       if(on)stroke(path,'#fff1a3',1.9)
     }
@@ -196,18 +194,18 @@ export function atlas(cards,origins,levels,render,select){
     for(const site of model.sites)if(site.shown){
       const [x,y]=view(...site.p)
       const color=matchesFocus(site.id)?'#ffd25d':'#ffedaf'
-      dot(x,y,pitch?4:7,'#142e32')
+      dot(x,y,pitch?4:7,'#0e2434')
       dot(x,y,pitch?2.4:4.8,color)
-      if(!pitch)dot(x,y,2,'#142e32')
+      if(!pitch)dot(x,y,2,'#0e2434')
     }
     for(const {x,y,b,px,py,i,group} of entries){
       const on=matchesFocus(i)||group&&city.includes(focus)
       b.classList.toggle('chosen',on)
-      const color=on?'#ffd25d':'#98fbe1'
+      const color=on?'#ffd25d':'#bceaff'
       const line=new Path2D()
       line.moveTo(x,y);line.lineTo(px,py)
-      stroke(line,'#08171899',3);stroke(line,on?color:'#d5fff2b8',1.25)
-      dot(x,y,on?10:7,on?'#ffcd3444':'#84ffdf28')
+      stroke(line,'#08171899',3);stroke(line,on?color:'#d9efffbd',1.25)
+      dot(x,y,on?10:7,on?'#ffcd3444':'#a1dafa38')
       dot(x,y,on?6:4.7,'#0a242b');dot(x,y,on?4:3,color)
     }
   }
@@ -222,12 +220,19 @@ export function atlas(cards,origins,levels,render,select){
         canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)
         ctx.setTransform(ratio,0,0,ratio,0,0)
       }
-      scale=zoom*Math.min(w/231,(h-(h<500?73:118))/(166*Math.cos(pitch)))
-      model.draw(render,w,h,cx,cz,scale,pitch,lift(),bearing,zoom,matches)
+      const eye=projection.update(w,h,cx,cz,zoom,pitch,bearing)
+      scale=eye.scale
+      model.draw(render,eye,zoom,matches,projection.pixels)
       for(const line of lines){
         line.ink=new Path2D()
         line.projected=line.path.map(p=>view(...p))
-        for(const [x,y] of line.projected)line.ink.lineTo(x,y)
+        let start=true
+        for(const [x,y] of line.projected){
+          if(x===-10000){start=true;continue}
+          if(start)line.ink.moveTo(x,y)
+          else line.ink.lineTo(x,y)
+          start=false
+        }
       }
       $('#recenter i').style.transform='rotate('+bearing+'rad)'
       const km=[1,2,5,10,20,50].find(v=>v*scale>=42)||50
@@ -245,12 +250,12 @@ export function atlas(cards,origins,levels,render,select){
   }
   function transform(x,y,mult,dx=0,dy=0){
     const next=limit(zoom*mult,1,8)
-    const shift=1-zoom/next
-    const u=((x-w/2)*shift-dx)/scale,v=((y-h/2)*shift-dy)/(scale*Math.cos(pitch))
-    cx=limit(cx+u*Math.cos(bearing)+v*Math.sin(bearing),-125,125)
-    cz=limit(cz-u*Math.sin(bearing)+v*Math.cos(bearing),-85,85)
+    const [u,v]=projection.delta(x,y,zoom)
+    const [a,b]=projection.delta(x+dx,y+dy,next)
+    cx=limit(cx+u-a,-125,125)
+    cz=limit(cz+v-b,-85,85)
     zoom=next
-    if(zoom===1&&mult<1){cx=0;cz=-4}
+    if(zoom===1&&mult<1){cx=0;cz=1}
     request(true)
   }
   canvas.onpointerdown=e=>{
@@ -277,7 +282,7 @@ export function atlas(cards,origins,levels,render,select){
     const [a,b,r]=snap()
     if(!d&&(orbit||e.buttons===2||e.shiftKey)){
       bearing-=(a-x)*.007
-      pitch=limit((pitch||.68)+(b-y)*.004,.18,1.19)
+      pitch=limit((pitch||.78)+(b-y)*.004,.18,1.19)
       $('#tilt').textContent='2D'
       request(true)
     }else transform(x,y,d&&r?r/d:1,a-x,b-y)
@@ -287,7 +292,8 @@ export function atlas(cards,origins,levels,render,select){
     let found,best=Infinity
     for(const site of model?.sites||[]){
       if(!site.shown)continue
-      const [x,y]=view(...site.p),k=pitch?scale*site.obj.scale.x:0
+      const [x,y]=view(...site.p),k=pitch?projection.pixels(site.p)*site.obj.scale.x:0
+      if(x===-10000)continue
       const d=Math.hypot(x-ax,limit(ay,y-k*3.6*Math.sin(pitch),y)-ay)
       if(d<Math.max(10,k*1.55)&&d<best){found=site;best=d}
     }
@@ -322,11 +328,11 @@ export function atlas(cards,origins,levels,render,select){
   }
   $('#orbit').onclick=()=>{
     setOrbit(!orbit)
-    if(orbit&&!pitch){pitch=.68;$('#tilt').textContent='2D';request(true)}
+    if(orbit&&!pitch){pitch=.78;$('#tilt').textContent='2D';request(true)}
   }
-  $('#tilt').onclick=()=>{setOrbit(false);bearing=0;pitch=pitch?0:.68;$('#tilt').textContent=pitch?'2D':'3D';request(true)}
+  $('#tilt').onclick=()=>{setOrbit(false);bearing=0;pitch=pitch?0:.78;$('#tilt').textContent=pitch?'2D':'3D';request(true)}
   $('#recenter').onclick=reset
-  function reset(){zoom=1;cx=0;cz=-4;bearing=0;pitch=.68;setOrbit(false);$('#tilt').textContent='2D';request(true)}
+  function reset(){zoom=1;cx=0;cz=1;bearing=0;pitch=.78;setOrbit(false);$('#tilt').textContent='2D';request(true)}
   window.addEventListener('resize',()=>{if(model)request(true)})
   return {
     open(i,level,initial){
