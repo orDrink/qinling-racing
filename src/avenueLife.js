@@ -1,5 +1,6 @@
 import {at,offset,current} from './track.js'
 import {col,vertex,cube} from './geometry.js'
+import {approachAt} from './interchange.js'
 import {kerb} from './signals.js'
 export {kerb}
 
@@ -20,7 +21,7 @@ function lotClearance(lot,p,halfWidth,halfLength){
 
 export function streetLife(space,group,lots,intersections){
   const clear=(m,margin)=>m>26+margin&&m<current.length-29-margin&&
-    Math.abs(m-3737)>20+margin&&!intersections.some(a=>Math.abs(a.m-m)<a.width/2+11+margin)
+    Math.abs(m-3737)>20+margin&&!approachAt(m,1,margin+3)&&!approachAt(m,-1,margin+3)&&!intersections.some(a=>Math.abs(a.m-m)<a.width/2+11+margin)
   let serial=220000
   const emit=(kind,p,u,h,direction,length=0,turn=0)=>{
     const id=serial++,[x,y,z]=offset(p,u,h)

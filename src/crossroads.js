@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {Batch,vc,vertex,col,cube} from './geometry.js'
-import {at,offset,widthAt,current,points,clamp,mix,fork} from './track.js'
+import {at,offset,locate,widthAt,current,points,clamp,mix,fork} from './track.js'
+import {closure} from './markers.js'
 import {reserved} from './streets.js'
 import {distanceFade} from './transition.js'
 import {walkwayAnchors} from './accessPaths.js'
@@ -23,10 +24,15 @@ function sample(vertices,step){
 function approach(m,s,controls,driving,ring){
   const p=at(m),edge=ring?(s===driving?widthAt(m):12.68):widthAt(m)
   const place=(u,l)=>dir(p.x+s*u*p.c+l*p.s,p.z+s*u*p.s-l*p.c)
-  const vertices=[place(edge,0),place(edge+3,0)]
+  // Retain the measured skew at the mouth. An acute fork needs a
+  // longer opening along the main road than a square cross street.
+  const ray=controls.find(([u])=>u>=edge+3)??controls[0]
+  const skew=clamp(ray[1]/Math.max(1,ray[0]),-1.75,1.75)
+  const run=5/Math.hypot(1,skew)
+  const vertices=[place(edge,0),place(edge+run,run*skew)]
   for(const [u,l] of controls){
     if(u<edge+8||u<14)continue
-    const q=place(u,l*ease(limit((u-edge)/28)))
+    const q=place(u,mix((u-edge)*skew,l,ease(limit((u-edge)/24))))
     if(q.distanceTo(vertices.at(-1))>4)vertices.push(q)
   }
   // Very short mapped driveways continue around a bend behind vegetation.
@@ -36,7 +42,8 @@ function approach(m,s,controls,driving,ring){
     vertices.push(place(a+16,l+grade*16),place(a+33,l+grade*30+12),place(a+48,l+grade*48+42))
   }
   const line=sample(vertices,3)
-  line[0].s=s*p.c;line[0].c=-s*p.s
+  const scale=Math.hypot(1,skew)
+  line[0].s=(s*p.c+skew*p.s)/scale;line[0].c=(-s*p.s+skew*p.c)/scale
   return line
 }
 function roadIndex(){
@@ -77,11 +84,12 @@ export function surveyCrossings(space,driving){
       if(p.d>23&&p.clearance<(ring?21:12)){line.length=i;break}
     }
     if(line.length<8)continue
-    for(let i=Math.floor((m-w-3.4)/2);i<Math.ceil((m+w+3.4)/2);i++){
+    const a=at(m),mouth=w/Math.max(.48,Math.abs(line[0].s*a.c-line[0].c*a.s))+2.8
+    for(let i=Math.floor((m-mouth)/2);i<Math.ceil((m+mouth)/2);i++){
       const gate=i*2+(s>0)
       gates.add(gate);space.gates.add(gate)
     }
-    roads.push({id,line,w,m,s,ring,driving})
+    roads.push({id,line,w,m,s,mouth,ring,driving})
   }
   for(const [id,w,coords] of source.decks){
     if(id===463855379){
@@ -248,12 +256,12 @@ export function surveyCrossings(space,driving){
 
 function draw(scene,ground,road,mat,lite){
   const {line,w,over,under,m,s,ring,driving}=road
-  const b=new Batch(),edge=!m?0:ring&&s!==driving?12.68:widthAt(m)
+  const b=new Batch(),main=m?at(m):null,edge=!m?0:ring&&s!==driving?12.68:widthAt(m)
   const length=line.at(-1).d
   let post=-1,pier=line[0].d+13
   for(const p of line){
     const tip=Math.min(p.d,length-p.d)
-    const flare=!m?0:2.8*(1-ease(limit(p.d/9)))
+    const flare=!m?0:((road.mouth??w+2.8)-w)*(1-limit(p.d/9))**2
     p.width=w+flare
     p.ends=over||road.id===756753535?0:ease(limit(1-(!m?tip:length-p.d)/25))
     const pavement=p.width+2.55
@@ -267,11 +275,13 @@ function draw(scene,ground,road,mat,lite){
     const p=line[i-1],q=line[i]
     const V=(r,u,y=0)=>{
       if(m&&r.d<6){
-        const t=1-ease(r.d/6),a=at(m-u*s)
-        const e=ring&&s!==driving?edge:widthAt(m-u*s)
-        const [x,h,z]=offset(a,s*(e-.05),.011)
+        const t=1-ease(r.d/6)
+        const across=s*(r.s*main.c-r.c*main.s)
+        const d=m-u*s+r.d*(r.s*main.s+r.c*main.c)
+        const a=at(d),e=ring&&s!==driving?edge:widthAt(d)
+        const [x,h,z]=offset(a,s*(e-.03),.011)
         const v=offset(r,u,y)
-        return [mix(v[0],x+s*r.d*a.c,t),mix(v[1],h+y,t),mix(v[2],z+s*r.d*a.s,t)]
+        return [mix(v[0],x+s*r.d*across*a.c,t),mix(v[1],h+y,t),mix(v[2],z+s*r.d*across*a.s,t)]
       }
       return offset(r,u,y)
     }
@@ -296,7 +306,20 @@ function draw(scene,ground,road,mat,lite){
         ribbon(u,u,1,1.13,iron)
       }else{
         const h=k>0?1:0
-        const foot=r=>V(r,k*(r.width+2.55),r.verge[h]-r.y)
+        const foot=r=>{
+          const v=V(r,k*(r.width+2.55),r.verge[h]-r.y)
+          // On a skew junction the high-side embankment can project
+          // onto the uphill lane. Trim the fill to the actual banked
+          // edge instead of draping it across the travelling surface.
+          if(m&&r.d<14){
+            const local=locate(v[0],v[2],m)
+            const w=ring&&s!==driving?edge:widthAt(local.m)
+            if(s*local.offset<w+.45){
+              return offset(local,s*(w+.04),-.12)
+            }
+          }
+          return v
+        }
         if(Math.max(p.drop,q.drop)>3.9){
           ribbon(u,u,.42,-.62,shadow)
           ribbon(u,u-k*.22,.42,.42,stone)
@@ -335,12 +358,7 @@ function draw(scene,ground,road,mat,lite){
     const r=line[2]
     // A stop bar and striped temporary markers close the race to cross traffic.
     b.quad(vertex(r,-w+.25,.05),vertex(r,w-.25,.05),vertex(r,w-.25,.05,.3),vertex(r,-w+.25,.05,.3),paint)
-    for(const k of [-1,0,1]){
-      const u=k*w*.67
-      cube(b,r,u,0,.47,.1,.47,iron)
-      cube(b,r,u,.1,.22,.64,.22,col(0xe15a26))
-      cube(b,r,u,.46,.23,.14,.23,paint)
-    }
+    closure(b,r,w,lite)
   }
   if(over)for(let i=1;i+1<line.length;i++){
     const p=line[i]
