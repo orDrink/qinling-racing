@@ -70,12 +70,24 @@ const lines={
 }
 
 function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=false){
-  const w=6+rand()*1.6,d=8.5+rand()*2.7,h=levels*3.05
+  // Hash the plot, not the build order. Changing roof detail must never
+  // move the next yard, including when switching between graphics tiers.
+  const id=(Math.imul(Math.round(p.x+u*p.c),73856093)^Math.imul(Math.round(p.z+u*p.s),19349663))>>>0
+  const w=5.52+rand()*1.99,d=8.26+rand()*2.94
+  const style=id%7,form=(id>>>5)%9,slot=(id>>>11)%6
   const wall=col([0xf4eada,0xe0d8c5,0xd5b994,0xd9d3c2][Math.floor(rand()*4)])
   const tiles=[0x465158,0x333b40,0x81473a,0x46505e][Math.floor(rand()*4)]
   const oldTown=current.key==='man',hamlet=current.key==='xiong',industrial=current.key==='wen'
-  const style=Math.abs(Math.round(p.x+p.z+u))%7
-  const flat=flatRoof||oldTown&&style<3,stepped=oldTown&&style>=5
+  const special=oldTown||flatRoof||hamlet
+  const originalFlat=flatRoof||oldTown&&style<3
+  const flat=originalFlat||!special&&(form===1||form===4||shop&&form===6),stepped=oldTown&&style>=5
+  const hip=!special&&!flat&&(form===0||form===7),gable=!special&&!flat&&form===5
+  const timber=!shop&&!special&&(form===3||form===7)
+  if(!special&&flat&&(form===4||shop))levels=Math.max(levels,shop?3:2)
+  const h=levels*3.05
+  if(timber)wall.set(style%2?0xdbbd8e:0xf6ead1)
+  if(!special&&form===2)wall.set([0xba7757,0xc99b71,0xb27756][style%3])
+  if(!special&&flat)wall.set([0xd5d6ca,0xe6e4de,0xc3c6bf,0xe3c698][style%4])
   if(oldTown)wall.set([0xe2d4bc,0xbcbdb4,0xe6d5ac,0xf3f0e5,0xdbbf93,0xedece2,0xf3f0e5][style])
   if(hamlet)wall.set(rand()<.5?0xc49768:0xe9d2a5)
   const roof=col(winter?0xdce4e9:oldTown?0x34383b:hamlet?0x654435:industrial&&rand()<.4?0x356c92:tiles)
@@ -93,7 +105,7 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     box(face-s*.083,h-.22,end,.164,.114,.156,trim)
   }
   box(face-s*.065,.53,0,.162,.085,d-.1,mortar)
-  if(!shop&&!oldTown&&levels===2&&style%3!==1){
+  if(!timber&&!shop&&!oldTown&&levels===2&&style%3!==1){
     const rail=face-s*1.014
     box(face-s*.52,2.96,0,1.22,.17,5.26,trim)
     for(const k of [-1,1]){
@@ -116,7 +128,7 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     box(face-s*3,.01,far,.31,1.26,.34,mortar)
     box(face-s*3,1.25,far,.43,.13,.44,roof)
     // Plastered gable ends and the vent under each ridge.
-    if(!flat&&!stepped){
+    if(!flat&&!stepped&&!hip&&!gable){
       const V=(a,y)=>vertex(p,u+a,y,sign*d*.5)
       b.quad(V(-w*.5,h-.01),V(w*.5,h-.01),V(0,h+1.55),V(0,h+1.55),wall)
       box(u,h+.23,sign*(d*.5+.012),.82,.43,.05,steel)
@@ -133,6 +145,24 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
       box(u+sign*w*.5,h+.2,0,.16,.48,d,wall)
       continue
     }
+    if(hip||gable){
+      const A=(x,y,z)=>vertex(p,u+x,h+y,z)
+      const X=sign*(w*.5+.57),Z=sign*(d*.5+.55)
+      if(hip){
+        const end=sign*(d*.5-2.68)
+        b.quad(A(X,0,-Z),A(X,0,Z),A(0,1.91,end),A(0,1.91,-end),roof)
+        b.quad(A(X,0,Z),A(-X,0,Z),A(0,1.91,end),A(0,1.91,end),roof)
+        box(u+X,h-.17,0,.12,.18,d+1.15,tile)
+      }else{
+        b.quad(A(-X,0,Z),A(X,0,Z),A(X,2.19,0),A(-X,2.19,0),roof)
+        const x=sign*w/2
+        b.quad(A(x,-.03,-d*.5),A(x,-.03,d*.5),A(x,2.16,0),A(x,2.16,0),wall)
+        box(u+x,h+.57,0,.15,.59,1.33,wood)
+        box(u+x,h+.72,0,.17,.29,1.03,glass)
+      }
+      box(u,h-.18,Z,w+1.15,.19,.14,tile)
+      continue
+    }
     const e=sign*(w*.5+.56),overhang=stepped?0:.46
     const V2=(x,y,k)=>vertex(p,u+x,y,k*(d*.5+overhang))
     b.quad(V2(0,h+1.57,-1),V2(e,h-.1,-1),V2(e,h-.1,1),V2(0,h+1.57,1),roof)
@@ -145,6 +175,8 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     }
   }
   if(flat)box(u,h,0,w+.51,.21,d+.5,trim)
+  else if(hip)box(u,h+1.84,0,.27,.23,d-5.04,tile)
+  else if(gable)box(u,h+2.1,0,w+1.35,.24,.29,tile)
   else box(u,h+1.48,0,.29,.24,d+(stepped?0:1.25),tile)
   for(let f=0;f<levels;f++){
     if(f)box(u,3.05*f-.13,0,w+.24,.18,d+.25,mortar)
@@ -192,6 +224,31 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     box(face-s*.9,1.93,k*2.15,.51,.64,.51,red)
     box(face-s*.9,1.73,k*2.15,.09,.21,.09,col(0xdd9e36))
   }
+  if(timber){
+    // A recessed veranda with timber posts, shaded galleries and low rails.
+    const x=face-s*1.41
+    for(const t of [-.43,-.17,.17,.43]){
+      box(x,0,t*d,.2,h,.2,wood)
+      box(x,0,t*d,.35,.52,.35,stone)
+    }
+    for(let j=1;j<=levels;j++){
+      box(face-s*.83,j*3.05-.25,0,1.74,.22,d,wood)
+      if(j<levels)for(const y of [.3,.93])box(x,j*3.05+y,0,.12,.11,d*.9,wood)
+    }
+  }else if(!special&&!shop&&(form===2||form===8)){
+    // Lean-to store room or a trellised drying yard.
+    const z=(style%2?1:-1)*d*.301
+    box(face-s*1.12,2.47,z,2.44,.17,d*.376,form===2?tile:wood)
+    if(form===2){
+      box(face-s,0,z,2,2.47,d*.347,wall)
+      box(face-s*2,.11,z,.13,2.08,1.67,steel)
+      if(!lite)for(let j=1;j<=6;j++)box(face-s*2.08,j*.29,z,.07,.052,1.65,mortar)
+    }else{
+      for(const k of [-1,1])box(face-s*2.06,0,z+k*1.33,.17,2.47,.16,wood)
+      box(face-s*1.79,.07,z,.71,.52,2.52,col(0x89503b))
+      box(face-s*1.79,.57,z,.81,.39,2.62,col(winter?0xbbb7a3:0x607439))
+    }
+  }
   if(hamlet){
     for(let j=0;j<8;j++)box(face-s*1.42,.06+j*.24,-d*.36,1.62,.19,.92,col(j%2?0x926039:0xba8c5d))
   }
@@ -215,12 +272,20 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
       for(let t=0;t<3;t++)box(face-s*.97,.43,2.3*k+(t-1)*.46,.75,.18,.42,col(t===1?0xb8803a:0x758947))
     }
     const V=(a,y)=>vertex(p,x-s*.12,y,-a*s)
-    front.quad(V(-3.3,2.51),V(3.3,2.51),V(3.3,3.3),V(-3.3,3.3),col(0xffffff))
+    front.quad(V(-3.3,2.51),V(3.3,2.51),V(3.3,3.3),V(-3.3,3.3),col(0xffffff),0,(5-slot)/6+.002,1,(6-slot)/6-.002)
   }
+  const chimney=!originalFlat&&rand()<.56
   if(flat){
+    if(!originalFlat){
+      box(u+s*1.21,h+.2,-d*.23,2.8,2.2,3.34,wall)
+      box(u+s*1.21,h+2.4,-d*.23,3.14,.22,3.62,trim)
+      for(const j of [-1,1])box(face-s*.1,0,j*d*.42,.31,h,.51,steel)
+    }
     box(u-.45,h+.21,1.1,2.1,.88,1.27,steel)
     box(u-.45,h+1.09,1.1,2.14,.08,1.31,trim)
-  }else if(rand()<.56){
+  }else if(hip||gable){
+    if(chimney)box(u,h+1.5,0,.67,1.22,.81,stone)
+  }else if(chimney){
     box(u+.82,h+.75,-d*.31,.59,1.79,.73,col(0x825340))
     box(u+.82,h+2.49,-d*.31,.75,.2,.94,stone)
   }else{
@@ -287,7 +352,7 @@ export function villages(scene,season,space){
     if(key==='tian'&&Math.abs(m-22672)<62||key==='mu'&&Math.abs(m-5912)<65||key==='man'&&Math.abs(m-15226)<48)continue
     if(current.bridge?.some(([a,b])=>m>a-22&&m<b+22))continue
     const index=Math.floor(m/2),p=points[index]
-    if(onHuangsha()&&(m>5400&&m<5800||m<570))continue
+    if(onHuangsha()&&(m>5400&&m<5800||m<1100))continue
     if(Math.abs(p.bend)>.019||Math.abs(p.side)>(key==='xiane'?.38:anchor?.31:.23))continue
     let s=anchor?Math.sign(anchor):key==='arrow'&&m>9160?-1:key==='xiane'||key==='lake'&&m>10000?1:rand()>.5?1:-1
     if(reserved(m,s))continue
@@ -371,11 +436,17 @@ export function villages(scene,season,space){
   }
   space.houses=(i,g)=>groups[i].draw(g,mat,true)
   if(front.pos.length){
-    const tex=canvasMap(1024,128,(c,w,h)=>{
-      c.fillStyle=({man:'#423126',tian:'#175745',arrow:'#2f4c6e',nan:'#375560',wen:'#40564d'})[key]||'#99281d';c.fillRect(0,0,w,h)
-      c.strokeStyle='#e7ae56';c.lineWidth=4;c.strokeRect(7,6,w-14,h-12)
-      c.font='bold 83px Microsoft YaHei, sans-serif';c.textAlign='center';c.fillStyle='#fff0c7'
-      c.fillText(({qin:'黑 龙 口   豆 腐 干',man:'漫 川   茶 楼',arrow:'山 货   供 销',tian:'法 官   农 家 菜',ma:'麻 街   面 馆',nan:'乡 村   便 民 店',niu:'山 里   人 家',wen:'汽 车   服 务'})[key]||'乡 村   小 店',w/2,94)
+    const local=({qin:'黑龙口豆腐干',man:'漫川茶楼',arrow:'山货供销',tian:'法官农家菜',ma:'麻街面馆',nan:'乡村便民店',niu:'山里人家',wen:'汽车服务',mang:'绿道客栈',dan:'丹江鱼庄',ji:'红岩客栈'})[key]||'乡村小店'
+    const tex=canvasMap(768,768,(c,w)=>{
+      c.font='bold 79px Microsoft YaHei, sans-serif';c.textAlign='center'
+      const names=[local,'便民商店','秦岭山货','农家面馆','茶舍客栈','果蔬铺']
+      names.forEach((name,j)=>{
+        const y=j*128
+        c.fillStyle=['#8e372a','#254f63','#185449','#864029','#493832','#506237'][j]
+        c.fillRect(0,y,w,128)
+        c.strokeStyle='#e7ba76';c.lineWidth=3;c.strokeRect(7,y+6,w-14,116)
+        c.fillStyle='#fff0c7';c.fillText(name.split('').join(' '),w/2,y+94,w-26)
+      })
     })
     front.draw(scene,new T.MeshLambertMaterial({map:tex,side:T.DoubleSide}))
   }

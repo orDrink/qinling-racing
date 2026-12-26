@@ -11,8 +11,10 @@ const entries=[
   [2,'云舟',0xe5ebed],[4,'赤岩',0xad2247],[5,'松风',0x58ac6e]
 ]
 export function opponentGrid(stage,count,first=10){
+  // Seed the quickest entries at the head of the field so a slow front
+  // row cannot hold the entire pack on a single-track mountain pass.
   return entries.slice(0,count).map(([model,name,paint],i)=>{
-    const m=stage.from+stage.dir*(first+i*7)
+    const m=stage.from+stage.dir*(first+(count-1-i)*7)
     const lateral=stage.dir*(i%2?-1:1)*Math.min(1.45,widthAt(m,stage.course)-1.23)
     return {model,name,paint,m,lateral}
   })
@@ -86,7 +88,7 @@ function traffic(a,cars,desired,pace,room,bend){
 
 function pilot(a,cars){
   const {stage,ai,guide,model}=a,dir=stage.dir,speed=Math.max(0,a.u)
-  const ahead=clamp(3.4+speed*.51,4,24)
+  const ahead=clamp(3.4+speed*(.51-.055*ai.attack),4,24)
   const m=clamp(a.m+dir*ahead,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to))
   const q=at(a.m+dir*ahead),j=m*.5,i=Math.floor(j)
   const line=mix(guide.line[i],guide.line[i+1],j-i)
@@ -100,20 +102,21 @@ function pilot(a,cars){
     bend=Math.max(bend,Math.abs(stage.course.points[id].bend))
     // Preview the braking phase without applying future low speeds too early.
     const v=guide.speed[id]*ai.pace
-    target=Math.min(target,Math.sqrt(v*v+Math.max(0,2*k-speed*.18)*12*a.weather.traction))
+    target=Math.min(target,Math.sqrt(v*v+Math.max(0,2*k-speed*(.18-.038*ai.attack))*(12+1.1*ai.attack)*a.weather.traction))
   }
   room=Math.min(room,stage.course.key==='ring'?3.62:5)-half(a)-.24
-  let wanted=traffic(a,cars,line*.86,target,room,bend)
+  let wanted=traffic(a,cars,line*(.86-.18*ai.attack),target,room,bend)
   // A parallel route has less room to correct for slip than the racing
   // line. Keep a margin for lateral grip during the manoeuvre.
-  if(ai.engaged&&bend>.009)wanted=Math.min(wanted,Math.sqrt(5.3*a.weather.traction/bend))
+  if(ai.engaged&&bend>.009)wanted=Math.min(wanted,Math.sqrt((5.3+.74*ai.attack)*a.weather.traction/bend))
   // Fade into the line from the staggered grid, ease back after a pass.
   const change=(ai.engaged?3.6:2.15)/30
   ai.offset+=clamp(ai.lane-ai.offset,-change,change)
   ai.offset=clamp(ai.offset,-room,room)
   const offset=ai.engaged?ai.lane:mix(ai.offset,ai.lane,.58)
   const dx=q.x+q.c*offset-a.x,dz=a.z-q.z-q.s*offset
-  const angle=wrap(Math.atan2(dx,dz)-a.yaw)
+  // Follow the velocity vector at racing speed to damp outward drift.
+  const angle=wrap(Math.atan2(dx,dz)-a.yaw-ai.attack*Math.atan2(a.v,Math.max(5,speed))*.95)
   const distance=Math.max(2,Math.hypot(dx,dz))
   const steer=Math.atan2(2*model.base*Math.sin(angle),distance)
   const limit=steeringLimit(model,Math.abs(a.u),steering[0])
@@ -122,12 +125,12 @@ function pilot(a,cars){
   // Straighten the front tyres before pulling away. At full lock the
   // lateral tyre force can otherwise stall a hill start indefinitely.
   const lock=clamp(.12+.28*speed,.12,1)
-  key.axis=clamp(steer*(1+Math.min(.31,speed*.011))/limit,-lock,lock)
+  key.axis=clamp(steer*(1+Math.min(.31,speed*.011)+ai.attack*Math.min(.74,speed*.018))/limit,-lock,lock)
   // Keep enough tractive effort for a snowy uphill restart on all levels.
   const climb=clamp(dir*a.road.grade*9.81/(model.accel*a.weather.traction),0,1)
   const pullAway=speed<2&&wanted>1.5?clamp(climb+.39,0,1):0
   key.down=speed<.3?0:clamp(-delta*.55,0,1)
-  key.up=key.down||wanted<.1?0:clamp(delta*.85+climb,0,Math.min(1,Math.max(ai.gas,pullAway)))
+  key.up=key.down||wanted<.1?0:clamp(delta*.85+climb+ai.attack*.32,0,Math.min(1,Math.max(ai.gas,pullAway)))
 }
 
 export function standings(cars){
@@ -140,11 +143,12 @@ export function startField(players,count,level,{firstRow,onContact}={}){
   const bots=[],cars=players.slice(),pairs=[],profiles=new Map()
   const settings={season:first.settings.season,weather:first.settings.weather,hour:first.settings.hour}
   const skill=difficulties[level]?level:1
+  const attack=[0,.21,.58,1][skill]
   let ticks=0
   function profile(model,traction){
     const prev=profiles.get(model)
     if(prev&&Math.abs(prev.traction-traction)<.045)return prev
-    const guide=pacePlan(first.guide,model,traction)
+    const guide=pacePlan(first.guide,model,traction,attack)
     profiles.set(model,guide)
     return guide
   }
@@ -153,8 +157,8 @@ export function startField(players,count,level,{firstRow,onContact}={}){
     const a=new Car(stage,m,lateral,{...settings,model})
     a.name=name;a.paint=paint;a.penalty=0;a.damage=first.damage
     a.guide=profile(a.model,a.weather.traction)
-    a.ai={offset:lateral,key:{},pace:[.58,.72,.83,.93][skill]*(1-i*.017),
-      gas:[.55,.74,.9,1][skill]*(1-i*.028),headway:[1.1,.91,.76,.63][skill],stalled:0}
+    a.ai={offset:lateral,key:{},attack,pace:[.58,.755,.89,1][skill]*(1-i*(.017-.012*attack)),
+      gas:[.55,.76,.93,1][skill]*(1-i*(.028-.023*attack)),headway:[1.1,.91,.75,.58][skill],stalled:0}
     bots.push(a);cars.push(a)
   }
   for(let i=0;i<cars.length;i++){

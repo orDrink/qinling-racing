@@ -1,110 +1,301 @@
-import {at,offset,points,clamp,mix} from './track.js'
+import * as T from 'three'
+import {at,widthAt,offset,current} from './track.js'
 import {Batch,vertex,cube,col,vc} from './geometry.js'
+import {parked} from './parking.js'
 
-// The G312 alignment is surveyed. The secondary streets are scenery, with
-// their own turning space, sidewalks and stair-stepped cuts into the slope.
-const anchors=[1140,1370,1680,1910,2800,3070,3260,3650,3860,5630,5840,6060,6270,6480]
-const kerb=col(0xbcb8ae),blacktop=col(0x47494c),concrete=col(0x928e83),white=col(0xf5f1df)
-const lawn=col(0x779053),glass=col(0x384f5d),trim=col(0xdad7cf)
-export function levelDistrict(space,x,z,ground){
-  for(const plot of space.terraces||[]){
-    const {p,depth,half}=plot,dx=x-p.x,dz=z-p.z
-    if(Math.abs(dx)>240||Math.abs(dz)>240)continue
-    const u=dx*p.c+dz*p.s,d=dx*p.s-dz*p.c
-    if(u>=3&&u<=38&&Math.abs(d)<14){
-      // The side road falls away from the banked shoulder. Keep the
-      // terrain beneath the whole apron, including reverse-direction runs.
-      ground=Math.min(ground,p.y+.35-Math.min(1,u/28))
-    }
-    if(u<14)continue
-    const gap=Math.max(28-u,u-depth,Math.abs(d)-half)
-    // Ramp in from the natural terrain, then feather up the outside faces.
-    const t=clamp(1-gap/(u<28?14:31),0,1)
-    if(t>0)ground=mix(ground,p.y-.44,t*t*(3-2*t))
-    if(u<35&&Math.abs(d)<12)ground=Math.min(ground,p.y-.68)
-  }
-  return ground
+// Visual survey of the Shangzhou valley. Coordinates are metres along the
+// alignment and signed metres across it. Each row has its own bearing and
+// spacing. Height, minor streets and obscured footprints are interpretive.
+// [station, setback, copies, stride, cross, along, floors, yaw, type]
+const housing=0,shops=1,hall=2,tower=3,court=4,village=5
+const huangsha=[
+  // Bridgehead, sports court and compact blocks around the cross street.
+  [84,-23,4,25,15,21,4,0,shops],[89,25,5,21,19,18,4,0,shops],
+  [71,-61,1,0,24,38,0,.04,court],[115,-55,3,25,23,19,5,.06,housing],
+  [73,61,6,22,22,17,3,.03,village],[94,100,9,19,24,15,3,-.07,village],
+  [128,-98,1,0,45,37,2,.08,hall],[172,-99,1,0,45,19,2,.08,hall],
+  [231,-26,3,24,23,20,5,0,shops],[232,25,3,20,18,16,3,0,shops],
+  [245,-76,2,29,55,18,6,.04,housing],[232,61,3,24,24,19,3,-.09,village],
+  [304,-27,1,0,20,19,13,0,tower],[341,-27,1,0,21,36,7,.04,housing],
+  // The staggered comb of pale roofs ends at a bend. Keep an open strip
+  // for the lane behind the short shop fronts and step back with the hill.
+  [304,44,4,23,46,14,6,.03,housing],[399,51,3,25,59,15,7,-.04,housing],
+  [477,62,2,27,78,16,7,-.03,housing],
+  [300,102,6,23,33,18,3,.03,village],[370,144,6,25,28,19,4,-.07,village],
+  [402,-26,1,0,15,72,9,.04,housing],[461,-36,1,0,19,28,12,.07,tower],
+  [540,72,1,0,87,16,7,-.08,housing],
+  // Long blue courtyard workshops and the last pair before the viaduct.
+  [619,43,1,0,14,73,2,.01,hall],[619,75,1,0,14,67,2,.01,hall],
+  [667,58,1,0,46,12,2,.05,hall],[703,24,4,18,15,15,3,.025,village],
+  [801,54,1,0,29,46,0,.04,court],[866,37,2,32,21,22,11,.02,tower],
+  [904,70,1,0,18,56,5,.03,housing]
+]
+const northRing=[
+  // Leave the west bank to the existing OSM footprints, and preserve
+  // open slopes between the Dan River, valley crossings and tunnel.
+  [998,63,2,31,25,19,2,-.19,hall],
+  [2080,-68,3,25,23,17,3,.14,village],[2130,-117,4,24,27,16,3,.26,village],
+  [2190,47,3,25,19,18,5,-.11,housing],[2184,97,4,32,45,17,7,-.12,housing],
+  [2280,57,3,27,29,18,3,-.26,village],
+  [2846,110,2,48,53,18,8,-.32,housing],
+  [2992,82,3,57,21,36,16,-.19,tower],[2968,149,5,48,49,18,8,-.29,housing],
+  [3163,61,3,49,29,17,8,.02,housing],[3180,104,4,36,37,17,7,.04,housing],
+  [3343,79,3,27,22,18,4,.15,village],
+  [3700,-84,3,28,19,16,2,-.21,village],[3740,153,1,0,27,42,0,.19,court],
+  [4030,-68,4,26,24,18,3,-.17,village],[4172,-105,4,34,44,19,4,.02,village],
+  [4140,81,1,0,47,64,0,.09,court],[4162,157,3,37,47,24,2,-.06,hall],
+  [5256,110,4,37,46,17,6,.24,housing],[5320,50,3,29,18,21,3,.08,village],
+  [5396,-82,4,31,22,22,3,.19,village],[5410,161,4,37,37,19,6,-.08,housing],
+  // East-side compounds, terraced roofs and scattered valley houses.
+  [6170,83,3,41,31,19,3,-.08,village],[6200,148,4,37,59,17,5,-.03,housing],
+  [6342,53,5,34,24,22,4,-.01,housing],[6352,106,4,46,36,25,3,.11,village],
+  [6540,74,3,26,41,18,2,-.12,hall],[6630,110,4,29,51,19,4,.08,village],
+  [6735,-80,4,24,22,17,3,.18,village]
+]
+const stone=col(0x968d81),pale=col(0xe6e1d4),glass=col(0x3a515e),slate=col(0x525963)
+const cream=col(0xfaf2db),path=col(0xc2bcb0),road=col(0x64676b)
+const garden=col(0x587251),blue=col(0x50779a),snow=col(0xe4e8e9)
+const plaster=[0xf8f1e3,0xded9cd,0xefe4d2,0xf5efe6,0xe4e4db,0xe1d5c5].map(col)
+const trim=[0x86553e,0x52666f,0x997452,0x586877].map(col)
+
+// A bend can bring two otherwise separate rows together. Project both
+// footprints onto the four local axes, allowing for eaves and balconies.
+function overlaps({p,w,d},{p:q,w:a,d:b}){
+  const dx=q.x-p.x,dz=q.z-p.z
+  if(Math.abs(dx)>130||Math.abs(dz)>130)return false
+  const c=Math.abs(p.c*q.c+p.s*q.s),s=Math.abs(p.c*q.s-p.s*q.c)
+  return 2*Math.abs(dx*p.c+dz*p.s)<w+a*c+b*s+2&&
+    2*Math.abs(dx*p.s-dz*p.c)<d+a*s+b*c+2&&
+    2*Math.abs(dx*q.c+dz*q.s)<a+w*c+d*s+2&&
+    2*Math.abs(dx*q.s-dz*q.c)<b+w*s+d*c+2
 }
-export function districts(scene,space,materials,driving,season){
-  const walls=materials.map(()=>new Batch()),base=new Batch()
-  space.terraces=[]
+
+// Only grade walkable foregrounds. More distant foundations are fitted to
+// the final triangulated terrain instead of flattening a whole hillside.
+export function districts(scene,space,materials,season,shopMap){
+  const ring=current.key==='ring',lots=[],lanes=[],parts=new Map(),mat=vc()
   space.canopy??=[]
-  const asphalt=(p,u,d,w,l,h=.016)=>cube(base,p,u,h-.12,w,.12,l,blacktop,d)
-  for(const m of anchors){
-    const road=at(m),p={...road,bank:0,y:road.y-1.15}
-    const half=74,depth=178
-    // Don't let two neighbourhoods meet through the inside of a bend.
-    const corners=[30,depth].flatMap(u=>[-half,half].map(d=>vertex(p,u,0,d)))
-    const occupied=space.terraces.some(({p:q})=>[p,q].every(a=>{
-      const projected=v=>[(v[0]-a.x)*a.c+(v[2]-a.z)*a.s,(v[0]-a.x)*a.s-(v[2]-a.z)*a.c]
-      const other=a===p?[30,depth].flatMap(u=>[-half,half].map(d=>vertex(q,u,0,d))):corners
-      const v=other.map(projected)
-      return !(v.every(([u])=>u<26)||v.every(([u])=>u>depth+4)||v.every(([,d])=>d>half+4)||v.every(([,d])=>d< -half-4))
-    }))
-    if(occupied)continue
-    if(points.some(a=>{
-      const dx=a.x-p.x,dz=a.z-p.z
-      return Math.abs(dx*p.s-dz*p.c)<half+12&&Math.abs(dx*p.c+dz*p.s-104)<90
-    }))continue
-    space.terraces.push({p,half,depth,m})
-    space.clear(p,104,167,164)
-    const box=(u,y,d,w,h,l,c)=>cube(base,p,u,y,w,h,l,c,d)
-    // A retaining skirt joins the graded bench on the valley side.
-    box(104,-9,0,148,8.9,148,concrete)
-    box(104,-.18,0,148,.18,148,season===3?col(0xd8dadd):lawn)
-    for(const u of [38,104,170])asphalt(p,u,0,10,138)
-    for(const d of [-64,0,64])asphalt(p,104,d,142,10,.031)
-    // Match every two-metre segment of the shoulder, including camber.
-    const edge=driving===1?4.39:12.55
-    for(let j=-4;j<4;j++){
-      const a=at(m+2*j),b=at(m+2*j+2)
-      space.gates.add(m+2*j+1)
-      const V=q=>offset(q,edge,driving===1?-.043:.018)
-      const R=i=>vertex(p,33,.031,1.25*i)
-      base.quad(V(a),V(b),R(j+1),R(j),blacktop)
-      if(j===-4||j===3){
-        const i=j===-4?j:j+1,A=V(j===-4?a:b),B=R(i)
-        const lower=a=>[a[0],a[1]-7,a[2]]
-        base.quad(A,B,lower(B),lower(A),concrete)
+  const group=m=>{
+    const key=Math.floor(m/610)
+    if(!parts.has(key))parts.set(key,{base:new Batch(),signs:new Batch(),walls:materials.map(()=>new Batch()),sites:[]})
+    return parts.get(key)
+  }
+  for(const [start,u,count,step,w,d,floors,angle,type] of ring?northRing:huangsha){
+    for(let i=0;i<count;i++){
+      const m=start+i*step,r=at(m),id=(m*7+Math.abs(u)+i*16)%113
+      const s=Math.sign(u),near=type===shops
+      const yaw=r.yaw+angle,[x,,z]=offset(r,u)
+      const p={x,z,y:r.y+r.bank*s*widthAt(m)+.15,bank:0,c:Math.cos(yaw),s:Math.sin(yaw)}
+      if(lots.some(other=>overlaps({p,w,d},other)))continue
+      if(near){
+        // A DEM face can span the whole rear corner of a shop. Extend the
+        // cut behind it without filling the pavement on the downhill side.
+        const [cx,,cz]=vertex(p,s*4,0)
+        space.block({...p,x:cx,z:cz,city:true},w+17,d+14)
       }
-    }
-    // Carry the crosswalk over the slope of the approach.
-    for(let j=-3;j<=3;j++){
-      const A=offset(at(m+j*2),edge,driving===1?-.043:.018)
-      const B=vertex(p,33,.031,1.25*j)
-      const P=(t,d)=>[mix(A[0],B[0],t)+p.s*d,mix(A[1],B[1],t)+.036,mix(A[2],B[2],t)-p.c*d]
-      base.quad(P(.28,-.39),P(.28,.39),P(.4,.39),P(.4,-.39),white)
-    }
-    for(const u of [38,104,170])for(const dir of [-1,1]){
-      for(let d=14;d<57;d+=10)box(u,.038,d*dir,.17,.018,5,white)
-      for(let j=-3;j<=3;j++)box(u+j*1.24,.047,dir*8,.56,.018,3,white)
-    }
-    for(const d of [-50,-18,18,50])for(const u of [45,111,163]){
-      box(u,.05,d,.16,5.5,.16,glass)
-      box(u-.48,5.5,d,1.18,.12,.38,white)
-    }
-    for(const u of [71,137])for(const d of [-32,32]){
-      box(u,.01,d,56,.14,54,kerb)
-      box(u,.14,d,51,.025,47,season===3?trim:lawn)
-      box(u-17,.14,d,22,.045,4,concrete)
-      const style=(m/10+(u>90?1:0)+(d>0?2:0))%4
-      const floors=5+(Math.abs(m/10+u*3+d*3)%11),h=floors*3.15,w=18+style*2,l=28+style*3
-      const block=walls[style],tint=col([0xf4eee2,0xd6dedc,0xe3c2a4,0xc4d3e2][style])
-      const V=(a,y,b)=>vertex(p,u+a,y+.15,d+b)
-      for(const s of [-1,1]){
-        const x=s*w/2,z=s*l/2
-        block.quad(V(x,0,z),V(-x,0,z),V(-x,h,z),V(x,h,z),tint,0,0,w/13,floors/8)
-        block.quad(V(x,0,z),V(x,0,-z),V(x,h,-z),V(x,h,z),tint,0,0,l/13,floors/8)
-        for(const side of [-1,1])box(u+x,0,d+side*12,.7,h,1.4,trim)
-      }
-      box(u,h,d,w+1,.56,l+1,trim)
-      box(u,h+.55,d,w*.42,2.6,8,concrete)
-      box(u-w/2,.18,d,.42,3.12,6.3,glass)
-      box(u-w/2-1.5,3.3,d,3.7,.32,7.5,col(0x99513f))
-      for(const a of [-21,21])for(const k of [-18,18])space.canopy.push(vertex(p,u+a,.15,d+k))
-      for(let k=-3;k<=3;k++)box(u+20,.18,d+k*3,5.2,.025,.12,white)
+      space.clear(p,0,w+5,d+4)
+      const levels=floors+(type===shops||type===village?id%3-1:type===tower?i%3*2-2:0)
+      lots.push({m,s,p,w,d,levels,id,type})
     }
   }
-  for(const [i,b] of walls.entries())b.draw(scene,materials[i],true)
-  base.draw(scene,vc(),true)
+  const streets=ring?[[2130,2360,72],[2890,3156,42],[2920,3280,120],[5220,5490,79],[6150,6560,31]]:
+    [[74,293,42],[80,192,-37],[303,541,15],[574,653,59],[685,915,11]]
+  for(const [from,to,u] of streets){
+    const line=[]
+    for(let m=from;m<to;m+=4){
+      const r=at(m),[x,,z]=offset(r,u)
+      space.clear(r,u,11,6)
+      line.push({...r,x,z,bank:0})
+    }
+    lanes.push([from,line])
+  }
+  if(!ring)for(const s of [-1,1]){
+    const line=[],p=at(207)
+    for(let i=12;i<=109;i+=3){
+      const [x,,z]=offset(p,s*i),q={x,z,y:p.y,c:p.s,s:-p.c,bank:0}
+      space.clear(q,0,14,5)
+      line.push(q)
+    }
+    lanes.push([207,line])
+  }
+  return ground=>{
+    const h=(p,u,d)=>{
+      const [x,,z]=vertex(p,u,0,d)
+      return ground(x,z)??p.y
+    }
+    for(const lot of lots){
+      const {p,m,w,d,type}=lot
+      const levels=[h(p,0,0)]
+      for(const a of [-1,1])for(const k of [-1,1])levels.push(h(p,w*a/2,d*k/2))
+      levels.sort((a,b)=>a-b)
+      if(type!==shops){
+        // Entrances follow the lane at the foot of each slope, even on
+        // transverse slabs extending up the hillside.
+        const threshold=h(p,-lot.s*w/2,0)
+        p.y=Math.min(levels[2]+.22,threshold+.36)
+      }
+      const depth=Math.max(2,p.y-levels[0]+1.6)
+      const g=group(m)
+      if(type===court)sports(g,p,w,d,h)
+      else building(g,lot,depth,space,season)
+    }
+    for(const [m,line] of lanes)street(group(m).base,line,h,space)
+    const signs=shopMap&&new T.MeshLambertMaterial({map:shopMap,side:T.DoubleSide})
+    for(const {base,signs:panels,walls,sites} of parts.values()){
+      const mesh=base.draw(scene,mat,true)
+      mesh.name='Shangzhou district'
+      mesh.userData.sites=sites
+      if(signs)panels.draw(scene,signs)
+      walls.forEach((batch,i)=>batch.draw(scene,materials[i],true))
+    }
+  }
+}
+
+// Subdivide along and across the slope so the outer curb follows the ground.
+function street(b,line,h,space){
+  const v=(p,u,y)=>vertex(p,u,h(p,u,0)-p.y+y,0)
+  for(let i=1;i<line.length;i++){
+    const p=line[i-1],q=line[i]
+    const strip=(u,a,y,color)=>b.quad(v(p,u,y),v(q,u,y),v(q,a,y),v(p,a,y),color)
+    for(const k of [-1,1]){
+      strip(0,3.1*k,.12,road)
+      strip(3.1*k,4.18*k,.22,path)
+      strip(2.9*k,2.99*k,.157,cream)
+      for(const x of [3.1,4.18]){
+        const u=x*k
+        b.quad(v(p,u,.22),v(q,u,.22),v(q,u,-.68),v(p,u,-.68),stone)
+      }
+      if(i%5===(k>0?1:3))space.canopy.push(v(p,k*4.8,0))
+    }
+    if(i%2===0)strip(-.064,.064,.159,cream)
+  }
+}
+
+function sports({base:b},p,w,d,h){
+  const v=(x,z,y)=>vertex(p,x,h(p,x,z)-p.y+y,z)
+  const tile=(x,z,a,l,y,c)=>b.quad(v(x,z,y),v(a,z,y),v(a,l,y),v(x,l,y),c)
+  const green=col(0x43776d),clay=col(0xaa5a45)
+  for(let i=-5;i<5;i++)for(let j=-8;j<8;j++){
+    tile(i*w/10,j*d/16,(i+1)*w/10,(j+1)*d/16,.21,i< -4||i>=4||j< -7||j>=7?clay:green)
+  }
+  for(const k of [-1,1]){
+    for(let i=-6;i<6;i++){
+      tile(k*.35*w,i*d/16,k*.35*w+.14,(i+1)*d/16,.26,cream)
+      if(i>=-4&&i<4){
+        tile(i*w/10,k*d*.375,(i+1)*w/10,k*d*.375+.14,.26,cream)
+        if(k>0)tile(i*w/10,0,(i+1)*w/10,.13,.27,cream)
+      }
+    }
+    const z=k*.386*d,y=h(p,0,z)-p.y
+    cube(b,p,0,y,.14,3.56,.19,glass,z)
+    cube(b,p,0,y+2.93,1.91,1.19,.1,cream,z-k*.11)
+    cube(b,p,0,y+3.07,.54,.09,.52,clay,z-k*.37)
+  }
+}
+
+function building(g,{p,w,d,m,s,levels,id,type},depth,space,season){
+  const {base:b,walls,signs}=g,W=w/2,D=d/2,shop=type===shops,shed=type===hall
+  const high=type===tower,short=type===village,accent=trim[id%4],cap=season===3?snow:slate
+  const H=levels*3.12,wall=plaster[id%plaster.length]
+  const V=(x,y,z)=>vertex(p,x,y,z)
+  const box=(x,y,z,a,v,l,c)=>cube(b,p,x,y,a,v,l,c,z)
+  const batch=walls[high&&id%3!==0?2:shed?0:short?(id%2?0:1):id%3===0?3:0]
+  const basement=shop?0:Math.max(0,Math.floor((depth-1.3)/3.12)*3.12)
+  box(0,-depth,0,w+.34,depth+.43-basement,d+.34,stone)
+  for(const k of [-1,1]){
+    const x=k*W,z=k*D
+    batch.quad(V(x,-basement,z),V(-x,-basement,z),V(-x,H,z),V(x,H,z),wall,0,-basement/24.96,Math.round(w/3.28)/4,levels/8)
+    batch.quad(V(x,-basement,z),V(x,-basement,-z),V(x,H,-z),V(x,H,z),wall,0,-basement/24.96,Math.round(d/3.28)/4,levels/8)
+    if(!short&&!shed)for(const side of [-1,1])box(x*.97,0,side*D,.77,H,.49,accent)
+    if(high){
+      box(x,0,0,.79,H+1.3,d*.27,accent)
+      box(0,0,z,w*.27,H+1.3,.67,pale)
+    }
+  }
+  if(shed||short&&id%2===1){
+    const rise=shed?1.77:1.36
+    for(const k of [-1,1]){
+      const x=k*(W+.65),z=k*(D+.56)
+      b.quad(V(x,H,-z),V(x,H,z),V(0,H+rise,z),V(0,H+rise,-z),shed&&season!==3?blue:cap)
+      b.quad(V(W,H,k*D),V(-W,H,k*D),V(0,H+rise,k*D),V(0,H+rise,k*D),wall)
+      box(x,H-.28,0,.12,.32,d+1.1,cap)
+    }
+    box(0,H+rise-.1,0,.23,.18,d+1.38,pale)
+    if(shed)for(let z=4-D;z<D-3;z+=9){
+      box(-s*W,0,z,.23,4.7,5,glass)
+      box(-s*(W+1),4.62,z,2.19,.25,5.5,blue)
+    }
+    return
+  }
+  box(0,H-.14,0,w+.83,.48,d+.8,pale)
+  box(0,H+.34,0,w-.56,.19,d-.55,cap)
+  box(0,H+.53,0,Math.min(w*.4,9),high?3:1.88,Math.min(10,d*.38),stone)
+  if(!space.lite&&w>32&&season!==3){
+    for(let i=-1;i<=1;i++)for(const k of [-1,1]){
+      const x=k*(W-6)+i*2.49,z=(id%3-1)*D*.36
+      box(x,H+.55,z,2.27,.24,2.81,slate)
+      box(x,H+.79,z,2.18,.09,2.68,glass)
+      box(x,H+.88,z+1.14,2.28,.35,.34,pale)
+    }
+  }
+  if(!short){
+    // Vertical stair bays and recessed balcony ribbons break up the long
+    // residential slabs. Both faces remain readable on the return run.
+    for(let x=8-W;x<W-3;x+=15){
+      for(const k of [-1,1]){
+        box(x,0,k*D,2.84,H+.92,1.67,accent)
+        box(x,.68,k*(D+.84),1.48,H-.95,.07,glass)
+      }
+    }
+    const stride=space.lite?3:1
+    for(let j=1;j<levels;j+=stride){
+      for(const k of [-1,1]){
+        if(w>d)box(0,3.12*j-.2,k*D,w+.14,.22,1.13,pale)
+        else box(k*W,3.12*j-.2,0,1.19,.22,d+.22,pale)
+      }
+    }
+  }
+  const face=-s*W
+  if(!shop){
+    if(!short){
+      box(face,0,0,.38,3,4.06,glass)
+      box(face-s*1.24,2.89,0,2.75,.31,5.76,accent)
+    }
+    return
+  }
+  const slot=(Math.floor(m/18)+(s>0?3:0))%8
+  box(face,0,0,.48,3.09,d-.48,glass)
+  for(let i=-2;i<=2;i++){
+    const x=face-s*.252,z=(i+.5)*d*.15
+    box(x,.22,z,.025,1.67,d*.14,i===0?slate:col(i%2?0x41606a:0x52747a))
+    if(i&&!space.lite)for(let j=0;j<3;j++){
+      box(x-s*.013,.35+j*.38,z,.028,.11,d*.115,trim[(j+slot)%4])
+    }
+  }
+  box(face-s*.84,3.24,0,2.13,.32,d+.1,accent)
+  for(let i=-3;i<=3;i++)box(face-s*.26,.06,i*d*.15,.25,3.15,.15,pale)
+  const board=(k,y)=>V(face-s*.43,y,-k*s*Math.min(4.9,d*.39))
+  signs.quad(board(-1,2),board(1,2),board(1,3.12),board(-1,3.12),cream,0,(7-slot)/8+.001,1,(8-slot)/8-.001)
+  box(face-s*.92,1.9,0,1.44,.12,10.4,accent)
+  for(let i=-4;i<=4;i++)box(face-s*1.62,1.78,i*1.13,.065,.19,1.11,i%2?accent:pale)
+  const porch=(z,drop)=>V(face+s*.18,.094-drop,z)
+  const link=(z,drop)=>offset(at(m+z),s*(widthAt(m+z)+5.04),.15-drop)
+  for(let i=0;i<8;i++){
+    const a=i*d/8-D,c=a+d/8
+    b.quad(link(a,0),link(c,0),porch(c,0),porch(a,0),i%2?path:plaster[1])
+  }
+  for(const z of [-D,D])b.quad(link(z,0),porch(z,0),porch(z,4),link(z,4),stone)
+  g.sites.push({p,w,d})
+  const curb=offset(at(m),s*(widthAt(m)+2.81),.15)
+  const q={...p,x:curb[0],y:curb[1],z:curb[2]}
+  if(m<195||s<0){
+    cube(b,q,0,0,1.48,.39,3.91,stone)
+    cube(b,q,0,.39,1.34,.37,3.73,season===3?snow:garden)
+    space.canopy.push(vertex(q,0,.38,0))
+  }
+  if(id%3===0)parked(b,p,face-s*1.79,.11,D-3.1,id%2*Math.PI,id,space.lite)
+  else{
+    box(face-s*1.18,.1,D-2,.97,.39,3,stone)
+    box(face-s*1.18,.49,D-2,1,.67,2.87,season===3?snow:garden)
+  }
 }

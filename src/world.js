@@ -18,7 +18,7 @@ import {climate} from './weather.js'
 import * as T from 'three'
 import {bayWidth} from './bus.js'
 import {roundedBlock} from './geometry.js'
-import {highStreet,streetSigns,restArea} from './streets.js'
+import {highStreet,streetSigns,restArea,reserved} from './streets.js'
 import {parcelsAlongRoad} from './parcels.js'
 import {endings,grading,waterways,riverDistance} from './site.js'
 import {widthAt,onHuangsha,onConcrete,fork,clamp,mix,at,points,offset,n,current,length,peak} from './track.js'
@@ -864,7 +864,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
       }
       continue
     }
-    if(xiane&&j*2>length-220||current.key==='xiong'&&j*2>=length-54)continue
+    if(highStreet(j*2)||xiane&&j*2>length-220||current.key==='xiong'&&j*2>=length-54)continue
     for(const side of [-1,1])for(let t=0;t<(lite?1:2);t++){
       const [x,y,z]=offset(p,side*(widthAt(j*2)+1.23+rnd()*.55),-.29)
       if(space.occupied(x,z)||space.cultivated(x,z)||space.gates.has(j*2+(side>0)))continue
@@ -934,7 +934,7 @@ function dam(scene,water){
   reservoirWorks(scene,origin,b)
   water.include(b.draw(scene,vc(),true).geometry)
 }
-function homes(scene,space,driving){
+function homes(scene,space){
   if(xiane)return
   if(!ring&&!onHuangsha())return
   const materials=[0,1,2,3].map(style=>{
@@ -971,10 +971,8 @@ function homes(scene,space,driving){
   })
   if(ring){
     streetBlocks(scene,space,materials)
-    districts(scene,space,materials,driving,season)
-    return
+    return districts(scene,space,materials,season)
   }
-  const skyline=new Batch(),shops=new Batch(),walls=materials.map(()=>new Batch())
   const storefronts=['秦岭山货','桥头面馆','商山茶舍','山城旅店','果蔬商店','早点铺','修车行','商州小吃']
   const shopMap=cachedMap('storefronts',768,1024,(c,w)=>{
     c.font='bold 86px Microsoft YaHei,sans-serif';c.textAlign='center'
@@ -987,75 +985,7 @@ function homes(scene,space,driving){
       c.fillText(name.split('').join('  '),w/2,y+94)
     })
   })
-  const plots=[]
-  for(let i=5;i<219;i+=16){
-    if(i<32)continue
-    for(let j=0;j<2;j++){
-      const p=points[i],side=j?1:-1
-      const dist=22+rnd()*12
-      const [x,y,z]=offset(p,dist*side)
-      const size=13+rnd()*9
-      if(plots.some(a=>(x-a.x)**2+(z-a.z)**2<(.7*(size+a.size))**2))continue
-      plots.push({x,z,size})
-      const floors=3+Math.floor(rnd()*9)
-      const style=Math.floor(rnd()*4),h=floors*3.13
-      const base=y-.15
-      const roof={...p,x,y:base+h,z,bank:0}
-      const tint=col(pick([0xf4eee2,0xd6dedc,0xe3c2a4,0xc4d3e2]))
-      const V=(x,y,a)=>vertex(roof,x,y,a)
-      for(const k of [-1,1]){
-        const w=k*size*.5,d=k*size*.38
-        walls[style].quad(V(w,-h,d),V(-w,-h,d),V(-w,0,d),V(w,0,d),tint,0,0,Math.round(size/3.4)/4,floors/8)
-        walls[style].quad(V(w,-h,d),V(w,-h,-d),V(w,0,-d),V(w,0,d),tint,0,0,Math.round(size/4.1)/4,floors/8)
-      }
-      roundedBlock(skyline,roof,0,-.19,0,size+.44,.38,size*.76+.44,col(0xe3ded0),.19,space.lite)
-      if(!space.lite)roundedBlock(skyline,roof,0,.11,0,size+.11,.17,size*.76+.11,col(0x8d9291),.085)
-      cube(skyline,roof,0,-h-13,size+.55,14,size*.76+.52,col(0x84796b))
-      {
-        const x=-side*size*.5
-        cube(skyline,roof,x,-h+.16,.27,2.92,size*.7,col(0x334851))
-        cube(skyline,roof,x,-h+3.06,2,.38,size*.79,col([0x894439,0x477375,0x485058,0x7b704d][style]))
-        const row=(i/16|0)+j*3,slot=row%storefronts.length
-        const face=(u,dy)=>V(x-side*.32,-h+dy,-u*side*size*.25)
-        shops.quad(face(-1,2.05),face(1,2.05),face(1,3.03),face(-1,3.03),col(0xffffff),0,(7-slot)/8,1,(8-slot)/8)
-        // A narrow projecting awning and a row of shaded window reveals.
-        cube(skyline,roof,x-side*.69,-h+1.93,1.1,.12,size*.62,col(0xc4bda4))
-        for(let k=-3;k<=3;k++){
-          const z=k*size*.091
-          cube(skyline,roof,x-side*.59,-h+1.77,1.04,.17,size*.09,col((k+3)%2?0xe6debd:row%2?0xb94c36:0x3b7875),z)
-          cube(skyline,roof,x-side*.17,-h+.23,.11,1.61,.09,col(0x91a2a5),z)
-        }
-        for(const sideWall of [-1,1]){
-          const z=sideWall*(size*.38+.03)
-          for(let floor=1;floor<floors;floor++)
-            cube(skyline,roof,0,-h+floor*3.13,.96*size,.12,.38,col(0xc2b9a7),z)
-          cube(skyline,roof,x+side*.49,-h,.23,h,.19,col(0x867965),z)
-        }
-        for(let j=-2;j<=2;j++)cube(skyline,roof,x-side*.24,-h+.1,.36,3,.27,col(0xccc2aa),j*size*.145)
-        if(style!==2)for(let j=2;j<floors;j++)cube(skyline,roof,x,-h+j*3.13,1.32,.21,size*.47,col(0xdad3c8))
-        // Match the changing width and camber of the actual sidewalk at each end.
-        const apron=col(0x938e85),extent=size*.38
-        const link=(a,drop)=>{
-          const m=Math.max(68,2*i+a)
-          return offset(at(m),side*(widthAt(m)+5.05),.145-drop)
-        }
-        const porch=(a,drop)=>V(-side*(size*.5-.08),-h+.12-drop,a)
-        for(let j=0;j<8;j++){
-          const a=extent*(j/4-1),b=a+extent*.25
-          skyline.quad(link(a,0),link(b,0),porch(b,0),porch(a,0),apron)
-        }
-        for(const a of [-extent,extent])skyline.quad(link(a,0),porch(a,0),porch(a,3),link(a,3),apron)
-        space.block({...roof,x:p.x+side*p.c*dist*.64,z:p.z+side*p.s*dist*.64,y:base-.39},dist*.72,size*.76)
-      }
-      cube(skyline,roof,0,-.39,size+.65,.73,size*.76+.65,col(0xc5c4bd))
-      cube(skyline,roof,0,.32,size*.4,2.74,size*.28,col(0x92938b))
-      cube(skyline,roof,0,3.05,size*.4+.48,.28,size*.28+.48,col(0xc8c6bd))
-      space.block({...roof,y:base},size,size*.76)
-    }
-  }
-  skyline.draw(scene,vc(),true)
-  shops.draw(scene,new T.MeshLambertMaterial({map:shopMap,side:T.DoubleSide}))
-  walls.forEach((b,i)=>b.draw(scene,materials[i],true))
+  return districts(scene,space,materials,season,shopMap)
 }
 function details(scene,range){
   const mat=vc(),posts=new Batch()
@@ -1096,7 +1026,7 @@ function details(scene,range){
   }
   for(let i=0;i<n;i+=125){
     const p=points[i]
-    if(bayWidth(i*2,1,current.key)>0||p.side>.26||ring||xiane&&i*2>length-221)continue
+    if(reserved(i*2,1)||p.side>.26||ring||xiane&&i*2>length-221)continue
     cube(posts,p,widthAt(i*2)+1.02,-.4,.23,1.55,.23,col(0xefe8d6))
     cube(posts,p,widthAt(i*2)+1.02,.91,.24,.12,.24,col(0xba2315))
   }
@@ -1135,7 +1065,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   waterways(scene)
   if(current.streams)valleys(scene,season,space,level===0)
   const beforeCity=seed
-  homes(scene,space,driving)
+  const buildDistricts=homes(scene,space)
   seed=beforeCity
   summit(scene,season,space)
   junction(scene,space)
@@ -1146,6 +1076,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   yield 41
   const ground=scene.getObjectByName('terrain').geometry
   const groundAt=space.groundAt
+  buildDistricts?.(groundAt)
   if(current.key==='mang')greenway(scene,space,groundAt,lite)
   warnings(scene,driving)
   landmarks(scene,season,space,driving,water)
@@ -1166,9 +1097,10 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   space.banks=space.canopy=space.nearLane=null
   yield 85
   // Resolve all terrain anchors before streaming the visible triangle index.
-  const streams=[visibleRelief(ground)]
+  // Offline clearance tests sample the entire course before the first draw.
+  const streams=settings.inspectRoot?[]:[visibleRelief(ground)]
   for(const o of scene.children){
-    if(['mapped river','riverbank','shoreline','graded slopes'].includes(o.name)&&o.geometry.index.count>12000)
+    if(!settings.inspectRoot&&['mapped river','riverbank','shoreline','graded slopes'].includes(o.name)&&o.geometry.index.count>12000)
       streams.push(visibleRelief(o.geometry,96))
   }
   // Beyond the end of a GPU fade the mesh contributes no samples.

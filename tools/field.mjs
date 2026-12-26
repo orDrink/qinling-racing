@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 
 const {outputFiles}=await build({stdin:{resolveDir:process.cwd()+'/src',contents:`
 import {Car} from './physics.js'
-import {stages,at} from './track.js'
+import {groups,stages,at} from './track.js'
 import {plan} from './guide.js'
 import {startField,standings} from './field.js'
 import {conditions} from './weather.js'
 
-export function run(assert,all){
+export function run(assert,all,compare){
   const dt=1/120
   function race(id=0,count=1,skill=2,weather=0,model=0){
     const s=stages[id],p=new Car(s,s.from,0,{weather,model})
@@ -28,6 +28,26 @@ export function run(assert,all){
     }
     return {contacts,passes}
   }
+  if(compare){
+    // v1.8.0, same SU7 in slot one, dry forward races, no other traffic.
+    const reference=new Map([[0,422.7],[2,244.3],[4,581.5],[6,149.7],[8,385.5],[10,234.8],[12,329.8],
+      [14,528.4],[16,410.2],[18,848.6],[20,689],[22,581.6],[24,1057.8],[26,800.3],[28,775.9],
+      [30,862.8],[32,349.5],[86,486.8],[88,732.9],[90,803],[92,518.8]])
+    const reductions=[]
+    for(const [id] of groups){
+      if(!reference.has(id))continue
+      const g=race(id,1,3),old=reference.get(id)
+      g.p.done=true
+      drive(g,2400)
+      assert(g.a.done&&!g.a.recoveries&&g.a.time<old,'Expert regression on '+id)
+      reductions.push(100*(1-Number(g.a.time.toFixed(1))/old))
+      console.log(id,g.s.course.name,old,g.a.time.toFixed(1))
+    }
+    assert.equal(reductions.length,reference.size)
+    reductions.sort((a,b)=>a-b)
+    console.log('Median time reduction (%)',reductions[Math.floor(reductions.length/2)].toFixed(1))
+    return
+  }
   const pace=[]
   for(let skill=0;skill<4;skill++){
     const g=race(6,1,skill)
@@ -37,6 +57,18 @@ export function run(assert,all){
     assert.equal(g.a.guide.line,g.p.guide.line)
   }
   console.log('Four difficulty levels, progress in metres',pace)
+  // The expert should beat both the previous dry reference and a lower
+  // difficulty with the same car and grid slot. Include a narrow lake road.
+  for(const [id,reference] of [[6,149.7],[8,385.5]]){
+    let previous=Infinity
+    for(const level of [2,3]){
+      const g=race(id,1,level)
+      drive(g,700)
+      assert(g.a.done&&g.a.time<previous*.96&&!g.a.recoveries)
+      if(level===3)assert(g.a.time<reference*.95)
+      previous=g.a.time
+    }
+  }
   for(const side of [-1,1]){
     const g=race(),{a,p}=g
     a.reset(50,side);a.u=15
@@ -83,4 +115,4 @@ export function run(assert,all){
 `},format:'cjs',write:false,bundle:true,loader:{'.bin':'binary'}})
 const m={}
 new Function('module',outputFiles[0].text)(m)
-m.exports.run(assert,process.argv.includes('--all'))
+m.exports.run(assert,process.argv.includes('--all'),process.argv.includes('--pace'))

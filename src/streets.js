@@ -3,6 +3,7 @@ import {Batch,col,cube,vertex,vc} from './geometry.js'
 import {canvasMap} from './car.js'
 import * as T from 'three'
 import {busStops,halfBay,bayWidth} from './bus.js'
+import {parked,dispenser,shelter,seating,cycleRack} from './parking.js'
 import {terrace,embankment} from './embankments.js'
 
 // Settlement nodes projected onto the driving line. Bounds are the visible
@@ -64,10 +65,25 @@ export function streetSigns(){
   return cards
 }
 export function restArea(scene,space){
-  for(const stop of stops())layby(scene,space,...stop)
+  const signs=new Batch()
+  for(const stop of stops())layby(scene,space,signs,...stop)
+  if(signs.pos.length){
+    const map=canvasMap(1024,1024,c=>{
+      c.textAlign='center'
+      const text=['P   停车休息','加 油 站','天竺山服务区','北宽坪驿站','EV   充电区','便 民 商 店','休 息 大 厅','骑 行 补 给']
+      for(let i=0;i<8;i++){
+        c.fillStyle=['#124f81','#b02d26','#116055','#71472c'][i%4]
+        c.fillRect(0,i*128,1024,128)
+        c.fillStyle='#fff9e2'
+        c.font='bold 93px Microsoft YaHei, sans-serif'
+        c.fillText(text[i].split('').join(' '),512,i*128+97,945)
+      }
+    })
+    signs.draw(scene,new T.MeshLambertMaterial({map,side:T.DoubleSide}))
+  }
   for(const [m,s,name] of busStops(current.key))busBay(scene,space,m,s,name)
 }
-function layby(scene,space,m,s,kind,name){
+function layby(scene,space,signs,m,s,kind,name){
   const r=at(m),edge=widthAt(m),[x,y,z]=offset(r,s*(edge+9))
   const p={...r,x,y:y+.03,z,bank:0},b=new Batch()
   const wall=col(0x827c72),base=col(0x787b7e),white=col(0xf3f0d8),dark=col(0x263441),gold=col(0xefb32f)
@@ -87,8 +103,31 @@ function layby(scene,space,m,s,kind,name){
       b.quad(A,B,[B[0],B[1]-7,B[2]],[A[0],A[1]-7,A[2]],wall)
     }
   }
-  if(kind==='camp'){
+  const fuel=kind==='fuel',service=kind==='service',camp=kind==='camp'
+  const type=fuel?1:service?2:camp?3:0
+  const trim=col([0x21537b,0xb33229,0x146357,0x764e34][type])
+  const panel=(u,h,d,w,v,slot)=>{
+    const V=(k,a)=>vertex(p,s*u,h+a,d-s*k*w/2)
+    signs.quad(V(-1,0),V(1,0),V(1,v),V(-1,v),col(0xffffff),0,(7-slot)/8+.002,1,(8-slot)/8-.002)
+  }
+  // An entrance marker, painted one-way arrows and zebra approach.
+  const entry=-s*11.92
+  const post=-4.89
+  box(post,.08,entry,.23,3.66,.31,dark)
+  box(post,2.7,entry+s*1.36,.29,1.24,3.32,trim)
+  panel(post-.17,2.91,entry+s*1.36,3.26,.84,type)
+  box(post,2.68,entry+s*1.36,.32,.074,3.38,gold)
+  for(const z of [-8.1,8.1]){
+    box(-2.69,.078,z,.23,.014,1.68,white)
+    const v=(x,d)=>vertex(p,s*(-2.69+x),.093,z+s*d)
+    b.quad(v(-.65,.45),v(.65,.45),v(0,1.63),v(0,1.63),white)
+  }
+  if(camp){
+    seating(b,p,s,4.6,-.38)
+    cycleRack(b,p,s)
+    panel(1.185,2.37,-8,4.08,.59,7)
     for(const d of [-8,7]){
+      box(2.61,.42,d,2.34,.28,6.27,dark)
       for(const u of [1.6,3.6])for(const v of [-2,2])box(u,.1,d+v,.34,.71,.72,dark)
       box(2.6,.67,d,2.61,2.55,6.89,white)
       box(2.6,3.22,d,2.46,.28,6.65,white)
@@ -97,47 +136,72 @@ function layby(scene,space,m,s,kind,name){
       for(const v of [-1.79,.28])box(1.27,1.76,d+v,.08,1.02,1.64,dark)
       box(1.28,.75,d+2.41,.1,2.24,.99,base)
       box(-.15,2.97,d,3,.09,5.94,col(0xd6aa67))
+      for(let j=-4;j<=4;j++)box(-1.65,2.82,d+j*.63,.058,.22,.62,j%2?white:trim)
+      box(.83,.08,d+2.41,.98,.21,.95,wall)
+      box(.99,.28,d+2.41,.69,.19,.95,base)
       for(const v of [-2.86,2.86])box(-1.56,.09,d+v,.07,2.89,.07,white)
     }
     for(let i=-1;i<=1;i++)box(2.42+i,.1,0,.68,i?.44:.8,2.71,col(0x926440))
-  }else if(kind==='fuel'||kind==='service'){
-    const trim=col(kind==='fuel'?0xbd3e30:0x387264)
-    for(const d of [-6,6]){
-      box(.7,.1,d,.49,5.13,.59,white)
-      box(.7,.12,d,2.18,.24,4.9,wall)
-      for(const x of [-1.15,1.15]){
-        box(.64,.33,d+x,.78,1.73,.98,trim)
-        box(.24,1.29,d+x,.075,.56,.76,dark)
-        box(.16,1.59,d+x,.095,.1,.57,white)
+  }else if(fuel||service){
+    // Leave a clear forecourt by the road. A service stop has dedicated
+    // charging stalls and a lounge instead of a second petrol pump.
+    for(const d of [-6.2,6.2]){
+      const pillar=service?5.64:.7
+      box(pillar,.08,d,.53,5.24,.59,white)
+      box(pillar,.08,d,.61,1.05,.66,dark)
+      box(pillar,3.7,d,.63,.52,.69,trim)
+      for(const a of [-1,1]){
+        if(fuel)dispenser(b,p,s,.66,d+a*1.45,true,space.lite)
+        box(.63,.08,d+a*2.75,1.28,.15,.21,gold)
+        box(.6,5.06,d+a*1.54,5.91,.14,.38,white)
+      }
+      if(service){
+        dispenser(b,p,s,5.02,d,false,space.lite)
+        for(const x of [-1,1])box(2.56,.079,d+x*1.85,5.34,.016,.11,white)
       }
     }
-    box(.78,5.23,0,10.2,.27,20.2,white)
-    box(.78,5.51,0,10.26,.71,20.24,trim)
-    box(.78,6.22,0,10.31,.08,20.25,gold)
-    box(4.72,.1,0,2.89,3.41,8.86,white)
-    for(let j=-2;j<=2;j++)box(3.25,1.11,j*1.62,.1,1.87,1.52,col(0x39545e))
-  }else{
-  for(let i=-4;i<=4;i++)box(2.96,.075,i*2.74,5.5,.014,.115,white)
-  for(let i=-4;i<4;i++){
-    const d=(i+.5)*2.74
-    box(5.13,.082,d,.24,.15,1.48,gold)
-    if((i+m)%3!==0)continue
-    const paint=col([0xe0dbd3,0x435a6f,0x944b3a][(m+i+11)%3])
-    box(2.73,.29,d,4.52,.73,1.83,paint)
-    box(2.83,1.01,d,2.78,.56,1.67,dark)
-    box(2.83,1.56,d,2.64,.09,1.7,paint)
-    for(const side of [-1,1]){
-      for(const u of [1.31,4.15])box(u,.075,d+side*.85,.66,.58,.24,dark)
-      box(.45,.72,d+side*.57,.06,.15,.53,white)
-      box(2.86,1,d+side*.84,.11,.58,.04,paint)
+    if(service){
+      parked(b,p,s*2.42,.097,6.23,-s*Math.PI/2,3,space.lite)
+      seating(b,p,s,2.36,-1.43)
     }
-  }
+    box(.78,5.23,0,10.2,.27,20.2,white)
+    box(.78,5.51,0,10.26,.86,20.24,trim)
+    box(.78,6.37,0,10.31,.09,20.25,gold)
+    panel(-4.37,5.56,0,6.58,.79,type)
+    box(4.72,.08,0,2.89,3.41,7.46,white)
+    box(3.24,.23,0,.17,2.48,7.03,col(0x39545e))
+    for(let j=-4;j<=4;j++)box(3.13,.24,j*.857,.14,2.42,.093,dark)
+    box(3.04,2.66,0,1.07,.18,7.51,dark)
+    for(const a of [-1,1]){
+      box(3.05,1.04,a*.14,.07,.54,.04,white)
+      box(3.11,2.09,a*1.93,.12,.094,2.22,gold)
+    }
+    panel(3.21,2.84,0,4.85,.62,type+4)
+    if(!space.lite)for(let j=0;j<7;j++)box(-.93,.079,(j-3)*.44,1.97,.019,.22,white)
+  }else{
+    shelter(b,p,s,2.54,7.89,5.78,space.lite)
+    box(2.94,.074,8.22,5.49,.007,5.43,col(0x337868))
+    box(-.27,3.25,7.89,.1,.73,4.64,trim)
+    panel(-.34,3.32,7.89,4.56,.62,4)
+    dispenser(b,p,s,5.21,8.21,false,space.lite)
+    for(let i=-4;i<=4;i++)box(2.96,.083,i*2.74,5.5,.014,.115,white)
+    for(let i=-4;i<4;i++){
+      const d=(i+.5)*2.74
+      box(5.13,.082,d,.24,.15,1.48,gold)
+      if((i+m)%3!==0)continue
+      const id=(m*7+i*3+13)%37
+      parked(b,p,s*2.64,.098,d,(id%2?1:-1)*s*Math.PI/2,id,space.lite)
+    }
+    seating(b,p,s,-.7,10.16)
   }
   for(const end of [-1,1]){
     box(0,.08,end*13,12.9,.37,.58,wall)
-    box(.6,.44,end*13,11.35,.64,.66,col(0x486044))
-    box(-5.8,.08,end*12.15,.14,5.2,.14,dark)
-    box(-5.25,5.28,end*12.15,1.33,.16,.53,white)
+    for(let j=-4;j<=4;j++){
+      box(.6+j*1.25,.44,end*13,1.22,.57+.14*Math.cos(m+j),.66,col(j%3?0x486044:0x68824e))
+    }
+    const light=end===-s?-.92:-5.8
+    box(light,.08,end*12.15,.14,5.2,.14,dark)
+    box(light+.55,5.28,end*12.15,1.33,.16,.53,white)
   }
   box(6.14,.08,0,.41,.62,26,wall)
   const mesh=b.draw(scene,vc(),true)

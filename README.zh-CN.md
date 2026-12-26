@@ -1,5 +1,17 @@
 # 秦岭竞速 · 商洛四季计时赛
 
+## v1.9.0 · 商州街景与 AI 竞速
+
+| 黄沙桥进山段 | 天竺山服务区 |
+| --- | --- |
+| ![黄沙桥沿街商铺](screenshots/shangzhou-190.jpg) | ![服务区充电车位和休息区](screenshots/tianzhu-190.jpg) |
+
+[黄沙岭和松朵峰共用路段](screenshots/huangsha-190.jpg)补上了沿街店面、错列住宅、球场和蓝顶厂房。[北环路](screenshots/ring-190.jpg)按山坡、沟谷和居住组团分布调整建筑密度。街区布局参考 [Esri 卫星影像](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer)、原有道路数据和[商洛日报对北环路景观的介绍](https://eslrb.slrbs.com/slrb/20160119/mhtml/page_08_content_20160119009001.htm)。楼高、支路、商铺名称和被遮挡的地块做了简化，游戏不携带卫星图。
+
+沿途停车区、加油站、天竺山服务区和北宽坪驿站增加了停车棚、充电桩、加油设备、休息区和自行车架。这些设施属于路旁景观，原有港湾式公交站仍可驶入。村镇增加了木廊、附屋、露台、不同屋顶和店面组合。
+
+选择 **专家** 可以挑战更快的对手。AI 会根据抓地力规划弯速和制动点，转向时修正侧滑。与 v1.8.0 相比，干地单车模拟中，21 条正向路线的专家完赛用时降幅中位数为 **21.3%**。玩家的辅助建议速度和车辆物理保持不变。
+
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [安卓 APK](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [Mac 和浏览器 HTML 包](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [English](README.md)
 
 ![天竺山公路的河谷、岩坡和区间计时](screenshots/sector-road.jpg)

@@ -1,7 +1,6 @@
 import {bayWidth} from './bus.js'
 import {continuation} from './continuations.js'
 import {isCulvert} from './roadside.js'
-import {levelDistrict} from './districts.js'
 import * as T from 'three'
 import {Batch,vc,col,cube,vertex} from './geometry.js'
 import {current,onHuangsha,points,offset,widthAt,clamp,mix,at,length} from './track.js'
@@ -42,7 +41,6 @@ export function grading(space,driving){
       h=Math.min(h,173.02)
     }
     if(ring){
-      h=levelDistrict(space,x,z,h)
       const river=riverDistance(x,z)
       if(river<68)h=mix(Math.min(h,-82),h,clamp((river-39)/27,0,1))
     }
@@ -93,7 +91,7 @@ export function grading(space,driving){
       const f=Math.max(Math.abs(dx*pad.c+dz*pad.s)-pad.w,Math.abs(dx*pad.s-dz*pad.c)-pad.d,0)
       if(f<7){
         const level=pad.y-.42
-        const target=ring?clamp(h,level-1.1,level):Math.min(h,level)
+        const target=ring||pad.city?clamp(h,level-1.1,level):Math.min(h,level)
         h=mix(target,h,clamp((f-1.5)/5.5,0,1))
       }
     }

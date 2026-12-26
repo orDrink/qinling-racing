@@ -1,3 +1,4 @@
+import {parked,shelter,seating} from './parking.js'
 import {terrace,embankment} from './embankments.js'
 import {current,at,offset,widthAt,clamp} from './track.js'
 import {Batch,col,vertex,cube,vc} from './geometry.js'
@@ -139,17 +140,18 @@ function parking(b,space){
       const u=-14+i*2.67
       cube(b,p,u,.101,.11,.023,5.45,white,z)
       if(i===11||(i+end+5)%3!==0)continue
-      const car=col([0x28565e,0xcdcecd,0xbc6946,0x3e4652][(i+3+end)%4])
-      cube(b,p,u+1.32,.24,1.88,.72,4.44,car,z)
-      cube(b,p,u+1.32,.95,1.71,.62,2.62,dark,z)
-      cube(b,p,u+1.32,1.57,1.66,.1,2.54,car,z)
-      for(const a of [-1,1])for(const k of [-1,1])cube(b,p,u+1.32+.87*a,.08,.22,.45,.65,tile,z+k*1.41)
+      parked(b,p,u+1.32,.128,z,end>0?Math.PI:0,i+4+end,space.lite)
     }
     for(const u of [-12,13]){
       cube(b,p,u,.06,.16,5.9,.16,steel,22*end)
       cube(b,p,u,5.96,1.9,.08,.65,tile,22*end)
       cube(b,p,u,5.78,1,.16,.3,white,22*end)
     }
+  }
+  const awning={...p,c:p.s,s:-p.c}
+  for(const z of [-12,12]){
+    shelter(b,awning,Math.sign(z),z,8.63,8.08,space.lite)
+    seating(b,p,1,17,z)
   }
   for(const z of [-23,23]){
     cube(b,p,0,.08,33,.46,1.22,stone,z)

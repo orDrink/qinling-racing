@@ -5,12 +5,11 @@ const code=(await build({stdin:{contents:`
   import {world} from './src/world.js'
   import {stages,activate,at,widthAt,offset} from './src/track.js'
   import {villages,clearings} from './src/villages.js'
-  import {districts} from './src/districts.js'
   import {vertex} from './src/geometry.js'
   import {groundSampler} from './src/ground.js'
   import {tunnels} from './src/tunnels.js'
   globalThis.tunnelTest={groundSampler,tunnels}
-  globalThis.urbanTest={districts,vertex}
+  globalThis.urbanTest={vertex}
   globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset,villages,clearings]
 `,resolveDir:process.cwd()},bundle:true,loader:{'.bin':'binary'},platform:'node',write:false})).outputFiles[0].text
 new Function(code)()
@@ -152,26 +151,12 @@ function inspect(stage,season=2,quality=1){
       grid.get(k).push(point)
     }
   }
-  if(course.key==='ring'){
-    const {districts,vertex}=globalThis.urbanTest
-    districts(new T.Scene(),plots,Array.from({length:4},()=>new T.MeshBasicMaterial()),stage.dir,2)
-    if(!plots.terraces.length)throw Error('No urban districts')
-    let count=0
-    const probe=([x,y,z],m)=>{
-      const k=key(x,z)
-      if(!grid.has(k))grid.set(k,[])
-      grid.get(k).push({x,y,z,m,plot:'street'})
-      count++
-    }
-    for(const {p,m} of plots.terraces){
-      for(let u=34;u<=174;u+=4)for(let d=-68;d<=68;d+=4)probe(vertex(p,u,0,d),m)
-      for(let i=-3;i<=3;i++){
-        const A=offset(at(m+2*i),stage.dir===1?4.39:12.55,stage.dir===1?-.043:.018)
-        const B=vertex(p,33,.031,1.25*i)
-        for(let j=0;j<=20;j++)probe(A.map((v,k)=>v+(B[k]-v)*j/20),m)
-      }
-    }
-    console.log(plots.terraces.length,'districts',count,'street samples')
+  // Inspect the actual district meshes, including both passes through
+  // Huangshaling. The foreground pads are sampled by the sites loop above.
+  if(['ring','lake','song'].includes(course.key)){
+    const districts=scene.children.filter(o=>o.name==='Shangzhou district')
+    if(districts.length<(course.key==='ring'?6:2))throw Error('Missing urban clusters')
+    if(course.key!=='ring'&&districts.flatMap(o=>o.userData.sites).length<10)throw Error('Missing shop fronts')
   }
   for(let j=0;j<roots.length;j+=3){
     const x=roots[j],y=roots[j+1],z=roots[j+2]

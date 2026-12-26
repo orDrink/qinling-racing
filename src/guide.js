@@ -79,10 +79,10 @@ export function plan(stage,spec,traction=1,previous){
   return best
 }
 // The field shares a chosen route, with its own speed profile per car type.
-export function pacePlan(route,spec,traction){
-  return timeProfile(route.stage,spec,traction,route.line,route.margin,route)
+export function pacePlan(route,spec,traction,attack=0){
+  return timeProfile(route.stage,spec,traction,route.line,route.margin,route,attack)
 }
-function timeProfile(stage,spec,traction,line,margin,previous){
+function timeProfile(stage,spec,traction,line,margin,previous,attack=0){
   const {points:p,n}=stage.course,dir=stage.dir,start=stage.from/2,end=stage.to/2
   const path=previous?.path||p.map((q,i)=>offset(q,line[i],.047))
   const speed=new Float32Array(n),turns=previous?.turns||new Float32Array(n)
@@ -98,15 +98,20 @@ function timeProfile(stage,spec,traction,line,margin,previous){
     const q=path[j+dir]
     if(q)steps[j]=Math.hypot(b[0]-q[0],b[1]-q[1],b[2]-q[2])
   }
+  // Road recommendations still govern the player's display. A racing driver
+  // uses more of the car's grip and speed on clear stretches of closed road.
+  const lateral=spec.fleet?5.82:7.1+attack*.43
+  const ceiling=spec.top*(.93+.06*attack)
   for(let j=0;j<n;j++){
-    const bend=turns[j],grip=(spec.fleet?5.82:7.1)*spec.grip*traction-9.81*bank[j]
-    speed[j]=Math.min(stage.course.limitAt?.(j*2)??stage.course.guideCeiling??(stage.course.key==='ring'?55:41),spec.top*.93,Math.sqrt(grip/bend))
+    const bend=turns[j],grip=lateral*spec.grip*traction-9.81*bank[j]
+    const advisory=stage.course.limitAt?.(j*2)??stage.course.guideCeiling??(stage.course.key==='ring'?55:41)
+    speed[j]=Math.min(advisory*(1+.66*attack),ceiling,Math.sqrt(grip/bend))
   }
   // Work backwards from each apex so braking starts before the corner,
   // then constrain corner exits by the selected car's available acceleration.
   for(let i=end-dir;i*dir>=start*dir;i-=dir){
     const v=speed[i+dir],load=clamp(v*v*turns[i]/(9.81*spec.grip*traction),0,.95)
-    const braking=spec.brake*.69*traction*Math.sqrt(1-load**2)+9.81*p[i].grade*dir
+    const braking=spec.brake*(.69+.064*attack)*traction*Math.sqrt(1-load**2)+9.81*p[i].grade*dir
     speed[i]=Math.min(speed[i],Math.sqrt(Math.max(1,v*v+2*steps[i]*braking)))
   }
   let seconds=0
