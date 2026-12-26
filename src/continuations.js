@@ -1,3 +1,4 @@
+import dirtEnds from './data/dirtEnds.json'
 import {unzlibSync} from 'three/examples/jsm/libs/fflate.module.js'
 import archive from './data/continuations.bin'
 import {Float32BufferAttribute} from 'three'
@@ -12,9 +13,9 @@ const cell=(x,z)=>Math.floor(x/36)+Math.floor(z/36)*2048
 // Split the approach from the timed road. Neither the physics search nor a
 // player's old ghost can wander onto these scenery-only way continuations.
 export function continuation(scene,space,dir,p,hw,driving){
-  const data=links[current.key][dir>0?1:0]
+  const data=(links[current.key]||dirtEnds[current.key])?.[dir>0?1:0]
   if(!data)return
-  const [ways,deltas]=data,ring=current.key==='ring',village=current.key==='xiong'
+  const [ways,deltas]=data,ring=current.key==='ring',village=current.key==='xiong'||current.loose
   const axis=[{...p}],lanes=ring?[0,-8.53*driving]:[0]
   for(let j=0;j<deltas.length;j+=3){
     const a=axis[axis.length-1]

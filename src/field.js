@@ -1,6 +1,6 @@
 import {accessAt} from './turnouts.js'
 import {Car,steeringLimit} from './physics.js'
-import {at,widthAt,clamp,mix,wrap} from './track.js'
+import {at,surfaceGrip,driveLimit,looseResistance,widthAt,clamp,mix,wrap} from './track.js'
 import {steering} from './models.js'
 import {pacePlan} from './guide.js'
 import {resolvePair} from './contact.js'
@@ -29,7 +29,7 @@ const span=a=>half(a)+Math.min(3,Math.abs(Math.sin(heading(a)))*tail(a))
 
 // Offsets remain in the survey frame even on reverse stages. Distances
 // between drivers are always measured along the stage in race order.
-function traffic(a,cars,desired,pace,room,bend){
+function traffic(a,cars,desired,pace,room,bend,grip){
   const ai=a.ai,speed=Math.max(0,a.u)
   let lead,gap=Infinity,min=-room,max=room,close=false
   for(const b of cars){
@@ -79,7 +79,7 @@ function traffic(a,cars,desired,pace,room,bend){
       const buffer=pass?1.5+speed*.16:2.4+speed*ai.headway
       const free=gap-buffer
       // Relative braking envelope and a proportional headway controller.
-      target=Math.min(target,Math.sqrt(v*v+Math.max(0,free)*12*a.weather.traction),
+      target=Math.min(target,Math.sqrt(v*v+Math.max(0,free)*12*grip),
         Math.max(0,v+free*.82))
       following=target<pace
     }
@@ -92,6 +92,7 @@ function traffic(a,cars,desired,pace,room,bend){
 
 function pilot(a,cars){
   const {stage,ai,guide,model}=a,dir=stage.dir,speed=Math.max(0,a.u)
+  const grip=surfaceGrip(stage.course,a.weather.traction)
   const ahead=clamp(3.4+speed*(.51-.055*ai.attack),4,24)
   const m=clamp(a.m+dir*ahead,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to))
   const q=at(a.m+dir*ahead),j=m*.5,i=Math.floor(j)
@@ -106,13 +107,13 @@ function pilot(a,cars){
     bend=Math.max(bend,Math.abs(stage.course.points[id].bend))
     // Preview the braking phase without applying future low speeds too early.
     const v=guide.speed[id]*ai.pace
-    target=Math.min(target,Math.sqrt(v*v+Math.max(0,2*k-speed*(.18-.038*ai.attack))*(12+1.1*ai.attack)*a.weather.traction))
+    target=Math.min(target,Math.sqrt(v*v+Math.max(0,2*k-speed*(.18-.038*ai.attack))*(12+1.1*ai.attack)*grip))
   }
   room=Math.min(room,stage.course.key==='ring'?3.62:5)-half(a)-.24
-  let wanted=traffic(a,cars,line*(.86-.18*ai.attack),target,room,bend)
+  let wanted=traffic(a,cars,line*(.86-.18*ai.attack),target,room,bend,grip)
   // A parallel route has less room to correct for slip than the racing
   // line. Keep a margin for lateral grip during the manoeuvre.
-  if(ai.engaged&&bend>.009)wanted=Math.min(wanted,Math.sqrt((5.3+.74*ai.attack)*a.weather.traction/bend))
+  if(ai.engaged&&bend>.009)wanted=Math.min(wanted,Math.sqrt((5.3+.74*ai.attack)*grip/bend))
   // Fade into the line from the staggered grid, ease back after a pass.
   const change=(ai.engaged?3.6:2.15)/30
   ai.offset+=clamp(ai.lane-ai.offset,-change,change)
@@ -131,7 +132,8 @@ function pilot(a,cars){
   const lock=clamp(.12+.28*speed,.12,1)
   key.axis=clamp(steer*(1+Math.min(.31,speed*.011)+ai.attack*Math.min(.74,speed*.018))/limit,-lock,lock)
   // Keep enough tractive effort for a snowy uphill restart on all levels.
-  const climb=clamp(dir*a.road.grade*9.81/(model.accel*a.weather.traction),0,1)
+  const load=dir*a.road.grade*9.81+(stage.course.loose?looseResistance:0)
+  const climb=clamp(load/driveLimit(stage.course,model,grip,model.accel),0,1)
   const pullAway=speed<2&&wanted>1.5?clamp(climb+.39,0,1):0
   key.down=speed<.3?0:clamp(-delta*.55,0,1)
   key.up=key.down||wanted<.1?0:clamp(delta*.85+climb+ai.attack*.32,0,Math.min(1,Math.max(ai.gas,pullAway)))

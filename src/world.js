@@ -1,3 +1,7 @@
+import {varietySurvey,varietySection,varietySites} from './variety.js'
+import {avenue} from './avenue.js'
+import {avenueEnds,boulevard,urbanSection} from './boulevard.js'
+import {gravelTexture} from './surface.js'
 import {cycleWidth} from './cycleways.js'
 import {surveyCrossings} from './crossroads.js'
 import {benches,gradeBlocks} from './benches.js'
@@ -228,6 +232,7 @@ function* terrain(scene,grade,space,lite){
   ground.map.wrapS=ground.map.wrapT=T.RepeatWrapping
   // Rock strata use world coordinates. Their width stays consistent across
   // irregular DEM triangles and separate tunnel mantles.
+  if(space.tier>=2)ground.defines={FINE_RELIEF:1}
   ground.onBeforeCompile=shader=>{
     terrainSamples(shader)
     shader.vertexShader='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -242,6 +247,14 @@ function* terrain(scene,grade,space,lite){
       // Derivatives must be evaluated in uniform control flow. A fragment
       // quad can straddle both the rock threshold and a terrain silhouette.
       vec3 p=reliefPoint,du=dFdx(p),dv=dFdy(p);
+      #ifdef FINE_RELIEF
+        // Mipped, world-locked variation breaks up large repeated grass
+        // patches on open slopes, without adding more ground geometry.
+        vec2 soil=mat2(.61,.79,-.79,.61)*p.xz+vec2(p.y*.67,-p.y*.31);
+        vec3 detail=texture2D(map,soil*.098).rgb;
+        vec3 broad=texture2D(map,soil*.012).rgb;
+        diffuseColor.rgb*=1.+clamp((detail-broad)*1.35,-.24,.23)*(1.-steepness);
+      #endif
       float footprint=abs(dot(du,vec3(.18,1.,-.08)))+abs(dot(dv,vec3(.18,1.,-.08)))+.12*(length(du)+length(dv));
       if(rock>.01){
         float h=p.y+.18*p.x-.08*p.z+2.6*sin(p.x*.069+p.z*.037)+.6*sin(p.z*.41+p.x*.13);
@@ -287,13 +300,14 @@ function cachedMap(key,w,h,paint){
   return surfaces.get(key).clone()
 }
 function asphaltTexture(){
+  const avenue=current.urban
   let state=78123
   const rnd=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)
-  const tx=cachedMap('asphalt',1024,1024,(c,w,h)=>{
+  const tx=cachedMap(avenue?'sixLane':'asphalt',1024,1024,(c,w,h)=>{
     const img=c.createImageData(w,h)
     for(let x=0;x<w;x++){
       const f=x/w
-      const wear=[.132,.36,.64,.868].reduce((t,p)=>t+Math.exp(-((f-p)**2)/.0025),0)
+      const wear=(avenue?[.087,.246,.42,.58,.754,.913]:[.132,.36,.64,.868]).reduce((t,p)=>t+Math.exp(-((f-p)**2)/(avenue?.001:.0025)),0)
       let value=100-11*wear+1.2*Math.sin(f*124)+2*rnd()+9*Math.pow(Math.abs(f-.5)*2,8)
       for(let y=0;y<h;y++){
         const i=(y*w+x)*4, v=value+(rnd()-.5)*29+(rnd()>.991?rnd()*42:0)
@@ -341,7 +355,7 @@ function cementTexture(){
   return tx
 }
 function roads(scene,space,groundAt){
-  const asphalt=new T.MeshLambertMaterial({map:asphaltTexture(),vertexColors:true,side:T.DoubleSide})
+  const asphalt=new T.MeshLambertMaterial({map:current.loose?gravelTexture(cachedMap):asphaltTexture(),vertexColors:true,side:T.DoubleSide})
   const bores=tunnels(current)
   if(bores.length)asphalt.defines={...asphalt.defines,COVERED_ROAD:1}
   asphalt.userData.asphalt=true
@@ -359,6 +373,8 @@ function roads(scene,space,groundAt){
   const paint=vc()
   paint.polygonOffset=true;paint.polygonOffsetFactor=-1;paint.polygonOffsetUnits=-1
   const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt
+  if(current.urban)boulevard(scene,space,season,tiles.lamps)
+  varietySites(scene,space,season,tiles.lamps)
   const cement=(current.key==='song'||current.key==='xiong')?new T.MeshLambertMaterial({map:cementTexture(),vertexColors:true,side:T.DoubleSide}):null
   if(cement){cement.userData.asphalt=true;tiles.cement=cement}
   const verge=col([0x808b47,0x676e3d,0x8d7949,0xd4ddd9][season]),soil=col(season===3?0xc2c2b6:0x89765a)
@@ -444,6 +460,11 @@ function roads(scene,space,groundAt){
       const rural=onConcrete(i*2),mouth=onHuangsha()&&i*2>=fork-8&&i*2<fork+24
       if(rural)ribbon(slabs,-hw,hw,0,0,col([0xf9f9f8,0xf1f1ed,0xf5f5f3,0xfffdf8][Math.floor(i/2.5)%4]))
       else ribbon(road,-hw,hw,0,0,xiane?col(0xfff6e7).multiplyScalar(i%8<4?1.48:1.54):col(bore?0xb9bac2:0xe5e7ee))
+      if(current.urban){
+        urbanSection(i,p,q,ribbon,road,marks,rail,space,season,cycleStencil)
+        continue
+      }
+      if((current.motorway||current.loose)&&varietySection(i,p,q,hw,ribbon,road,marks,rail,space,groundAt,season))continue
       const town=onHuangsha()&&i<225
       const small=crossing(2*i),culvert=isCulvert(i*2)
       if(bore&&!ring)gallery(rail,p,q,i*2)
@@ -683,6 +704,14 @@ function roads(scene,space,groundAt){
     if(slabs.pos.length)slabs.draw(group,cement)
     yield
     const pavement=road.draw(group,asphalt)
+    if(current.urban&&pavement){
+      const g=pavement.geometry,uv=g.attributes.uv,lux=new Uint8Array(uv.count)
+      for(let j=0;j<lux.length;j++){
+        const m=uv.getY(j)*10,fixture=32*Math.round(m/32)
+        if(space.lampAt.has(fixture))lux[j]=Math.round(255/(1+((m-fixture)/6)**2))
+      }
+      g.setAttribute('streetLux',new T.BufferAttribute(lux,1,true))
+    }
     if(bores.length&&pavement){
       const g=pavement.geometry
       g.setAttribute('exposure',new T.BufferAttribute(exposure(g.attributes.uv,bores),1,true))
@@ -716,7 +745,7 @@ function roads(scene,space,groundAt){
     if(signs.pos.length)signs.draw(group,chevrons,true)
     // Emit and release one tile at a time, independent of the forest seed.
     const saved=seed;seed=4354+start*7357
-    for(let j=0;j<[150,42,550,340][season];j++){
+    for(let j=0;j<(current.motorway?0:[150,42,550,340][season]*(current.urban?.32:1));j++){
       const m=start*2+rnd()*160
       if(m>length||ring&&tunnel(m)||inBore(m))continue
       const p=at(m)
@@ -879,6 +908,34 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   }
   const near=[model(winter?dormant:oak),model(pine),model(brush),shrub,stone,model(bamboo.length?bamboo:winter?dormant:slender),model(winter?dormant:ginkgo)]
   const mat=vc(),sections=new Map()
+  if(profile.tier>=2&&!winter){
+    // A small, repeating leaf texture is shared by every species and LOD.
+    // Project it in object space so the canopy stays still during camera pans.
+    mat.map=cachedMap('leaves',256,256,(c,w,h)=>{
+      let state=1832
+      const rand=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)
+      c.fillStyle='#dedede';c.fillRect(0,0,w,h)
+      for(let i=0;i<6300;i++){
+        c.fillStyle=i%3===0?'#575e4277':'#fffdebaa'
+        const r=.9+3.6*rand(),x=rand()*w,y=rand()*h
+        c.beginPath();c.ellipse(x,y,r,r*.5,rand()*3.14,0,tau);c.fill()
+      }
+    })
+    mat.map.wrapS=mat.map.wrapT=T.RepeatWrapping
+    mat.onBeforeCompile=s=>{
+      s.vertexShader=s.vertexShader.replace('#include <uv_vertex>',`
+        #include <uv_vertex>
+        vMapUv=(position.xz+position.y*vec2(.57,-.84))*2.8;`)
+        .replace('#include <color_vertex>',`
+          #include <color_vertex>
+          float crown=smoothstep(.16,.93,position.y);
+          float tone=dot(vColor.rgb,vec3(.24,.64,.12));
+          vColor.rgb=mix(vColor.rgb,vec3(tone),.105)*(.7+.52*crown);`)
+      s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        diffuseColor.rgb*=1.21;`)
+    }
+  }
   if(winter)mat.onBeforeCompile=s=>{
     s.vertexShader=s.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\n if(color.r>1.5) vColor.rgb=vec3(.84,.9,.97);')
   }
@@ -896,6 +953,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
     if(current.key==='dan'&&d<40&&y<0&&i%12!==0)continue
     if(current.key==='nan'&&z< -4990&&x<2300&&y< -28.4)continue
     if(current.key==='mang'&&d<7)continue
+    if((current.urban||current.motorway)&&space.nearLane(x,null,z))continue
     if(space.occupied(x,z)||space.cultivated(x,z)||ring&&riverDistance(x,z)<51||onHuangsha()&&d<12&&z>3240)continue
     const bio=space.region,cover=bio?.patch(x,z)??0
     if(bio?.scree&&bio.scree(x,z)>.19)continue
@@ -931,7 +989,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
     const t=section(x,z)
     t.buckets[rnd()>.7?1:0].push([x,y-.55,z,4+rnd()*5,rnd()*tau,colors[Math.floor(rnd()*10)]])
   }
-  for(let j=0;j<n;j++){
+  if(!current.urban&&!current.motorway)for(let j=0;j<n;j++){
     let p=points[j]
     if(ring||onHuangsha()&&j<225){
       const street=ring?!onBridge(j*2)&&!tunnel(j*2):j>36
@@ -1138,20 +1196,22 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   const up=new T.Vector3().crossVectors(aim,right).normalize(),pitch=78/pixels
   const follow=new T.Vector3()
   const space=clearings()
-  space.lite=level===0
+  space.lite=level===0;space.tier=level
   space.region=region()
   yield 11
   if(current.key==='mang')surveyGreenway(space,current.streams[0])
   surveyCrossings(space,driving)
+  varietySurvey(scene,space)
   restArea(scene,space)
   villages(scene,season,space)
   settings.inspectPlots?.(space.pads)
   yield 14
+  if(current.urban)avenueEnds(scene,space)
   endings(scene,space,driving)
   waterways(scene)
-  if(current.streams)valleys(scene,season,space,level===0)
+  if(current.streams?.length)valleys(scene,season,space,level===0)
   const beforeCity=seed
-  const buildDistricts=homes(scene,space)
+  const buildDistricts=current.urban?avenue(scene,space,season):homes(scene,space)
   seed=beforeCity
   summit(scene,season,space)
   junction(scene,space)
@@ -1166,14 +1226,14 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   space.buildRoads?.(scene,groundAt)
   space.blocks=space.buildRoads=space.gradeRoads=space.refineStreet=null
   if(current.key==='mang')greenway(scene,space,groundAt,lite)
-  warnings(scene,driving)
+  if(!current.urban&&!current.motorway&&!current.loose)warnings(scene,driving)
   landmarks(scene,season,space,driving,water)
   if(xiane)dam(scene,water)
   yield 47
   const farms=yield* parcelsAlongRoad(scene,space,season,ground,lite)
   yield 64
   const tiles=roads(scene,space,groundAt)
-  for(const {deck,village} of space.linkDecks||[])deck.map=village?cementTexture():tiles.asphalt.map
+  for(const {deck,village} of space.linkDecks||[])deck.map=village&&!current.loose?cementTexture():tiles.asphalt.map
   space.linkGrid=space.linkDecks=space.sourceFaces=null
   if(level>=2){
     tiles.asphalt.map.anisotropy=16
@@ -1188,7 +1248,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   // Offline clearance tests sample the entire course before the first draw.
   const streams=settings.inspectRoot?[]:[visibleRelief(ground)]
   for(const o of scene.children){
-    if(!settings.inspectRoot&&['mapped river','riverbank','shoreline','graded slopes'].includes(o.name)&&o.geometry.index.count>12000)
+    if(!settings.inspectRoot&&['mapped river','riverbank','shoreline','graded slopes','tunnel hillside'].includes(o.name)&&o.geometry.index?.count>12000)
       streams.push(visibleRelief(o.geometry,96))
   }
   // Beyond the end of a GPU fade the mesh contributes no samples.
@@ -1196,13 +1256,14 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   const distant=[]
   for(const mesh of scene.children){
     const end=mesh.material?.userData?.fadeEnd
-    if(!end||!mesh.geometry||!['Motorway crossing','Street below ring','Side junction','road continuation','Huiyu greenway','Beikuanping footbridge'].includes(mesh.name))continue
+    if(!end||!mesh.geometry||!['Motorway crossing','Street below ring','Side junction','road continuation','Huiyu greenway','Beikuanping footbridge','Danning guide boards','Trail farmhouse','Trail gardens','Avenue continuation'].includes(mesh.name))continue
     mesh.geometry.computeBoundingBox()
     const {min,max}=mesh.geometry.boundingBox
     distant.push({mesh,min,max,squared:(end+5)**2})
   }
   yield 89
-  const signs=details(scene,signRange),updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps)
+  const signs=current.urban||current.motorway||current.loose?[]:details(scene,signRange)
+  const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt)
   const roadView=viewWindow(4)
   if(tiles.cement)tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
   // Leave margin for half a tile, lateral offsets and the chase camera.
@@ -1221,6 +1282,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
       mesh.visible=dx*dx+dz*dz<squared
     }
     for(const update of streams)update(cam,rear)
+    space.avenueView?.(cam,rear)
     woods(cam,rear?seat+2:car.other?seat:null)
     farms?.(cam,rear)
     water?.draw(gl,cam,car,t,!rear&&effects.reflections?Math.max(1,quality):0,seat)

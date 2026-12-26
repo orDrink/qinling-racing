@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {widthAt,clamp,offset,wrap,at} from './track.js'
+import {surfaceGrip,driveLimit,looseResistance,widthAt,clamp,offset,wrap,at} from './track.js'
 
 // Relax a path inside the pavement envelope at successively finer scales.
 // Long spans set up the entry and exit; short spans smooth the apex.
@@ -82,7 +82,8 @@ export function plan(stage,spec,traction=1,previous){
 export function pacePlan(route,spec,traction,attack=0){
   return timeProfile(route.stage,spec,traction,route.line,route.margin,route,attack)
 }
-function timeProfile(stage,spec,traction,line,margin,previous,attack=0){
+function timeProfile(stage,spec,baseTraction,line,margin,previous,attack=0){
+  const traction=surfaceGrip(stage.course,baseTraction)
   const {points:p,n}=stage.course,dir=stage.dir,start=stage.from/2,end=stage.to/2
   const path=previous?.path||p.map((q,i)=>offset(q,line[i],.047))
   const speed=new Float32Array(n),turns=previous?.turns||new Float32Array(n)
@@ -118,7 +119,7 @@ function timeProfile(stage,spec,traction,line,margin,previous,attack=0){
   // Standing start for timing only. Keep a nonzero target at the start line.
   let entry=0
   for(let i=start+dir;i*dir<=end*dir;i+=dir){
-    const v=speed[i-dir],acc=traction*Math.min(spec.accel,spec.power/Math.max(1,v))-9.81*p[i].grade*dir
+    const v=speed[i-dir],acc=driveLimit(stage.course,spec,traction,Math.min(spec.accel,spec.power/Math.max(1,v)))-(stage.course.loose?looseResistance:0)-9.81*p[i].grade*dir
     const ds=steps[i-dir]
     const available=Math.sqrt(1-clamp(v*v*turns[i-dir]/(9.81*spec.grip*traction),0,.95)**2)
     speed[i]=Math.min(speed[i],Math.sqrt(Math.max(1,v*v+2*ds*acc*available)))
@@ -126,7 +127,7 @@ function timeProfile(stage,spec,traction,line,margin,previous,attack=0){
     seconds+=2*ds/(entry+exit)
     entry=exit
   }
-  return {line,speed,traction,path,turns,bank,steps,margin,stage,spec,seconds,baseline:previous?.baseline}
+  return {line,speed,traction:baseTraction,path,turns,bank,steps,margin,stage,spec,seconds,baseline:previous?.baseline}
 }
 
 export function guideHint(a){

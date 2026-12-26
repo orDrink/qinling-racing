@@ -1,3 +1,35 @@
+import shangroad from './data/shang/road.bin'
+import shangland from './data/shang/land.bin'
+import shangtri from './data/shang/tri.bin'
+import shangtrees from './data/shang/trees.bin'
+import shangfields from './data/shang/fields.bin'
+import shangspans from './data/shang/spans.json'
+import shangstreams from './data/shang/streams.json'
+import shangsettlements from './data/shang/settlements.json'
+import taerroad from './data/taer/road.bin'
+import taerland from './data/taer/land.bin'
+import taertri from './data/taer/tri.bin'
+import taertrees from './data/taer/trees.bin'
+import taerfields from './data/taer/fields.bin'
+import taerspans from './data/taer/spans.json'
+import taerstreams from './data/taer/streams.json'
+import taersettlements from './data/taer/settlements.json'
+import jiangroad from './data/jiang/road.bin'
+import jiangland from './data/jiang/land.bin'
+import jiangtri from './data/jiang/tri.bin'
+import jiangtrees from './data/jiang/trees.bin'
+import jiangfields from './data/jiang/fields.bin'
+import jiangspans from './data/jiang/spans.json'
+import jiangstreams from './data/jiang/streams.json'
+import jiangsettlements from './data/jiang/settlements.json'
+import danningroad from './data/danning/road.bin'
+import danningland from './data/danning/land.bin'
+import danningtri from './data/danning/tri.bin'
+import danningtrees from './data/danning/trees.bin'
+import danningfields from './data/danning/fields.bin'
+import danningspans from './data/danning/spans.json'
+import danningstreams from './data/danning/streams.json'
+import danningsettlements from './data/danning/settlements.json'
 import jinroad from './data/jin/road.bin'
 import jinland from './data/jin/land.bin'
 import jintri from './data/jin/tri.bin'
@@ -96,6 +128,14 @@ import xiongstreams from './data/xiong/streams.json'
 import xiongsettlements from './data/xiong/settlements.json'
 
 const routes=[
+ ['shang','商鞅大道','G312','构峪口东侧','龟山大道口','商鞅大道 · 丹江南岸','沿江穿城','西返构峪',10.5,45,4370,
+ '三车道封闭赛段。沿丹江驶过体育场馆和住宅街区，穿过南秦路立交，傍晚可见河畔和商铺亮灯。'],
+ ['taer','塔儿坪','乡道','沟口','山腰','塔儿坪 · 碎石坡道','沿沟爬坡','沿沟下坡',5.4,16.5,440,
+ '柞水山间的未铺装短坡。碎石路面会延长制动距离，雨后出弯时循序加油。'],
+ ['jiang','将军庙村','土路','村旁','林间弯道','将军庙村 · 北麓土路','穿林入弯','林道返程',5.2,15,720,
+ '秦岭北麓的乡间土路。车辙、浮土和连续急弯考验低速控车，推荐先用短轴距车辆熟悉路线。'],
+ ['danning','丹宁高速','G4015','竹林关西','银花方向','丹宁高速 · 竹林关段','向西穿山','东返竹林关',7.5,66,5750,
+ '沿丹宁高速西行线穿越秦岭南麓。高架桥和隧道交替出现，长弧弯前注意提前减速。反向为同一幅路面的封闭赛。'],
  ['niu','牛背梁','G211','西坡谷口','黄花岭村附近','牛背梁 · 黄花岭','东越黄花岭','西下黄花岭',7.28,28,8600,
  '取广货街与营盘间的黄花岭越岭段。穿过西坡密集回头弯，从分水岭下到乾佑河上游。'],
  ['mu','木王山','G345','隧道北口','东侧河谷','木王森林公园 · 林谷','穿越木王山','西上木王山',7.28,26,5820,
@@ -122,6 +162,10 @@ const routes=[
  '沿丹江东行，宽河谷与长弧弯交替。江滩、沿岸村镇、竹林和远处的桥梁均按驾驶视角估绘。']
 ]
 const assets={
+ shang:[shangroad,shangland,shangtri,shangtrees,shangfields,shangspans,shangstreams,shangsettlements],
+ taer:[taerroad,taerland,taertri,taertrees,taerfields,taerspans,taerstreams,taersettlements],
+ jiang:[jiangroad,jiangland,jiangtri,jiangtrees,jiangfields,jiangspans,jiangstreams,jiangsettlements],
+ danning:[danningroad,danningland,danningtri,danningtrees,danningfields,danningspans,danningstreams,danningsettlements],
  jin:[jinroad,jinland,jintri,jintrees,jinfields,jinspans,jinstreams,jinsettlements],
  ji:[jiroad,jiland,jitri,jitrees,jifields,jispans,jistreams,jisettlements],
  mang:[mangroad,mangland,mangtri,mangtrees,mangfields,mangspans,mangstreams,mangsettlements],
@@ -138,5 +182,6 @@ const assets={
 export const expansion=routes.map(([key,name,ref,start,end,title,outward,inward,width,guideCeiling,photo,note])=>{
   const [road,land,tri,trees,fields,spans,streams,settlements]=assets[key]
   return {key,name,ref,start,end,title,outward,inward,width,guideCeiling,photo,note,
-    wideTerrain:['jin','ji','mang','dan'].includes(key),road,terrain:[land,tri,trees],fields,...spans,streams,...settlements}
+    loose:key==='taer'||key==='jiang',urban:key==='shang',motorway:key==='danning',
+    wideTerrain:['danning','jin','ji','mang','dan'].includes(key),road,terrain:[land,tri,trees],fields,...spans,streams,...settlements}
 })

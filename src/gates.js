@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {at,offset,widthAt} from './track.js'
+import {at,offset,widthAt,dividedEdge} from './track.js'
 import {Batch,cube,vertex,col,vc} from './geometry.js'
 import {distanceFade} from './transition.js'
 import {canvasMap} from './car.js'
@@ -29,7 +29,7 @@ function build(stage,start){
   const p=at(station),w=widthAt(station)
   const b=new Batch(),lit=new Batch(),face=new Batch()
   for(const side of [-1,1]){
-    const u=side*dir*(w+.79),base=offset(p,u),post=col(0xb2b9ae)
+    const u=side*dir*((dividedEdge(stage.course,side*dir)??w)+.79),base=offset(p,u),post=col(0xb2b9ae)
     const V=(x,y,d)=>[base[0]+dir*(x*p.c+d*p.s),base[1]+y,base[2]+dir*(x*p.s-d*p.c)]
     cube(b,p,u,-.48,.23,1.53,.28,post)
     cube(b,p,u,.99,.086,3.64,.086,ivory)

@@ -57,10 +57,10 @@ try{
   await p.click('#recenter')
   await p.selectOption('#mapLevel','3')
   await p.click('#directory')
-  assert.equal(await p.locator('#courseList button:visible').count(),9)
+  assert.equal(await p.locator('#courseList button:visible').count(),10)
   await p.click('#hideList')
   await p.selectOption('#mapLevel','0')
-  for(let i=0;i<20;i++){
+  for(let i=0;i<24;i++){
     await p.click('#directory')
     const el=p.locator('#courseList button').nth(i)
     await el.click()
@@ -70,7 +70,7 @@ try{
     await p.click('#backMap')
   }
   await p.click('#directory')
-  assert.equal(await p.locator('#courseList button:visible').count(),20)
+  assert.equal(await p.locator('#courseList button:visible').count(),24)
   assert.equal(await p.locator('#courseList button[data-course="1"]').count(),0)
   await p.click('#courseList button:first-child')
   await p.selectOption('#leg',{index:3})

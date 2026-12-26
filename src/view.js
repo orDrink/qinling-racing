@@ -53,9 +53,10 @@ function particles(scene){
       }
     }
     const drifting=a.slide>=.34
+    const dust=a.stage.course.loose&&a.speed>4&&a.weather.rain<.25&&a.weather.snow<.25
     const spray=effects.spray&&!drifting&&a.weather.rain>.22&&a.speed>9
     const mark=effects.marks&&drifting
-    const emit=spray||effects.smoke&&drifting
+    const emit=spray||effects.smoke&&(drifting||dust)
     if(!running||!mark&&!emit){last=null;return}
     const axle=a.model.trailer?2:a.model.base*(1-a.model.front),tread=a.model.size[1]*.44
     const next=mark?[]:null
@@ -63,8 +64,8 @@ function particles(scene){
       if(emit){
         const o=smoke[j++%smoke.length]
         o.position.set(s*tread,.135,axle).applyQuaternion(car.quaternion).add(car.position)
-        o.spray=spray;o.life=spray?.33+rnd()*.19:.72+rnd()*.26
-        o.material.color.set(spray?0xc9e0ec:0xffffff)
+        o.spray=spray;o.life=spray?.33+rnd()*.19:dust?.23+Math.min(.25,a.speed*.012)+rnd()*.1:.72+rnd()*.26
+        o.material.color.set(spray?0xc9e0ec:dust?0xc3a47a:0xffffff)
       }
       if(!mark)continue
       for(const x of [-.087,.087]){

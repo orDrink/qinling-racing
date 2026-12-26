@@ -31,9 +31,14 @@ const cards=[
  ['金丝峡','商南县 · 新开岭'],
  ['鸡冠岭','商州区至柞水县'],
  ['蟒岭','商州区 · 北宽坪'],
- ['竹林关','丹凤县至商南县']
+ ['竹林关','丹凤县至商南县'],
+ ['商鞅大道','商州区 · 丹江南岸'],
+ ['塔儿坪','柞水县 · 碎石路'],
+ ['将军庙村','秦岭北麓 · 土路'],
+ ['丹宁高速','丹凤县 · 竹林关以西']
 ]
-const origins={jin:[110.554482,33.367925],ji:[109.547557,33.787781],mang:[110.134903,33.838976],dan:[110.50694,33.46297],
+const origins={shang:[109.9261774,33.8713356],taer:[109.0827981,33.714288],jiang:[109.1376544,34.1392112],danning:[110.3578304,33.4591429],
+  jin:[110.554482,33.367925],ji:[109.547557,33.787781],mang:[110.134903,33.838976],dan:[110.50694,33.46297],
   lake:[109.94,33.91],song:[109.94,33.91],qin:[109.686,34.044],ring:[109.938,33.876],xiane:[109.926,33.913],ma:[109.852,33.929],arrow:[110.578,33.94],
   niu:[108.848018,33.777706],mu:[108.670951,33.448057],man:[110.011868,33.26283],tian:[110.071591,33.317406],nan:[109.829812,33.809077],luo:[109.961472,34.485233],wen:[109.995461,34.392634],xiong:[109.786922,33.910166]}
 const settings=[['season','#localSeason',seasons],['hour','#localHour',times],['weather','#localWeather',skies]]
@@ -91,7 +96,7 @@ export function selector(options,apply,render,desktop){
   const fieldLabel=()=>!roomMode&&+rivals.value?'　·　AI '+rivals.value+' 辆 · '+difficulties[skill.value]:''
   let index,reverse,draft,drafts,leg,level,roomMode
   const garage=showroom(options,render)
-  const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1]
+  const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1,1,2,3,1]
   // The original north-slope pair keeps its record, ghost and LAN IDs.
   const sections=groups.map((g,i)=>i===0?[...g,groups[1][0]]:g)
   const selection=()=>stages[sections[index][leg]+Number(reverse)]

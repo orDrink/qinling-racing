@@ -9,8 +9,8 @@ const limit=(x,a,b)=>Math.min(b,Math.max(a,x))
 // Preferred leader directions for the closely spaced Shangzhou routes.
 const bearings=[[1,-2.7],[1,-1.4],[-1,-1],[1,1],[-1,-2.7],[-1,1],[-1,-1.4],
   [1,-1],[1,2.4],[-1,-1],[-1,1],[-1,1],[1,-1],[-1,1],[-1,0],[1,.2],
-  [-1,-1],[1,1],[1,1],[1,1],[1,-1]]
-const city=[0,3,4,5,6,8]
+  [-1,-1],[1,1],[1,1],[1,1],[1,-1],[-1,1],[-1,-1],[1,-1],[1,1]]
+const city=[0,3,4,5,6,8,21]
 const seats=[['镇安',109.148,33.425],['柞水',109.106,33.681],['山阳',109.874,33.532],
   ['洛南',110.143,34.092],['丹凤',110.33,33.696],['商南',110.88,33.528],['商州',109.936,33.865]]
 
@@ -109,7 +109,7 @@ export function atlas(cards,origins,levels,render,select){
       card.onclick=()=>pick(preview)
     }
     if(collapse)cluster.innerHTML='<span>'+combined.length+'</span>商州赛道'
-    const order=new Set([active,combined[0],9,17,14,11,7,10,19,13,12,20,2,18,15,16,...city])
+    const order=new Set([active,combined[0],22,24,23,9,17,14,11,7,10,19,13,12,20,2,18,15,16,...city])
     for(const i of order){
       if(!indices.includes(i))continue
       if(collapse&&city.includes(i)&&i!==combined[0])continue

@@ -24,7 +24,7 @@ npm run test:atlas
 npm run test:fold
 ```
 
-Use `node tools/field.mjs --pace` to compare a single Expert SU7 against the v1.8.0 forward times. The benchmark uses dry weather, a 120 Hz simulation, an empty track and the same starting slot. Use `node tools/field.mjs --all` for six-car dry and snow simulations across all 110 timed directions. The shorter test includes passing on both sides, blocked lanes, contact, recovery protection and changing grip. On Windows with Edge, `npm run bench:split` reports frame submission plus a one-pixel GPU readback at fixed 1120 × 630 resolution, with zero and six opponents. It measures rendering at prescribed positions, excluding gameplay simulation and input latency.
+Use `node tools/field.mjs --pace` to compare a single Expert SU7 against the v1.8.0 forward times. The benchmark uses dry weather, a 120 Hz simulation, an empty track and the same starting slot. Use `node tools/field.mjs --all` for six-car dry and snow simulations across all 124 timed directions. The shorter test includes passing on both sides, blocked lanes, contact, recovery protection and changing grip. On Windows with Edge, `npm run bench:split` reports frame submission plus a one-pixel GPU readback at fixed 1120 × 630 resolution, with zero and six opponents. It measures rendering at prescribed positions, excluding gameplay simulation and input latency.
 
 Use `npm run test:turnouts` to test both directions of every parking approach with a car, bus and semi, drive into marked spaces, check curb and vehicle impacts and verify replay and network positions. Cars reverse out and rejoin after a turn. All three vehicle classes drive through fuel bays. Use `node tools/clearance.mjs --courses` for the full geometry checks including cycle lanes, junctions and bridge clearance.
 
@@ -32,7 +32,7 @@ The clearance check samples the generated road deck at five offsets per metre an
 
 Open `index.html` in a browser with WebGL 2. On Windows with Edge, `npm run test:browser` exercises the game. With the JDK on PATH and the .NET Framework compiler installed, `npm run test:rooms` connects the two native transports over loopback using browser clients. It also tests release selection against a simulated GitHub response.
 
-Use `npm run test:lan` to check the ten-car grid in all 110 directions and exercise host contact resolution, acknowledgements, recovery, disconnection and AI finishes. Use `node tools/rooms.mjs --ai` for six opponents with each native transport hosting in turn. This also checks that changing the difficulty clears guest readiness. Add `--android-assets` after packing to test the Android map files.
+Use `npm run test:lan` to check the ten-car grid in all 124 directions and exercise host contact resolution, acknowledgements, recovery, disconnection and AI finishes. Use `node tools/rooms.mjs --ai` for six opponents with each native transport hosting in turn. This also checks that changing the difficulty clears guest readiness. Add `--android-assets` after packing to test the Android map files.
 
 The visual checks cover terrain topology and the atlas camera. The cockpit test uses Edge to count rear-view renders per simulated second and to exercise all ten vehicles. It does not measure device FPS.
 
@@ -46,7 +46,7 @@ Use Windows x64 with .NET Framework 4.8, JDK 17 (set `JAVA_HOME`), Python with P
 - Extract [Microsoft.Web.WebView2 1.0.3537.50](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3537.50) into `.build/webview/` with its `lib` and `runtimes` directories intact. See [WebView2 runtime distribution](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution).
 - Set the update repository in `release.json` before building your own distribution. Run `npm run pack` to build the HTML, Windows ZIP, signed APK and checksums.
 
-The desktop and browser builds embed compressed terrain for offline use. Android bundles the same terrain as local `.qmap` files. Run `node tools/rooms.mjs --android-assets` after packing to exercise route changes with the split assets in a browser. Use `node tools/clearance.mjs --all` to sample all 110 directions with both quality settings represented.
+The desktop and browser builds embed compressed terrain for offline use. Android retains the original 19 local `.qmap` files and embeds the four v2 additions in the page so older hosts can apply signed updates. Run `node tools/test-maps.mjs` to check the packed vertex and face data and field anchors. Run `node tools/rooms.mjs --android-assets` after packing to exercise route changes with the split assets in a browser. Use `node tools/clearance.mjs --all` to sample all 124 directions with both quality settings represented.
 
 The first build creates a signing identity under `.private/`. Keep an encrypted backup of the entire directory outside the repository. Never publish this directory. Existing installations need the same signing identity for future updates. Windows verifies a signed file manifest. The EXE has no Authenticode signature. Android checks the application ID, signer and version before opening the system installer.
 

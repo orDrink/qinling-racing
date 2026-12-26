@@ -15,36 +15,83 @@ export function conditions(settings,t=0){
     daylight:clamp((sun+.4)/.86,0,1),dusk:clamp(1-Math.abs(sun-.11)*3.1,0,1),
     traction:1-precipitation*(snow?.44:.235)}
 }
-export function climate(scene,sky,sun,asphalt,season,ring,lamps){
+export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures){
   const hemi=scene.children.find(o=>o.isHemisphereLight)
   const baseSun=sun.color.clone(),fog=scene.fog.color.clone(),density=scene.fog.density
   const env=new T.Vector4(1,0,0,0),uniform={value:env}
-  const road=asphalt
+  const road=asphalt,{urban,motorway,loose}=current
+  // Each tier has a distinct program key. Keep the phone path at one
+  // asphalt sample and vary the street lighting in the vertex stage.
+  road.defines={...road.defines,...urban&&{LIT_AVENUE:1},...level>=2&&{FINE_SURFACE:1},...loose&&{LOOSE_SURFACE:1}}
   road.onBeforeCompile=s=>{
     s.uniforms.climate=uniform
     s.vertexShader=`varying vec3 roadPoint;varying vec3 laneUV;
+      #ifdef LIT_AVENUE
+        attribute float streetLux;
+        varying float pool;
+      #endif
       #ifdef COVERED_ROAD
         attribute float exposure;
       #endif
     `+s.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
+      #ifdef LIT_AVENUE
+        pool=streetLux;
+      #endif
       roadPoint=position;
       laneUV=vec3(uv,1.);
       #ifdef COVERED_ROAD
         laneUV.z=exposure;
       #endif
     `)
-    s.fragmentShader='varying vec3 roadPoint;varying vec3 laneUV;uniform vec4 climate;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.fragmentShader=`varying vec3 roadPoint;varying vec3 laneUV;uniform vec4 climate;
+      #ifdef LIT_AVENUE
+        varying float pool;
+      #endif
+    `+s.fragmentShader.replace('#include <opaque_fragment>',`
       float noiseWet=.5+.25*sin(roadPoint.x*2.+roadPoint.z*.7)+.25*sin(roadPoint.z*4.3);
       float wet=climate.z*laneUV.z*(.5+.5*noiseWet);
       vec3 eye=normalize(vViewPosition);
       float fresnel=pow(1.-clamp(dot(eye,normal),0.,1.),4.);
       outgoingLight+=wet*wet*fresnel*vec3(.058,.083,.106)*(.22+.78*climate.x);
-      float rut=abs(fract(laneUV.x*2.)-.5);
+      #ifdef LIT_AVENUE
+        float rut=abs(fract(laneUV.x*3.)-.5);
+      #else
+        float rut=abs(fract(laneUV.x*2.)-.5);
+      #endif
       float track=smoothstep(.03,.19,abs(rut-.23));
-      float grain=texture2D(map,vMapUv).g;
+      float grain=sampledDiffuseColor.g;
       float coating=clamp(.22+track*.57+.15*sin(laneUV.y*.68+laneUV.x*9.)+(grain-.14)*3.,0.,1.);
       outgoingLight=mix(outgoingLight,outgoingLight*.52+vec3(.023,.051,.071)*climate.x,wet);
+      #ifdef FINE_SURFACE
+        // Two non-aligned scales of aggregate and patching, attenuated
+        // by the texture mip chain. Keep the highlights in world space.
+        vec2 patchUV=mat2(.83,.55,-.55,.83)*roadPoint.xz;
+        float aggregate=texture2D(map,patchUV*.38).g;
+        float mottling=texture2D(map,patchUV*.026).r;
+        float closeUp=1.-smoothstep(22.,94.,length(vViewPosition));
+        #ifdef LOOSE_SURFACE
+          outgoingLight*=1.+clamp((aggregate-.24)*.68,-.16,.16)*closeUp;
+        #else
+          outgoingLight*=1.+clamp((aggregate-.128)*1.6+(mottling-.11)*.8,-.17,.14)*closeUp;
+          vec3 ray=reflect(-eye,normal);
+          vec3 skyRay=inverseTransformDirection(ray,viewMatrix);
+          float glaze=clamp(.18+(aggregate-.092)*1.8,0.,.5);
+          float glint=pow(max(0.,dot(skyRay,normalize(vec3(-.56,.76,.33)))),22.);
+          outgoingLight+=laneUV.z*fresnel*glaze*(.13+wet)*climate.x*
+            (vec3(.11,.165,.226)+glint*vec3(.69,.52,.31));
+        #endif
+      #endif
+      #ifdef LIT_AVENUE
+        // The same fixtures feed both near dynamic lighting and distant,
+        // view-independent pools. Wet pavement elongates the warm reflection.
+        float across=abs(laneUV.x-.5)*2.;
+        float band=1.-smoothstep(.03,.29,abs(across-.79)+.2*(.13-grain));
+        vec3 glow=vec3(1.,.69,.4)*(1.-climate.x+climate.y*.24);
+        outgoingLight+=glow*((.006+.036*pool)*(.62+.38*across)
+          +wet*fresnel*(.08+.64*pool)*band*(.51+grain*3.));
+        outgoingLight+=vec3(.018,.026,.041)*fresnel*(1.-climate.x);
+      #endif
       outgoingLight+=vec3(.32,.34,.37)*climate.w*laneUV.z*coating*(.1+climate.x*.68);
       #include <opaque_fragment>`)
   }
@@ -104,7 +151,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
   const portals=bores.flatMap(([lo,hi])=>[
     {...at(lo),m:lo,dir:1},{...at(hi),m:hi,dir:-1}
   ])
-  const stable=bores.length>0
+  const stable=bores.length>0||urban
   return (a,t,quality,effects)=>{
     const enhanced=effects.lighting
     const {daylight:day,dusk,rain:r,snow:s}=a.weather||conditions(a.settings,t)
@@ -136,15 +183,15 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
       if(!enhanced&&(i===0||i===3)){pools[i].visible=false;continue}
       const m=32*(Math.round(a.m/32)+(i-1)*a.stage.dir)
       const o=pools[i],p=at(m),lampDepth=tunnelDepth(bores,m)
-      const active=m>=0&&m<a.stage.course.length&&(ring?lampDepth<0:a.stage.course.key==='lake'&&m<960)
+      const active=m>=0&&m<a.stage.course.length&&(urban?fixtures.has(m):motorway?lampDepth<0&&m%96===0:ring?lampDepth<0:a.stage.course.key==='lake'&&m<960)
       o.visible=stable||power>.02&&active
       // Keep each pool attached to its fixture. Fade out before reusing
       // the light on the other side of the car, including in Smooth mode.
       const reach=enhanced?64:32,dist=(m-a.m)*a.stage.dir
       const weight=stable?1-transition(Math.abs(dist-16),reach-11,reach):1
-      o.intensity=(lampDepth>=0?36:active?exterior*135:0)*weight
-      const u=lampDepth>=0?0:a.stage.dir*(widthAt(m)-1.1)
-      o.position.set(p.x+p.c*u,p.y+(lampDepth>=0?5.23:6.9),p.z+p.s*u)
+      o.intensity=(lampDepth>=0?36:active?exterior*(urban?188:135):0)*weight
+      const u=lampDepth>=0?0:urban?4.34:motorway?-2.2:a.stage.dir*(widthAt(m)-1.1)
+      o.position.set(p.x+p.c*u,p.y+(lampDepth>=0?5.23:urban||motorway?8.48:6.9),p.z+p.s*u)
     }
     rain.visible=effects.weather&&r>.01&&depth<30;flakes.visible=effects.weather&&s>.01&&depth<30
     if(!rain.visible&&!flakes.visible)return

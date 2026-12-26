@@ -100,8 +100,8 @@ export function run(assert,all,compare){
   drive(dynamic,5)
   for(const a of dynamic.bots)assert.equal(a.guide.traction,dynamic.p.weather.traction)
   console.log('Shared contacts, reset protection and grip update OK')
-  for(const id of all?stages.map(s=>s.id):[0,7,8,51,86]){
-    for(const [skill,weather] of all?[[3,0],[2,2]]:[[2,id===0?0:2]]){
+  for(const id of all?stages.map(s=>s.id):[0,7,8,51,86,110,112,114,116]){
+    for(const [skill,weather] of all||id>=110?[[3,0],[2,2]]:[[2,id===0?0:2]]){
       const g=race(id,6,skill,weather)
       drive(g,2800)
       for(const a of g.bots)assert(a.done&&a.time>0&&a.recoveries<8,'stuck '+[id,weather,a.name,a.progress,a.recoveries])

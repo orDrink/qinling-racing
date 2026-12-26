@@ -1,5 +1,17 @@
 # Qinling Racing
 
+## v2.0.0 · From the Dan River to the mountain passes
+
+| Shangyang Avenue at dusk | Rain on the residential stretch |
+| --- | --- |
+| ![Sunset by the river](screenshots/shang-dusk-200.jpg) | ![Street lights and shopfronts in the rain](screenshots/shang-night-200.jpg) |
+
+Open **选择赛道 → 赛道目录 → 商鞅大道** for a 5.5 km closed race through Shangzhou. The course passes a stadium, river gardens, a [bridge junction](screenshots/bridge-200.jpg), the Nanqin Road interchange and several residential blocks. The timing line stays on one carriageway in both directions. Look for turn arrows, raised cycle separators, tactile paving and street lighting. The layout uses mapped streets and footprints with building styles and planting interpreted from aerial views. Individual facades, heights and minor streets are approximate.
+
+Try the [Ta'erping gravel climb](screenshots/taer-200.jpg), the [Jiangjunmiao dirt road](screenshots/jiang-200.jpg) or the 17.012 km [Danning Expressway](screenshots/danning-200.jpg). Braking and the racing line respond to the reduced grip of loose roads. The expressway includes three shorter races.
+
+**Graphics** • Start with 流畅 and dynamic resolution on phones. 精细 and 超清 add surface texture, wet highlights, leaf shading and ripples along the Dan River. The six presets keep independent resolution and effect controls. This is a stylized driving game. See the [route notes](ROUTES.zh-CN.md) for the reconstruction limits.
+
 ## v1.11.0 · Turn off the highway
 
 | Parking access on the old Qinling road | Cycle lanes on the North Ring |
@@ -115,7 +127,7 @@ Open **游戏设置 → 画质与特效** from the main menu or during a pause. 
 | **03 · Garage and paint preview** | **On the road · bus cockpit** |
 | ![Rotate the selected vehicle](screenshots/garage-140.jpg) | ![Driver's seat in a city bus](screenshots/cockpit-140.jpg) |
 
-Open **选择赛道**. Tap a road or landmark, or browse the 20 routes in **赛道目录**. Zoom in to separate nearby routes around Shangzhou. Leader lines connect route names to the course. Green labels mark landmarks at their geographic locations. Landmark models are stylized, including the Huiyu suspension bridge, forest, gorge, mountain pass and reservoirs.
+Open **选择赛道**. Tap a road or landmark, or browse the 24 routes in **赛道目录**. Zoom in to separate nearby routes around Shangzhou. Leader lines connect route names to the course. Green labels mark landmarks at their geographic locations. Landmark models are stylized, including the Huiyu suspension bridge, forest, gorge, mountain pass and reservoirs.
 
 Set weather, time of day, season, section and direction. Choose a vehicle, drag to rotate it, adjust its paint and start. Use the back buttons to revise your choices before committing. The last step also lets you open a private room.
 
@@ -169,7 +181,7 @@ The offline map and route previews retain both timing marks and sample more dens
 
 ![Three-dimensional route atlas of Shangluo](screenshots/shangluo-atlas.jpg)
 
-Open the map to see all 20 routes on the mountain relief. The gold line marks the current course. Select a highlighted road or its label, choose your section, direction and conditions, and start the race. You can drag, pinch or scroll to explore. The compass resets the view and the 2D button switches to a flat map. On compact displays, tap the Shangzhou group or open the directory to pick between nearby runs.
+Open the map to see all 24 routes on the mountain relief. The gold line marks the current course. Select a highlighted road or its label, choose your section, direction and conditions, and start the race. You can drag, pinch or scroll to explore. The compass resets the view and the 2D button switches to a flat map. On compact displays, tap the Shangzhou group or open the directory to pick between nearby runs.
 
 The offline atlas uses the same geographic origins as the timed routes. It combines [OpenStreetMap](https://www.openstreetmap.org/copyright) roads from the [Geofabrik Shaanxi extract](https://download.geofabrik.de/asia/china/shaanxi.html) with [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). The regional overview simplifies the road network and exaggerates vertical relief by 4.6×. Timing stations and in-race slopes are unchanged.
 
@@ -243,7 +255,7 @@ Both short tunnels by Nanqin Lake and the twin bore on the North Ring Road now m
 
 ## 55 courses and sections
 
-Open **选择赛道** from the home screen. Browse all 20 routes or filter by difficulty. Thirteen longer routes include 35 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 110 timed choices.
+Open **选择赛道** from the home screen. Browse all 24 routes or filter by difficulty. Fourteen longer routes include 38 shorter sections with their own start, finish, personal best and ghost. Each run works in both directions, for 124 timed choices.
 
 ![Choosing a section of the Nanqin Lake road](screenshots/highlands.jpg)
 
@@ -308,7 +320,7 @@ Drag horizontally on the car in the main menu to turn it around. Double-click th
 
 The host listens on TCP port 38107 while the room is open. Use a shared LAN or a directly reachable host address. There is no public lobby, relay or automatic NAT traversal. The host handles contact between cars. The clock keeps running during multiplayer pauses, and the room closes when the host leaves.
 
-## Stage guide · 20 base routes plus 35 sections
+## Stage guide · 24 base routes plus 38 sections
 
 Select **黄沙岭 → 北坡** to drive the 5.452 km descent from the summit to Erlongshan Reservoir. This section keeps its existing times and ghosts in both directions.
 
@@ -334,6 +346,10 @@ Select **黄沙岭 → 北坡** to drive the 5.452 km descent from the summit to
 | Jiguanling · S313 | West of Yangxie ↔ North of Hongyansi | 18.696 km |
 | Mangling · X211 | North of Yecun ↔ Beikuanping | 19.648 km |
 | Zhulinguan · G345 | East of Zhulinguan ↔ West of Jinsixia town | 16.198 km |
+| Shangyang Avenue | Gouyukou east ↔ Guishan Avenue | 5.500 km |
+| Ta'erping | Valley entrance ↔ Hillside | 1.228 km |
+| Jiangjunmiao | Village edge ↔ Forest bend | 1.684 km |
+| Danning Expressway · G4015 | West of Zhulinguan ↔ Towards Yinhua | 17.012 km |
 
 The two halves of the Luofu climb share a timing location and have separate timers. X212 follows the valley toward Tianzhu Mountain. The G242 stage ends at the western edge of the old town. The Xiong'er village road is an estimate based on visible switchbacks. The plaza at the top is an interpretation of the clearing seen in imagery. The Huanglongpu endpoint is approximate. See the [route notes](ROUTES.zh-CN.md) for sources and reconstruction limits.
 
@@ -347,7 +363,7 @@ The stages combine mapped roads, elevation data and hand-built scenery. About 5.
 
 Choose **驾驶音乐** in Settings for off, soft or standard volume. **M** mutes all audio. The clock stops at the line. Tap or press Space to skip the camera sequence.
 
-After rebaking terrain, run `python tools/parcels.py` with Shapely 2.1 or later to reproject nearby fields and solar arrays. Use `node tools/clearance.mjs --all` to sample all 110 timed directions.
+After rebaking terrain, run `python tools/parcels.py` with Shapely 2.1 or later to reproject nearby fields and solar arrays. Use `node tools/clearance.mjs --all` to sample all 124 timed directions.
 
 The game checks the latest stable GitHub release on startup. You can turn this off under **更新** (Updates). Downloads require confirmation. Both native builds verify the package before applying an update.
 

@@ -16,7 +16,7 @@ export function test(assert){
     const cars=all.map(p=>new Car(stage,p.m,p.lateral,{model:p.model}))
     for(const [i,a] of cars.entries())for(const b of cars.slice(0,i))assert(!contact(a,b),'grid '+stage.id)
   }
-  console.log('110 directions, four semi-trailers and six AI, no starting overlaps')
+  console.log(stages.length,'directions, four semi-trailers and six AI, no starting overlaps')
   for(const stage of [stages[0],stages[7]]){
     const grid=roomGrid(stage,roster.map(p=>({...p,model:0})),6)
     const [host,guest,other,late]=grid.humans

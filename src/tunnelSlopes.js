@@ -10,10 +10,10 @@ const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)}
 // Cross sections reach into the existing ground on both sides. The uphill
 // and valley sides can have very different elevations, especially at Nanqin.
 export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
-  const twin=current.key==='ring'
+  const express=current.motorway,twin=express||current.key==='ring'
   const bores=tunnels(current)
   if(!bores.length)return
-  const half=twin?10.2:6,crown=twin?9.17:8,centre=twin?-4.265*dir:0
+  const half=express?14.2:twin?10.2:6,crown=express?10:twin?9.17:8,centre=express?-7:twin?-4.265*dir:0
   const width=twin?66:48,n=twin?18:15
   const pos=[],uv=[],colors=[],indices=[],wings=new Batch(),sections=[],hills=[]
   const grass=col([0x82944e,0x56763f,0x997c42,0xe1e7e8][season]),rock=col(0x827668)

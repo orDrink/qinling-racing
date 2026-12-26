@@ -10,6 +10,7 @@ import {current,onHuangsha,points,offset,widthAt,clamp,mix,at,length} from './tr
 // query is used for terrain vertices and vegetation roots.
 export function grading(space,driving){
   const grid=new Map(),ring=current.key==='ring',lake=onHuangsha()
+  const divided=current.motorway||current.urban
   const ridge=current.key==='wen',wide=ridge||current.key==='mang'
   const margin=current.key==='xiane'?8:6
   const key=(x,z)=>Math.floor(x/32)+Math.floor(z/32)*2048
@@ -29,6 +30,7 @@ export function grading(space,driving){
       const p=points[i],dx=x-p.x,dz=z-p.z
       if(y!=null&&Math.abs(p.y-y)>2.5||Math.abs(dx*p.s-dz*p.c)>3.8)continue
       const u=dx*p.c+dz*p.s+(ring?4.265*driving:0)
+      if(divided&&Math.abs(u+7)<(current.urban?18:15.5))return true
       if(Math.abs(u)<(ring?11.45:widthAt(i*2)+cycleWidth(i*2,current.key)+.9))return true
     }
     return false
@@ -83,6 +85,11 @@ export function grading(space,driving){
           const f=clamp((28-b)/7,0,1)*clamp((Math.abs(alt-y)-3)/5,0,1)
           h=mix(h,mix(Math.min(y,alt),Math.max(y,alt),t)-.46,f*clamp((Math.abs(u)-edge-3.6)/1.5,0,1))
         }
+      }
+      if(divided){
+        const distance=Math.abs(u+7),clear=current.urban?19:17
+        const depth=current.motorway&&current.bridge.some(([a,b])=>m>=a-4&&m<=b+4)?2.4:.68
+        h=mix(Math.min(h,y-depth),h,clamp((distance-clear)/6,0,1))
       }
       if(isCulvert(m)&&Math.abs(u)<11)h=Math.min(h,y-1.94)
       if(lake&&m<70&&m>0){

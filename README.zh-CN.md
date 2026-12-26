@@ -1,5 +1,17 @@
 # 秦岭竞速 · 商洛四季计时赛
 
+## v2.0.0 · 丹江夜色与秦岭山路
+
+| 商鞅大道黄昏 | 沿街商铺与雨夜灯光 |
+| --- | --- |
+| ![商鞅大道黄昏](screenshots/shang-dusk-200.jpg) | ![商鞅大道夜雨](screenshots/shang-night-200.jpg) |
+
+从「选择赛道 → 赛道目录 → 商鞅大道」进入 5.500 公里城区赛道。沿丹江经过体育场馆、滨河公园、[民主路桥](screenshots/bridge-200.jpg)、南秦路立交和东段住宅区。路口设有斑马线、停车线和导向箭头，两侧设有非机动车道、路缘隔离带和盲道。比赛封闭半幅道路，反向沿同一幅路面计时。道路位置和部分建筑轮廓来自公开地图，沿线分区参考卫星图，楼高、立面、绿化和支路细节为估绘。
+
+想试试不同路感，可以挑战[塔儿坪碎石坡](screenshots/taer-200.jpg)和[将军庙村土路](screenshots/jiang-200.jpg)。松散路面需要提前刹车，推荐先用小车。想跑长距离高速弯，可以选[丹宁高速竹林关段](screenshots/danning-200.jpg)全程 17.012 公里或其中一段。
+
+手机建议从「流畅」和动态分辨率开始。精细、超清增加路面颗粒、湿路高光、树冠明暗和城区水面波光，六档画质均能独立调整分辨率和特效。详见[路线与尺寸记录](ROUTES.zh-CN.md)。
+
 ## v1.11.0 · 路边支路与非机动车道
 
 | 老秦岭停车场丁字入口 | 北环路非机动车道 |
@@ -117,7 +129,7 @@
 | **03 · 选车与车漆预览** | **上路 · 公交驾驶位** |
 | ![旋转查看车辆](screenshots/garage-140.jpg) | ![公交车驾驶位](screenshots/cockpit-140.jpg) |
 
-主菜单点「选择赛道」。赛道名称通过引线连接到对应路段，放大后可在景区所在地看到绿色景点标签。商州附近的相邻路线可以点开分组查看。赛道目录可查找全部 20 条线路。峡谷、林场、关隘、吊桥与水库均为示意模型。
+主菜单点「选择赛道」。赛道名称通过引线连接到对应路段，放大后可在景区所在地看到绿色景点标签。商州附近的相邻路线可以点开分组查看。赛道目录可查找全部 24 条线路。峡谷、林场、关隘、吊桥与水库均为示意模型。
 
 选好地图，在「比赛设置」中选天气、时段、季节、分段和方向。进入选车页后可拖动车辆旋转查看，调整车漆并发车。返回上一步可修改设置，退出整个选图流程会放弃本次修改。选车页也可以进入好友房间。
 
@@ -215,9 +227,9 @@
 
 南秦湖两座短隧道和北环路双洞上方的山坡向两侧延伸，接入原有地形。接近洞口时，车灯与洞内照明逐渐过渡，减少进出隧道瞬间编译着色器造成的卡顿。
 
-## 20 条基础路线，35 个短赛段，110 个计时方向
+## 24 条基础路线，38 个短赛段，124 个计时方向
 
-在主界面点「选择赛道」。地图支持旋转和缩放，也可以按入门、进阶、挑战筛选。13 条长路线提供 2 到 3 段短赛，每段都有独立起终点、计时和幽灵车。
+在主界面点「选择赛道」。地图支持旋转和缩放，也可以按入门、进阶、挑战筛选。14 条长路线提供 2 到 3 段短赛，每段都有独立起终点、计时和幽灵车。
 
 ![在南秦湖选择分段、季节和天气](screenshots/highlands.jpg)
 
@@ -312,7 +324,7 @@
 
 ## 赛道和比例
 
-下表列出 20 条基础路线。短赛段的划分及宽度见[路线说明](ROUTES.zh-CN.md)。
+下表列出 24 条基础路线。短赛段的划分及宽度见[路线说明](ROUTES.zh-CN.md)。
 
 | 赛段 | 方向 | 游戏计时长度 |
 | --- | --- | --- |
@@ -336,6 +348,10 @@
 | 鸡冠岭 · S313 | 杨斜西侧 ↔ 红岩寺镇北 | 18.696 km |
 | 蟒岭 · X211 | 夜村北侧 ↔ 北宽坪 | 19.648 km |
 | 竹林关 · G345 | 竹林关东 ↔ 金丝峡镇西 | 16.198 km |
+| 商鞅大道 · 丹江南岸 | 构峪口东侧 ↔ 龟山大道口 | 5.500 km |
+| 塔儿坪 · 碎石坡道 | 沟口 ↔ 山腰 | 1.228 km |
+| 将军庙村 · 北麓土路 | 村旁 ↔ 林间弯道 | 1.684 km |
+| 丹宁高速 · G4015 | 竹林关西 ↔ 银花方向 | 17.012 km |
 
 [取段依据与估绘范围](ROUTES.zh-CN.md)包含道路编号、里程、地标及重建方法。罗敷至黄龙铺上下两段使用同一处交接点，分别选段计时。黄沙岭垭口主路的中心线与右侧边线沿主路通过，戴云山斜接入口使用短白虚线。
 
@@ -394,7 +410,7 @@ npm.cmd run test:duo
 - `src/physics.js` 使用 120 Hz 固定步长，简化单轨动力学模型计算侧偏、轴荷转移、手刹、坡度阻力和护栏碰撞。以键盘可控性为目标，带随速转向限制和侧滑辅助。
 - `src/world.js` 生成地形与道路。`src/villages.js`、`src/landmarks.js`、`src/roadside.js` 与 `src/reservoir.js` 分别负责村镇、地标、道路设施和水岸。`src/car.js` 构造车模。`src/view.js` 控制镜头和轮胎痕迹。声音由 Web Audio 实时合成。
 - 准备好下述 OSM 文件和北环路地形后，运行 `python tools/structures.py` 可再生成 `src/data/structures.json`。构建单文件游戏直接使用已保存的数据。运行 `node tools/pack.mjs --preview` 可将同版本试用包输出到 `dist/preview/`，保留 `dist/` 根目录的发行包。
-- `tools/drive.mjs` 用程序化转向和油门跑完 110 个计时方向，并测试漂移与倒车。`tools/play.mjs` 使用本机 Edge 无头运行，测试键盘、设置、暂停和成绩持久化。加速完赛使用独立测试版本，正式游戏不提供自动驾驶。
+- `tools/drive.mjs` 用程序化转向和油门跑完 124 个计时方向，并测试漂移与倒车。`tools/play.mjs` 使用本机 Edge 无头运行，测试键盘、设置、暂停和成绩持久化。加速完赛使用独立测试版本，正式游戏不提供自动驾驶。
 - 仙娥湖需另存 [reservoir.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.891,33.889,109.952,33.946) 到 reference 目录并安装 Matplotlib。估绘点位在 `tools/xiane.csv`，水岸处理见 `tools/reservoir.py`。运行 `python tools/bake.py xiane` 生成路线和地形，`python tools/shore_map.py` 生成赛段图。
 - 重新生成地形时，将 [OSM 区域数据](https://api.openstreetmap.org/api/0.6/map?bbox=109.918,33.88,110.025,33.97) 和 [高程栅格](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N33_00_E109_00_DEM/Copernicus_DSM_COG_10_N33_00_E109_00_DEM.tif) 放在 `reference/area.osm` 和 `reference/N33E109.tif`。还需在 reference 目录中放入 [city.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.881,33.852,110.018,33.898)、[ridge.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.593,34.006,109.727,34.091) 和 [N34E109.tif](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N34_00_E109_00_DEM/Copernicus_DSM_COG_10_N34_00_E109_00_DEM.tif)。安装 Python、NumPy、SciPy、Pillow 后分别执行 `python tools/bake.py lake`、`python tools/bake.py qin`、`python tools/bake.py ring`。另可运行 `python tools/bake.py song`、`python tools/bake.py ma` 与 `python tools/bake.py arrow`。松朵峰线位保存在 `tools/song.csv`。重建连线时先运行 `python tools/bake.py lake`，再运行 `python tools/bake.py song` 以复用黄沙岭上坡段并生成岔口信息，最后运行 `python tools/parcels.py` 更新沿线地块。麻街岭和箭杆岭的 OSM 数据分别为 [ma.osm](https://api.openstreetmap.org/api/0.6/map?bbox=109.718,33.904,109.881,34.045) 与 [arrowS.osm](https://api.openstreetmap.org/api/0.6/map?bbox=110.515,33.881,110.648,33.962)，箭杆岭使用东经 110° 的 N33E110 和 N34E110 两张高程瓦片。选线见 `tools/courses.py`。标题路径由 `tools/title.py` 使用 fontTools 和 Ma Shan Zheng 字体生成。
 - 重新生成地形三角网后，安装 Shapely 2.1 或更新版本并运行 `python tools/parcels.py`，使各线的 `fields.bin` 对应新地形面索引。运行 `node tools/clearance.mjs --all` 采样全赛段正反向道路、院落、街区、光伏板和村口水道。

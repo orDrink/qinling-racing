@@ -13,6 +13,25 @@ export function wrap(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 export const {fork,summit:passStation}=junction
 export function onHuangsha(course=current){return course.key==='lake'||course.key==='song'}
 export function onConcrete(m,course=current){return course.key==='xiong'||course.key==='song'&&m>=fork+14}
+// On loose climbs grip caps the tractive force at the tyre contact patch.
+// Multiplying the engine output by grip again can leave low-power vehicles
+// unable to start on an otherwise passable snowy grade. Units are m/s².
+export const looseResistance=.34
+export function driveLimit(course,spec,grip,accel){
+  if(!course.loose)return accel*grip
+  const limit=9.81*spec.grip*grip*.73
+  return clamp(accel,-limit,limit)
+}
+export function surfaceGrip(course,traction){
+  if(!course.loose)return traction
+  const dry=course.key==='jiang'?.71:.78
+  return traction*(dry-.31*(1-traction))
+}
+// Distances from the surveyed spline to the median and outer kerb.
+export function dividedEdge(course,side){
+  if(course.urban)return side<0?5.38:5.56
+  if(course.motorway)return side<0?4.55:6.10
+}
 export function widthAt(m,course=current){
   if(course.key==='song'){
     const f=clamp((m-fork)/20,0,1)
@@ -69,12 +88,12 @@ export const courses=[
 export const stages=[]
 export const climbing=courses.find(c=>c.key==='song')
 export const huangsha=courses[0]
-const roster=[...courses,climbing],extra=[]
+const roster=[...courses,climbing],extra=[],variety=[]
 const v110=new Set(['jin','ji','mang','dan'])
 for(const route of expansion){
   const course={...route,...decode(route.road,route.width)}
   courses.push(course)
-  const target=v110.has(course.key)?extra:roster
+  const target=course.urban||course.motorway||course.loose?variety:v110.has(course.key)?extra:roster
   target.push(course)
 }
 // Ease the extra pavement into tight turns, including the approaches.
@@ -115,7 +134,7 @@ function addCourses(list){
     for(let j=1;j<=count;j++){
       let b=to
       if(j<count){
-        const target=from+len*j/count
+        const target=course.motorway?[0,4510,10024][j]:from+len*j/count
         let score=Infinity
         for(let m=Math.round(target/2)*2-550;m<=target+550;m+=2){
           if((course.key==='lake'&&Math.abs(m-fork)<160)||[...course.bridge??[],...course.tunnel??[]].some(([l,r])=>m>l-60&&m<r+60))continue
@@ -123,6 +142,7 @@ function addCourses(list){
           if(cost<score){b=m;score=cost}
         }
       }
+      if(b<=a||j<count&&b===to)throw Error('Invalid course split: '+course.key)
       const km=m=>((m-24)/1000).toFixed(2)+' km'
       const left=j===1?course.start:km(a),right=j===count?course.end:km(b)
       list.push(stages.length)
@@ -136,6 +156,7 @@ function addCourses(list){
 // Existing ghosts and stage-specific settings keep their original indices.
 addCourses(roster)
 addCourses(extra)
+addCourses(variety)
 // Freeze split decisions and local widening from the surveyed road before
 // fairing. Both routes through Huangshaling share the same pinned approach.
 for(const course of courses){

@@ -42,7 +42,7 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
   const palette=colors[season].map(col)
   const soil=col(season===3?0xbab4a6:0xaf895b)
   const trim=col([0x98b552,0x80a342,0xb29654,0xd4dbdb][season])
-  for(const [id,kind,start,end] of parcels[current.key]){
+  for(const [id,kind,start,end] of parcels[current.key]||[]){
     yield 47+Math.floor(14*start*8/a.length)
     const solar=kind==='solar',faces=[]
     const angle=current.key==='tian'?.72:current.key==='xiong'?.41:(id%23)*.12,c=Math.cos(angle),s=Math.sin(angle)

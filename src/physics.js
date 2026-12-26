@@ -3,7 +3,7 @@ import {accessAt,pavement} from './turnouts.js'
 import {barrierHit,fly,locateCar,contactLot} from './contact.js'
 import {bayWidth} from './bus.js'
 import {conditions} from './weather.js'
-import {widthAt,at,locate,clamp,mix,wrap,activate} from './track.js'
+import {dividedEdge,surfaceGrip,driveLimit,looseResistance,widthAt,at,locate,clamp,mix,wrap,activate} from './track.js'
 import {models,steering} from './models.js'
 
 // Single-track model. Local forward and right velocities in m/s, yaw clockwise
@@ -41,7 +41,7 @@ export class Car {
     const speed=Math.abs(this.u),forward=this.u>=0?1:-1
     const delta=wrap(this.yaw-this.road.yaw)
     const slope=this.road.grade*Math.cos(delta)+this.road.bank*Math.sin(delta)
-    const halfWidth=widthAt(this.m)+cycleRoom(this.m,Math.sign(this.offset),this.stage)+bayWidth(this.m,Math.sign(this.offset),this.stage.course.key),traction=this.weather.traction
+    const halfWidth=widthAt(this.m)+cycleRoom(this.m,Math.sign(this.offset),this.stage)+bayWidth(this.m,Math.sign(this.offset),this.stage.course.key),traction=surfaceGrip(this.stage.course,this.weather.traction)
     const verge=Math.abs(this.offset)-halfWidth+spec.size[1]/2
     const gravel=verge<=0||accessAt(this.m,Math.sign(this.offset))?0:Math.min(verge*2,1)
     const gas=clamp(Number(key.up||0),0,1),pedal=clamp(Number(key.down||0),0,1)
@@ -88,8 +88,8 @@ export class Car {
     this.rpm=mix(this.rpm,clamp(rev,spec.ev?0:930+this.throttle*1100,7700),dt*14)
     const drive=reverse? -3.6*clamp((9-speed)*.65,0,1):
       Math.min(spec.accel,spec.power/Math.max(speed,1))*(this.shift?.35:1)*clamp((spec.top-speed)/2,0,1)
-    const force=drive*traction*this.throttle*(1-.75*this.hand)*(1-.26*gravel)-g*slope
-    const drag=.13+.00052*speed*speed+gravel*1.4+(1-this.throttle)*speed*(spec.ev?.041:.022)
+    const force=driveLimit(this.stage.course,spec,traction,drive)*this.throttle*(1-.75*this.hand)*(1-.26*gravel)-g*slope
+    const drag=(this.stage.course.loose?looseResistance:.13)+.00052*speed*speed+gravel*1.4+(1-this.throttle)*speed*(spec.ev?.041:.022)
     const loss=drag+(this.brake*spec.brake+this.hand*4.4)*traction+Math.abs(fyFront*Math.sin(angle))/mass
     let u=approach(this.u+(force+this.r*this.v)*dt,0,loss*dt)
     if(!key.up&&!reverse&&speed<.18)u=0
@@ -108,7 +108,7 @@ export class Car {
     const a=wrap(this.yaw-road.yaw),sa=Math.sin(a),ca=Math.cos(a)
     // The tunnel kerbs and the divided road's median sit inside the painted edge.
     const ring=this.stage.course.key==='ring',inside=ring&&road.m>4496&&road.m<5032
-    const barrier=inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+cycleRoom(road.m,Math.sign(road.offset),this.stage)+Math.max(.4,bayWidth(road.m,Math.sign(road.offset),this.stage.course.key))
+    const barrier=dividedEdge(this.stage.course,Math.sign(road.offset))??(inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+cycleRoom(road.m,Math.sign(road.offset),this.stage)+Math.max(.4,bayWidth(road.m,Math.sign(road.offset),this.stage.course.key)))
     const edge=Math.max(0,barrier-(spec.size[1]*.5*Math.abs(ca)+spec.size[0]*.5*Math.abs(sa)))
     if(Math.abs(road.offset)>edge&&!accessAt(road.m,Math.sign(road.offset))){
       barrierHit(this,edge,Math.sign(road.offset),sa,ca)
@@ -122,7 +122,7 @@ export class Car {
       this.trailerYaw+=across*dt/base
       const dir=this.stage.dir,q=locate(this.x-pin*s-base*Math.sin(this.trailerYaw),
         this.z+pin*c+base*Math.cos(this.trailerYaw),this.m-(pin+base)*Math.sign(ca))
-      const clearance=ring&&(q.m>4496&&q.m<5032||q.offset*dir<0)?3.7:widthAt(q.m)+cycleRoom(q.m,Math.sign(q.offset),this.stage)+Math.max(.2,bayWidth(q.m,Math.sign(q.offset),this.stage.course.key))
+      const clearance=dividedEdge(this.stage.course,Math.sign(q.offset))??(ring&&(q.m>4496&&q.m<5032||q.offset*dir<0)?3.7:widthAt(q.m)+cycleRoom(q.m,Math.sign(q.offset),this.stage)+Math.max(.2,bayWidth(q.m,Math.sign(q.offset),this.stage.course.key)))
       const margin=clearance-spec.size[1]*.5
       const contact=accessAt(q.m,Math.sign(q.offset))?0:q.offset-clamp(q.offset,-margin,margin)
       if(contact){

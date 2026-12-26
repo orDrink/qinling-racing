@@ -12,5 +12,5 @@ let html=isTest?'<meta charset="utf-8"><style>body{margin:0}canvas{width:100vw;h
 if(!isTest)html=html.replace('</style>',()=>read('src/social.css')+read('src/atlas.css')+read('src/flow.css')+read('src/graphics.css')+read('src/duo.css')+'</style>')
 const licenses=read('node_modules/three/LICENSE').replace(/Copyright[^\n]*/,'Copyright (c) 2023 Arjun Barrett (fflate)')+'\n'+['node_modules/three/LICENSE','node_modules/@fontsource/barlow-condensed/LICENSE','reference/Ma-OFL.txt'].map(read).join('\n')
 html+='<script>'+js.replaceAll('</script','<\\/script')+'</script>\n<!--\n'+licenses+'\n-->'
-if(!android&&!isTest&&Buffer.byteLength(html)>50000000)throw Error('Exceeds legacy Windows updater limit')
+if(!android&&!isTest&&Buffer.byteLength(html)>50000000)throw Error('Exceeds legacy Windows updater limit: '+Buffer.byteLength(html))
 fs.writeFileSync(android?'.build/assets/index.html':isTest?'tools/scene.html':'index.html',html)
