@@ -2,6 +2,10 @@
 
 ## v2.4.0 · Buses, side streets and longer rallies
 
+**Mac** · The universal `Qinling-macOS-Universal.pkg` installs the offline game in Applications on macOS 13 or later. It uses the system WebKit engine. Press Control–Command–F for fullscreen. Scores and settings are stored locally. The Mac app uses the standalone game features, with full package updates and no native LAN bridge. It has an ad hoc app signature and no Apple notarization. To build and test it from source on a Mac, run `bash tools/mac-package.sh --test`.
+
+**Updates** · Windows and Android receive signed patches within the same major version, based on the original installation. Use a full package to move from 1.x to 2.x, even if an older installation has already applied a 2.x overlay. Historical releases retain their full downloads.
+
 | Pulling into a bus bay on the old Qinling highway | Joining Shangyang Avenue |
 | --- | --- |
 | ![Bus at the platform](screenshots/station-240.jpg) | ![A car entering from the side street](screenshots/jam-240.jpg) |
