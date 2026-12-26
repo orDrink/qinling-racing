@@ -1,0 +1,32 @@
+name: Build macOS installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - native/mac/**
+      - tools/mac-package.sh
+      - .github/workflows/macos.yml
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Compile, package and test the offline app
+        run: bash tools/mac-package.sh --test
+      - name: Save tested universal installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: Qinling-macOS-Universal
+          path: |
+            dist/Qinling-macOS-Universal.pkg
+            dist/mac-checksums.txt
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0

@@ -9,10 +9,21 @@ function word(n){
   return b
 }
 
+// Compare the immutable installed base with the release, not with the
+// currently active overlay. Only stable tags supported by the clients
+// are candidates. A new major always starts with a full installation.
+const releaseTag=/^v(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$/
+export function eligibleBase(base,tag){
+  const a=releaseTag.exec(base),b=releaseTag.exec(tag)
+  return !!a&&!!b&&a[1]===b[1]&&
+    (Number(a[2])<Number(b[2])||a[2]===b[2]&&Number(a[3])<Number(b[3]))
+}
+
 // Byte offsets, independent of UTF-8 text or JS character boundaries.
 // Most of an offline page is embedded base64. Copy unchanged blobs from
 // the factory page even if a change earlier in the bundle shifted them.
 export function packet(os,base,tag,before,after,sign){
+  if(!eligibleBase(base,tag))throw Error('Ineligible patch base '+base+' for '+tag)
   const blobs=data=>data.toString('latin1').matchAll(/[A-Za-z0-9+/=]{4096,}/g)
   const refs=new Map()
   for(const m of blobs(before))refs.set(m[0],m.index)
@@ -41,7 +52,6 @@ export function packet(os,base,tag,before,after,sign){
 export function makePatches(version,output,java){
   if(output!=='dist')return []
   const tag='v'+version,root='.build/bases',work='.build/delta',patches=[]
-  const number=t=>t.slice(1).split('.').reduce((a,b)=>1000*a+Number(b),0)
   const fingerprint=paths=>hash(paths.sort().map(f=>f+':'+hash(fs.readFileSync(f))).join('\n'))
   const files=(dir,pattern)=>fs.readdirSync(dir).filter(x=>pattern.test(x)).map(x=>dir+'/'+x)
   const common=['.build/signer.cer','tools/pack.mjs']
@@ -57,7 +67,7 @@ export function makePatches(version,output,java){
     fs.writeFileSync(root+'/'+tag+'/'+os+'.html',after)
     for(const base of fs.readdirSync(root)){
       const dir=root+'/'+base,meta=dir+'/host.json'
-      if(!/^v\d+\.\d+\.\d+$/.test(base)||number(base)>=number(tag)||!fs.existsSync(meta))continue
+      if(!eligibleBase(base,tag)||!fs.existsSync(meta))continue
       if(JSON.parse(fs.readFileSync(meta))[os]!==host[os]||!fs.existsSync(dir+'/'+os+'.html'))continue
       const before=fs.readFileSync(dir+'/'+os+'.html')
       const bytes=packet(os,base,tag,before,after,data=>{

@@ -1,11 +1,44 @@
 // Run after packing on Windows. Use an isolated, throwaway signer.
-import {packet} from './delta.mjs'
+import {eligibleBase,packet} from './delta.mjs'
 import {build} from 'esbuild'
 import {execFileSync} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {resolve} from 'node:path'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
+
+// Run with --unit before packing. No private key, bases or output needed.
+for(const [base,tag,expected] of [
+  ['v1.11.0','v2.4.0',false],['v2.0.0','v2.4.0',true],
+  ['v2.3.9','v2.4.0',true],['v2.4.0','v2.4.1',true],
+  ['v2.9.0','v2.10.0',true],['v2.4.9','v2.4.10',true],
+  ['v2.4.0','v2.4.0',false],['v2.5.0','v2.4.0',false],
+  ['v2.4.2','v2.4.1',false],['v2.0.0','v20.0.0',false],
+  ['v2.0.0-rc.1','v2.4.0',false],['v2.0.0','v2.4.0-beta',false],
+  ['v2.01.0','v2.4.0',false],['scratch','v2.4.0',false]
+])assert.equal(eligibleBase(base,tag),expected,base+' -> '+tag)
+assert.throws(()=>packet('Windows','v1.11.0','v2.4.0',Buffer.alloc(0),Buffer.alloc(0),
+  ()=>assert.fail('Cross-major signing attempted')),/Ineligible patch base/)
+
+const {outputFiles}=await build({entryPoints:['src/updates.js'],bundle:true,write:false,format:'cjs'})
+const module={exports:{}}
+new Function('module','window',outputFiles[0].text)(module,{})
+for(const os of ['Windows','Android']){
+  const mobile=os==='Android',repo='orDrink/qinling-racing',tag='v2.4.0'
+  const file=mobile?'Qinling-Android.apk':'Qinling-Windows-x64.zip'
+  const asset=(name,size)=>({name,size,digest:'sha256:'+'a'.repeat(64),browser_download_url:'https://github.com/'+repo+'/releases/download/'+tag+'/'+name})
+  const full=asset(file,35000000)
+  const data={tag_name:tag,assets:[full,...['v1.11.0','v2.0.0','v2.3.0'].filter(base=>eligibleBase(base,tag))
+    .map(base=>asset('Qinling-'+os+'-'+base+'.qpatch',2000000))]}
+  const upgrade=module.exports.release(data,repo,'1.11.0',mobile,'v1.11.0')
+  assert.equal(upgrade.url,full.browser_download_url)
+  assert.equal(upgrade.delta,undefined)
+  // An overlay may skip multiple releases, but refers to the factory page.
+  const overlay=module.exports.release(data,repo,'2.3.0',mobile,'v2.0.0')
+  assert.ok(overlay.delta.url.endsWith('-v2.0.0.qpatch'))
+}
+console.log('Same-major patch eligibility and full upgrade fallback OK')
+if(process.argv.includes('--unit'))process.exit(0)
 
 const cwd=fs.mkdtempSync(resolve('.build','test-patch-'))
 const env={...process.env,QINLING_KEY_PASS:randomBytes(20).toString('hex'),QINLING_KEYSTORE:resolve(cwd,'test.p12')}
@@ -14,9 +47,6 @@ const save=(name,bytes)=>fs.writeFileSync(resolve(cwd,name),bytes)
 fs.mkdirSync(resolve(cwd,'.build'))
 run('keytool','-genkeypair','-storetype','PKCS12','-keystore',env.QINLING_KEYSTORE,'-storepass:env','QINLING_KEY_PASS',
   '-alias','qinling','-keyalg','RSA','-keysize','2048','-validity','1','-dname','CN=Local Test')
-const {outputFiles}=await build({entryPoints:['src/updates.js'],bundle:true,write:false,format:'cjs'})
-const module={exports:{}}
-new Function('module','window',outputFiles[0].text)(module,{})
 for(const os of ['Windows','Android']){
   const src=fs.readFileSync(os==='Windows'?'index.html':'.build/assets/index.html')
   const next=Buffer.concat([src.subarray(0,40),Buffer.from('测试'),src.subarray(43)])
