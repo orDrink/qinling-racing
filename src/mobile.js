@@ -8,29 +8,48 @@ export function visibleRelief(geometry,size=128){
   const input=geometry.index.array,src=new input.constructor(input.length*2)
   const index=new T.BufferAttribute(src,1),pos=geometry.attributes.position.array
   geometry.setIndex(index)
-  const cells=new Map()
+  // Count first and then pack into one typed array. This avoids growing a
+  // JS number array and allocating another typed array for each terrain
+  // cell. Keep tighter boxes around the dense road and field triangles,
+  // while the large DEM triangles retain their original full extents.
+  const bins=new Map(),list=[]
+  const which=new Uint32Array(input.length/3)
   for(let j=0;j<input.length;j+=3){
-    const a=input[j]*3,k=Math.floor(pos[a]/size)+Math.floor(pos[a+2]/size)*4096
-    let c=cells.get(k)
-    if(!c){c={lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity],ids:[]};cells.set(k,c)}
-    for(let v=j;v<j+3;v++){
-      const i=input[v]*3;c.ids.push(input[v])
-      for(let l=0;l<3;l++){
-        const x=pos[i+l]
-        if(x<c.lo[l])c.lo[l]=x
-        if(x>c.hi[l])c.hi[l]=x
-      }
+    const a=input[j]*3,b=input[j+1]*3,d=input[j+2]*3
+    const x=pos[a],z=pos[a+2],u=pos[b],v=pos[b+2],r=pos[d],s=pos[d+2]
+    const x0=Math.min(x,u,r),x1=Math.max(x,u,r),z0=Math.min(z,v,s),z1=Math.max(z,v,s)
+    const dense=Math.max(x1-x0,z1-z0)<22
+    const h=dense?Math.min(54,size):size
+    const k=Math.floor((x+u+r)/(h*3))+Math.floor((z+v+s)/(h*3))*4096+(dense?0x10000000:0)
+    let cell=bins.get(k)
+    if(!cell){
+      cell={id:list.length,box:new T.Box3(),count:0,start:0,ids:null}
+      list.push(cell);bins.set(k,cell)
     }
+    const lo=cell.box.min,hi=cell.box.max
+    lo.x=Math.min(lo.x,x0);lo.z=Math.min(lo.z,z0)
+    hi.x=Math.max(hi.x,x1);hi.z=Math.max(hi.z,z1)
+    lo.y=Math.min(lo.y,pos[a+1],pos[b+1],pos[d+1])
+    hi.y=Math.max(hi.y,pos[a+1],pos[b+1],pos[d+1])
+    which[j/3]=cell.id;cell.count+=3
   }
-  const list=[...cells.values()]
-  for(const c of list){
-    c.box=new T.Box3(new T.Vector3(...c.lo),new T.Vector3(...c.hi)).expandByScalar(18)
-    c.ids=new src.constructor(c.ids)
+  const packed=new input.constructor(input.length)
+  let head=0
+  for(const cell of list){
+    cell.box.expandByScalar(18)
+    cell.start=head
+    cell.ids=packed.subarray(head,head+cell.count)
+    head+=cell.count;cell.count=0
   }
-  // Two packed regions of one GPU buffer keep the rear and forward views
-  // resident. Each view owns its culling history and upload range.
+  for(let j=0;j<input.length;j+=3){
+    const cell=list[which[j/3]],k=cell.start+cell.count
+    packed[k]=input[j];packed[k+1]=input[j+1];packed[k+2]=input[j+2]
+    cell.count+=3
+  }
+  // Front and rear views own disjoint GPU ranges. Each stores just an
+  // offset per visible cell, with -1 indicating it was outside the view.
   const half=input.length
-  const views=[list,list.map(c=>({box:c.box,ids:c.ids}))]
+  const offsets=[new Int32Array(list.length).fill(-1),new Int32Array(list.length).fill(-1)]
   const update=[viewWindow(8),viewWindow(8)],counts=[0,0]
   index.setUsage(T.DynamicDrawUsage)
   return (cam,rear=false)=>{
@@ -38,23 +57,23 @@ export function visibleRelief(geometry,size=128){
     geometry.setDrawRange(base,counts[id])
     const frustum=update[id](cam)
     if(!frustum)return
-    let changed=false
-    for(const c of views[id]){
-      const inside=frustum.intersectsBox(c.box)
-      if(c.visible!==inside){c.visible=inside;changed=true}
-    }
-    if(!changed)return
-    // Keep the packed order stable. A turn often changes just the far
-    // edge of the view, leaving most of the index in place.
+    // Between culls the optical axis may rotate by almost two degrees.
+    // The widened side planes alone cannot protect a ridge at a far
+    // corner, where that rotation can shift the far plane by hundreds
+    // of metres. Keep the swept depth for this cached frustum only.
+    const e=cam.projectionMatrix.elements
+    frustum.planes[4].constant+=cam.far*.04*Math.hypot((1+Math.abs(e[8]))/e[0],(1+Math.abs(e[9]))/e[5])
     let n=base,lo=src.length,hi=0
-    for(const c of views[id]){
-      if(!c.visible){c.offset=-1;continue}
-      if(c.offset!==n){
-        c.offset=n
-        src.set(c.ids,n)
-        lo=Math.min(lo,n);hi=n+c.ids.length
+    const previous=offsets[id]
+    for(let j=0;j<list.length;j++){
+      const cell=list[j]
+      if(!frustum.intersectsBox(cell.box)){previous[j]=-1;continue}
+      if(previous[j]!==n){
+        previous[j]=n
+        src.set(cell.ids,n)
+        lo=Math.min(lo,n);hi=n+cell.count
       }
-      n+=c.ids.length
+      n+=cell.count
     }
     counts[id]=n-base
     geometry.setDrawRange(base,counts[id])

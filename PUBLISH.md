@@ -52,11 +52,23 @@ The desktop and browser builds embed compressed terrain for offline use. Android
 
 The first build creates a signing identity under `.private/`. Keep an encrypted backup of the entire directory outside the repository. Never publish this directory. Existing installations need the same signing identity for future updates. Windows verifies a signed file manifest. The EXE has no Authenticode signature. Android checks the application ID, signer and version before opening the system installer.
 
+## Apple silicon Mac builds
+
+The Mac app requires macOS 13 or later. It is ad hoc signed and the installer is not notarized. The app verifies content patches using the public certificate in `native/mac/release.cer`. It must match the release signer used by `npm run pack`. Keep the private key on the signing machine.
+
+1. After packing, run `node tools/mac-patch.mjs` to check update selection and `node tools/mac-seed.mjs --test` to reconstruct the new page from each supported legacy release. The latter reads the original `Windows.html` baselines under `.build/bases/` and normalizes line endings to LF.
+2. Push the release commit with its generated `index.html` to `main`, or run [Build macOS installer](.github/workflows/macos.yml) on that commit. The workflow runs `bash tools/mac-package.sh --test`, verifies the packaged app, checks its embedded page, launches the game and tests the native patch decoder with a temporary identity. The standard Apple silicon job launches the bundled WKWebView. The optional GPU-less x64 builder checks native resource loading and runs the same game startup probe in Chrome with software WebGL.
+3. Download the `Qinling-macOS-Universal` artifact for that commit within one day. Check the SHA-256 digests of `Qinling-macOS-Universal.pkg` and `Qinling-macOS-Upgrade.zip` against `mac-checksums.txt`. Compare its `index.html` digest with `.build/bases/vX.Y.Z/macOS.html`. Add the two verified download hashes to `SHA256SUMS.txt` using the release filenames.
+
+The PKG installs the full game. The smaller ZIP lets players migrate once from v2.4.0, v2.5.0, v2.6.0 or v2.6.1. Keep the old app in place, extract the ZIP into a different folder and open the new app. Select the original app if prompted. The new app reconstructs and verifies its game files in the user's Application Support folder. Replace the original app only after the new game loads. Use the PKG if the original files are unavailable.
+
 ## Optional content patches
 
-Keep the exact factory files in .build/bases/vX.Y.Z after shipping a full release. This ignored directory contains each HTML baseline and host fingerprints. Back it up separately from the signing key. Never substitute a rebuilt HTML file for a published baseline.
+Keep the exact factory files in `.build/bases/vX.Y.Z` after shipping a full release. This ignored directory contains each HTML baseline and `host.json`. Back it up separately from the signing key. Never substitute a rebuilt HTML file for a published baseline.
 
-Starting with the v1.3.1 host, the packer compares prior baseline fingerprints with the current native files and signing certificate. Android also requires matching map files. A compatible build generates a cumulative QR1 patch per eligible baseline when it is smaller than the full package and at most 16 MB. Run npm run test:delta after packing with the JDK tools on PATH. The test uses its own temporary certificate.
+The packer compares earlier releases in the same major version with the current native files and signing certificate. Android also requires matching map files. It generates a cumulative QR1 patch per eligible baseline when smaller than the full download and at most 16,000,000 bytes. Run `npm run test:delta` after packing with the JDK tools on `PATH`. The test uses its own temporary certificate.
+
+Mac installations from v2.7.0 onward can apply signed patches in game. For each compatible Mac baseline, `npm run pack` generates `dist/Qinling-macOS-vX.Y.Z.qpatch` using the **installed base version** in the filename. Publish it under the new release tag alongside the full PKG. The Mac packer uses the HTML ZIP as its size limit, and the client also checks that the patch is smaller than the PKG. When the host changes or the major version differs, offer the full installer. The Mac app menu also supports importing a local patch and restoring the installed version.
 
 The client checks the release digest and signature, the platform and native version, the original page digest and the reconstructed page digest. It keeps the factory game intact. A corrupt overlay falls back to the bundled game at launch. A new native host uses its own baseline. Browser players download the complete HTML.
 
@@ -64,7 +76,7 @@ The client checks the release digest and signature, the platform and native vers
 
 1. Increment the three-part version in `package.json` and the lockfile, for example with `npm version patch --no-git-tag-version`. Run the tests and `npm run pack`.
 2. Commit the intended source files with an English commit message. Exclude signing material, raw reference downloads, local settings and build caches.
-3. Create a GitHub release with the corresponding tag, such as `v1.0.10`. Write the release title and notes in English. Attach `dist/Qinling-Windows-x64.zip`, `dist/Qinling-Android.apk`, `dist/Qinling-HTML.zip` and `dist/SHA256SUMS.txt`. Attach every .qpatch listed in the new checksum file as well. Skip stale files left in dist from previous builds. Keep the asset names unchanged.
+3. Create a GitHub release tagged `vX.Y.Z` at the tested commit. Write the release title and notes in English. Attach `Qinling-Windows-x64.zip`, `Qinling-Android.apk`, `Qinling-HTML.zip`, `Qinling-macOS-Universal.pkg`, `Qinling-macOS-Upgrade.zip`, the combined `SHA256SUMS.txt` and every `.qpatch` it lists. Skip stale files left in `dist` from previous builds. Keep the asset names unchanged.
 4. Publish as the latest stable release. Check the tag and asset digests in the [latest release response](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). Test an upgrade from a previous installation when available.
 
 The updater checks GitHub's SHA-256 digest and the native signature before applying an update. Android prompts for installation approval. Windows stores verified versions under `%LOCALAPPDATA%\QinlingRacing\Versions`.

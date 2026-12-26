@@ -12,7 +12,7 @@ export function benches(g){
     if(!list)bins.set(k,list=[])
     list.push(i)
   }
-  return (p,w,d,level,fade,fill)=>{
+  return (p,w,d,level,fade,fill,slope=0)=>{
     const r=Math.hypot(w,d)+fade
     for(let a=Math.floor((p.x-r)/16);a<=Math.floor((p.x+r)/16);a++)
       for(let b=Math.floor((p.z-r)/16);b<=Math.floor((p.z+r)/16);b++){
@@ -22,8 +22,10 @@ export function benches(g){
           const dx=pos[j]-p.x,dz=pos[j+2]-p.z
           const dist=Math.max(0,Math.abs(dx*p.c+dz*p.s)-w,Math.abs(dx*p.s-dz*p.c)-d)
           if(dist>=fade)continue
-          const h=pos[j+1],t=dist/fade
-          pos[j+1]=mix(clamp(h,level-fill,level),h,t*t*(3-2*t))
+          // A sloping cut limits the rise even when several road samples
+          // overlap. Repeated flat cuts otherwise form a vertical cliff.
+          const h=pos[j+1],t=slope?Math.max(0,dist/fade*4-3):dist/fade
+          pos[j+1]=mix(clamp(h,level-fill,level+slope*dist),h,t*t*(3-2*t))
         }
       }
   }

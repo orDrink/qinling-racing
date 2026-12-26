@@ -310,6 +310,18 @@ static NSString *const StartupProbe =
 
 int main(void) {
     @autoreleasepool {
+        // A CI check can validate or reconstruct a signed bundle without a
+        // WindowServer. Only use isolated temporary storage in this mode.
+        if ([NSProcessInfo.processInfo.arguments containsObject:@"--verify-resources"]) {
+            QRUpdates *updates=[QRUpdates new];
+            NSURL *file=[updates entryForSmokeTest:YES];
+            if (!file) return EXIT_FAILURE;
+            NSData *json=[NSJSONSerialization dataWithJSONObject:@{@"path":file.path,@"probe":StartupProbe}
+                                                         options:0 error:nil];
+            if (!json) return EXIT_FAILURE;
+            fwrite(json.bytes,1,json.length,stdout);
+            return EXIT_SUCCESS;
+        }
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
         // NSApplication's delegate is weak.

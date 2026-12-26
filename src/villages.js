@@ -11,6 +11,7 @@ import {canvasMap} from './car.js'
 import {finish,houseMaterial,wallUV} from './houseMaterials.js'
 import {paintShopfronts} from './frontages.js'
 import {resident} from './residents.js'
+import {roofCore,shadeWall,planter} from './buildingDetails.js'
 import shoreLand from './data/xiane/land.bin'
 import structures from './data/structures.json'
 
@@ -74,6 +75,42 @@ const lines={
   xiane:[[110,420,1],[1680,2260,1],[2590,3540,1],[4690,5310,1],[6550,6910,1]]
 }
 
+// Keep one mesh per existing road tile. The large faces are followed by
+// short fittings in its index buffer. No distant copies of the geometry.
+class Hamlet extends Batch{
+  fittings=[]
+  detail(start){
+    // Batch emits twelve position values and six indices per quad.
+    // Merge adjacent fittings before copying the ranges at upload.
+    const last=this.fittings.length-1
+    if(last>=0&&this.fittings[last]===start/2)this.fittings[last]=this.pos.length/2
+    else this.fittings.push(start/2,this.pos.length/2)
+  }
+  attach(group,mat,compact){
+    const mesh=this.draw(group,mat,true)
+    if(!mesh||!this.fittings.length)return
+    const g=mesh.geometry,index=g.index.array
+    let count=0
+    for(let i=0;i<this.fittings.length;i+=2)count+=this.fittings[i+1]-this.fittings[i]
+    const tail=new index.constructor(count)
+    let start=0,at=0
+    for(let i=0;i<this.fittings.length;i+=2){
+      const a=this.fittings[i],z=this.fittings[i+1]
+      if(at&&a>start)index.copyWithin(start-at,start,a)
+      tail.set(index.subarray(a,z),at)
+      at+=z-a;start=z
+    }
+    index.copyWithin(start-at,start)
+    const low=index.length-count
+    index.set(tail,low)
+    g.computeBoundingSphere()
+    const limit=(g.boundingSphere.radius+(compact?68:121))**2
+    mesh.onBeforeRender=(gl,scene,camera)=>{
+      g.setDrawRange(0,g.boundingSphere.center.distanceToSquared(camera.position)>limit?low:index.length)
+    }
+  }
+}
+
 function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=false,plot){
   // Hash the plot, not the build order. Changing roof detail must never
   // move the next yard, including when switching between graphics tiers.
@@ -97,10 +134,36 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
   if(hamlet)wall.set(rand()<.5?0xc49768:0xe9d2a5)
   const roof=col(winter?0xdce4e9:oldTown?0x34383b:hamlet?0x654435:industrial&&rand()<.4?0x356c92:tiles)
   const face=u-s*w/2
-  const box=(x,y,a,width,height,depth,c)=>cube(b,p,x,y,width,height,depth,c,a)
+  const box=(x,y,a,width,height,depth,c)=>{
+    const start=b.pos.length
+    cube(b,p,x,y,width,height,depth,c,a)
+    if(width*height*depth<.14&&Math.max(width,height,depth)<3)b.detail(start)
+  }
   // Level stone plinth, gate and yard on the road-facing side.
   box(u-s*1.45,-5,0,w+3.8,5,d+1.6,stone)
-  box(u-s*1.45,-.16,0,w+3.92,.19,d+1.72,mortar)
+  // Split the actual top of the slab at the facade. No extra coplanar
+  // overlay where the paving meets the drive or the parking bay.
+  const paving=(a,z,y=.03)=>vertex(p,face-s*a,y,z)
+  const side=d*.5+.86,rear=-w-.51,end=3.41
+  finish(b,0,paving(0,-side),paving(0,side),paving(end,side),paving(end,-side),trim)
+  shadeWall(b,.45,.94)
+  b.quad(paving(rear,-side),paving(rear,side),paving(0,side),paving(0,-side),mortar)
+  for(const z of [-side,side])
+    b.quad(paving(rear,z),paving(end,z),paving(end,z,-.16),paving(rear,z,-.16),mortar)
+  for(const x of [rear,end])
+    b.quad(paving(x,side),paving(x,-side),paving(x,-side,-.16),paving(x,side,-.16),mortar)
+  if(!lite){
+    const start=b.pos.length
+    for(const sign of [-1,1]){
+      const V=(a,z)=>vertex(p,face-s*a,.052,z*sign)
+      const strip=(a,z,c)=>b.quad(V(.28,a),V(.39,a),V(.39,z),V(.28,z),c)
+      for(let j=1.28;j<side-1.02;j+=.23){
+        strip(j,j+.18,steel)
+        strip(j+.18,j+.23,mortar)
+      }
+    }
+    b.detail(start)
+  }
   // Only the level, generous plots have space to turn into a side bay.
   // Keep the original throat and the entire front of the doorway free.
   const bay=plot?.parking&&d<9.8
@@ -257,8 +320,9 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
         const door=(x,h)=>vertex(p,face-s*.128,h,x)
         finish(b,5,door(-.91,.17),door(.91,.17),door(.91,2.36),door(-.91,2.36))
         box(face-s*.09,.04,0,.07,2.28,.05,steel)
-        for(const k of [-1,1])box(face-s*.09,.21,k*.99,.075,2.11,.16,red)
-        box(face-s*.12,2.36,0,.13,.22,2.26,red)
+        const frame=oldTown||id%4===0?red:timber||id%4===1?wood:id%4===2?steel:stone
+        for(const k of [-1,1])box(face-s*.09,.21,k*.99,.075,2.11,.16,frame)
+        box(face-s*.12,2.36,0,.13,.22,2.26,frame)
         box(face-s*.42,.04,0,.88,.16,2.27,mortar)
         if(!lite&&!shop){
           const brass=col(0xc49353)
@@ -268,16 +332,27 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
           const width=2.47+(id%3)*.26
           box(face-s*.32,2.59,0,.87,.13,width,timber?wood:tile)
           box(face-s*.34,2.72,0,.93,.071,width+.1,winter?trim:roof)
+          // Porch light, power meter and its conduit, all mounted in the
+          // clear strip between the door frame and the first window.
+          const hand=id%2?1:-1
+          const utility=hand*1.29
+          box(face-s*.08,1.19,utility,.16,.47,.28,steel)
+          box(face-s*.161,1.42,utility,.026,.129,.204,trim)
+          box(face-s*.043,1.66,utility,.047,.87,.039,steel)
+          box(face-s*.15,2.425,0,.34,.15,.42,col(0xe8cd92))
+          box(face-s*.05,1.84,-utility,.063,.23,.36,col(0x2f5571))
+          for(const k of [-1,0,1])box(face-s*.086,1.881,-utility+k*.08,.022,.128,.037,trim)
           // Low pot and a bench occupy the existing raised courtyard slab.
           const z=(id%2?1:-1)*d*.32
           if(!timber&&form!==2&&form!==8){
             box(face-s*.72,.36,z,.48,.092,1.79,wood)
             for(const t of [-.66,.66])box(face-s*.72,.03,z+t,.36,.34,.147,wood)
           }
-          if(!winter){
-            box(face-s*.64,.05,-z,.46,.35,.46,col(0x925438))
-            box(face-s*.64,.37,-z,.53,.097,.53,col(0xb77b55))
-            for(let t=-1;t<=1;t++)box(face-s*(.64+.07*t),.46,-z+t*.19,.32,t?.26:.45,.28,col(t?0x557040:0x75884c))
+          if(!winter&&form!==2&&form!==8){
+            const start=b.pos.length
+            planter(b,p,face-s*.64,.035,-z,.9+(id%3)*.11,id)
+            if(id%4===1)planter(b,p,face-s*.81,.035,-z+hand*.72,.67,id+1)
+            b.detail(start)
           }
         }
       }else{
@@ -352,7 +427,8 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     // A continuous shopfront with a shaded arcade and recessed shutters.
     const x=face-s*.44
     box(x,2.49,0,.22,.84,6.8,red)
-    const awning=oldTown?wood:current.key==='tian'?col(0x276a59):current.key==='arrow'?col(0x365573):red
+    const awning=oldTown?wood:current.key==='tian'?col(0x276a59):current.key==='arrow'?col(0x365573):
+      [steel,red,wood,red,col(0x365f47),col(0x996139)][slot]
     for(let j=0;j<14;j++){
       const shade=j%2===0?awning:awning.clone().lerp(trim,.23)
       const V=(u,h,k)=>vertex(p,face-s*u,h,(j-7+k)*.5)
@@ -377,6 +453,12 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     if(!originalFlat){
       box(u+s*1.21,h+.2,-d*.23,2.8,2.2,3.34,wall)
       box(u+s*1.21,h+2.4,-d*.23,3.14,.22,3.62,trim)
+      const vent=(a,t)=>vertex(p,u-s*.218,h+t,-d*.23+a)
+      b.quad(vent(-.58,.91),vent(.58,.91),vent(.58,1.81),vent(-.58,1.81),steel)
+      if(!lite){
+        box(u-s*.35,h+1.83,-d*.23,.39,.115,1.58,stone)
+        for(let i=0;i<4;i++)box(u-s*.244,h+1.04+i*.18,-d*.23,.09,.074,1.12,mortar)
+      }
       for(const j of [-1,1])box(face-s*.1,0,j*d*.42,.31,h,.51,steel)
     }
     box(u-.45,h+.21,1.1,2.1,.88,1.27,steel)
@@ -447,7 +529,7 @@ export function villages(scene,season,space){
   if(!settlements)return
   let seed=8461
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
-  const groups=Array.from({length:Math.ceil(points.length/80)},()=>new Batch()),front=new Batch(),plots=[]
+  const groups=Array.from({length:Math.ceil(points.length/80)},()=>new Hamlet()),front=new Batch(),plots=[]
   function* candidates(){
     const fixed=current.anchors??clusters[onHuangsha()?'lake':key]??[]
     yield* fixed
@@ -538,7 +620,7 @@ export function villages(scene,season,space){
   if(key==='arrow')valley(groups[Math.floor(9490/160)],front,space,season,farmhouse,rand)
   for(const span of lines[key]??settlements.filter(([a,b])=>b-a>265).map(([a,b])=>[a,b,1]))powerLine(groups,...span,space)
   const mat=houseMaterial(space)
-  space.houses=(i,g)=>groups[i].draw(g,mat,true)
+  space.houses=(i,g)=>groups[i].attach(g,mat,space.lite||space.mobile)
   if(front.pos.length){
     const local=({qin:'黑龙口豆腐干',man:'漫川茶楼',arrow:'山货供销',tian:'法官农家菜',ma:'麻街面馆',nan:'乡村便民店',niu:'山里人家',wen:'汽车服务',mang:'绿道客栈',dan:'丹江鱼庄',ji:'红岩客栈'})[key]||'乡村小店'
     const names=[local,'便民商店','秦岭山货','农家面馆','茶舍客栈','果蔬铺']
@@ -570,9 +652,11 @@ export function streetBlocks(scene,space,material){
     const wall=col([0xf1ede1,0xd5c2af,0xd0d3cb][Math.abs(Math.floor(x))%3])
     for(const s of [-1,1]){
       const W=w/2*s,D=d/2*s,V=(a,g,k)=>vertex(p,a,g,k)
-      const u=((id+s)&3)/4,v=((id*3+s)&7)/8
+      const u=((id+s)&3)/4+id%13,v=((id*3+s)&7)/8+id%5
       b.quad(V(-W,-6,D),V(W,-6,D),V(W,h,D),V(-W,h,D),wall,u,v-6/25.2,u+Math.round(w/3)/4,v+h/25.2)
+      shadeWall(b,.55,1)
       b.quad(V(W,-6,D),V(W,-6,-D),V(W,h,-D),V(W,h,D),wall,u,v-6/25.2,u+Math.round(d/3)/4,v+h/25.2)
+      shadeWall(b,.55,1)
       if(!space.lite&&w>10&&d>8){
         const bay=Math.min(w*.19,3.7)
         cube(caps,p,0,.02,bay,h+.51,.38,id%3?mortar:tile,D)
@@ -581,8 +665,7 @@ export function streetBlocks(scene,space,material){
       }
     }
     cube(caps,p,0,h-.22,w+.49,.31,d+.49,stone)
-    cube(caps,p,0,h,w*.3,1.9,d*.34,mortar)
-    if(!space.lite)cube(caps,p,0,h+1.89,w*.3+.36,.14,d*.34+.36,trim)
+    roofCore(caps,p,0,h+.09,0,w,d,id,mortar,trim,space.lite||space.mobile)
   }
   linkPremises(space,lots,ground,()=>caps)
   walls.forEach((b,i)=>b.draw(scene,material[i],true))

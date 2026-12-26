@@ -7,6 +7,7 @@ import {parked} from './parking.js'
 import {resident,pavement} from './residents.js'
 import {reserved} from './streets.js'
 import {walkwayAnchors,linkPremises} from './accessPaths.js'
+import {roofCore,shadeWall} from './buildingDetails.js'
 
 // Visual survey of the Shangzhou valley. Coordinates are metres along the
 // alignment and signed metres across it. Each row has its own bearing and
@@ -99,7 +100,8 @@ export function districts(scene,space,materials,season,shopMap){
         space.block({...p,x:cx,z:cz,city:true},w+17,d+14)
       }
       space.clear(p,0,w+5,d+4)
-      const levels=floors+(type===shops||type===village?id%3-1:type===tower?i%3*2-2:0)
+      const levels=floors+(type===shops||type===village?id%3-1:type===tower?i%3*2-2:
+        type===housing&&count>2?(id>>2)%3-1:0)
       lots.push({m,s,p,w,d,levels,id,type,actor:2200000+lots.length*8})
     }
   }
@@ -309,9 +311,13 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
     const x=k*W,z=k*D
     // Offset by whole apartments to vary curtains, railings and occupied
     // windows between adjacent blocks without cutting through a sill.
-    const u=((id+3*k)&3)/4,v=((id*3+k)&7)/8
+    // Whole atlas cycles separate the night occupancy seeds while the
+    // repeated colour map still starts at an intact window.
+    const u=((id+3*k)&3)/4+id%13,v=((id*3+k)&7)/8+id%5
     batch.quad(V(x,-basement,z),V(-x,-basement,z),V(-x,H,z),V(x,H,z),wall,u,v-basement/24.96,u+Math.round(w/3.28)/4,v+levels/8)
+    shadeWall(batch,.66,1)
     batch.quad(V(x,-basement,z),V(x,-basement,-z),V(x,H,-z),V(x,H,z),wall,u,v-basement/24.96,u+Math.round(d/3.28)/4,v+levels/8)
+    shadeWall(batch,.72,1)
     if(!short&&!shed)for(const side of [-1,1])box(x*.97,0,side*D,.77,H,.49,accent)
     if(high){
       box(x,0,0,.79,H+1.3,d*.27,accent)
@@ -335,19 +341,16 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
   }
   box(0,H-.14,0,w+.83,.48,d+.8,pale)
   box(0,H+.34,0,w-.56,.19,d-.55,cap)
-  box(0,H+.53,0,Math.min(w*.4,9),high?3:1.88,Math.min(10,d*.38),stone)
-  if(!space.lite){
-    box(0,H+(high?3.51:2.39),0,Math.min(w*.4,9)+.36,.17,Math.min(10,d*.38)+.36,pale)
-    if(high){
-      for(const k of [-1,1]){
-        box(k*(W+.29),H+.74,0,.37,.22,d*.29,pale)
-        box(k*W,.09,D*.53,.49,H+.12,1.32,stone)
-      }
+  roofCore(b,p,0,H+.53,0,w,d,id,stone,pale,space.lite||space.mobile,high)
+  if(!space.lite&&high){
+    for(const k of [-1,1]){
+      box(k*(W+.29),H+.74,0,.37,.22,d*.29,pale)
+      box(k*W,.09,D*.53,.49,H+.12,1.32,stone)
     }
   }
   if(!space.lite&&w>32&&season!==3){
     for(let i=-1;i<=1;i++)for(const k of [-1,1]){
-      const x=k*(W-6)+i*2.49,z=(id%3-1)*D*.36
+      const x=k*(W-4.33)+i*2.49,z=(id%3-1)*D*.36
       box(x,H+.55,z,2.27,.24,2.81,slate)
       box(x,H+.79,z,2.18,.09,2.68,glass)
       box(x,H+.88,z+1.14,2.28,.35,.34,pale)
@@ -362,7 +365,7 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
         box(x,.68,k*(D+.84),1.48,H-.95,.07,glass)
       }
     }
-    const stride=space.lite?3:1
+    const stride=space.lite?3:high||type===housing&&id%3===0?2:1
     for(let j=1;j<levels;j+=stride){
       for(const k of [-1,1]){
         if(w>d)box(0,3.12*j-.2,k*D,w+.14,.22,1.13,pale)
@@ -388,8 +391,16 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
     box(face-s*.24,.05,z,.12,2.95,l,slate)
     box(face-s*.32,2.56,z,.38,.42,l+.12,accent)
     if(!space.lite){
-      const shutter=col(0x848889)
-      for(let i=0;i<12;i++)box(face-s*.304,.24+i*.19,z,.045,.164,l-.08,shutter)
+      // A shutter lies against the wall. Only its folded front and bottom
+      // bar are visible. Use the saved faces for the exposed shop fittings.
+      const tint=id%2?col(0x88918f):col(0x918d84)
+      const shutter=(x,y)=>V(face-s*.332,y,z+x*(l-.08)*.5)
+      for(let i=0;i<12;i++){
+        const y=.24+i*.19
+        b.fade(shutter(-1,y),shutter(1,y),shutter(1,y+.186),shutter(-1,y+.186),slate,tint)
+      }
+      box(face-s*.35,.18,z,.15,.084,l-.05,stone)
+      box(face-s*.417,.28,z,.12,.09,.48,slate)
     }
   }
   box(face-s*.84,3.24,0,2.13,.32,d+.1,accent)
@@ -398,7 +409,28 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
   panel(.13,2.28,.32,124,0)
   panel(2.38,3.12,.43,192,124)
   box(face-s*.92,2.27,0,1.44,.12,2*bay+.3,accent)
-  for(let i=-4;i<=4;i++)box(face-s*1.62,2.14,i*bay*.228,.065,.19,bay*.227,i%2||slot%3===1?accent:pale)
+  const valance=(z,y)=>V(face-s*1.65,y,z*bay*.228)
+  for(let i=-4;i<=4;i++){
+    const h=2.115+(slot%3===1?0:.035*Math.abs(i%2))
+    b.quad(valance(i-.5,h),valance(i+.5,h),valance(i+.5,2.38),valance(i-.5,2.38),i%2||slot%3===1?accent:pale)
+  }
+  if(!space.lite){
+    for(const k of [-1,1]){
+      box(face-s*.42,.14,k*bay*.165,.135,2.13,.082,slate)
+      box(face-s*.5,.99,k*.16,.08,.46,.053,pale)
+    }
+    if(id%2){
+      // A projecting blade sign reads in either driving direction.
+      const z=-D+.77
+      box(face-s*.85,3.64,z,1.73,.08,.15,slate)
+      box(face-s*1.14,2.49,z,1.16,1.15,.18,accent)
+      for(const sign of [-1,1]){
+        const v=(a,y)=>V(face-s*a,y,z+sign*.101)
+        b.quad(v(1.14,2.57),v(.66,3.06),v(1.14,3.55),v(1.62,3.06),cream)
+        for(const t of [-1,1])box(face-s*(1.14+t*.13),2.94,z+sign*.114,.095,.27,.026,accent)
+      }
+    }
+  }
   const porch=(z,drop)=>V(face+s*.18,.094-drop,z)
   const link=(z,drop)=>offset(at(m+z),s*(widthAt(m+z)+5.04),.15-drop)
   const floor=pavement()

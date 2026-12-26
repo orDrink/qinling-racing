@@ -130,6 +130,7 @@ export function fitContinuations(land,space){
     return i
   }
   // Split all marked edges together to avoid creating elongated fans.
+  const length2=(u,v)=>(coord(u,0)-coord(v,0))**2+(coord(u,2)-coord(v,2))**2
   function refine(a,b,c,ab,bc,ca){
     if(!ab&&!bc&&!ca){faces.push(a,b,c);return}
     if(!ab)return refine(b,c,a,bc,ca,ab)
@@ -138,14 +139,29 @@ export function fitContinuations(land,space){
       // Both untouched sides already satisfy their local resolutions. At
       // a coarse/fine boundary a new median can be longer than the edge
       // being split. Keep it intact in that case to prevent endless fans.
-      const length2=(u,v)=>(coord(u,0)-coord(v,0))**2+(coord(u,2)-coord(v,2))**2
       const mid=length2(ab,c)<length2(a,b)*.95?split(ab,c):0
       refine(a,ab,c,split(a,ab),mid,0)
       refine(ab,b,c,split(ab,b),0,mid)
       return
     }
     sub(ab,b,bc)
-    if(!ca){sub(a,ab,c);sub(ab,bc,c);return}
+    if(!ca){
+      // A sliver on the edge of a road cut can grow an endless sequence
+      // of long internal edges. Bisect on the shorter diagonal, preserving
+      // the shared boundary decisions (including the unsplit CA edge).
+      const left=length2(a,bc),right=length2(ab,c),max=.95*Math.max(length2(a,b),length2(b,c))
+      const inner=split(ab,bc)
+      if(left<right){
+        const mid=left<max?split(a,bc):0
+        refine(a,ab,bc,split(a,ab),inner,mid)
+        refine(a,bc,c,mid,split(bc,c),0)
+      }else{
+        const mid=right<max?split(ab,c):0
+        refine(a,ab,c,split(a,ab),mid,0)
+        refine(ab,bc,c,inner,split(bc,c),mid)
+      }
+      return
+    }
     sub(a,ab,ca);sub(c,ca,bc);sub(ab,bc,ca)
   }
   function sub(a,b,c){refine(a,b,c,split(a,b),split(b,c),split(c,a))}

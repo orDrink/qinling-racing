@@ -13,7 +13,8 @@ import {surveyCrossings} from './crossroads.js'
 import {benches,gradeBlocks} from './benches.js'
 import {accessAt,turnout} from './turnouts.js'
 import {greenway,surveyGreenway} from './greenway.js'
-import {stitchTerrain,terrainSamples} from './terrainEdges.js'
+import {stitchTerrain} from './terrainEdges.js'
+import {valleyShade,hillsideMaterial,cuttingMaterial} from './hillside.js'
 import {ridgelines,fitContinuations} from './continuations.js'
 import {roadSteps} from './alignment.js'
 import {profileFor,effectsFor} from './graphics.js'
@@ -206,7 +207,7 @@ function* terrain(scene,grade,space,lite){
   if(space.gradeRoads||space.blocks){
     const cut=benches(g)
     if(space.blocks)gradeBlocks(space.blocks,groundAt,cut)
-    space.gradeRoads?.(groundAt,cut)
+    space.gradeRoads?.(groundAt,cut,landform.xyz)
     // The two ring-road decks share a centre 4.265 m from the driving
     // spline. Lower triangles spanning the far verge after fitting pads.
     if(ring)for(let i=0;i<points.length;i+=3){
@@ -228,50 +229,11 @@ function* terrain(scene,grade,space,lite){
   g.setAttribute('uv',attr(landform.uv,2))
   yield 34
   lithology(g,a,space.region,season,space)
+  valleyShade(g)
   const ground=vc()
   ground.map=natureMap()
-  // Rock strata use world coordinates. Their width stays consistent across
-  // irregular DEM triangles and separate tunnel mantles.
-  if(space.tier>=2&&!space.mobile)ground.defines={FINE_RELIEF:1}
-  ground.onBeforeCompile=shader=>{
-    terrainSamples(shader)
-    shader.vertexShader='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      reliefPoint=position;
-      steepness=smoothstep(.10,.43,1.-abs(normal.y));`)
-    shader.fragmentShader='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-      // Projection follows relief, including nearly vertical cuttings.
-      vec2 soil=mat2(.61,.79,-.79,.61)*reliefPoint.xz+vec2(reliefPoint.y*.67,-reliefPoint.y*.31);
-      vec4 turf=texture2D(map,soil*.029);
-      float grain=(turf.b-.5)*.34+(turf.a-.5)*.23;
-      float moss=turf.r-.5;
-      diffuseColor.rgb*=vec3(.89,.895,.905)+grain+vec3(.59,.36,.29)*moss;
-      // Filter the high-frequency rock bands before they shrink below
-      // a pixel. Keep the distant ridge lit by the shared terrain normals.
-      float rock=steepness*(1.-smoothstep(250.,820.,length(reliefPoint-cameraPosition)));
-      // Derivatives must be evaluated in uniform control flow. A fragment
-      // quad can straddle both the rock threshold and a terrain silhouette.
-      vec3 p=reliefPoint,du=dFdx(p),dv=dFdy(p);
-      #ifdef FINE_RELIEF
-        // Mipped, world-locked variation breaks up large repeated grass
-        // patches on open slopes, without adding more ground geometry.
-        vec4 detail=texture2D(map,soil*.135);
-        vec4 broad=texture2D(map,soil*.0029);
-        float grit=mix(detail.a-.5,detail.g-.36,steepness);
-        diffuseColor.rgb*=1.+clamp(grit*.37+(broad.r-.5)*.41+(detail.b-.5)*.31,-.29,.29);
-      #endif
-      float footprint=abs(dot(du,vec3(.18,1.,-.08)))+abs(dot(dv,vec3(.18,1.,-.08)))+.12*(length(du)+length(dv));
-      if(rock>.01){
-        float h=p.y+.18*p.x-.08*p.z+2.6*sin(p.x*.069+p.z*.037)+.83*turf.b+2.65*moss;
-        float seam=abs(fract(h*.19)-.5);
-        float crack=1.-smoothstep(.016,.085+footprint*.15,seam);
-        float shade=1.+.072*sin(h*.68)+(.055*sin(h*2.33)-.17*crack)*(1.-smoothstep(.4,2.3,footprint));
-        vec3 axis=cross(du,dv);
-        vec3 face=axis*inversesqrt(max(1.e-12,dot(axis,axis)));
-        shade+=.085*dot(face,normalize(vec3(-.6,.8,.22)));
-        diffuseColor.rgb*=mix(1.,shade,rock);
-      }`)
-  }
+  hillsideMaterial(ground,space.tier>=2&&!space.mobile)
+  space.reliefMap=ground.map
   yield 37
   space.groundAt=groundAt
   yield 39
@@ -368,6 +330,7 @@ function roads(scene,space,groundAt){
     c.fillStyle=moss;c.fillRect(0,0,w,h)
   })
   masonry.map.wrapS=masonry.map.wrapT=T.RepeatWrapping
+  cuttingMaterial(masonry,space.reliefMap,space.tier>=2&&!space.mobile)
   // Leaf litter is batched with the nearby road, keeping draw distance bounded.
   const leaves=[[0xffe3df,0xf0bfc8,0xfbf0eb],[0x7c9a26,0x678325],[0xc97f21,0xf3a51e,0x9c5620,0x9b3912,0xe66c10,0xa39532],[0xdbe7ee,0xfafeff]][season].map(col)
   // Bulb locations belong to the whole route, independently of which
@@ -605,7 +568,7 @@ function roads(scene,space,groundAt){
         const cut=graded?.61:.265
         const wall=!ring&&p.side*side>cut
         if(wall){
-          if(!graded)outcrop(rail,i,side,season===3,groundAt)
+          if(!graded)outcrop(wallFace,i,side,season===3,groundAt)
           // Step down into the next guardrail over three sections, keeping
           // the cap, backfill and masonry on the same shared cross sections.
           const wallAt=j=>points[j]?.side*side>cut&&!space.gates.has(j*2+(side>0))
@@ -1128,7 +1091,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   // Offline clearance tests sample the entire course before the first draw.
   const streams=settings.inspectRoot?[]:[visibleRelief(ground)]
   for(const o of scene.children){
-    if(!settings.inspectRoot&&['mapped river','riverbank','shoreline','graded slopes','tunnel hillside'].includes(o.name)&&o.geometry.index?.count>12000)
+    if(!settings.inspectRoot&&['mapped river','riverbank','shoreline','graded slopes','tunnel hillside','G4015 interchange'].includes(o.name)&&o.geometry.index?.count>12000)
       streams.push(visibleRelief(o.geometry,96))
   }
   // Beyond the end of a GPU fade the mesh contributes no samples.
@@ -1136,7 +1099,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   const distant=[]
   for(const mesh of scene.children){
     const end=mesh.material?.userData?.fadeEnd
-    if(!end||!mesh.geometry||!['Motorway crossing','Street below ring','Side junction','road continuation','Huiyu greenway','Beikuanping footbridge','Danning guide boards','Trail farmhouse','Trail gardens','Avenue continuation'].includes(mesh.name))continue
+    if(!end||!mesh.geometry||!['Motorway crossing','G4015 interchange','Street below ring','Side junction','road continuation','Huiyu greenway','Beikuanping footbridge','Danning guide boards','Trail farmhouse','Trail gardens','Avenue continuation'].includes(mesh.name))continue
     mesh.geometry.computeBoundingBox()
     const {min,max}=mesh.geometry.boundingBox
     distant.push({mesh,min,max,squared:(end+5)**2})

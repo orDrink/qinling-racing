@@ -22,6 +22,12 @@ Qinling Racing is an offline 3D driving game set in the Qinling Mountains of Sha
 
 Use **WASD** or the **arrow keys** to drive, **Space** for the handbrake, **R** to recover, **C** to change cameras, **L** for the racing line and **Esc** to pause. Touch controls and gamepads are also supported.
 
+### Mac updates
+
+Open **版本更新 → 保存并检查更新** and choose **增量更新** when a compatible signed patch is available. Otherwise, use the full installer above.
+
+If you have v2.4.0, v2.5.0, v2.6.0 or v2.6.1, you can use the smaller [Mac upgrade ZIP](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-macOS-Upgrade.zip) once. Keep the old app, extract the ZIP into a different folder and launch the new app. Select the old app if prompted. Replace it only after the new game loads successfully.
+
 ## Build
 
 Run `npm ci` and `npm run build` to generate the self-contained `index.html`. Run `npm test` to check the driving simulation. See the [packaging guide](PUBLISH.md) for native builds.

@@ -30,6 +30,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Install browser harness for the GPU-less fallback host
+        if: runner.arch == 'X64'
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile, package and test the offline app
         run: bash tools/mac-package.sh --test
       - name: Save tested universal installer

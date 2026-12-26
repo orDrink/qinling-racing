@@ -1,6 +1,6 @@
 {
   "name": "qinling-racing",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
@@ -10,9 +10,10 @@
     "test:bays": "node tools/bays.mjs",
     "test:turnouts": "node tools/turnouts.mjs && node tools/clearance.mjs --parking",
     "test:greenway": "node tools/greenway.mjs",
+    "test:mac": "node tools/mac-patch.mjs",
     "test:delta": "node tools/test-delta.mjs",
     "test:alignment": "node tools/alignment.mjs",
-    "test:junctions": "node tools/junctions.mjs",
+    "test:junctions": "node tools/junctions.mjs && node tools/motorway.mjs",
     "test:clearance": "node tools/clearance.mjs",
     "test:weather": "node tools/conditions.mjs",
     "test:mobile": "node build.mjs --test && node tools/performance.mjs",

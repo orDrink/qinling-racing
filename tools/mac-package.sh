@@ -64,6 +64,5 @@ cat dist/mac-checksums.txt
 if [[ "${1:-}" == "--test" ]]; then
   exe="$checked/Contents/MacOS/QinlingRacing"
   echo "Testing packaged app on $(uname -m)"
-  "$exe" --smoke-test
-  bash tools/mac-test.sh "$work" "$small"
+  bash tools/mac-test.sh "$work" "$small" "$exe"
 fi

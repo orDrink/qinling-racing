@@ -116,6 +116,45 @@ export function shopfronts(cachedMap,lite){
   return cachedMap('storefronts'+width,width,width*2,(c,w)=>paintShopfronts(c,w,names))
 }
 
+// Silhouettes are baked into the fascia sheet so the small signs remain
+// legible at an oblique approach, without separate decals or extra draws.
+export function shopBadge(c,name,x,y,ink){
+  c.save()
+  c.translate(x,y)
+  c.fillStyle=c.strokeStyle=ink
+  c.lineWidth=3.7
+  c.lineCap='round'
+  const line=(x,y,a,b)=>{
+    c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.stroke()
+  }
+  if(/面|吃|饭|炒|早点|早餐|人家/.test(name)){
+    c.beginPath();c.arc(0,0,18,0,Math.PI);c.fill()
+    line(-19,-1,19,-1)
+    for(const t of [-9,0,9]){
+      c.beginPath();c.moveTo(t,-7);c.bezierCurveTo(t+4,-13,t-4,-13,t,-19);c.stroke()
+    }
+  }else if(/茶|果|花|山货|药|菜|饮/.test(name)){
+    for(const sign of [-1,1]){
+      c.save();c.scale(sign,1);c.translate(0,sign===1?3:-5)
+      c.beginPath();c.moveTo(0,6);c.quadraticCurveTo(1,-8,19,-12)
+      c.quadraticCurveTo(19,5,0,6);c.fill();c.restore()
+    }
+    line(0,-3,0,17)
+  }else if(/车|骑行/.test(name)){
+    for(const t of [-12,12]){
+      c.beginPath();c.arc(t,6,9,0,Math.PI*2);c.stroke()
+    }
+    line(-12,6,-3,-10);line(-3,-10,9,-10);line(8,-16,12,6);line(7,-16,13,-16)
+  }else{
+    for(const s of [-1,1]){
+      line(0,-16,s*20,3);line(0,-4,s*17,12)
+      line(s*9,5,s*9,16)
+    }
+    line(-9,16,9,16)
+  }
+  c.restore()
+}
+
 export function paintShopfronts(c,w,names){
     c.scale(w/768,w/768)
     const color=['#295347','#9f3f27','#644837','#304e64','#456339','#9b5231','#2c4652','#932f24']
@@ -126,16 +165,24 @@ export function paintShopfronts(c,w,names){
       const fascia=c.createLinearGradient(0,0,0,68)
       fascia.addColorStop(0,'#31291f');fascia.addColorStop(.17,color[j])
       fascia.addColorStop(.83,color[j]);fascia.addColorStop(1,'#302a24')
-      fill(0,0,768,68,fascia)
-      for(const y of [6,61])fill(10,y,748,1.5,'#e9c58a')
-      for(const x of [108,660]){
-        fill(x-76,33,152,2,'#e7bf7c');fill(x-14,20,28,28,color[j])
-        c.save();c.translate(x,34);c.rotate(Math.PI/4)
-        fill(-8,-8,16,16,'#e9c389');fill(-5,-5,10,10,color[j]);c.restore()
+      const light=j===1||j===4||j===6,ink=light?color[j]:'#fff1d0'
+      fill(0,0,768,68,light?'#eee3c8':fascia)
+      if(j%2===0){
+        for(const y of [6,61])fill(10,y,748,1.5,light?ink:'#e9c58a')
+        for(const x of [108,660]){
+          fill(x-76,33,44,2,ink);fill(x+32,33,44,2,ink)
+          shopBadge(c,name,x,34,ink)
+        }
+      }else{
+        fill(0,60,768,7,light?ink:'#ce9b66')
+        fill(155,11,2,39,ink)
+        shopBadge(c,name,109,32,ink)
+        for(let k=0;k<4;k++)fill(627+15*k,15,7,32,ink)
       }
-      c.font='bold 50px Microsoft YaHei,sans-serif';c.textAlign='center'
-      c.fillStyle='#2f241e';c.fillText(name.split('').join('  '),386,53,382)
-      c.fillStyle='#fff1d0';c.fillText(name.split('').join('  '),384,51,382)
+      c.font=j%3===0?'bold 48px STSong,serif':'bold 47px Microsoft YaHei,sans-serif'
+      c.textAlign='center'
+      c.fillStyle='#201d153d';c.fillText(name.split('').join('  '),386,52,382)
+      c.fillStyle=ink;c.fillText(name.split('').join('  '),384,50,382)
       fill(0,68,768,124,'#283339')
       for(let i=0;i<6;i++){
         const x=i*128,entry=i===2||i===3

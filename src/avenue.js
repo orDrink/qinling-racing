@@ -8,7 +8,7 @@ import {walkwayAnchors,linkPremises} from './accessPaths.js'
 import {riverMaterial} from './water.js'
 import {distanceFade} from './transition.js'
 import {closure} from './markers.js'
-import {flyPose,flyWidth,rampPath,approachAt,streetTaper,deckTaper} from './interchange.js'
+import {flyPose,flyWidth,rampPath,approachAt,streetTaper,deckTaper,trafficIslands,walkWidths} from './interchange.js'
 import data from './avenueData.json'
 
 export const intersections=data.roads
@@ -103,6 +103,7 @@ export function avenue(scene,space,season){
   }
   const trees=(p,u,y)=>canopy.push(offset(p,u,y))
   const end=current.length
+  const streets=intersections.map(o=>sideRoad(o,space)),widths=walkWidths(streets)
   // Use the same sampled road edge as the carriageway. Flatten the outer
   // walking surface and drop the kerb on both sides of each opening.
   for(let m=0;m<end;m+=2){
@@ -120,14 +121,16 @@ export function avenue(scene,space,season){
       }
       if(!gap){
         const h=closeToJunction(m+1,s,2)?.047:.157
-        if(m%16===8&&!closeToJunction(m,s,6))streetFurniture(group(m),p,m,s,lite)
+        const w=widths.get(m*s)??6.04,v=widths.get((m+2)*s)??6.04
+        const clear=w===6.04&&v===6.04
+        if(clear&&m%16===8&&!closeToJunction(m,s,6))streetFurniture(group(m),p,m,s,lite)
         strip(b,0,-.06,0,h,stone)
         strip(b,0,h,.23,h+.008,cream)
         const walk=lite?b:(walks[Math.floor(m/520)]??=new Batch())
-        strip(walk,.23,h,5.9,h,paving[(m/2)%4])
-        strip(b,5.9,h,6.04,h-.018,sand)
-        strip(b,6.04,h-.018,6.04,-1.7,slate)
-        if(m%16===0&&!closeToJunction(m,s,3)){
+        walk.quad(point(p,.23,h),point(q,.23,h),point(q,v-.14,h),point(p,w-.14,h),paving[(m/2)%4])
+        b.quad(point(p,w-.14,h),point(q,v-.14,h),point(q,v,h-.018),point(p,w,h-.018),sand)
+        b.quad(point(p,w,h-.018),point(q,v,h-.018),point(q,v,-1.7),point(p,w,-1.7),slate)
+        if(clear&&m%16===0&&!closeToJunction(m,s,3)){
           const planter=shift(p,e+s*1.44,.157)
           cube(f,planter,0,0,1.72,.19,3.54,cream)
           cube(f,planter,0,.19,1.51,.23,3.32,hedge)
@@ -137,10 +140,10 @@ export function avenue(scene,space,season){
             for(const u of [1.14,1.31,1.48])cube(f,planter,s*u,.45,.143,.062,2.12,col(0x956c49))
           }
         }
-        if(lite)strip(f,3.26,h+.013,3.61,h+.013,amber)
+        if(lite&&Math.min(w,v)>3.8)strip(f,3.26,h+.013,3.61,h+.013,amber)
       }
       if(s>0||m>4010){
-        if(!gap){
+        if(!gap&&!widths.has(m*s)&&!widths.has((m+2)*s)){
           const plaza=m<1560||m>4540
           strip(b,6.02,.108,15,.02,plaza?stone:grass)
           strip(b,15,.02,17,-1.8,grass)
@@ -193,7 +196,6 @@ export function avenue(scene,space,season){
     band(far,-.18,far+16,-.25,f2,f2+16,grass)
     if(m%19===0&&m<3500&&Math.abs(m-1489)>15&&Math.abs(m-2593)>7)trees(p,-far-8,-.15)
   }
-  const streets=intersections.map(o=>sideRoad(o,space))
   const closures=new Batch()
   space.clear(at(830),76,116,176)
   space.clear(at(4220),-70,84,108)
@@ -348,7 +350,8 @@ function street(g,road,ground,lite,closures,streets,orientation){
     for(const k of [-1,1]){
       strip(k,-.38,.022,-.23,.022,ivory)
       strip(k,0,0,0,elevated?-1.05:-3,concrete)
-      if(ramp&&a.d<12&&k===-s*road.slip.dir)continue
+      if(ramp&&(j<=road.headEnd&&k===-s*road.slip.dir||
+        j>road.tailStart&&k===road.branch*road.slip.out))continue
       strip(k,0,0,.22,.18,stone)
       if(elevated){
         strip(k,.13,.16,.13,.75,concrete)
@@ -365,7 +368,13 @@ function street(g,road,ground,lite,closures,streets,orientation){
       b.quad(V(a,-1,-1.05),V(p,-1,-1.05),V(p,1,-1.05),V(a,1,-1.05),slate)
       if(!lite)for(const k of [-1,1])strip(k,0,-.33,0,-.22,jade)
     }
-    if(j%2===0&&!ramp)b.quad(offset(a,-.065,.02),offset(p,-.065,.02),offset(p,.065,.02),offset(a,.065,.02),amber)
+    if(!ramp&&(j%2===0||p.d<32))b.quad(offset(a,-.065,.02),offset(p,-.065,.02),offset(p,.065,.02),offset(a,.065,.02),amber)
+    if(!ramp&&a.d===6){
+      // Incoming traffic stops before the pedestrian/bicycle crossings.
+      // On the return race the stop bar belongs to the opposite half.
+      const v=(x,d)=>vertex(a,-orientation*x,.028,d)
+      b.quad(v(.12,.34),v(a.w-.44,.34),v(a.w-.44,.68),v(.12,.68),ivory)
+    }
     if(elevated&&p.d-lastPier>21&&length-p.d>10){
       // Local streets pass below the east pair. No support may emerge
       // through the carriageway under the ramp.
@@ -379,6 +388,7 @@ function street(g,road,ground,lite,closures,streets,orientation){
     }
   }
   if(ramp){
+    trafficIslands(b,road)
     // A one-way slip has no centre line. Painted arrows follow its real
     // travel direction and flip with the mirrored race configuration.
     const sign=(entry.exit?1:-1)*orientation
@@ -392,16 +402,20 @@ function street(g,road,ground,lite,closures,streets,orientation){
   }
   if(!ramp){
     // Set back behind both the cycle lane and pedestrian crossing.
-    closure(closures,line[6],entry.width/2,lite)
+    closure(closures,line.find(p=>p.d>=13)||line[6],entry.width/2,lite)
     return
   }
-  const f=g.detail
-  for(const k of [-1,1]){
-    const p=line[5],u=k*(p.w+.38)
-    cube(f,p,u,0,.105,2.86,.105,metal)
-    cube(f,p,u,1.9,.64,.64,.1,col(0xb34334))
-    cube(f,p,u,2.16,.49,.12,.12,ivory)
+  // A no-entry disc on the outside parapet faces the avenue. Keeping it
+  // off the splitter leaves the striped impact marker unobstructed.
+  const f=g.detail,p=line[road.headEnd],u=s*road.slip.dir*(p.w+.13)
+  cube(f,p,u,.75,.105,1.73,.105,metal)
+  const red=col(0xbd392b),n=lite?10:16
+  const point=(i,r)=>vertex(p,u+r*Math.cos(2*Math.PI*i/n),2.35+r*Math.sin(2*Math.PI*i/n),-.065)
+  for(let j=0;j<n;j++){
+    f.quad(point(j,.392),point(j+1,.392),point(j+1,.365),point(j,.365),ivory)
+    f.quad(point(j,.365),point(j+1,.365),point(0,0),point(0,0),red)
   }
+  cube(f,p,u,2.28,.53,.14,.012,ivory,-.078)
 }
 // Paired OSM Jiangbin carriageways. The riverside avenue meets both
 // Minzhu Road and G242, rather than stopping a block beyond each bridge.
@@ -515,11 +529,14 @@ function bridges(group,space,lite,ground,streets){
       for(const k of [-1,1]){
         const u=k*w
         if(crossing)continue
-        if(!pedestrian&&deckTaper(b,a,p,k))continue
-        strip(u,elevated?bottom:-3,u,.29,concrete)
+        if(!pedestrian&&deckTaper(b,a,p,k,space.orientation))continue
+        const top=elevated&&!pedestrian?.75:.29
+        strip(u,elevated?bottom:-3,u,top,concrete)
         if(elevated){
-          strip(u,.93,u,1.08,metal)
-          if(j%2||pedestrian)cube(b,p,0,.18,.115,.87,.13,metal,u)
+          const x=pedestrian?u:u+k*.13
+          if(!pedestrian)strip(u,top,u+k*.23,top,ivory)
+          strip(x,.91,x,1.02,metal)
+          if(j%2||pedestrian)cube(b,p,0,top,.115,1.02-top,.13,metal,x)
           if(!pedestrian)strip(u,-.27,u,-.12,jade)
         }
         if(!pedestrian){

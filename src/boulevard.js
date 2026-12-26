@@ -39,6 +39,21 @@ function crossing(b,p,side){
     b.quad(v(x,-1.8),v(x+.35,-1.8),v(x+.35,1.8),v(x,1.8),white)
   }
 }
+// Finish the planted divider before the crosswalk with a rounded kerb
+// and a yellow border. Its base shares the sampled road's crossfall.
+function medianEnd(b,p,dir,lite){
+  const count=lite?6:10
+  const v=(j,r,h)=>{
+    const a=j*Math.PI/count,d=dir*r*Math.sin(a)
+    return vertex(p,-7+r*Math.cos(a),h+p.grade*d,d)
+  }
+  const center=offset(p,-7,.21)
+  for(let i=0;i<count;i++){
+    b.quad(v(i,1.75,0),v(i+1,1.75,0),v(i+1,1.75,.21),v(i,1.75,.21),stone)
+    b.quad(v(i,1.75,.21),v(i+1,1.75,.21),center,center,stone)
+    b.quad(v(i,1.81,.019),v(i+1,1.81,.019),v(i+1,1.92,.019),v(i,1.92,.019),gold)
+  }
+}
 // These two small batches are independent of the streamed road sections.
 // Only the lamp colours change, once at each phase transition.
 function controlledLights(scene,space){
@@ -58,7 +73,7 @@ function controlledLights(scene,space){
     // taper. The signal itself stays over its original through lane.
     const extra=approachAt(n.m+dir*(n.half+3),s,2)?5.4:0
     const post=kerb(s)+(.32+extra)*s,x=kerb(s)-7.89*s
-    cube(frames,p,post,0,.19,6.52,.19,silver)
+    cube(frames,p,post,extra?-2:0,.19,extra?8.52:6.52,.19,silver)
     cube(frames,p,post,.08,.32,1.21,.32,dark)
     cube(frames,p,post,1.25,.36,.12,.36,gold)
     cube(frames,p,post-(4.14+extra*.5)*s,6.04,8.5+extra,.145,.18,silver)
@@ -161,6 +176,7 @@ for(const n of nodes){
     strip.nodes.push(n)
     const d=Math.abs(i*2+1-n.m)
     if(d<n.half+1)strip.cross=true
+    else if(d<n.half+3)strip.tip=n.m>i*2+1?1:-1
     if(d<n.half+5)strip.clear=true
     if(d<n.half+29)strip.solid=true
   }
@@ -170,11 +186,14 @@ for(const r of intersections){
   for(let i=Math.floor((r.m-16)/2);i<=(r.m+16)/2;i++)
     if(Math.abs(i*2+1-r.m)<r.width/2+4)strips[i].edge|=r.side>0?1:2
 }
-const none={nodes:[],edge:0},neutral=col(0xe1e3e6)
+const none={nodes:[],edge:0},neutral=col(0xe1e3e6),cycle=col(0x657d75)
 export function urbanSection(i,p,q,ribbon,road,marks,rail,space,season,stencil){
   const m=i*2+1,strip=strips[i]??none,junction=strip.cross
   ribbon(road,-19.25,-8.75,0,0,neutral)
-  if(junction)ribbon(road,-8.75,-5.25,0,0,neutral)
+  if(junction||strip.tip){
+    ribbon(road,-8.75,-5.25,0,0,neutral)
+    if(strip.tip)medianEnd(rail,strip.tip>0?p:q,strip.tip,space.lite)
+  }
   else{
     curbed(rail,ribbon,-8.75,3.5,.21,stone)
     ribbon(marks,-8.52,-5.48,.22,.22,grass[season])
@@ -190,24 +209,22 @@ export function urbanSection(i,p,q,ribbon,road,marks,rail,space,season,stencil){
     const close=strip.edge&(s>0?1:2)
     if(ramp||close) {
       ribbon(road,edge,outer,0,0,neutral)
-      if(ramp&&i%3!==0)ribbon(marks,edge-.23*s,edge-.065*s,.019,.019,white)
       if(ramp){
         const d=(ramp.m-m)*ramp.dir
-        if(d<0&&d> -14){
-          // Diagonal gore between the continuing cycle lane and the slip.
-          const stripe=(r,x)=>offset(r,edge+s*x,.024)
-          const a=(14+d+ramp.dir)/14,b=(14+d-ramp.dir)/14
-          marks.quad(stripe(p,3.05*a+.14),stripe(p,3.05*a+.29),stripe(q,3.05*b+.29),stripe(q,3.05*b+.14),white)
-          if(i%2===0&&d> -12){
-            const from=ramp.dir>0?p:q,to=ramp.dir>0?q:p,x=3.05*Math.min(a,b)
-            marks.quad(stripe(from,.21),stripe(from,.53),stripe(to,x+.24),stripe(to,x-.08),white)
-          }
+        // Cycle priority continues over the flush crossover. Keep the
+        // diagonal hatching on the physical island outside this lane.
+        const weave=d>8&&d<46
+        ribbon(marks,edge+.64*s,outer,.009,.009,cycle)
+        if(d===27)stencil(marks,p,s,Math.abs(edge+1.92*s),white)
+        if(!weave||i%2){
+          ribbon(marks,edge-.23*s,edge-.065*s,.019,.019,white)
+          ribbon(marks,outer-.45*s,outer-.34*s,.018,.018,white)
         }
       }
     }else{
       curbed(rail,ribbon,edge+.32*s,.32*s,.134,stone)
       ribbon(marks,edge,edge+.32*s,0,0,col(0x62666a))
-      ribbon(marks,edge+.64*s,outer,0,0,col(0x657d75))
+      ribbon(marks,edge+.64*s,outer,0,0,cycle)
       ribbon(marks,edge+.84*s,edge+.95*s,.018,.018,white)
       ribbon(marks,outer-.45*s,outer-.34*s,.018,.018,white)
       if(i%24===4)stencil(marks,p,s,Math.abs(edge+1.92*s),white)

@@ -6,6 +6,7 @@ import {distanceFade} from './transition.js'
 import {vergeFill} from './roadside.js'
 import {embankment,terrace} from './embankments.js'
 import {houseMaterial,finish} from './houseMaterials.js'
+import {planMotorway,motorwayMouth} from './motorway.js'
 import {bands,roughHeight} from './rough.js'
 
 // The cross sections are in survey coordinates in both directions.
@@ -146,27 +147,31 @@ function expressway(i,p,q,ribbon,road,marks,rail,space,ground,season){
     const side=centre?-1:1
     if(centre)ribbon(road,centre-3.75,centre+3.75,0,0,track)
     ribbon(road,centre-3.75*side,centre-4.58*side,0,0,edge)
-    ribbon(road,centre+3.75*side,centre+6.12*side,0,0,edge)
+    const mouth=space.motorwayOpen.get(m+(side>0))
+    if(mouth)motorwayMouth(mouth,m,p,q,road,marks,rail,bridge,lite,ground)
+    else ribbon(road,centre+3.75*side,centre+6.12*side,0,0,edge)
     if(m%12<6)ribbon(marks,centre-.084,centre+.084,.018,.018,white)
     for(const k of sides){
+      if(mouth&&k>0)continue
       const x=centre+k*side*3.64
       ribbon(marks,x-.085,x+.085,.019,.019,k>0?white:amber)
     }
-    if(m%8===0&&!lite)cube(rail,p,centre+side*3.93,.007,.11,.024,.17,white)
+    if(!mouth&&m%8===0&&!lite)cube(rail,p,centre+side*3.93,.007,.11,.024,.17,white)
     if(bore)continue
     const outer=centre+side*6.1
     kerb(centre-side*4.55,-side,true)
-    kerb(outer,side,false)
+    if(!mouth)kerb(outer,side,false)
     if(bridge){
       const a=centre-side*5,b=outer+side*.45
       ribbon(rail,a,b,-1.68,-1.68,steel)
-      for(const x of [a,b])ribbon(rail,x,x,-1.68,.88,beam)
+      ribbon(rail,a,a,-1.68,.88,beam)
+      if(!mouth)ribbon(rail,b,b,-1.68,.88,beam)
       if(m===bridge[0]||m+2===bridge[1])cube(rail,p,centre+side*.82,.009,10.5,.012,.14,dark)
       if(m%38===0&&m>bridge[0]+8&&m<bridge[1]-8){
         const u=centre+.79*side,[x,y,z]=offset(p,u)
-        pier(rail,p,u,ground(x,z)??y-25)
+        if(space.motorwaySupport(x,y,z))pier(rail,p,u,ground(x,z)??y-25)
       }
-    }else motorwayEdge(marks,p,q,outer,side,ground)
+    }else if(!mouth)motorwayEdge(marks,p,q,outer,side,ground)
   }
   if(bore){vault(rail,p,q,m,ribbon,bore,lite);return}
   ribbon(rail,-9.02,-4.98,.05,.05,bridge?grey:grass[season])
@@ -520,7 +525,10 @@ function exitRoad(scene,space,dir){
 }
 
 export function varietySurvey(scene,space){
-  if(current.key==='danning')for(const dir of sides)exitRoad(scene,space,dir)
+  if(current.key==='danning'){
+    for(const dir of sides)exitRoad(scene,space,dir)
+    planMotorway(space)
+  }
   if(rural())plotTrail(space)
 }
 

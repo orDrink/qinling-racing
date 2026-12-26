@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {terrainSamples} from './terrainEdges.js'
+import {crops} from './cultivation.js'
 import {Batch,col,vc,cube} from './geometry.js'
 import {contours} from './contours.js'
 import {visibleRelief} from './mobile.js'
@@ -15,8 +15,9 @@ import qin from './data/qin/fields.bin'
 import ring from './data/ring/fields.bin'
 
 const buffers={song,ma,arrow,lake,xiane,qin,ring}
-const colors=[[0x9ab84d,0xb3b857,0x8fa83e],[0x619031,0x9aac40,0x487532],
-  [0xcb9437,0xb4a545,0x987341],[0xe8ece8,0xcad7db,0xd8dad3]]
+const colors=[[0x8ea359,0xa6ab67,0x87a25b],[0x729248,0x919f4e,0x52783b],
+  [0xc89a49,0xb7a253,0x9e7d4a],[0xe8ece8,0xcad7db,0xd8dad3]]
+const regionalColors={tian:[0x7eae4c,0x457d36,0xacbc5a],wen:[0xc89951,0x968049,0xbf983c],nan:[0x94aa50,0xcb9c50,0x89703c]}
 export function* parcelsAlongRoad(scene,space,season,ground,lite){
   const bytes=current.fields??buffers[current.key],a=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.length/2)
   const idx=ground.index.array,pos=ground.attributes.position.array
@@ -38,19 +39,19 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
       for(let j=Math.min(...z)-1;j<=Math.max(...z)+3;j+=4)mask.add(cell(i,j))
   }
   const panels=new Batch(),posts=new Batch(),metal=col(0xa5a9a5)
-  const positions=[],tints=[],uv=[],indices=[]
+  const positions=[],tints=[],uv=[],cultivation=[],indices=[]
   const palette=colors[season].map(col)
+  const local=regionalColors[current.key]
+  if(local&&season!==3)palette.forEach((c,i)=>c.lerp(col(local[i]),season===1?.65:.25))
   const soil=col(season===3?0xbab4a6:0xaf895b)
   const trim=col([0x98b552,0x80a342,0xb29654,0xd4dbdb][season])
   for(const [id,kind,start,end] of parcels[current.key]||[]){
     yield 47+Math.floor(14*start*8/a.length)
     const solar=kind==='solar',faces=[]
     const angle=current.key==='tian'?.72:current.key==='xiong'?.41:(id%23)*.12,c=Math.cos(angle),s=Math.sin(angle)
-    const color=kind==='farmyard'?col(0xab936c):season===3?palette[id%3]:
-      current.key==='tian'?col([0x7eae4c,0x457d36,0xacbc5a][id%3]):
-      current.key==='wen'?col([0xc89951,0x968049,0xbf983c][id%3]):
-      current.key==='nan'?col([0x94aa50,0xcb9c50,0x89703c][id%3]):palette[id%3]
-    const scale=current.key==='tian'?.64:current.key==='wen'?1.6:1
+    const type=kind==='farmyard'?4:kind==='orchard'?3:kind==='farmland'?1:2
+    const color=type===4?col(0xab936c):palette[id%3]
+    const scale=kind==='plant_nursery'?.55:type===2?.72:current.key==='wen'?1.35:1
     const tint=new T.Color()
     // Keep a crisp break between the planted tread and its earthen riser.
     // The two surfaces share positions but have separate shading and UVs.
@@ -71,11 +72,10 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
       }
       tint.multiplyScalar(1+.067*gain*Math.sin(k*2.14))
       tints.push(tint.r,tint.g,tint.b)
-      // The first patch of the atlas contains fine crop rows. Turn them
-      // along the contour on stepped ground, retaining the flat field pattern.
-      if(riser)uv.push(.086,.04+.5*(phase-k))
-      else if(k!==null)uv.push(.012+.202*(phase-k),.13+.09*Math.sin((x*s+z*c)*.029))
-      else uv.push((x*c-z*s)/(56*scale),(x*s+z*c)/(74*scale))
+      // Keep the surveyed orientation and metre scale on flat ground.
+      // The separate contour phase makes rows follow the stepped bed.
+      uv.push((x*c-z*s)/scale,(x*s+z*c)/scale)
+      cultivation.push(riser?0:type,Math.round((k===null?0:phase-k)*255),Math.round(255*gain))
     }
     for(let i=start;i<end;i+=solar?4:1){
       const v=solar?[0,1,2,3].map(k=>point(i+k,0)):[0,1,2].map(k=>point(i,k))
@@ -116,32 +116,10 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
       g.setAttribute(name,new T.Float32BufferAttribute(data,n))
     g.setIndex(indices)
     g.computeVertexNormals()
-    if(indices.length>18000)cull=visibleRelief(g)
+    if(indices.length>9000)cull=visibleRelief(g,64)
     const material=vc()
-    material.onBeforeCompile=terrainSamples
-    material.map=canvasMap(1024,1024,(c,w,h)=>{
-      const edges=[0,237,420,684,816,w]
-      const tint=['#fbfbd4','#daeba9','#ddd9ac','#f9eddc','#c3d1be','#f5dfa7']
-      for(let k=0;k<5;k++){
-        const x=edges[k],width=edges[k+1]-x,split=260+k*119
-        for(const [y,d] of [[0,split],[split,h-split]]){
-          c.fillStyle=tint[(k+(y?3:0))%6];c.fillRect(x,y,width,d)
-          for(let j=4;j<width-3;j+=10+k){
-            c.fillStyle='#3c2d1561';c.fillRect(x+j,y,3,d)
-            c.fillStyle='#77672e35';c.fillRect(x+j+4,y,2,d)
-          }
-          if(current.key==='luo'){
-            for(let u=x+18;u<x+width-7;u+=48)for(let v=y+20;v<y+d-10;v+=52){
-              c.fillStyle='#33471de6';c.beginPath();c.arc(u,v,16,0,Math.PI*2);c.fill()
-              c.fillStyle='#709447';c.beginPath();c.arc(u-4,v-4,13,0,Math.PI*2);c.fill()
-            }
-          }
-          c.fillStyle='#6b5838ab';c.fillRect(x,y,6,d);c.fillRect(x,y,width,5)
-          c.fillStyle='#fff1d46b';c.fillRect(x+6,y,2,d);c.fillRect(x,y+5,width,2)
-        }
-      }
-    })
-    material.map.wrapS=material.map.wrapT=T.RepeatWrapping
+    g.setAttribute('cultivation',new T.BufferAttribute(new Uint8Array(cultivation),3))
+    crops(material,season,!space.mobile&&space.tier>=2)
     // At grazing angles a slope-scaled bias can pull a distant contour
     // through the one in front of it. Only separate depth quantisation ties.
     material.polygonOffset=true;material.polygonOffsetFactor=0;material.polygonOffsetUnits=-2

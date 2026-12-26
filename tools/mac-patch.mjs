@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {sign} from 'node:crypto'
 import {packet} from './delta.mjs'
-import {build} from 'esbuild'
 const dir=process.argv[2]
 if(dir){
   const key=fs.readFileSync(dir+'/test.key')
@@ -13,6 +12,7 @@ if(dir){
     Buffer.from(label+'\n'+createHash('sha256').update(data).digest('hex')+'  content.bin\n'),key))
   for(const [file,bytes] of Object.entries({before,after,wire}))fs.writeFileSync(dir+'/'+file,bytes)
 }else{
+  const {build}=await import('esbuild')
   const {outputFiles}=await build({entryPoints:['src/updates.js'],bundle:true,write:false,format:'cjs'})
   const module={exports:{}},host={webkit:{messageHandlers:{qinlingUpdate:{}}},qinlingBase:'v2.7.0'}
   new Function('module','window',outputFiles[0].text)(module,host)

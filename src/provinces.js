@@ -65,21 +65,21 @@ export function relief(region){
 
 export function lithology(ground,land,region,season,space){
   const slate=col(0x867f75)
-  if(!region)return
-  const {key,rock,patch}=region
+  const key=current.key,rock=region?.rock??col(key==='qin'||key==='xiane'?0x887f71:0x928066)
   const {position:p,normal:n,color:colors}=ground.attributes
   const cliff=key==='luo',quarry=key==='wen',c=col(0),snow=col(0xd7d9d6)
   for(let i=0;i<p.count;i++){
-    const d=land[i*4+3]*.1
+    const d=i*4+3<land.length?land[i*4+3]*.1:850
     if(d<10)continue
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i),slope=1-Math.abs(n.getY(i))
-    const cover=patch(x,z),wobble=Math.sin(x*.067+z*.043)+Math.sin(y*.247+z*.004)
-    const exposed=clamp((slope-.14)*2.1+.08*wobble+(region.fields?0:cover),0,1)
+    if(!region&&slope<.095)continue
+    const cover=region?region.patch(x,z):0,wobble=Math.sin(x*.067+z*.043)+Math.sin(y*.247+z*.004)
+    const exposed=clamp((slope-.112)*2.4+.08*wobble+(region?.fields?0:cover),0,1)
     const intensity=quarry&&cover>.22?.83:cliff?.97:.58
     c.fromBufferAttribute(colors,i)
     c.lerp(rock,exposed*intensity).multiplyScalar(1+.084*wobble)
     if(quarry&&cover>.25)c.lerp(rock,.72).multiplyScalar(.85+.16*Math.sin(y*.46))
-    if(region.scree){
+    if(region?.scree){
       const f=region.scree(x,z)
       c.lerp(slate,f*.88).multiplyScalar(1+f*.19*wobble)
       if(f>.25&&d<350&&!space.occupied(x,z)&&i%2===0){

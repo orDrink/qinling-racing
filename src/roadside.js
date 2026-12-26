@@ -10,7 +10,7 @@ const cream=col(0xdcd7c9)
 // rises out of the cut and its last ledge dies into the actual graded mesh.
 export function outcrop(b,i,side,winter,groundAt){
   if(Math.max(points[i].side*side,points[i+1].side*side)<=.32)return
-  const slate=current.key==='luo'
+  const slate=['luo','qin','jin','xiane','niu','dan'].includes(current.key)
   const section=j=>{
     const p=points[j],w=widthAt(j*2)
     const V=(u,h)=>vertex(p,side*(w+u),h)
@@ -22,28 +22,32 @@ export function outcrop(b,i,side,winter,groundAt){
     const band=.79+.22*Math.sin(j*.135)+.28*Math.cos(j*.053)
     const h=exposure*Math.max(0,band)*Math.max(1.55,Math.min(7.2,rise+.85+(slate?1.6:1.1)+seam))
     const fracture=.5+.3*Math.sin(j*.32)+.2*Math.sin(j*.83+side)
+    // Shelves taper into the cut and reappear at a different height.
+    // Keep the same section at both ends of each streamed road tile.
+    const pocket=.5+.5*Math.sin(j*.45+side*2.1)
     const lip=1.75+.23*seam,face=2.51+.41*seam+.31*Math.sin(j*2.91)
-    const shelf=h*(.45+.19*fracture)
+    const shelf=h*(.37+.26*fracture+.065*Math.sin(j*.92+side))
     tip[1]=grade-.23
     return [V(1.19,-.31),V(lip,.32*h-.25),V(face,shelf-.24),
-      V(face+.18-.27*fracture,shelf+.15*fracture-.21),V(face+.39,.83*h-.25),
+      V(face+.03+pocket*(.33-.51*fracture),shelf+.15*pocket-.21),V(face+.32+.24*Math.sin(j*.68),.83*h-.25),
       V(3.63+.49*seam,h-.21),V(4.26+.5*seam,.74*h+.24*rise-.2),tip]
   }
   const a=section(i),q=section(i+1)
-  const colors=slate?[0x696463,0x827e79,0x554e49,0xb2a99e,0x958e8a,0x817a68,0x676849]:
-    [0x786954,0x9a805e,0x6f5947,0xb0987e,0x988066,0x938665,0x72743e]
+  const colors=slate?[0x716e67,0x938d83,0x7e776e,0x9a958c,0x959084,0x817a68,0x676849]:
+    [0x786954,0x9d886d,0x877059,0xa18d74,0x988268,0x938665,0x72743e]
   const shade=Math.sin(i*.27)*.067+.09*Math.cos(i*2.63)
   for(let k=0;k<colors.length;k++){
     const moss=Math.min(1,Math.max(0,.34+.53*Math.cos(i*.18+side)+.24*Math.sin(i*.72)))
     const c=col(winter&&k>3?0xd4e0e6:colors[k]).multiplyScalar(.9+shade+.1*Math.sin(i*.64+k))
     if(k>2&&!winter)c.lerp(col(0x63703b),moss*(k-2)*.22)
-    b.quad(a[k],q[k],q[k+1],a[k+1],c)
+    b.quad(a[k],q[k],q[k+1],a[k+1],c,0,-2,1,-1)
     if(k===4&&moss>.53&&!winter){
       const [x,y,z]=a[k+1],p=points[i]
       const tuft=(along,h,u)=>[x+along*p.s+p.c*u*side,y+h,z-along*p.c+p.s*u*side]
       for(let t=0;t<4;t++){
         const j=t*.31,h=.52+.36*Math.sin(7*i+t*4)
         b.fade(tuft(j,-.48,.1),tuft(j+.36,-.48,.1),tuft(j+.38,h,-.44),tuft(j-.11,h*.7,-.28),col(0x4c542e),col(0x91a34d))
+        b.uv.push(0,-2,1,-2,1,-1,0,-1)
       }
     }
   }
