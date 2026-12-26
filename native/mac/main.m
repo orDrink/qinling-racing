@@ -34,7 +34,7 @@ static NSString *const StartupProbe =
        "const el=id=>document.getElementById(id);"
        "if(document.readyState!=='complete')return 'pending';"
        "if(!el('home')||!el('load')||!el('screen'))return 'Missing game shell';"
-       "if(!el('reload').hidden)return el('loadStep').textContent||'Game startup failed';"
+       "if(!el('reload').hidden)return window.startupErrors.join(' | ')||el('loadStep').textContent||'Game startup failed';"
        "if(el('home').hidden||!el('load').hidden)return 'pending';"
        "if(typeof el('route').onclick!=='function')return 'Controls not installed';"
        "const gl=el('screen').getContext('webgl2');"
@@ -110,6 +110,17 @@ static NSString *const StartupProbe =
 
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
     config.websiteDataStore = WKWebsiteDataStore.defaultDataStore;
+    if (self.smoke) {
+        NSString *trace = @"window.startupErrors=[];"
+            "const recordFailure=e=>window.startupErrors.push((String(e)+' '+(e?.stack||'')).slice(0,1300));"
+            "addEventListener('error',e=>recordFailure(e.error||e.message));"
+            "addEventListener('unhandledrejection',e=>recordFailure(e.reason));"
+            "const logError=console.error.bind(console);"
+            "console.error=(...args)=>{args.forEach(recordFailure);logError(...args)};";
+        [config.userContentController addUserScript:[[WKUserScript alloc]
+            initWithSource:trace injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+            forMainFrameOnly:YES]];
+    }
     WKContentWorld *world = WKContentWorld.defaultClientWorld;
     [config.userContentController addScriptMessageHandler:self contentWorld:world name:@"windowMode"];
     [config.userContentController addUserScript:[[WKUserScript alloc]
