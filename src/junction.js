@@ -1,3 +1,4 @@
+import {closure} from './markers.js'
 import {embankment} from './embankments.js'
 import * as T from 'three'
 import {canvasMap} from './car.js'
@@ -111,11 +112,7 @@ export function junction(scene,space){
       ribbon(u,u,.43,.72,zinc)
     }
   }
-  for(let j=-2;j<=2;j++){
-    const p=arm(join+12),x=j*w*.4
-    cube(rail,p,x,.01,.52,.08,.52,col(0x333332))
-    for(let k=0;k<4;k++)cube(rail,p,x,.09+k*.165,.39-.074*k,.17,.39-.074*k,k===2?paint:col(0xff5417))
-  }
+  closure(rail,arm(join+8),w,space.lite)
   // Reflective end caps and short bollards mark the lips without obstructing the turn.
   for(const m of [start-2,end+2]){
     const p=at(m),x=side*(widthAt(m)+.53)

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {current,at,offset,points} from './track.js'
 import {Batch,cube,vertex,vc,col,roundedBlock} from './geometry.js'
+import {approachAt} from './interchange.js'
 import {intersections} from './avenue.js'
 import {canvasMap} from './car.js'
 import {distanceFade} from './transition.js'
@@ -41,7 +42,7 @@ function crossing(b,p,side){
 // These two small batches are independent of the streamed road sections.
 // Only the lamp colours change, once at each phase transition.
 function controlledLights(scene,space){
-  const frames=new Batch(),lamps=new Batch(),crossings=new Batch(),heads=[]
+  const frames=new Batch(),lamps=new Batch(),heads=[]
   const colors=[0xff2920,0xffba13,0x13f383].map(col),inactive=col(0x34383c)
   const grid=canvasMap(128,128,c=>{
     c.clearRect(0,0,128,128)
@@ -53,11 +54,14 @@ function controlledLights(scene,space){
   })
   for(const n of nodes)for(const s of [1,-1]){
     const dir=s*(space.orientation||1),p=at(n.m+dir*(n.half+3))
-    const post=kerb(s)+.32*s,x=post-8.21*s
+    // A signal arm next to an auxiliary lane cantilevers across the
+    // taper. The signal itself stays over its original through lane.
+    const extra=approachAt(n.m+dir*(n.half+3),s,2)?5.4:0
+    const post=kerb(s)+(.32+extra)*s,x=kerb(s)-7.89*s
     cube(frames,p,post,0,.19,6.52,.19,silver)
     cube(frames,p,post,.08,.32,1.21,.32,dark)
     cube(frames,p,post,1.25,.36,.12,.36,gold)
-    cube(frames,p,post-4.14*s,6.04,8.5,.145,.18,silver)
+    cube(frames,p,post-(4.14+extra*.5)*s,6.04,8.5+extra,.145,.18,silver)
     cube(frames,p,x,5.48,2.41,.96,.34,silver)
     cube(frames,p,x,5.52,2.34,.88,.41,dark)
     cube(frames,p,x,6.4,2.47,.06,.71,dark)
@@ -74,7 +78,7 @@ function controlledLights(scene,space){
     const half=mouth(road)
     const patch=(a,b,x,w,h,c)=>{
       const point=(d,u)=>offset(at(n.m+d),kerb(s)+u*s,h)
-      crossings.quad(point(a,x),point(b,x),point(b,x+w),point(a,x+w),c)
+      frames.quad(point(a,x),point(b,x),point(b,x+w),point(a,x+w),c)
     }
     for(let j=-half;j<half;j++){
       patch(j+.24,j+.76,walkLine-1.19,2.38,.035,white)
@@ -82,16 +86,21 @@ function controlledLights(scene,space){
     }
   }
   frames.draw(scene,distanceFade(vc(),260,375),true).name='Traffic signal posts'
-  const marked=crossings.draw(scene,distanceFade(vc(),225,320))
   const lit=lamps.draw(scene,distanceFade(new T.MeshBasicMaterial({
     side:T.DoubleSide,vertexColors:true,map:grid,alphaTest:.31,toneMapped:false
   }),250,360))
   lit.name='Traffic signals'
   const colorsAt=lit.geometry.attributes.color
   colorsAt.setUsage(T.DynamicDrawUsage)
+  let live,lastTick
   space.signals=(t,enabled)=>{
+    // All phase transitions are on whole race seconds. Mirrors, split
+    // views and frames within that second can reuse the same buffer.
+    const tick=enabled?Math.floor(t):0
+    if(live===enabled&&tick===lastTick)return
+    lastTick=t
+    live=enabled
     if(space.closures)space.closures.visible=!enabled
-    marked.visible=Boolean(enabled)
     let changed=false
     for(const head of heads){
       const phase=enabled?signalAt(head.n,t):2
@@ -143,15 +152,33 @@ function lamp(b,p,s){
   cube(b,p,x-s*4.15,8.92,1.49,.18,.49,dark)
   cube(b,p,x-s*4.15,8.87,1.38,.066,.45,white.clone().multiplyScalar(1.85))
 }
+// Index the 2 m road strips once. Rebuilding streamed tiles should not
+// search every light, ramp and entrance for each lane on every strip.
+const strips=[]
+for(const n of nodes){
+  for(let i=Math.floor(n.m/2)-24;i<=Math.ceil(n.m/2)+24;i++){
+    const strip=strips[i]??={nodes:[],edge:0}
+    strip.nodes.push(n)
+    const d=Math.abs(i*2+1-n.m)
+    if(d<n.half+1)strip.cross=true
+    if(d<n.half+5)strip.clear=true
+    if(d<n.half+29)strip.solid=true
+  }
+}
+for(const r of intersections){
+  if(r.ramp)continue
+  for(let i=Math.floor((r.m-16)/2);i<=(r.m+16)/2;i++)
+    if(Math.abs(i*2+1-r.m)<r.width/2+4)strips[i].edge|=r.side>0?1:2
+}
+const none={nodes:[],edge:0},neutral=col(0xe1e3e6)
 export function urbanSection(i,p,q,ribbon,road,marks,rail,space,season,stencil){
-  const m=i*2+1,junction=nodes.find(n=>Math.abs(m-n.m)<n.half+1)
-  const neutral=col(0xe1e3e6)
+  const m=i*2+1,strip=strips[i]??none,junction=strip.cross
   ribbon(road,-19.25,-8.75,0,0,neutral)
   if(junction)ribbon(road,-8.75,-5.25,0,0,neutral)
   else{
     curbed(rail,ribbon,-8.75,3.5,.21,stone)
     ribbon(marks,-8.52,-5.48,.22,.22,grass[season])
-    if(i%2===0&&!nodes.some(n=>Math.abs(m-n.m)<n.half+5)){
+    if(i%2===0&&!strip.clear){
       hedge(rail,p,i,season,space.lite)
     }
     for(const x of [-8.96,-5.13])ribbon(marks,x,x+.105,.019,.019,gold)
@@ -159,9 +186,25 @@ export function urbanSection(i,p,q,ribbon,road,marks,rail,space,season,stencil){
   for(const s of [1,-1]){
     const center=s===1?0:-14,edge=center+5.25*s,outer=center+8.7*s
     const dir=s*(space.orientation||1)
-    const close=intersections.some(a=>a.side===s&&Math.abs(m-a.m)<a.width/2+4)
-    if(close||junction)ribbon(road,edge,outer,0,0,neutral)
-    else {
+    const ramp=approachAt(m,s)
+    const close=strip.edge&(s>0?1:2)
+    if(ramp||close) {
+      ribbon(road,edge,outer,0,0,neutral)
+      if(ramp&&i%3!==0)ribbon(marks,edge-.23*s,edge-.065*s,.019,.019,white)
+      if(ramp){
+        const d=(ramp.m-m)*ramp.dir
+        if(d<0&&d> -14){
+          // Diagonal gore between the continuing cycle lane and the slip.
+          const stripe=(r,x)=>offset(r,edge+s*x,.024)
+          const a=(14+d+ramp.dir)/14,b=(14+d-ramp.dir)/14
+          marks.quad(stripe(p,3.05*a+.14),stripe(p,3.05*a+.29),stripe(q,3.05*b+.29),stripe(q,3.05*b+.14),white)
+          if(i%2===0&&d> -12){
+            const from=ramp.dir>0?p:q,to=ramp.dir>0?q:p,x=3.05*Math.min(a,b)
+            marks.quad(stripe(from,.21),stripe(from,.53),stripe(to,x+.24),stripe(to,x-.08),white)
+          }
+        }
+      }
+    }else{
       curbed(rail,ribbon,edge+.32*s,.32*s,.134,stone)
       ribbon(marks,edge,edge+.32*s,0,0,col(0x62666a))
       ribbon(marks,edge+.64*s,outer,0,0,col(0x657d75))
@@ -171,12 +214,12 @@ export function urbanSection(i,p,q,ribbon,road,marks,rail,space,season,stencil){
       if(i%7===0&&!space.lite)for(let j=0;j<8;j++)cube(marks,p,edge+.16*s,.01,.224,.014,.04,dark,j*.093)
     }
     if(!junction){
-      if(i%5<2||nodes.some(n=>Math.abs(m-n.m)<n.half+29))
+      if(i%5<2||strip.solid)
         for(const x of [-1.75,1.75])ribbon(marks,center+x-.072,center+x+.072,.018,.018,white)
-      if(!close)ribbon(marks,edge-.21*s,edge-.073*s,.019,.019,white)
+      if(!close&&!ramp)ribbon(marks,edge-.21*s,edge-.073*s,.019,.019,white)
     }
     if(i%16===0&&space.lampAt.has(i*2))lamp(rail,p,s)
-    for(const n of nodes){
+    for(const n of strip.nodes){
       const paint=(station)=>i===Math.round(station/2)
       if(paint(n.m-dir*(n.half-1)))crossing(marks,p,s)
       if(i*2===stopLine(n,dir))cube(marks,p,center,.022,10.25,.009,.36,white)
@@ -220,7 +263,7 @@ export function boulevard(scene,space,season,lamps){
   controlledLights(scene,space)
   space.lampAt=new Set()
   for(let m=0;m<current.length;m+=32){
-    if(Math.abs(m-3737)<22||intersections.some(a=>Math.abs(m-a.m)<a.width/2+5))continue
+    if(Math.abs(m-3737)<22||approachAt(m,1,2)||approachAt(m,-1,2)||intersections.some(a=>Math.abs(m-a.m)<a.width/2+5))continue
     space.lampAt.add(m)
     for(const side of [1,-1])lamps.push(new T.Vector3(...offset(at(m),side>0?4.34:-18.34,8.83)))
   }
@@ -234,7 +277,9 @@ export function boulevard(scene,space,season,lamps){
     const dir=side*orientation
     const title=road.ramp?((3737-m)*orientation>0?'南秦路':'工农路'):road.name
     const note=road.ramp?'G242':title==='民主路'&&side<0?'江滨路':'前方路口'
-    boards.push([m-dir*(road.ramp?94:m===5490&&dir<0?42:78),dir,side,title,note])
+    let advance=road.ramp?94:m===5490&&dir<0?42:78
+    while(advance<170&&approachAt(m-dir*advance,side,6))advance+=8
+    boards.push([m-dir*advance,dir,side,title,note])
     if(m===5490)boards.push([m+dir*(dir>0?42:78),-dir,-side,title,'前方路口'])
   }
   const map=canvasMap(1024,boards.length*168,c=>{
@@ -259,10 +304,13 @@ export function boulevard(scene,space,season,lamps){
         const stem=x-177
         c.strokeStyle='#fff';c.lineWidth=12
         c.beginPath();c.moveTo(stem,y+137);c.lineTo(stem,y+(turn?94:42))
-        if(turn)c.quadraticCurveTo(stem,y+56,stem+turn*44,y+56)
+        if(turn&&cap==='G242')c.lineTo(stem+turn*42,y+48)
+        else if(turn)c.quadraticCurveTo(stem,y+56,stem+turn*44,y+56)
         c.stroke()
         c.beginPath()
-        if(turn){
+        if(turn&&cap==='G242'){
+          c.moveTo(stem+turn*61,y+29);c.lineTo(stem+turn*15,y+38);c.lineTo(stem+turn*51,y+72)
+        }else if(turn){
           c.moveTo(stem+turn*66,y+56);c.lineTo(stem+turn*29,y+31);c.lineTo(stem+turn*29,y+81)
         }else{
           c.moveTo(stem,y+27);c.lineTo(stem-24,y+64);c.lineTo(stem+24,y+64)

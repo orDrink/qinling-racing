@@ -1,12 +1,14 @@
 import * as T from 'three'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
-import {at,current,offset,mix,clamp} from './track.js'
+import {at,current,offset,mix,clamp,locate} from './track.js'
 import {facades,shops,banner,building,footway} from './avenueFronts.js'
 import {streetLife,shelters,kerb as edge} from './avenueLife.js'
 import {junctionActivity,mouth} from './signals.js'
 import {walkwayAnchors,linkPremises} from './accessPaths.js'
 import {riverMaterial} from './water.js'
 import {distanceFade} from './transition.js'
+import {closure} from './markers.js'
+import {flyPose,flyWidth,rampPath,approachAt,streetTaper,deckTaper} from './interchange.js'
 import data from './avenueData.json'
 
 export const intersections=data.roads
@@ -29,7 +31,7 @@ const shift=(p,u,y,d=0)=>{
 }
 const noise=i=>Math.abs(Math.sin(i*746.88+.245)*3758)%1
 function closeToJunction(m,s,room=0){
-  return intersections.some(a=>a.side===s&&Math.abs(m-a.m)<a.width/2+4+room)
+  return !!approachAt(m,s,room)||intersections.some(a=>!a.ramp&&a.side===s&&Math.abs(m-a.m)<a.width/2+4+room)
 }
 
 // Details fit in the furniture strip between tree pits, leaving the
@@ -108,6 +110,8 @@ export function avenue(scene,space,season){
     const {base:b,detail:f}=group(m)
     for(const s of [1,-1]){
       const e=edge(s),gap=closeToJunction(m+1,s)
+      const slip=approachAt(m+1,s)
+      if(slip)streetTaper(b,f,slip,p,q,m+1,lite)
       const point=(road,x,h)=>offset(road,e+s*x,h-road.bank*s*x)
       const strip=(g,x,y,w,h,c)=>g.quad(point(p,x,y),point(q,x,y),point(q,w,h),point(p,w,h),c)
       if(m%10===0){
@@ -173,7 +177,7 @@ export function avenue(scene,space,season){
       band(near-1,-.12,near,-.16,n2-1,n2,stone)
       if(m%14===0&&Math.abs(m-2596)>8){
         trees(p,-near+7,.12)
-        if(!lite||m%28===0)trees(p,-34-(m%7),.07)
+        if((m<74||m>122)&&(!lite||m%28===0))trees(p,-34-(m%7),.07)
       }
       if(m%6===0)cube(f,p,-near+.63,-.14,.11,1.01,.11,metal)
       band(near-.63,.77,near-.63,.86,n2-.63,n2-.63,metal)
@@ -203,7 +207,7 @@ export function avenue(scene,space,season){
     bridges(group,space,lite,ground,streets)
     const lots=homes(group,space,ground,season,streets)
     for(const r of streets)if(!r.entry.ramp)
-      walkwayAnchors(space,r.positions.slice(3),r.entry.width/2+1.18,.18)
+      walkwayAnchors(space,r.positions.slice(6),r.entry.width/2+1.18,.18)
     linkPremises(space,lots,ground,lot=>group(lot.m).base)
     streetLife(space,group,lots,intersections)
     stadium(group(840),season,lite,canopy,hedge)
@@ -218,45 +222,16 @@ export function avenue(scene,space,season){
   }
 }
 
-// Every G242 ramp shares a pair of vertices with the bridge edge. Sample
-// the projected centre of the two OSM carriageways at the same 4 m pitch
-// as the deck. Lateral coordinates are relative to Shangyang Avenue.
-const flyWidth=12.6
-function flyPose(u){
-  const rows=data.flyover
-  const along=x=>{
-    let i=1
-    while(i<rows.length-1&&x>rows[i][0])i++
-    const a=rows[i-1],b=rows[i]
-    return mix(a[1],b[1],(x-a[0])/(b[0]-a[0]))
-  }
-  const p=shift(at((along(u-9)+2*along(u)+along(u+9))*.25),u,0)
-  p.y=at(3737).y+9.4
-  return p
-}
-const landing=(side,u)=>vertex(flyPose(u),0,0,side*flyWidth)
-
-// Side streets start normal to the same spline as the main road before
-// following their mapped centreline. Taper the opening over the kerb return.
+// A signalized side street starts with a flared pair of kerb returns.
 function sideRoad(entry,space){
+  if(entry.ramp)return rampPath(entry,space)
   const {m,side:s,path,width}=entry,e=edge(s),a=at(m)
   const start=shift(a,e,0)
   const coords=[start]
-  const branch=Math.sign(m-3737),dock=entry.ramp?4*Math.round(path.at(-1)[1]/4):null
-  if(!entry.ramp)coords.push(shift(a,e+s*6,0))
-  else coords.push(shift(at(m+Math.sign(path[0][0]-m)*5),e+s*3.4,0))
-  for(const [j,u] of entry.ramp?path.slice(0,-1):path){
+  coords.push(shift(a,e+s*6,0))
+  for(const [j,u] of path){
     const p=shift(at(j),m===3810?Math.max(u,9-river(j)[0]):u,0)
     if(Math.hypot(p.x-coords.at(-1).x,p.z-coords.at(-1).z)>4)coords.push(p)
-  }
-  if(entry.ramp){
-    const [x,,z]=landing(branch,dock)
-    const last=coords.at(-1)
-    // Ease the approach onto the opening between the two deck rail ends.
-    const fly=flyPose(dock)
-    const distance=Math.hypot(x-last.x,z-last.z)
-    const lead=Math.min(8,distance*.4)
-    coords.push({x:x+branch*lead*fly.s,z:z-branch*lead*fly.c},{x,z})
   }
   // Two diagonal connections turn sharply at the first mapped vertex.
   // Round the lead-in while retaining the surveyed alignment.
@@ -274,41 +249,21 @@ function sideRoad(entry,space){
   // The rest of OSM 290528487 turns northeast behind the riverside blocks.
   if(m===1489&&s<0)for(const [j,u] of [[1488.26,-222.58],[1487.78,-469.44],[1586.63,-584.92],[1767.95,-751.66]])
     coords.push(shift(at(j),u,0))
-  let control=coords.map(p=>new T.Vector3(p.x,0,p.z))
-  if(entry.ramp){
-    // Subdivide long straight chords before smoothing. An unconstrained
-    // cubic across the last 80 m overshoots into the paired one-way slip.
-    const dense=[control[0]]
-    for(let j=1;j<control.length;j++){
-      const a=control[j-1],b=control[j],n=Math.ceil(a.distanceTo(b)/5)
-      for(let k=1;k<=n;k++)dense.push(a.clone().lerp(b,k/n))
-    }
-    control=dense
-    for(let j=0;j<2;j++)control=control.map((p,i)=>i&&i<control.length-1?
-      p.clone().multiplyScalar(.6).addScaledVector(control[i-1],.2).addScaledVector(control[i+1],.2):p)
-  }
-  const curve=new T.CatmullRomCurve3(control)
-  const L=curve.getLength(),length=entry.ramp||[1489,2138,2457,3810].includes(m)?L:Math.min(L,209),count=Math.ceil(length/(entry.ramp?2.4:3.5))
+  const curve=new T.CatmullRomCurve3(coords.map(p=>new T.Vector3(p.x,0,p.z)))
+  const L=curve.getLength(),length=[1489,2138,2457,3810].includes(m)?L:Math.min(L,209),count=Math.ceil(length/3.5)
   const positions=[]
   for(let i=0;i<=count;i++){
     const d=length*i/count,t=d/L
-    if(!entry.ramp&&d<7.6)continue
+    if(d<7.6)continue
     const p=curve.getPointAt(t),v=curve.getTangentAt(t)
-    const w=width/2+(mouth(entry)-width/2)*(1-clamp(d/(entry.ramp?12:6),0,1))**2
-    const pose={x:p.x,z:p.z,y:start.y,c:-v.z,s:v.x,bank:0,w,d}
-    if(entry.ramp){
-      // Leave space for both railings between the returning lanes. Fade
-      // the correction at each end so both deck seams stay exact.
-      const bias=(entry.exit?.58:-.58)*clamp(Math.min(d,length-d)/19,0,1)
-      pose.x+=bias*pose.c;pose.z+=bias*pose.s
-    }
+    const w=width/2,pose={x:p.x,z:p.z,y:start.y,c:-v.z,s:v.x,bank:0,w,d}
     if(d<12)space.block({...pose,y:start.y-1},w*2+3,8)
     else space.clear(pose,0,w*2+4,8)
     positions.push(pose)
   }
-  if(!entry.ramp){
-    const shoulders=[0,3,6].map(d=>{
-      const w=width/2+(mouth(entry)-width/2)*(1-d/6)**2
+  {
+    const shoulders=[0,.45,1.5,3,4.5,6].map(d=>{
+      const w=width/2+(mouth(entry)-width/2)*(1-Math.sqrt(1-(1-d/6)**2))
       const pose={...shift(a,e+s*d,0),c:-a.s*s,s:a.c*s,w,d}
       space.block({...pose,y:start.y-1},w*2+3,8)
       return pose
@@ -319,23 +274,32 @@ function sideRoad(entry,space){
     const p=shift(at(1488.26),-218,0)
     for(let d=-190;d<=190;d+=10)space.clear(shift(p,0,0,d),0,32,16)
   }
-  return {entry,positions,start,length,branch,dock}
+  return {entry,positions,start,length}
 }
 function street(g,road,ground,lite,closures,streets,orientation){
-  const {entry,positions:line,start,length,branch,dock}=road,{m,side:s,ramp}=entry,b=g.base
+  const {entry,positions:line,start,length}=road,{m,side:s,ramp}=entry,b=g.base
   const bridge=m===1489&&s<0
   let prev=start.y
-  for(const p of line){
-    // Use an almost uniform grade with short eased crests. Double
-    // smoothstep grades made the short inside slips far too steep.
-    const rampEnd=14,x=Math.min(p.d,length-p.d)
-    const eased=x<rampEnd?x*x/(2*rampEnd):x-rampEnd/2
-    const t=p.d<length/2?eased/(length-rampEnd):1-eased/(length-rampEnd)
+  if(!ramp)for(const p of line){
     const y=ground(p.x,p.z)??prev
-    p.y=ramp?mix(start.y,at(3737).y+9.4,t):
-      (bridge&&p.d<147)||p.d<11?start.y:clamp(y+.14,prev-.21,prev+.21)
-    if(!ramp&&length>145&&length-p.d<17&&![2138,2457,3810].includes(m))p.y-=.17*(1-(length-p.d)/17)
+    p.y=(bridge&&p.d<147)||p.d<11?start.y:clamp(y+.14,prev-.21,prev+.21)
+    if(length>145&&length-p.d<17&&![2138,2457,3810].includes(m))p.y-=.17*(1-(length-p.d)/17)
     prev=p.y
+  }
+  if(m===84){
+    // OSM 957106027 crosses the raised riverside lawn diagonally. The
+    // terrain sampler only sees the soil below that separate park mesh.
+    let station=m
+    for(const p of line){
+      const q=locate(p.x,p.z,station)
+      station=q.m
+      if(p.d>6){
+        const top=q.y+q.bank*q.offset+.18+p.w*Math.abs(q.grade)
+        p.y=Math.max(p.y,mix(start.y,top,clamp((p.d-6)/5,0,1)))
+      }
+    }
+    for(let j=line.length-2;j>=0&&line[j].d>6;j--)
+      line[j].y=Math.max(line[j].y,line[j+1].y-.07*(line[j+1].d-line[j].d))
   }
   // Residential way 402347335 links to both the 4416 access and Huimin
   // No. 1 Road. Blend the carriageways together and break their curbs.
@@ -362,12 +326,7 @@ function street(g,road,ground,lite,closures,streets,orientation){
     for(const p of line)p.y=mix(h,p.y,clamp((Math.abs(p.d-195.3)-13)/15,0,1))
   }
   const V=(p,k,h=0,pad=0)=>{
-    if(ramp&&p===line.at(-1)){
-      const v=landing(branch,dock-k*branch*(4+pad))
-      v[1]+=h
-      return v
-    }
-    return p.d===0||!ramp&&p.d<=6?offset(at(m-k*s*(p.w+pad)),edge(s)+s*p.d,h):offset(p,k*(p.w+pad),h)
+    return !ramp&&p.d<=6?offset(at(m-k*s*(p.w+pad)),edge(s)+s*p.d,h):offset(p,k*(p.w+pad),h)
   }
   let lastPier=8
   for(let j=1;j<line.length;j++){
@@ -389,7 +348,7 @@ function street(g,road,ground,lite,closures,streets,orientation){
     for(const k of [-1,1]){
       strip(k,-.38,.022,-.23,.022,ivory)
       strip(k,0,0,0,elevated?-1.05:-3,concrete)
-      if(ramp&&p.d<7)continue
+      if(ramp&&a.d<12&&k===-s*road.slip.dir)continue
       strip(k,0,0,.22,.18,stone)
       if(elevated){
         strip(k,.13,.16,.13,.75,concrete)
@@ -431,18 +390,17 @@ function street(g,road,ground,lite,closures,streets,orientation){
     }
     if(sign>0)return
   }
-  const f=ramp?g.detail:closures
+  if(!ramp){
+    // Set back behind both the cycle lane and pedestrian crossing.
+    closure(closures,line[6],entry.width/2,lite)
+    return
+  }
+  const f=g.detail
   for(const k of [-1,1]){
-    const p=line[2],u=k*(p.w-.33)
+    const p=line[5],u=k*(p.w+.38)
     cube(f,p,u,0,.105,2.86,.105,metal)
     cube(f,p,u,1.9,.64,.64,.1,col(0xb34334))
     cube(f,p,u,2.16,.49,.12,.12,ivory)
-  }
-  if(!lite&&!ramp){
-    // Thin closure booms stand clear of the cycle lane.
-    const p=line[3]
-    for(let j=-5;j<=5;j++)cube(f,p,j*p.w*.17,.73,p.w*.17,.19,.16,j%2?ivory:col(0xc43424))
-    for(const k of [-1,1])cube(f,p,k*(p.w-.52),0,.15,1,.15,slate)
   }
 }
 // Paired OSM Jiangbin carriageways. The riverside avenue meets both
@@ -528,7 +486,7 @@ function bridges(group,space,lite,ground,streets){
         const blend=clamp((-u-156)/149,0,1)
         p.y=mix(p.y,east,blend*blend*(3-2*blend))
         if(u< -345)p.y=mix(p.y,floor+.35,clamp((-u-345)/65,0,1))
-      }else if(u>116){
+      }else if(u>128){
         const sides=[-w,w].map(k=>{const [x,,z]=vertex(p,0,0,k);return ground(x,z)??floor})
         p.y=Math.max(p.y,Math.max(floor,...sides)+.29)
       }
@@ -557,11 +515,7 @@ function bridges(group,space,lite,ground,streets){
       for(const k of [-1,1]){
         const u=k*w
         if(crossing)continue
-        const gap=!pedestrian&&streets.some(r=>r.dock!==null&&r.branch===k&&Math.abs(mid-r.dock)<4)
-        if(gap){
-          strip(u,bottom,u,0,concrete)
-          continue
-        }
+        if(!pedestrian&&deckTaper(b,a,p,k))continue
         strip(u,elevated?bottom:-3,u,.29,concrete)
         if(elevated){
           strip(u,.93,u,1.08,metal)
