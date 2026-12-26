@@ -113,6 +113,8 @@ export function createView(canvas,settings,mobile=false){
       layout=null
       if(scene)release(scene)
       cold=true
+      for(const seat of chase){seat.old=null;seat.last=0}
+      second=secondFx=null
       scene=new T.Scene()
       ghost=ghostView(scene,release)
       drawPeers=opponents(scene,settings,release)
@@ -125,8 +127,36 @@ export function createView(canvas,settings,mobile=false){
       vehicle=settings.model;car=makeCar(vehicle,settings.season);scene.add(car.root)
     }
   }
-  let drawCabin,driver
-  let dir=0,old=null,clock=0,lean=0
+  let drawCabin,driver,second,secondFx,glass
+  const rearCamera=new T.PerspectiveCamera(19,4,.4,1300)
+  function rearView(a,seat,pitch){
+    const eye=chase[seat],truck=!!a.model.fleet
+    if(!eye.mirror){
+      eye.mirror=new T.WebGLRenderTarget(320,80)
+      eye.mirror.texture.repeat.x=-1;eye.mirror.texture.offset.x=1
+    }
+    if(eye.old!==a||!eye.last||clock-eye.last>((mobile||a.other)?.14:.086)){
+      const dist=truck?-a.model.size[0]*.35:a.model.size[0]*.42
+      const left=truck?a.model.size[1]*.5+.26:0,s=Math.sin(a.yaw),c=Math.cos(a.yaw)
+      eye.mirror.setSize(truck?112:320,truck?220:80)
+      rearCamera.aspect=eye.mirror.width/eye.mirror.height
+      rearCamera.fov=truck?54:19;rearCamera.updateProjectionMatrix()
+      rearCamera.position.set(a.x-dist*s-left*c,a.road.y+a.offset*a.road.bank+(truck?2.24:1.26)-pitch*dist,a.z+dist*c-left*s)
+      rearCamera.rotation.set(-pitch-(truck?.24:.055),Math.PI-a.yaw,0,'YXZ')
+      // Render the real road and approaching vehicles at a low refresh rate.
+      // Reuse the main shadow map and never recurse into reservoir reflections.
+      drawWorld(a,rearCamera,clock,settings.quality,gl,true)
+      gl.setRenderTarget(eye.mirror)
+      const update=gl.shadowMap.autoUpdate
+      gl.shadowMap.autoUpdate=false
+      try{gl.render(scene,rearCamera)}
+      finally{gl.shadowMap.autoUpdate=update;gl.setRenderTarget(null)}
+      eye.last=clock
+    }
+    return eye.mirror.texture
+  }
+  let clock=0
+  const chase=[{dir:0,lean:0},{dir:0,lean:0}]
   let scale=1,seconds=0,samples=0,late=0,smooth=0
   function buffer(){
     const {width,height}=size(settings.graphics??graphicsOptions(settings,mobile),scale)
@@ -163,18 +193,53 @@ export function createView(canvas,settings,mobile=false){
       const work=prepare(a)
       while(!work.next().done){}
     }
-    car.paint.color.set(settings.paints?.[vehicle]??a.model.paint)
-    ghost(a,!menu&&settings.ghost)
-    drawPeers(a,peers,dt)
-    guide(a,!menu&&settings.guide&&!!a.guide)
     clock+=dt
+    ghost(a,!menu&&!a.other&&settings.ghost)
+    drawPeers(a,peers,dt)
+    const split=!menu&&!!a.other
+    if(!split&&second){
+      chase[1].old=null
+      release(second.root);second=null
+    }
+    if(!split&&secondFx)secondFx(a,car.root,dt,false,effectsFor(settings))
+    pose(car,a,dt,menu,showAngle)
+    if(!split){
+      cam.aspect=innerWidth/innerHeight
+      return drawOne(a,car,dt,menu,warm,0)
+    }
+    // Both halves share geometry, textures and one WebGL context. Resolve
+    // culling, lights and the view-dependent guide separately for each eye.
+    if(second?.id!==a.other.settings.model){
+      if(second)release(second.root)
+      second=makeCar(a.other.settings.model,settings.season)
+      second.id=a.other.settings.model;scene.add(second.root)
+    }
+    secondFx??=particles(scene)
+    pose(second,a.other,dt,false,0)
+    const w=canvas.width,h=canvas.height,mid=Math.floor(w/2)
+    gl.setScissorTest(true)
+    try{
+      for(let seat=0;seat<2;seat++){
+        const left=seat?mid:0,width=seat?w-mid:mid
+        gl.setScissor(left,0,width,h);gl.setViewport(left,0,width,h)
+        cam.aspect=width/h
+        car.root.visible=second.root.visible=true
+        drawOne(seat?a.other:a,seat?second:car,dt,false,false,seat)
+      }
+    }finally{
+      gl.setScissorTest(false);gl.setViewport(0,0,w,h);gl.setScissor(0,0,w,h)
+    }
+  }}
+  function pose(car,a,dt,menu,showAngle){
+    a.surface=drawWorld.surface
+    car.paint.color.set(a.settings.paints?.[a.settings.model]??a.model.paint)
     const p=a.road,rel=wrap(a.yaw-p.yaw)
     const t=Math.cos(rel),b=Math.sin(rel),pitch=p.grade*t+p.bank*b,roll=p.bank*t-p.grade*b
     const y=p.y+p.bank*a.offset+.003
     const root=car.root,{fleet,size,trailer}=a.model
     if(car.hitch)trailerPose(car.hitch,p,a.m,a.stage.dir,a.yaw,menu?0:a.yaw-a.trailerYaw)
-    root.position.set(a.x,y,a.z)
-    root.rotation.set(pitch,-a.yaw,roll,'YXZ')
+    root.position.set(a.x,y+(a.flight?.lift||0),a.z)
+    root.rotation.set(pitch+(a.flight?.pitch||0),-a.yaw,roll+(a.flight?.roll||0),'YXZ')
     if(menu)root.rotateY(showAngle)
     car.body.rotation.z=clamp(a.ay*(fleet?.003:.006),-.06,.06)
     car.body.rotation.x=a.ax*(fleet?.0016:.004)
@@ -185,12 +250,21 @@ export function createView(canvas,settings,mobile=false){
     for(const wheel of car.wheels){
       wheel.rotation.x=-a.wheelSpin*.327/car.radius
     }
+    const particlesForCar=car===second?secondFx:fx
+    particlesForCar(a,root,dt,!menu&&!a.flight,effectsFor(settings))
+  }
+  function drawOne(a,car,dt,menu,warm,seat){
+    const {root}=car,{fleet,size,trailer}=a.model
+    const p=a.road,rel=wrap(a.yaw-p.yaw),t=Math.cos(rel),b=Math.sin(rel)
+    const pitch=p.grade*t+p.bank*b,roll=p.bank*t-p.grade*b,y=p.y+p.bank*a.offset+.003
+    let {dir,lean,old}=chase[seat]
+    guide(a,!menu&&!a.flight&&settings.guide&&!!a.guide)
     if(!menu&&finish?.stage!==a.stage){
       if(finish)release(finish.group)
       finish=raceGates(scene,a.stage)
     }
     finish?.show(a.m,menu)
-    const mode=menu||a.coast?0:settings.camera||0
+    const mode=menu||a.coast||a.flight?0:a.settings.camera||0
     const onboard=mode===2||mode===3
     root.visible=!onboard
     driver=mode===3?a:null
@@ -210,6 +284,11 @@ export function createView(canvas,settings,mobile=false){
         cam.lookAt(a.x+centre.x,y+centre.y+1.53,a.z+centre.z)
       }else cam.lookAt(a.x,y+(fleet?size[2]*.41:.63),a.z)
       cam.setViewOffset(innerWidth,innerHeight,-innerWidth*(portrait?.005:.127),-innerHeight*(portrait?.189:.103),innerWidth,innerHeight)
+    }else if(a.flight){
+      const f=a.flight,d=a.stage.dir
+      cam.fov=61
+      cam.position.set(p.x-8*p.s*d+p.c*f.side,p.y+4.7,p.z+8*p.c*d+p.s*f.side)
+      cam.lookAt(a.x,f.y+size[2]*.5,a.z)
     }else if(onboard){
       const speed=clamp(a.speed/44,0,1),x=Math.sin(a.yaw),z=Math.cos(a.yaw)
       const [nose,side,eye]=driver?driverEye(a.model):[size[0]*.5+.09,0,fleet?1.63:.92]
@@ -256,9 +335,9 @@ export function createView(canvas,settings,mobile=false){
       cam.lookAt(a.x+x*aim,y+(fleet?1.25:.79)+pitch*aim,a.z-z*aim)
     }
     cam.updateProjectionMatrix()
-    fx(a,root,dt,!menu,effects)
+    glass=driver?rearView(a,seat,pitch):null
     drawWorld(a,cam,clock,settings.quality,gl)
-    old=a
+    chase[seat].dir=dir;chase[seat].lean=lean;chase[seat].old=a
     // At this point the active lights, forest instances and guide are known.
     // Keep the loading overlay live while the driver compiles new programs.
     if(warm&&cold&&parallel){
@@ -268,10 +347,10 @@ export function createView(canvas,settings,mobile=false){
       })
     }
     render()
-  }}
+  }
   function render(){
     gl.render(scene,cam)
-    if(driver){drawCabin??=cabin();drawCabin(gl,driver,cam.aspect)}
+    if(driver){drawCabin??=cabin();drawCabin(gl,driver,cam.aspect,glass)}
     cold=false
     if(retired.size){
       for(const material of retired)material.dispose()

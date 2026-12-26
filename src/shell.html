@@ -44,6 +44,7 @@
   </div><div class="footlinks"><button id="updates">版本更新</button><button id="info"><i data-i="info"></i>赛道资料</button></div></footer>
 </div>
 <section id="hud" hidden>
+  <section id="duoHUD" hidden></section>
   <div id="order" hidden></div>
   <div id="timer"><label><i data-i="timer"></i><span>赛段用时</span><b id="frameMeter"></b></label><div id="elapsed">00:00.000</div><div class="pb">个人最佳 <b class="best"></b></div><div id="delta" hidden></div></div>
   <div id="progress"><span><b id="routename"></b></span><span id="distance"></span><div><i></i></div><small id="sector"></small></div>
@@ -81,7 +82,7 @@
         <label for="invite">朋友发来的邀请</label>
         <input id="invite" maxlength="52" placeholder="房主 IP:38107#房间密钥" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="none">
         <button id="join">加入房间</button>
-        <div class="help" id="networkHelp">2–4 人实时计时赛，车辆互不碰撞。用同一局域网或可直连的 IPv4 地址加入。房主退出即解散。</div>
+        <div class="help" id="networkHelp">2–4 人实时竞速，支持车辆碰撞。用同一局域网或可直连的 IPv4 地址加入。房主退出即解散。</div>
       </div>
       <div id="lobby" hidden>
         <b id="lobbyTrack"></b>
@@ -166,7 +167,7 @@
           </div>
           <div id="models" role="group" aria-label="车型"></div>
         </div>
-        <div class="stepFoot"><div id="recap"><strong></strong><small></small></div><button id="saveStage">好友房间</button><button id="start" class="primary">开始比赛 <span data-i="go"></span></button></div>
+        <div class="stepFoot"><div id="recap"><strong></strong><small></small></div><button id="duel" hidden>同屏双人</button><button id="saveStage">好友房间</button><button id="start" class="primary">开始比赛 <span data-i="go"></span></button></div>
       </section>
     </div>
     <div id="graphics" hidden>
@@ -200,6 +201,8 @@
       </div>
     </div>
     <div id="setup" hidden><h2>游戏设置</h2>
+      <button id="padSeat"><span>双人时单手柄分配</span><b></b></button>
+      <div id="padHelp"><strong id="padStatus">按手柄任意键连接</strong>　左摇杆转向，R2 油门，L2 刹车，方块手刹，三角换视角，分享键复位，Options 暂停。<br>双人键盘按 1P / 2P 分配，WASD / 方向键驾驶，空格 / 右 Shift 手刹，C / 斜杠切视角，R / 退格复位。</div>
       <button id="steering"><span>转向响应</span><b></b></button>
       <button id="line"><span>建议走线与速度提示　L</span><b></b></button>
       <button id="ghost"><span>个人最佳幽灵车</span><b></b></button>
@@ -218,7 +221,7 @@
       <small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a><br>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</small>
     </div>
     <div id="paused" hidden><h2 id="pausedTitle">比赛暂停</h2>
-      <button class="primary" id="resume">继续比赛</button><button id="recover">复位并继续　+3 秒</button><button id="again">重新发车</button><button id="configure">游戏设置</button><button id="quit">返回主菜单</button>
+      <button class="primary" id="resume">继续比赛</button><button id="recover2" hidden>2P 复位并继续　+3 秒</button><button id="recover">复位并继续　+3 秒</button><button id="again">重新发车</button><button id="configure">游戏设置</button><button id="quit">返回主菜单</button>
     </div>
     <div id="results" hidden><h2>赛段完成</h2><label id="record"></label><div id="resultTime"></div>
       <div id="summary"></div><div id="sectors"></div><div id="ranking" hidden></div><button class="primary" id="retry">再跑一次</button><button id="return">返回主菜单</button>

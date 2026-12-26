@@ -179,7 +179,7 @@ try{
    const a=car,s=stage
    for(let i=0;mode!=='results'&&i<180000;i++){
      ${driver}
-     keys=control
+     keys=control;inputs[0]=control
      step()
    }
    return {elapsed,mode,splits}
@@ -205,7 +205,7 @@ try{
    await page.waitForSelector('#results',{timeout:6000})
    assert.equal(await page.locator('#sectors b').count(),4)
    assert.equal(await page.innerText('#resultTime'),await page.textContent('#flag b'))
-   if(id===16||id===10)assert(await page.evaluate(i=>Object.keys(localStorage).some(k=>k.includes('v7.pb.'+i+'.')),id))
+   if(id===16||id===10)assert(await page.evaluate(i=>Object.keys(localStorage).some(k=>k.includes('v8.pb.'+i+'.')),id))
    console.log('Stage finish',id,test.elapsed)
  }
  for(const id of [11,17]){
@@ -214,7 +214,7 @@ try{
    assert.equal(run.splits.length,3)
    await page.keyboard.press('Enter')
    await page.waitForSelector('#results')
-   assert(await page.evaluate(i=>Object.keys(localStorage).some(k=>k.includes('v7.pb.'+i+'.')),id))
+   assert(await page.evaluate(i=>Object.keys(localStorage).some(k=>k.includes('v8.pb.'+i+'.')),id))
    console.log('Daiyun finish',id,run.elapsed)
  }
  const r=await page.evaluate(()=>window.driveToFinish())
@@ -225,7 +225,7 @@ try{
  await page.reload();await page.waitForSelector('#home')
  assert.equal(await page.innerText('#home .best'),result)
  console.log('Full race and persistence OK',result)
- const saved=await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.includes('v7.pb.')).map(k=>JSON.parse(localStorage[k]).ghost?.length))
+ const saved=await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.includes('v8.pb.')).map(k=>JSON.parse(localStorage[k]).ghost?.length))
  assert.ok(saved.length>=3&&saved.every(n=>n>800))
  await choose(0)
  await page.click('#confirmStage')

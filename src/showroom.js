@@ -106,7 +106,8 @@ export function showroom(options,render){
   screen.onlostpointercapture=()=>drag=null
   screen.ondblclick=()=>{angle=2.2;request()}
   return {
-    begin(){model=options.model;paints={...options.paints};angle=2.2},
+    begin(saved=options){model=saved.model;paints={...saved.paints};angle=2.2},
+    choice(){return {model,paints}},
     show(s){season=s;select(model)},
     hide,next:d=>select((model+d+models.length)%models.length),
     commit(){Object.assign(options,{model,paints})}

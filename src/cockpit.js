@@ -14,8 +14,8 @@ export function driverEye(spec){
 // A separate near pass keeps the steering wheel in focus without reducing
 // the depth precision of the kilometres of scenery beyond the windshield.
 export function cabin(){
-  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,8)
-  camera.position.z=4
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(68,1,.035,8)
+  camera.position.set(0,0,0)
   const sky=new T.HemisphereLight(0xe8f2ff,0x82705c,1.1),sun=new T.DirectionalLight(0xffedcb,1.75)
   sun.position.set(-3,5,2);scene.add(sky,sun)
   const pieces=[]
@@ -33,24 +33,72 @@ export function cabin(){
     for(const g of pieces)g.dispose()
     pieces.length=0;scene.add(m);return m
   }
-  box(0,-.94,0,12,.38,.13,leather)
-  box(0,-.766,.09,12,.028,.03,0x424a4d)
-  box(0,-.88,.1,12,.011,.03,metal)
-  for(const s of [-1,1]){
-    box(s*.68,-.823,.11,.42,.061,.02,rubber)
-    for(let j=-4;j<=4;j++)box(s*.68+j*.042,-.823,.125,.008,.053,.009,0x404952,.22)
+  // Metres relative to a left-hand driver's eyes. The centre stack is
+  // on the passenger side of the binnacle, the near pillar is much closer.
+  box(.45,-.575,-.855,2.2,.46,.57,leather)
+  box(.45,-.392,-.556,2.18,.017,.032,metal)
+  box(.45,-.415,-.552,2.18,.018,.028,rubber)
+  box(-.015,-.309,-.765,.444,.205,.213,rubber)
+  box(-.015,-.201,-.757,.451,.021,.24,leather)
+  for(const side of [-1,1]){
+    box(-.015+side*.214,-.252,-.742,.026,.135,.21,leather,side*.24)
   }
-  box(0,-.824,.16,.74,.278,.16,rubber)
-  box(0,-.683,.18,.74,.027,.17,leather)
-  for(const s of [-1,1]){
-    box(.385*s,-.766,.16,.17,.032,.17,leather,-s*1.23)
-    ring(.16*s,-.819,.255,.099,.008,metal)
+  for(const x of [-.348,.43,.99]){
+    box(x,-.358,-.559,.174,.048,.02,rubber)
+    for(let k=-5;k<=5;k++)box(x+k*.014,-.358,-.547,.003,.04,.004,metal,.15)
+    box(x,-.354,-.541,.043,.006,.009,metal)
   }
-  for(const s of [-1,1]){
-    box(s*.89,-.74,.12,.69,.012,.018,rubber,.043*s)
-    box(s*1.07,-.753,.13,.53,.014,.017,rubber,-.057*s)
+  box(.432,-.308,-.671,.31,.193,.04,rubber)
+  box(.432,-.308,-.648,.285,.166,.009,0x132433)
+  for(let j=0;j<7;j++)box(.32+j*.037,-.317,-.639,.021,.05+.019*Math.sin(j),.004,0x49899a)
+  box(.432,-.25,-.638,.245,.006,.003,0xc5a978)
+  for(const x of [.304,.557]){
+    ring(x,-.426,-.541,.022,.004,metal)
+    box(x,-.406,-.536,.003,.009,.004,0xf6c78f)
   }
+  box(-.425,-.39,-.23,.135,.38,.84,rubber,.22)
+  box(-.37,-.296,-.32,.041,.027,.41,metal,.15)
+  for(const x of [-.23,.193])box(x,-.338,-.537,.145,.016,.019,rubber,x*.53)
   const dash=mesh()
+  function rod(x1,y1,z1,x2,y2,z2,r,c){
+    const a=new T.Vector3(x1,y1,z1),b=new T.Vector3(x2,y2,z2)
+    const geo=new T.CylinderGeometry(r*.84,r,a.distanceTo(b),8)
+    geo.rotateX(Math.PI/2);geo.lookAt(b.clone().sub(a))
+    part(geo,(x1+x2)/2,(y1+y2)/2,(z1+z2)/2,c)
+  }
+  rod(-.61,-.4,-1.14,-.45,.39,-.42,.054,leather)
+  rod(-.575,-.4,-1.14,-.424,.39,-.42,.019,rubber)
+  rod(1.375,-.4,-1.14,1.21,.39,-.42,.055,leather)
+  box(.375,.423,-.575,2.04,.131,.238,rubber)
+  const pillars=mesh()
+  // A shallow painted bonnet and parked wipers are below the sight line.
+  const hood=new T.BoxGeometry(1.74,.079,1.06,15,1,4)
+  const skin=hood.attributes.position
+  for(let i=0;i<skin.count;i++)skin.setY(i,skin.getY(i)-.054*skin.getX(i)**2+.095*skin.getZ(i))
+  hood.computeVertexNormals()
+  part(hood,.394,-.51,-1.51,0xffffff)
+  const bonnet=mesh()
+  for(const x of [-.18,.46]){
+    rod(x+.27,-.364,-1.09,x-.255,-.333,-1.08,.006,rubber)
+    rod(x+.17,-.387,-1.08,x-.178,-.348,-1.07,.008,leather)
+  }
+  const wipers=mesh()
+  box(.37,.28,-.625,.035,.178,.04,rubber)
+  box(.358,.225,-.55,.324,.095,.045,rubber,-.031)
+  box(.358,.225,-.525,.302,.073,.006,0x445965,-.031)
+  box(.358,.242,-.521,.296,.03,.004,0x8c9fa7,-.031)
+  const mirror=mesh()
+  const glass=new T.Mesh(new T.PlaneGeometry(.294,.071),new T.MeshBasicMaterial({color:0xe0e6ea}))
+  glass.position.set(.358,.225,-.516);glass.rotation.z=-.031;mirror.add(glass)
+  // Higher windscreen and a vertical divider on commercial vehicles.
+  rod(-.775,-.52,-1.09,-.686,.63,-.94,.052,rubber)
+  rod(1.45,-.52,-1.09,1.37,.63,-.94,.052,rubber)
+  box(.66,.041,-1.08,.023,1.32,.023,leather)
+  box(-.82,-.054,-1.02,.15,.278,.048,rubber)
+  box(-.82,-.054,-.992,.132,.256,.009,0x617683)
+  const cab=mesh()
+  const sideGlass=new T.Mesh(new T.PlaneGeometry(.127,.25),new T.MeshBasicMaterial({color:0xcadae2}))
+  sideGlass.position.set(-.82,-.054,-.984);cab.add(sideGlass)
   ring(0,0,0,.335,.035,leather)
   ring(0,0,.022,.321,.007,metal)
   for(const s of [-1,1]){
@@ -63,24 +111,28 @@ export function cabin(){
   part(new T.CylinderGeometry(.123,.132,.08,24).rotateX(Math.PI/2),0,0,.015,leather)
   for(const s of [-1,1])box(s*.019,.003,.06,.014,.057,.006,0xd7e3ed,s*.59)
   box(0,.33,.009,.029,.066,.056,0xf2ad36)
-  const wheel=mesh(),posts=[]
-  for(const s of [-1,1]){
-    box(0,0,0,.113,2.72,.08,rubber)
-    box(-s*.052,0,.04,.024,2.72,.04,0x4b5558)
-    posts.push(mesh())
-  }
+  const wheel=mesh()
   const panel=document.createElement('canvas')
   panel.width=768;panel.height=240
   const ctx=panel.getContext('2d'),tex=new T.CanvasTexture(panel)
   tex.colorSpace=T.SRGBColorSpace
-  const instruments=new T.Mesh(new T.PlaneGeometry(.7,.219),new T.MeshBasicMaterial({map:tex}))
-  instruments.position.set(0,-.817,.269)
+  const instruments=new T.Mesh(new T.PlaneGeometry(.387,.121),new T.MeshBasicMaterial({map:tex}))
+  instruments.position.set(-.015,-.278,-.651)
   scene.add(instruments)
   let previous=''
-  return (gl,a,aspect)=>{
+  return (gl,a,aspect,reflection)=>{
     const fleet=!!a.model.fleet
-    const span=Math.min(1,aspect*1.49)
-    camera.left=-aspect;camera.right=aspect;camera.updateProjectionMatrix()
+    const span=Math.min(1,aspect/.94)
+    camera.aspect=aspect;camera.fov=68+Math.max(0,1-aspect)*21;camera.updateProjectionMatrix()
+    camera.position.set(.078*span,0,0)
+    camera.rotation.y=-.032
+    bonnet.visible=pillars.visible=mirror.visible=!fleet
+    cab.visible=fleet
+    bonnet.material.color.set(a.settings.paints?.[a.settings.model]??a.model.paint)
+    mirror.position.x=Math.min(0,aspect*.31-.44)
+    mirror.position.y=.032
+    glass.visible=!!reflection
+    if(reflection)(fleet?sideGlass:glass).material.map=reflection
     const light=a.weather?.daylight??1
     sky.intensity=.42+light*.95;sun.intensity=.28+light*1.58
     const kph=Math.round(a.speed*3.6),gear=a.gear<0?'R':a.model.ev?'D':a.gear
@@ -99,15 +151,15 @@ export function cabin(){
       }
       tex.needsUpdate=true
     }
-    for(const o of [dash,instruments]){o.scale.setScalar(span);o.position.y=(o===dash?0:-.817)*span-1+span}
-    wheel.scale.setScalar((fleet?1.19:1)*span)
-    wheel.position.set(0,-1-(fleet?.015:.04)*span,.49)
+    const drop=(fleet?.022:0)+(1-span)*.036
+    dash.position.y=wipers.position.y=bonnet.position.y=-drop
+    instruments.position.y=-.264-drop
+    instruments.material.color.setScalar(.64+.36*light)
+    wheel.scale.setScalar(fleet?.568:.513)
+    wheel.position.set(-.018,-.436-drop,-.516)
+    wheel.rotation.order='YXZ'
+    wheel.rotation.x=fleet?-.58:-.265
     wheel.rotation.z=-a.steer*5.9
-    for(const [i,o] of posts.entries()){
-      const s=i?1:-1
-      o.position.set(s*(aspect+.036),0,-.1)
-      o.rotation.z=s*(fleet?.081:.205)*Math.min(1,aspect)
-    }
     const auto=gl.autoClear
     gl.autoClear=false;gl.clearDepth();gl.render(scene,camera);gl.autoClear=auto
   }

@@ -1,7 +1,7 @@
 import {previewLine} from './alignment.js'
 import {atlas} from './atlas.js'
 import {stages,groups} from './track.js'
-import {seasons} from './models.js'
+import {seasons,models} from './models.js'
 import {skies,times} from './weather.js'
 import {$,overview,km} from './ui.js'
 import covers from './data/covers.json'
@@ -81,7 +81,8 @@ function drawProfile(stage){
   return {heights,high}
 }
 export const weatherOf=o=>({season:o.season,hour:o.hour,weather:o.weather})
-export function selector(options,apply,render){
+export function selector(options,apply,render,desktop){
+  let first
   let index,reverse,draft,drafts,leg,level,roomMode
   const garage=showroom(options,render)
   const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1]
@@ -117,7 +118,11 @@ export function selector(options,apply,render){
     show()
   }
   $('#backMap').onclick=()=>explore()
-  $('#backSetup').onclick=settingsStep
+  function backSeat(){
+    if(!first)return settingsStep()
+    garage.begin(first);first=null;$('#confirmStage').click()
+  }
+  $('#backSetup').onclick=backSeat
   $('#leg').onchange=()=>{leg=+$('#leg').value;show()}
   function show(){
     const stage=selection(),course=stage.course
@@ -171,27 +176,44 @@ export function selector(options,apply,render){
     step(true)
     set('#recap strong',cards[index][0]+' · '+(leg?'第 '+leg+' 段':'全程')+' · '+(reverse?'反向':'正向')+'　'+km(s)+' km')
     set('#recap small',[skies[draft.weather],times[draft.hour],seasons[draft.season]].join('　·　'))
+    $('#saveStage').hidden=false
     $('#saveStage').textContent=roomMode?'返回房间':'好友房间'
     $('#saveStage').classList.toggle('primary',roomMode)
     $('#start').hidden=roomMode
+    $('#duel').hidden=roomMode||!desktop
+    $('#start').textContent='开始比赛'
+    $('#cars .stepBar b').textContent='03　选车'
+    $('#backSetup').textContent='‹　比赛设置'
     garage.show(draft.season)
+  }
+  $('#duel').onclick=()=>{
+    first=garage.choice()
+    garage.begin(options.second||{model:first.model===1?0:1,paints:{}})
+    garage.show(draft.season)
+    $('#duel').hidden=$('#saveStage').hidden=true
+    $('#start').textContent='双人发车'
+    $('#cars .stepBar b').textContent='03　2P 选车'
+    $('#backSetup').textContent='‹　1P 选车'
+    set('#recap strong','1P  '+models[first.model].name+'　·　请选择 2P 车辆')
+    set('#recap small','1P  WASD / 空格　　2P  方向键 / 右 Shift　　支持双手柄')
   }
   function commit(race){
     options.byStage[index]={...draft}
-    garage.commit()
-    apply(selection(),race)
+    if(first)Object.assign(options,first,{second:garage.choice()})
+    else garage.commit()
+    apply(selection(),race,!!first)
   }
   $('#start').onclick=()=>commit(true)
   $('#saveStage').onclick=()=>commit(false)
   return {
     begin(stage,room=false){
       index=stage.group;leg=stage.leg;reverse=stage.dir<0;level=0;roomMode=room;drafts={}
-      garage.begin()
+      first=null;garage.begin()
       explore(true)
     },
     back(){
       if(!$('#atlas').hidden)return map.back()
-      if(!$('#cars').hidden)settingsStep()
+      if(!$('#cars').hidden)backSeat()
       else explore()
       return true
     },

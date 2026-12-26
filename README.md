@@ -4,6 +4,29 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
+## v1.5.0 · Side-by-side racing
+
+| Driver's seat | Two players on one computer |
+| --- | --- |
+| ![Left-hand drive](screenshots/cockpit-150.jpg) | ![Split-screen driving](screenshots/split-150.jpg) |
+| ![Commercial cab and live side mirror](screenshots/coach-150.jpg) | ![A heavy impact on a steel rail](screenshots/guardrail-150.jpg) |
+
+On desktop, choose a stage and conditions, select the first car, then click **同屏双人**. Choose the second car and press **双人发车**. Both drivers have their own view, timer, resets and finishing time. Split-screen is local. For a LAN race, open **好友房间** on matching Windows and Android installations.
+
+| Action | Player 1 | Player 2 | Standard gamepad with PlayStation labels |
+| --- | --- | --- | --- |
+| Drive | WASD | Arrow keys | Left stick, R2 throttle and L2 brake |
+| Handbrake | Space | Right Shift | Square |
+| Camera | C | / | Triangle |
+| Recover with a 3 s penalty | R | Backspace | Create |
+| Pause or resume | Esc | Esc | Options |
+
+Press a pad button to activate it. In settings, assign a single controller to either seat or connect two for separate control. Browser support requires the [standard Gamepad mapping](https://www.w3.org/TR/gamepad/). Analog inputs have a small dead zone. The two-pad test uses simulated devices. Physical DualSense support depends on the platform and driver.
+
+Vehicle contacts use oriented footprints, mass, impact angle and yaw. The host resolves LAN collisions. Overlapping starts and resets are protected until the cars separate. Strong lateral impacts can fold a steel roadside rail and send a car off the road. Recovery adds three seconds. Bridge parapets, tunnels and retaining walls stay solid. The simulation uses a simplified roll and ground response. Prior records remain in their original storage keys and new times use a separate leaderboard.
+
+The guide compares the estimated time of multiple lines using bends, camber, grip, grade, power and braking. It tries different apex positions and retains the best candidate. For context see [TUM's trajectory optimisation approaches](https://github.com/TUMFTM/global_racetrajectory_optimization). See the [road width audit](ROAD-WIDTHS.md) for the measurement assumptions, map coverage and changes across 19 road geometries.
+
 ## v1.4.1 · Graphics on phones and desktops
 
 Open **游戏设置 → 画质与特效** from the main menu or during a pause. Power saver, Smooth, Balanced, High, Fine and Ultra change the drawing distance, vegetation detail, shadow resolution and automatic render budget. Selecting a preset resets all eight effects while keeping your resolution choice.
@@ -212,7 +235,7 @@ Drag horizontally on the car in the main menu to turn it around. Double-click th
 2. Open **好友房间** (Friends), enter a nickname and choose **创建房间** (Host). Check the host's reachable IPv4 address and use **复制邀请** (Copy invite). Share the invitation privately because it contains the room key.
 3. Friends paste the full invitation, choose **加入房间** (Join) and press **准备** (Ready). The host starts the countdown with **全员发车** (Start race).
 
-The host listens on TCP port 38107 while the room is open. Use a shared LAN or a directly reachable host address. There is no public lobby, relay or automatic NAT traversal. Cars can pass through each other. The clock keeps running during multiplayer pauses, and the room closes when the host leaves.
+The host listens on TCP port 38107 while the room is open. Use a shared LAN or a directly reachable host address. There is no public lobby, relay or automatic NAT traversal. The host handles contact between cars. The clock keeps running during multiplayer pauses, and the room closes when the host leaves.
 
 ## Stage guide · 21 base routes plus 34 sections
 

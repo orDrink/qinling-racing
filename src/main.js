@@ -1,3 +1,5 @@
+import {controllers,controls as mergeControls,raceHUD,secondKeys} from './drivers.js'
+import {resolvePair,gridOffset} from './contact.js'
 import {selector,weatherOf} from './selector.js'
 import {loadMap} from './maps.js'
 import {loadingScreen,paint,loadError} from './loading.js'
@@ -32,7 +34,7 @@ options.byStage??={}
 const baseWeather=weatherOf(options)
 for(const {group} of stages)options.byStage[group]??={...baseWeather}
 let backToRoom=false
-let picker,showGraphics,meter
+let picker,showGraphics,meter,duo=false,second,pair,pollPads,duoHUD,keys2={},inputs=[{},{}]
 const audio=new Sound()
 let poster,rooms
 let showAngle=0,showTime=0,locationIndex=0
@@ -50,6 +52,7 @@ function preferences(){
   storage.save('options',options)
   $('#ghost b').textContent=options.ghost?'开启':'关闭'
   if(poster)poster.weather=conditions(options)
+  $('#padSeat b').textContent=options.pad2?'2P':'1P'
   $('#quality b').textContent=graphicsLabel(options.graphics)
   $('#camera b').textContent=cameraNames[options.camera]+'  ›'
   $('#music b').textContent=['关闭','轻柔','标准'][options.music]+'  ›'
@@ -58,6 +61,7 @@ function preferences(){
   $('#steering b').textContent=steering[options.steering].name+'  ›'
   $('#lastRace span').textContent=[models[options.model].name,skies[options.weather],times[options.hour],seasons[options.season]].join('　·　')
   $('#hud').dataset.view=options.camera
+  if(duo&&second)second.settings.steering=options.steering
   $('#switchView').title='切换视角 · '+cameraNames[options.camera]+' (C)'
   for(const o of document.querySelectorAll('.sound')){
     o.innerHTML=icon(options.sound?'speaker':'mute')
@@ -71,7 +75,7 @@ function best(){
   document.querySelectorAll('.best').forEach(o=>o.textContent=format(record?.time))
 }
 function recordKey(){
-  const revision='v7'
+  const revision='v8'
   return revision+(rooms?.active?'.room.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')
 }
 let loading
@@ -122,17 +126,26 @@ function home(){
   clearFlag()
   rooms?.stop()
   $('#updateSettings').hidden=false
-  mode='home';dirty=true;keys={}
+  mode='home';dirty=true;keys={};keys2={};duo=false;second=null;car=null
+  $('#duoHUD').hidden=true;$('#hud').classList.remove('dual')
   $('#home').hidden=false;$('#hud').hidden=true
   open();best()
 }
 let lastStage,lastPlan
 function setupRace(){
-  car=new Car(stage,stage.from,0,options)
+  duo=duo&&!rooms.active
+  keys2={}
+  car=new Car(stage,stage.from,rooms.active?rooms.grid:duo?gridOffset(stage,0):0,options)
   car.guide=plan(stage,car.model,car.weather.traction,lastStage===stage?lastPlan:null)
   lastStage=stage;lastPlan=car.guide
   car.frames=[]
-  if(!rooms.active){
+  $('#duoHUD').hidden=!duo;$('#hud').classList.toggle('dual',duo)
+  if(duo){
+    second=new Car(stage,stage.from,gridOffset(stage,1),{...options,...options.second})
+    second.guide=second.model===car.model?car.guide:plan(stage,second.model,car.weather.traction)
+    car.other=second;second.other=car;second.damage=car.damage
+    pair={};car.penalty=second.penalty=0
+  }else if(!rooms.active){
     car.ghost=decode(record?.ghost)
     car.reference=referenceClock(car.ghost,stage,record?.time)
     sample(car.frames,car,0)
@@ -175,6 +188,7 @@ async function present(s,race=false,local=false){
     if(race)setupRace()
     const menu=!race&&mode!=='pause'
     const a=menu?poster:car
+    if(duo&&second)Object.assign(second.settings,{guide:options.guide,steering:options.steering})
     let last=performance.now()
     for(const pct of view.prepare(a)){
       if(performance.now()-last<14)continue
@@ -213,10 +227,12 @@ function start(){if(!loading)return present(stage,true)}
 function pause(){
   if(mode!=='race'&&mode!=='count')return
   $('#pausedTitle').textContent=rooms.active?'联机中 · 计时继续':'比赛暂停'
-  $('#recover').hidden=mode!=='race'
+  $('#recover').hidden=mode!=='race'||!!car.done
+  $('#recover').textContent=(duo?'1P ':'')+'复位并继续　+3 秒'
+  $('#recover2').hidden=!duo||mode!=='race'||!!second?.done
   $('#again').hidden=$('#updateSettings').hidden=rooms.active
   $('#quit').textContent=rooms.active?'退出房间':'返回主菜单'
-  phaseBeforePause=mode;mode='pause';audio.score?.stop();keys={};audio.update(car,false);open('paused')
+  phaseBeforePause=mode;mode='pause';audio.score?.stop();keys={};keys2={};audio.update(car,false);open('paused')
 }
 function resume(){
   if(mode!=='pause')return
@@ -235,11 +251,21 @@ function announce(s,big=false){
 function flash(s,seconds=2){
   notice=seconds;$('#split').textContent=s
 }
-function reset(){
+function recover(a){
+  const m=clamp(a.m,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to))
+  a.reset(m,duo?gridOffset(stage,a===car?0:1):rooms.active?rooms.grid:0)
+  a.cameraReset=true;a.recoveries++
+}
+function reset(seat=0){
   if(mode!=='race')return
+  if(duo){
+    const a=seat?second:car
+    if(a.done)return
+    recover(a);pair={};a.time+=3;a.penalty+=3;a.flashUntil=a.time+1.6
+    return
+  }
   if(!rooms.active)sample(car.frames,car,elapsed+2.99)
-  car.reset(clamp(car.m,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to)))
-  car.cameraReset=true
+  recover(car)
   penalty+=3;elapsed+=3;flash('车辆复位  +3.000 s')
 }
 function finish(){
@@ -256,6 +282,7 @@ function finish(){
   $('#record').textContent=pb?(storage.get(recordKey())?.time===elapsed?'新的个人最佳':'个人最佳未保存 · 空间不足'):'个人最佳  '+format(record.time)
   $('#resultTime').textContent=format(elapsed)
   $('#summary').textContent=stage.course.name+' · '+stage.name+'　'+km(stage)+' km　最高 '+Math.round(maximum*3.6)+' km/h'+(penalty?'　已加时 '+penalty+' 秒':'')
+  $('#sectors').classList.remove('twoTimes')
   sectorResults([...splits,elapsed],record)
   // Save and notify the room on the finish tick. Only the camera car coasts.
   $('#hud').hidden=true
@@ -291,6 +318,44 @@ function coast(delta){
   if(t>=1)showResult()
   return a
 }
+function updateGrip(a){
+  if(options.hour!==3&&options.weather!==3)return
+  a.weather=conditions(options,elapsed)
+  if(Math.abs(a.weather.traction-a.guide.traction)>.045)a.guide=plan(stage,a.model,a.weather.traction,a.guide)
+}
+function dualStep(){
+  elapsed+=dt
+  for(let i=0;i<2;i++){
+    const a=i?second:car
+    if(a.done)continue
+    const prev=a.progress
+    updateGrip(a);a.step(inputs[i],dt);a.time=elapsed+a.penalty
+    if(a.needsReset)reset(i)
+    if(a.progress>=stage.len&&!a.flight){
+      a.time-=dt*(a.progress-stage.len)/Math.max(.001,a.progress-prev)
+      a.done=true;a.u=a.v=a.r=a.throttle=0
+    }
+  }
+  if(!car.done&&!second.done)resolvePair(car,second,pair)
+  if(elapsed>.8&&$('#message').textContent)announce('')
+  if(!car.done||!second.done)return
+  mode='results';keys={};keys2={};$('#hud').hidden=true
+  $('#record').textContent=Math.abs(car.time-second.time)<.0005?'双人平局':(car.time<second.time?'1P':'2P')+' 获胜'
+  $('#resultTime').textContent=format(Math.min(car.time,second.time))
+  $('#summary').textContent=stage.course.name+' · '+stage.name+'　同屏双人'
+  $('#sectors').className='twoTimes'
+  $('#sectors').replaceChildren(...[car,second].map((a,i)=>{
+    const row=document.createElement('div')
+    const title=document.createElement('span'),time=document.createElement('b'),note=document.createElement('small')
+    title.textContent=(i+1)+'P　'+a.model.name
+    time.textContent=format(a.time)
+    if(a.penalty)note.textContent='含加时 '+a.penalty+' s'
+    row.append(title,time,note)
+    return row
+  }))
+  if(options.sound)audio.score?.finish(false)
+  open('results')
+}
 function step(){
   if(mode==='count'){
     const last=Math.ceil(countdown);countdown=rooms.active?-rooms.phase():countdown-dt
@@ -301,14 +366,13 @@ function step(){
     return
   }
   if(mode!=='race')return
+  if(duo)return dualStep()
   const previous=car.progress
-  car.step(keys,dt);elapsed=rooms.active?Math.max(0,rooms.phase())+penalty:elapsed+dt
+  car.step(inputs[0],dt);elapsed=rooms.active?Math.max(0,rooms.phase())+penalty:elapsed+dt
+  if(car.needsReset)reset()
   car.time=elapsed
   if(!rooms.active)sample(car.frames,car,elapsed)
-  if(options.hour===3||options.weather===3){
-    car.weather=conditions(options,elapsed)
-    if(Math.abs(car.weather.traction-car.guide.traction)>.045)car.guide=plan(stage,car.model,car.weather.traction,car.guide)
-  }
+  updateGrip(car)
   if(elapsed>.8&&$('#message').textContent)announce('')
   maximum=Math.max(maximum,car.speed)
   if(notice>0){notice-=dt;if(notice<=0)$('#split').textContent=''}
@@ -318,7 +382,7 @@ function step(){
     splits.push(elapsed)
     flash('分段 '+splits.length+'　'+format(elapsed)+delta,3)
   }
-  if(car.progress>=stage.len){
+  if(car.progress>=stage.len&&!car.flight){
     elapsed-=dt*(car.progress-stage.len)/Math.max(.001,car.progress-previous)
     finish()
   }
@@ -336,14 +400,22 @@ function camera(){
   $('#viewName').textContent=cameraNames[options.camera]
   cameraTimer=setTimeout(()=>$('#viewName').textContent='',1450)
 }
+function camera2(){
+  if(!duo||!second)return
+  second.settings.camera=(second.settings.camera+1)%cameraNames.length
+  $('#viewName').textContent='2P · '+cameraNames[second.settings.camera]
+  clearTimeout(cameraTimer);cameraTimer=setTimeout(()=>$('#viewName').textContent='',1450)
+  dirty=true
+}
 function raceSetup(room){
   backToRoom=room
   open('stagePanel')
   picker.begin(stage,room)
 }
-function line(){options.guide=!options.guide;preferences()}
+function line(){options.guide=!options.guide;if(duo&&second)second.settings.guide=options.guide;preferences()}
 const actions={again:start,resume,retry:start,quit:home,return:home,close,pause,
-  switchView:camera,recover(){resume();reset()},
+  switchView:camera,recover(){resume();reset()},recover2(){resume();reset(1)},
+  padSeat(){options.pad2=!options.pad2;preferences()},
   settings:()=>open('setup'),configure:()=>open('setup'),info:()=>open('about'),route:()=>raceSetup(false),
   roomSetup:()=>raceSetup(true),line,
   ghost(){options.ghost=!options.ghost;preferences()},
@@ -351,6 +423,15 @@ const actions={again:start,resume,retry:start,quit:home,return:home,close,pause,
   flag:showResult,music(){options.music=(options.music+1)%3;preferences()},
   audio:toggleSound,camera,quality(){open('graphics');showGraphics()}}
 function bind(){
+  duoHUD=raceHUD($('#duoHUD'))
+  pollPads=controllers($,options,(button,i)=>{
+    if(button==='lost'){pause();return}
+    if(panel==='paused'&&(button===0||button===9)){resume();return}
+    if(panel||mode==='home')return
+    if(button===9)pause()
+    if(button===8)reset(i)
+    if(button===3)i?camera2():camera()
+  })
   meter=frameMeter($('#frameMeter'),$('#screen'))
   showGraphics=graphicsPanel($,options,mobile,config=>view.size(config),config=>{
     setGraphics(config)
@@ -376,11 +457,12 @@ function bind(){
     drag=null;showroom.classList.remove('turning')
   }
   showroom.ondblclick=e=>{if(e.target===showroom){showAngle=0;dirty=true}}
-  picker=selector(options,(s,race)=>{
+  picker=selector(options,(s,race,two)=>{
     if(loading)return
+    duo=two
     open()
     present(s,race,true).then(()=>{if(!race&&!loading)$('#friends').click()})
-  },(scene,cam)=>view.drawAtlas(scene,cam))
+  },(scene,cam)=>view.drawAtlas(scene,cam),platform==='Windows'||!mobile)
   rooms=createRooms({$,open,storage,options,choose:s=>present(s),start,home})
   initUpdates({$,open,storage})
   listen(e=>{if(!loading&&e.type==='back'){if(panel)close();else if(roll)showResult();else if(mode==='home')window.Qinling?.post('{"op":"exit"}');else pause()}})
@@ -397,6 +479,7 @@ function bind(){
     if(!view||e.ctrlKey||e.altKey||e.metaKey)return
     const k=e.code
     if(loading){
+      if(loading.race&&duo&&secondKeys[k]){e.preventDefault();keys2[secondKeys[k]]=true;return}
       if(loading.race&&controls[k]){e.preventDefault();keys[controls[k]]=true}
       return
     }
@@ -418,13 +501,16 @@ function bind(){
       }
       return
     }
+    if(duo&&secondKeys[k]){e.preventDefault();keys2[secondKeys[k]]=true;return}
+    if(duo&&k==='Backspace'){e.preventDefault();if(!e.repeat)reset(1);return}
+    if(duo&&k==='Slash'){if(!e.repeat)camera2();return}
     if(controls[k]){e.preventDefault();keys[controls[k]]=true}
     if(e.repeat)return
     if(k==='KeyR')reset()
     if(k==='KeyC')camera()
     if(k==='KeyP')pause()
   })
-  window.addEventListener('keyup',e=>{if(controls[e.code])keys[controls[e.code]]=false})
+  window.addEventListener('keyup',e=>{if(controls[e.code])keys[controls[e.code]]=false;if(secondKeys[e.code])keys2[secondKeys[e.code]]=false})
   for(const b of document.querySelectorAll('[data-key]')){
     b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true}
     b.onpointerup=b.onlostpointercapture=b.onpointercancel=()=>{keys[b.dataset.key]=false}
@@ -440,6 +526,7 @@ function frame(now){
     present(stage)
     requestAnimationFrame(frame);return
   }
+  const pads=pollPads(duo)
   if(mode==='pause'&&!rooms.active&&!dirty){
     requestAnimationFrame(frame)
     return
@@ -450,10 +537,12 @@ function frame(now){
   if(active){
     if(mode==='race')view.pace(delta)
     if(options.graphics.monitor)meter(now)
+    inputs[0]=mergeControls(pads[0],keys)
+    if(duo)inputs[1]=mergeControls(pads[1],keys2)
     acc+=delta
     while(acc>=dt){step();acc-=dt}
     if(!roll)audio.update(car,options.sound&&mode!=='results')
-    hud(car,elapsed)
+    if(duo){duoHUD(car,0);duoHUD(second,1)}else hud(car,elapsed)
   }
   if(rooms.active){
     if(mode==='pause')elapsed=Math.max(0,rooms.phase())+penalty

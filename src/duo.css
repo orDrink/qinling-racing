@@ -1,0 +1,48 @@
+@media(min-width:900px) and (min-aspect-ratio:4/3){
+  #hud[data-view="3"] #gauge{display:none}
+  #hud[data-view="3"] #advice{left:71%;bottom:9%}
+}
+#sectors.twoTimes{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6em}
+#sectors.twoTimes b{font:1.65rem Speed}
+#sectors.twoTimes div+div{border-color:#60e4e7}
+#sectors.twoTimes+#ranking+#retry{width:100%}
+#padHelp{padding:.68em .56em .18em;color:#c8d7df;font-size:max(11px,.82rem);line-height:1.56}
+#padStatus{color:#85ddd3}
+#stagePanel #duel{border-color:#81c9bd66;background:#50878225;color:#a9eee0;white-space:nowrap}
+#stagePanel #duel:hover{border-color:#8fe7dc;color:white}
+#cars .stepFoot{gap:.62rem}
+#cars #recap{min-width:0}
+#cars .stepFoot button{flex-shrink:0}
+#duoHUD{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr}
+#duoHUD>div{position:relative;overflow:hidden}
+#duoHUD>div+div{box-shadow:inset 3px 0 0 #0c141e}
+#duoHUD header,#duoHUD>div>div{position:absolute;left:5%;display:flex;align-items:center;gap:.64em;background:linear-gradient(100deg,#08141ef5,#122332a6);padding:.52em .95em;border-radius:.45em}
+#duoHUD header{top:4.5%;right:auto;justify-content:flex-start;border-left:3px solid var(--gold);font-size:clamp(12px,1.2vw,21px)}
+#duoHUD>div+div header{border-color:#60e4e7}
+#duoHUD b{font:1.5em Speed;color:var(--gold)}
+#duoHUD>div+div b{color:#60e4e7}
+#duoHUD time{font:1.45em Cond}
+#duoHUD small{color:#d2dce3}
+#duoHUD>div>div{bottom:5%;font-size:clamp(12px,1.17vw,20px)}
+#duoHUD strong{font:2.35em Speed}
+#duoHUD i{font-weight:bold;font-style:normal;padding-left:.6em}
+#duoHUD em{position:absolute;top:25%;width:100%;text-align:center;color:var(--gold);font-size:1.5rem;font-weight:bold}
+#hud.dual>:not(#duoHUD,nav,#message,#timer,#viewName){display:none!important}
+#hud.dual #timer{display:none}
+#hud.dual #timer:has(#frameMeter:not(:empty)){display:block;top:auto;bottom:1%;left:50%;transform:translateX(-50%);background:#071322db;padding:.35em .7em;border:0;min-width:0;border-radius:5px}
+#hud.dual #timer>:not(label),#hud.dual #timer label>:not(#frameMeter){display:none}
+#hud.dual #timer label{margin:0}
+#hud.dual nav{right:1.3%;top:calc(5.5% + 3.35em)}
+#hud.dual #viewName{top:calc(6% + 7.4em)}
+
+#hud.dual #message:not(:empty){background:#081321a1;border-radius:12px;padding:0 .23em}
+@media(max-width:1130px){
+  #cars .stepFoot button{min-width:0!important;padding:0 .94em}
+  #hud.dual nav .sound{display:none}
+  #duoHUD small{font-size:10px}
+}
+@media(max-width:790px){
+  #duoHUD small,#hud.dual #switchView{display:none}
+  #cars .stepFoot:has(#duel:not([hidden])) #recap{display:none}
+  #cars .stepFoot:has(#duel:not([hidden])){display:flex;justify-content:space-between}
+}

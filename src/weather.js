@@ -37,6 +37,9 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps){
     s.fragmentShader='varying vec3 roadPoint;varying vec3 laneUV;uniform vec4 climate;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       float noiseWet=.5+.25*sin(roadPoint.x*2.+roadPoint.z*.7)+.25*sin(roadPoint.z*4.3);
       float wet=climate.z*laneUV.z*(.5+.5*noiseWet);
+      vec3 eye=normalize(vViewPosition);
+      float fresnel=pow(1.-clamp(dot(eye,normal),0.,1.),4.);
+      outgoingLight+=wet*wet*fresnel*vec3(.058,.083,.106)*(.22+.78*climate.x);
       float rut=abs(fract(laneUV.x*2.)-.5);
       float track=smoothstep(.03,.19,abs(rut-.23));
       float grain=texture2D(map,vMapUv).g;

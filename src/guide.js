@@ -3,13 +3,11 @@ import {widthAt,clamp,offset,wrap,at} from './track.js'
 
 // Relax a path inside the pavement envelope at successively finer scales.
 // Long spans set up the entry and exit; short spans smooth the apex.
-export function plan(stage,spec,traction=1,previous){
+function chord(stage,spec){
   const {points:p,n}=stage.course
   const margin=spec.trailer?2.04:spec.fleet?1.81:1.44
-  if(previous?.margin!==margin)previous=null
-  const line=previous?.line||new Float32Array(n)
+  const line=new Float32Array(n)
   const dir=stage.dir,start=stage.from/2,end=stage.to/2
-  if(!previous){
   const boundary=p.map((q,i)=>Math.max(0,widthAt(i*2,stage.course)-margin))
   const prev=new Float32Array(n)
   for(const span of [26,18,12,8,6,4,3,2])for(let pass=0;pass<10;pass++){
@@ -28,7 +26,60 @@ export function plan(stage,spec,traction=1,previous){
   }
   // Keep smoothing from carrying a wide-road offset into a narrowing turn.
   for(let i=0;i<n;i++)line[i]=clamp(line[i],-boundary[i],boundary[i])*clamp(Math.min((i-start)*dir,(end-i)*dir)/16,0,1)
+  return {line,boundary,margin}
+}
+
+// Minimise changes of heading over several length scales. The second
+// difference of the normal error pushes the approach and exit outwards.
+// A soft barrier near the tape avoids sharp kinks at saturated offsets.
+function smoothTurns(stage,bounds){
+  const p=stage.course.points,n=p.length
+  const line=new Float32Array(n),error=new Float32Array(n)
+  const lo=Math.min(stage.from,stage.to)/2,hi=Math.max(stage.from,stage.to)/2
+  for(const d of [19,13,9,6,4,3,2,1]){
+    for(let pass=0;pass<9;pass++){
+      for(let i=lo+d;i<=hi-d;i++){
+        const q=p[i],a=p[i-d],b=p[i+d]
+        error[i]=.5*((a.x+b.x-2*q.x+a.c*line[i-d]+b.c*line[i+d])*q.c+
+          (a.z+b.z-2*q.z+a.s*line[i-d]+b.s*line[i+d])*q.s)-line[i]
+      }
+      for(let i=lo+d;i<=hi-d;i++){
+        const limit=bounds[i]*Math.min(1,(i-lo)/15,(hi-i)/15)
+        const delta=error[i]-.5*(error[i-d]+error[i+d])
+        line[i]=clamp(line[i]+.41*delta,-limit,limit)
+      }
+    }
   }
+  for(let j=0;j<7;j++){
+    error.set(line)
+    for(let i=lo+2;i<=hi-2;i++)line[i]=clamp((error[i-2]+error[i-1]+2*error[i]+error[i+1]+error[i+2])/6,-bounds[i],bounds[i])
+  }
+  return line
+}
+export function plan(stage,spec,traction=1,previous){
+  if(previous?.stage===stage&&previous.spec===spec)
+    return timeProfile(stage,spec,traction,previous.line,previous.margin,previous)
+  const {line,boundary,margin}=chord(stage,spec)
+  let best=timeProfile(stage,spec,traction,line,margin)
+  const baseline=best.seconds
+  const turns=smoothTurns(stage,boundary)
+  // Rank candidates by estimated travel time, including a delayed apex
+  // for direction-sensitive exits. Retain the chord as a feasible fallback.
+  for(const [blend,delay] of [[1,0],[.7,0],[.9,2],[.9,-2],[0,0]]){
+    const candidate=new Float32Array(line.length)
+    if(blend)for(let i=0;i<candidate.length;i++){
+      const near=turns[i-stage.dir*delay]??0
+      const fade=clamp(Math.min((i-stage.from/2)*stage.dir,(stage.to/2-i)*stage.dir)/12,0,1)
+      candidate[i]=clamp(blend*near+(1-blend)*line[i],-boundary[i],boundary[i])*fade
+    }
+    const result=timeProfile(stage,spec,traction,candidate,margin)
+    if(result.seconds<best.seconds)best=result
+  }
+  best.baseline=baseline
+  return best
+}
+function timeProfile(stage,spec,traction,line,margin,previous){
+  const {points:p,n}=stage.course,dir=stage.dir,start=stage.from/2,end=stage.to/2
   const path=previous?.path||p.map((q,i)=>offset(q,line[i],.047))
   const speed=new Float32Array(n),turns=previous?.turns||new Float32Array(n)
   const bank=previous?.bank||new Float32Array(n),steps=previous?.steps||new Float32Array(n)
@@ -38,7 +89,7 @@ export function plan(stage,spec,traction=1,previous){
     const a=path[Math.max(0,j-3)],b=path[j],c=path[Math.min(n-1,j+3)]
     const heading=Math.atan2(c[0]-b[0],b[2]-c[2])-Math.atan2(b[0]-a[0],a[2]-b[2])
     const turn=wrap(heading)/Math.max(3,.5*(Math.hypot(c[0]-b[0],c[2]-b[2])+Math.hypot(a[0]-b[0],a[2]-b[2])))
-    turns[j]=Math.max(Math.abs(turn),Math.abs(p[j].bend)*.68,.001)
+    turns[j]=Math.max(Math.abs(turn),.0005)
     bank[j]=p[j].bank*Math.sign(turn)
     const q=path[j+dir]
     if(q)steps[j]=Math.hypot(b[0]-q[0],b[1]-q[1],b[2]-q[2])
@@ -52,13 +103,21 @@ export function plan(stage,spec,traction=1,previous){
   for(let i=end-dir;i*dir>=start*dir;i-=dir){
     const v=speed[i+dir],load=clamp(v*v*turns[i]/(9.81*spec.grip*traction),0,.95)
     const braking=spec.brake*.69*traction*Math.sqrt(1-load**2)+9.81*p[i].grade*dir
-    speed[i]=Math.min(speed[i],Math.sqrt(v*v+2*steps[i]*braking))
+    speed[i]=Math.min(speed[i],Math.sqrt(Math.max(1,v*v+2*steps[i]*braking)))
   }
+  let seconds=0
+  // Standing start for timing only. Keep a nonzero target at the start line.
+  let entry=0
   for(let i=start+dir;i*dir<=end*dir;i+=dir){
     const v=speed[i-dir],acc=traction*Math.min(spec.accel,spec.power/Math.max(1,v))-9.81*p[i].grade*dir
-    speed[i]=Math.min(speed[i],Math.sqrt(v*v+4*acc))
+    const ds=steps[i-dir]
+    const available=Math.sqrt(1-clamp(v*v*turns[i-dir]/(9.81*spec.grip*traction),0,.95)**2)
+    speed[i]=Math.min(speed[i],Math.sqrt(Math.max(1,v*v+2*ds*acc*available)))
+    const exit=Math.min(speed[i],Math.sqrt(Math.max(1,entry*entry+2*ds*acc*available)))
+    seconds+=2*ds/(entry+exit)
+    entry=exit
   }
-  return {line,speed,traction,path,turns,bank,steps,margin}
+  return {line,speed,traction,path,turns,bank,steps,margin,stage,spec,seconds,baseline:previous?.baseline}
 }
 
 export function guideHint(a){

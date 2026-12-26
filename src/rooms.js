@@ -1,3 +1,4 @@
+import {raceFrame,proxy,resolvePair,applyImpulse,gridOffset} from './contact.js'
 import {link,makeToken,parseInvite} from './link.js'
 import {packaged,listen,send,version} from './platform.js'
 import {models,seasons} from './models.js'
@@ -6,10 +7,11 @@ import {format} from './ui.js'
 
 const validName=x=>typeof x==='string'&&x.length>0&&x.length<=12&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(x)
 const safeIndex=(n,list)=>Number.isInteger(n)&&!!list[n]
-const interval=90
+const interval=50
 export function createRooms({$,open,storage,options,choose,start,home}){
   let gen=0,role='',token='',self=-1,players=[],race=false,stage,season,go=0,lag=0,lastTick=0,lastBoard=0,original,timer,ready=false
-  const peers=new Map()
+  const peers=new Map(),pairs=new Map(),breaks=new Set()
+  let localCar
   const message=m=>$('#connection').textContent=m
   const host=()=>role==='host'
   const emit=(op,data)=>send({op,gen,...data})
@@ -39,6 +41,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     // A failed join never adopted the host's stage. Reloading the same
     // map here would make the invitation field inert during an immediate retry.
     const joined=self>=0
+    localCar=null;pairs.clear();breaks.clear()
     emit('stop');gen++;role='';race=false;lag=0;token='';self=-1;players=[];ready=false
     clearTimeout(timer)
     peers.forEach(l=>l.close());peers.clear()
@@ -88,16 +91,40 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     $('#copy').disabled=!parseInvite($('#invitation').textContent)
   }
   function begin(time){
+    pairs.clear();breaks.clear();localCar=null
     race=true;go=time;lastTick=lastBoard=0
     $('#order').hidden=false;$('#retry').hidden=true;$('#return').textContent=host()?'解散并返回':'退出房间'
     start()
   }
   function validFrame(f){
-    return Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)&&f[0]>=-6&&f[0]<=stage.len+2&&Math.abs(f[1])<9&&Math.abs(f[2])<=3.15&&Math.abs(f[3])<=140&&f[4]>=0&&f[4]<=86400
+    return Array.isArray(f)&&f.length===17&&f.every(Number.isFinite)&&f[0]>=-6&&f[0]<=stage.len+2&&Math.abs(f[1])<9&&Math.abs(f[2])<=3.15&&Math.abs(f[3])<=140&&f[4]>=0&&f[4]<=86400&&Math.abs(f[7])<160&&Math.abs(f[8])<3&&Math.abs(f[9])<=3.15&&f[10]>=0&&f[10]<4&&Math.abs(f[11])<80&&Math.abs(f[12])<30&&Math.abs(f[13])<2&&Math.abs(f[15])<50&&Math.abs(f[16])<50
   }
   function ingest(p,f){
     if(!p||p.done||!validFrame(f))return
     Object.assign(p,{prev:p.frame,frame:f,stamp:performance.now(),done:f[5]===1&&f[0]>=stage.len-.5})
+  }
+  function breach(key){
+    if(!Number.isInteger(key)||!key||Math.abs(key)>stage.course.n||breaks.has(key))return
+    breaks.add(key)
+    if(host())broadcast({t:'rail',key})
+    else if(localCar?.breach===key)toHost({t:'rail',key})
+  }
+  function collide(t){
+    // Only the host solves each pair. Send world-space impulses once over
+    // the ordered room channel, so both clients use the same impact.
+    const entries=players.filter(p=>p.frame&&!p.left&&!p.done&&t-p.stamp<350)
+    const bodies=entries.map(p=>proxy(stage,p))
+    for(let i=0;i<entries.length;i++)for(let j=i+1;j<entries.length;j++){
+      const a=entries[i],b=entries[j],key=a.id+'/'+b.id
+      const revision=a.frame[14]+'/'+b.frame[14]
+      if(pairs.get(key)?.revision!==revision)pairs.set(key,{revision})
+      const hit=resolvePair(bodies[i],bodies[j],pairs.get(key))
+      if(!hit)continue
+      for(const [p,delta] of [[a,hit[0]],[b,hit[1]]]){
+        if(p.id===self)applyImpulse(localCar,delta)
+        else peers.get(p.id)?.push({t:'impact',delta,revision:p.frame[14]})
+      }
+    }
   }
   function packet(id,o){
     const peer=peers.get(id)
@@ -105,18 +132,19 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     if(host()){
       let p=players.find(p=>p.id===id)
       if(!p){
-        if(race||o.t!=='hello'||players.length>=4||o.v!==version||o.build!==7||!validName(o.name)||!safeIndex(o.model,models))return emit('drop',{id})
+        if(race||o.t!=='hello'||players.length>=4||o.v!==version||o.build!==8||!validName(o.name)||!safeIndex(o.model,models))return emit('drop',{id})
         players.push({id,name:o.name,model:o.model,paint:o.paint,ready:false})
         clearTimeout(peer.timeout)
-        peer.push({t:'welcome',build:7,id,stage:stage.id,season,weather:options.weather,hour:options.hour,v:version});lobby();return
+        peer.push({t:'welcome',build:8,id,stage:stage.id,season,weather:options.weather,hour:options.hour,v:version});lobby();return
       }
       if(o.t==='ping'&&Number.isFinite(o.at))peer.push({t:'pong',at:o.at,clock:Date.now()})
       if(o.t==='ready'&&!race){p.ready=o.value===true;lobby()}
       if(o.t==='car'&&race)ingest(p,o.f)
+      if(o.t==='rail'&&race&&p.frame&&Math.abs((Math.abs(o.key)-1)*2-stage.from-p.frame[0]*stage.dir)<26)breach(o.key)
     }else{
-      if(o.t==='challenge'&&self<0)peer.push({t:'hello',build:7,v:version,name:nick(),model:options.model,paint:options.paints?.[options.model]})
+      if(o.t==='challenge'&&self<0)peer.push({t:'hello',build:8,v:version,name:nick(),model:options.model,paint:options.paints?.[options.model]})
       if(o.t==='welcome'&&self<0){
-        if(!safeIndex(o.stage,stages)||!safeIndex(o.season,seasons)||!Number.isInteger(o.id)||o.id<=0||o.v!==version||o.build!==7)return lost('游戏版本或赛段不匹配。')
+        if(!safeIndex(o.stage,stages)||!safeIndex(o.season,seasons)||!Number.isInteger(o.id)||o.id<=0||o.v!==version||o.build!==8)return lost('游戏版本或赛段不匹配。')
         options.weather=[0,1,2,3].includes(o.weather)?o.weather:0
         options.hour=[0,1,2,3].includes(o.hour)?o.hour:0
         self=o.id;stage=stages[o.stage];season=options.season=o.season
@@ -125,13 +153,15 @@ export function createRooms({$,open,storage,options,choose,start,home}){
       if(o.t==='pong'&&!race&&[o.at,o.clock].every(Number.isFinite)&&Date.now()-o.at<3000)lag=o.clock-(o.at+Date.now())/2
       if(o.t==='roster'&&self>0&&!race&&Array.isArray(o.list)&&o.list.length<=4){
         if(o.list.some(p=>!p||!Number.isInteger(p.id)||!validName(p.name)||!safeIndex(p.model,models)))return
-        players=o.list.map(({id,name,model,ready})=>({id,name,model,ready}))
+        players=o.list.map(({id,name,model,ready,paint})=>({id,name,model,ready,paint}))
         ready=!!me()?.ready;lobby()
       }
       if(o.t==='go'&&!race&&me()?.ready&&Number.isFinite(o.at)&&Math.abs(o.at-now())<18000)begin(o.at)
       if(o.t==='cars'&&race&&Array.isArray(o.list)&&o.list.length<=4){
         for(const pair of o.list)if(Array.isArray(pair)&&pair[0]!==self)ingest(players.find(p=>p.id===pair[0]),pair[1])
       }
+      if(o.t==='impact'&&race&&localCar&&localCar.recoveries===o.revision&&!me()?.done)applyImpulse(localCar,o.delta)
+      if(o.t==='rail'&&race)breach(o.key)
       if(o.t==='left'&&race){const p=players.find(p=>p.id===o.id);if(p)p.left=true}
     }
   }
@@ -166,12 +196,18 @@ export function createRooms({$,open,storage,options,choose,start,home}){
   function tick(car,elapsed,finished){
     if(!race)return
     const t=performance.now()
-    if(t-lastTick<interval)return
+    if(t-lastTick<interval&&(!finished||me()?.done))return
     lastTick=t
-    const f=[clamp(car.progress,-5,stage.len),car.offset,Math.atan2(Math.sin(car.yaw),Math.cos(car.yaw)),car.u,elapsed,+finished,+(car.brake>.1||car.hand>.12)].map(v=>Math.round(v*1000)/1000)
+    localCar=car
+    const f=raceFrame(car,elapsed,finished).map(v=>Math.round(v*1000)/1000)
     ingest(me(),f)
-    if(host())broadcast({t:'cars',list:players.filter(p=>p.frame).map(p=>[p.id,p.frame])})
+    if(host()){
+      if(phase()>0)collide(t)
+      broadcast({t:'cars',list:players.filter(p=>p.frame&&!p.left).map(p=>[p.id,p.frame])})
+    }
     else toHost({t:'car',f})
+    if(car.breach){breach(car.breach);car.breach=0}
+    for(const key of breaks)for(let j=-2;j<=2;j++)if(Math.sign(key+j)===Math.sign(key))car.damage.add(key+j)
     if(t-lastBoard<240&&!finished)return
     lastBoard=t
     const ordered=players.slice().sort((a,b)=>Number(b.done)-Number(a.done)||(a.done?a.frame[4]-b.frame[4]:Number(!!a.left)-Number(!!b.left)||(b.frame?.[0]||0)-(a.frame?.[0]||0)))
@@ -208,5 +244,5 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     if(host())broadcast({t:'alive'})
     else if(role&&self>0)toHost({t:'ping',at:Date.now()})
   },2200)
-  return {tick,stop,phase,get active(){return race},get opponents(){return race?players.filter(p=>p.id!==self&&p.frame&&!p.left&&!p.done):[]}}
+  return {tick,stop,phase,get grid(){return gridOffset(stage,players.findIndex(p=>p.id===self))},get active(){return race},get opponents(){return race?players.filter(p=>p.id!==self&&p.frame&&!p.left&&!p.done):[]}}
 }

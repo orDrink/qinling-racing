@@ -59,12 +59,12 @@ return {points,n,length,peak,halfWidth:width/2}
 }
 export const courses=[
  {key:'lake',name:'黄沙岭',ref:'S307',start:'黄沙桥',end:'二龙山水库',photo:6667,...decode(lake)},
- {key:'qin',name:'老秦岭',ref:'S101',start:'小商塬',end:'秦岭头',photo:14220,...decode(qin,6.96)},
+ {key:'qin',name:'老秦岭',ref:'S101',start:'小商塬',end:'秦岭头',photo:14220,...decode(qin,7.28)},
  {key:'ring',name:'北环路',ref:'G312',start:'丹江西岸',end:'东段匝道',photo:3300,...decode(ring,7.46)},
  {key:'xiane',name:'仙娥湖',ref:'沿湖路',start:'水库坝底',end:'黄沙岭底',photo:5750,guideCeiling:23,...decode(xiane,4.5)},
  {key:'song',name:'松朵峰',ref:'戴云山',start:'黄沙桥',end:'松朵峰电视塔',photo:song.byteLength/12-72,limitAt:m=>m>=fork?19:41,...decode(song,4.5)},
- {key:'ma',name:'麻街岭',ref:'老 G312',start:'隧道南口',end:'麻街镇',photo:2220,guideCeiling:26,...decode(ma,6.46)},
- {key:'arrow',name:'箭杆岭',ref:'G344',start:'高耀镇',end:'铁锁关东坡',photo:10400,guideCeiling:26,...decode(arrow,6.96)}
+ {key:'ma',name:'麻街岭',ref:'老 G312',start:'隧道南口',end:'麻街镇',photo:2220,guideCeiling:26,...decode(ma,6.72)},
+ {key:'arrow',name:'箭杆岭',ref:'G344',start:'高耀镇',end:'铁锁关东坡',photo:10400,guideCeiling:26,...decode(arrow,7.28)}
 ]
 export const stages=[]
 export const climbing=courses.find(c=>c.key==='song')

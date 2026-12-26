@@ -1,0 +1,53 @@
+import {chromium} from 'playwright-core'
+import {pathToFileURL} from 'node:url'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+fs.mkdirSync('.build/duo',{recursive:true})
+const browser=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader']})
+const errors=[]
+try{
+ const p=await browser.newPage({viewport:{width:1366,height:768}})
+ p.setDefaultTimeout(36000)
+ p.on('pageerror',e=>{errors.push(e.message);console.error(e.message,e.stack?.slice(0,226))})
+ p.on('console',m=>{if(m.type()==='error'){console.error(m.text().slice(-370));errors.push('Error')}})
+ const shot=async name=>p.screenshot({path:'.build/duo/'+name+'.jpg',quality:91})
+ const click=id=>p.click('#'+id)
+ await p.route('https://api.github.com/**',r=>r.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{tag_name:'v1.0.0'}}))
+ await p.addInitScript(()=>{
+   localStorage.setItem('qinling.v1.options',JSON.stringify({quality:0,sound:false}))
+   window.pads=[]
+   Object.defineProperty(navigator,'getGamepads',{value:()=>window.pads})
+ })
+ await p.goto(pathToFileURL('index.html').href)
+ for(const id of ['route','directory','courseList button:first-child','confirmStage'])await click(id)
+ await shot('choose');await click('duel');await click('models button:nth-child(4)')
+ await shot('second');await click('start')
+ await p.waitForSelector('#duoHUD')
+ await p.waitForFunction(()=>document.querySelector('#duoHUD time').textContent>'00:00.001')
+ await shot('split')
+ await p.keyboard.down('ArrowUp')
+ await p.waitForFunction(()=>Number(document.querySelector('#duoHUD>div:nth-child(2) strong').textContent)>7)
+ await p.keyboard.up('ArrowUp')
+ assert.equal(await p.innerText('#duoHUD>div:first-child strong'),'0')
+ await p.evaluate(()=>{window.pads=[0,1].map(index=>({index,connected:true,id:'Virtual standard',mapping:'standard',buttons:Array.from({length:16},(_,i)=>({value:i===7?[.64,.95][index]:0})),axes:[0]}))})
+ await p.waitForFunction(()=>Number(document.querySelector('#duoHUD>div:first-child strong').textContent)>8)
+ await p.evaluate(()=>{for(const pad of pads)pad.buttons[7].value=0})
+ await shot('running')
+ await p.keyboard.press('Slash')
+ await p.keyboard.press('KeyC')
+ await p.keyboard.press('KeyC')
+ await p.keyboard.press('KeyC')
+ await shot('dual-cabin')
+ await p.evaluate(()=>{pads.pop()})
+ await p.waitForSelector('#paused')
+ await click('recover2')
+ await p.waitForFunction(()=>document.querySelector('#duoHUD>div:nth-child(2) em').textContent.includes('+3'))
+ await click('pause');await click('quit')
+ await click('route');await click('directory');await click('courseList button:first-child')
+ await click('confirmStage');await click('start');await p.waitForSelector('#hud')
+ await p.waitForTimeout(450)
+ assert(await p.isHidden('#duoHUD'))
+ await shot('cabin')
+ assert.equal(errors.length,0)
+ console.log('Separate keys, two virtual pads, cameras, disconnect, recovery and solo return OK')
+}finally{await browser.close()}

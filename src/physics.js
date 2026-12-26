@@ -1,3 +1,4 @@
+import {barrierHit,fly} from './contact.js'
 import {bayWidth} from './bus.js'
 import {conditions} from './weather.js'
 import {widthAt,at,locate,clamp,mix,wrap,activate} from './track.js'
@@ -10,13 +11,14 @@ const approach=(v,target,speed)=>v+clamp(target-v,-speed,speed)
 export class Car {
   constructor(stage,m=stage.from,lateral=0,settings={}){
     activate(stage.course)
-    this.settings=settings
+    this.settings=settings;this.damage=new Set();this.recoveries=0
     this.weather=conditions(settings);this.time=0
     this.model=models[settings.model||0]
     this.stage=stage
     this.reset(m,lateral)
   }
   reset(m,lateral=0){
+    this.flight=null;this.needsReset=false
     const road=at(m)
     this.trailerYaw=road.yaw+(this.stage.dir<0?Math.PI:0)
     Object.assign(this,{x:road.x+road.c*lateral,z:road.z+road.s*lateral,m,road,offset:lateral,
@@ -26,6 +28,7 @@ export class Car {
   get speed(){return Math.hypot(this.u,this.v)}
   get progress(){return (this.m-this.stage.from)*this.stage.dir}
   step(key,dt){
+    if(this.flight)return fly(this,dt)
     const spec=this.model, tune=steering[this.settings.steering||0]
     const mass=spec.mass,wheelbase=spec.base,front=spec.front*wheelbase,rear=wheelbase-front
     const scale=mass/1320,inertia=2030*scale*(wheelbase/2.61)**2
@@ -34,14 +37,15 @@ export class Car {
     const slope=this.road.grade*Math.cos(delta)+this.road.bank*Math.sin(delta)
     const halfWidth=widthAt(this.m)+bayWidth(this.m,Math.sign(this.offset),this.stage.course.key),traction=this.weather.traction
     const gravel=clamp((Math.abs(this.offset)-halfWidth+spec.size[1]/2)*2,0,1)
-    if(key.down&&this.u<.25) this.reverseWait+=dt
+    const gas=clamp(Number(key.up||0),0,1),pedal=clamp(Number(key.down||0),0,1)
+    if(pedal&&this.u<.25) this.reverseWait+=dt
     else this.reverseWait=0
-    const reverse=key.down&&this.reverseWait>.23&&!key.up
-    const brake=(key.down&&!reverse)||(key.up&&this.u<-.3)
-    this.throttle=approach(this.throttle,((key.up||reverse)&&!brake)?1:0,dt*6)
-    this.brake=approach(this.brake,brake?1:0,dt*10)
+    const reverse=pedal&&this.reverseWait>.23&&!gas
+    const brake=reverse?0:Math.max(pedal,this.u<-.3?gas:0)
+    this.throttle=approach(this.throttle,brake?0:reverse?pedal:gas,dt*6)
+    this.brake=approach(this.brake,brake,dt*10)
     this.hand=approach(this.hand,key.hand?1:0,dt*(key.hand?13:3.3))
-    const input=Number(!!key.right)-Number(!!key.left)
+    const input=key.axis??(Number(!!key.right)-Number(!!key.left))
     const raw=clamp(Math.atan(31/(speed*speed+48))+.018,.052,.55)
     const limit=Math.min(.58,raw*spec.steer*wheelbase/2.61*(1+(tune.turn-1)*clamp(1.45-speed/43,.32,1)))
     const phase=input&&this.steer*input>=0?tune.time:tune.return
@@ -101,17 +105,8 @@ export class Car {
     const barrier=inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+Math.max(.4,bayWidth(road.m,Math.sign(road.offset),this.stage.course.key))
     const edge=Math.max(0,barrier-(spec.size[1]*.5*Math.abs(ca)+spec.size[0]*.5*Math.abs(sa)))
     if(Math.abs(road.offset)>edge){
-      const side=Math.sign(road.offset), lateral=(u*sa+this.v*ca)*side
-      this.offset=edge*side
-      this.x=road.x+road.c*this.offset;this.z=road.z+road.s*this.offset
-      if(lateral>0){
-        this.hit=Math.max(this.hit,clamp(lateral*.15,0,1))
-        const along=(u*ca-this.v*sa)*Math.max(.32,1-.024*lateral-dt*1.75)
-        this.u=along*ca-side*lateral*.125*sa
-        this.v=-along*sa-side*lateral*.125*ca
-        this.r*=.5
-        this.yaw-=Math.sign(a||1)*Math.min(Math.abs(a),.048*lateral)*Math.sign(ca)
-      }
+      barrierHit(this,edge,Math.sign(road.offset),sa,ca)
+      if(this.flight)return
     }
     if(spec.trailer){
       // The fifth wheel is behind the tractor centre. Resolve its velocity

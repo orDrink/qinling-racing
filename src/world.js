@@ -102,8 +102,10 @@ export function atmosphere(scene){
       vec2 uv=d.xz*2.3/(.05+e)+time*.0038;
       float f=noise(uv)*.51+noise(uv*2.35)*.24+noise(uv*4.7)*.13+noise(uv*9.3)*.08+noise(uv*18.6)*.04;
       rgb=mix(rgb,vec3(1.,.974,.92),smoothstep(.49,.79,f)*smoothstep(.005,.115,e)*.95);
-      float sun=max(dot(d,normalize(vec3(-.82,.365,.465))),0.);
+      float sun=max(dot(d,normalize(vec3(-62.,66.,32.))),0.);
       rgb+=vec3(1.,.735,.41)*(.38*pow(sun,10.)+.82*pow(sun,130.)+2.*pow(sun,2300.));
+      float mist=pow(1.-clamp(e,0.,1.),7.);
+      rgb+=vec3(.086,.049,.021)*mist*pow(sun,3.);
       gl_FragColor=vec4(rgb,1.);
       #include <colorspace_fragment>
     }`
@@ -341,7 +343,14 @@ function roads(scene,space,groundAt){
       tiles.lamps.push(new T.Vector3(...offset(points[i],u-side*1.89,7.29)))
     }
   }
+  const railKeys=new Set()
+  const railKey=(i,side)=>(i+1)*side
+  tiles.railAt=(m,side)=>{
+    const key=railKey(Math.floor(m/2),side)
+    return railKeys.has(key)?key:0
+  }
   function* build(start,group){
+    const spans=[]
     const slabs=new Batch(),road=new Batch(),marks=new Batch(),rail=new Batch(),signs=new Batch(),wallFace=new Batch()
     for(let i=start;i<Math.min(start+80,n-1);i++){
       if(i>start&&(i-start)%16===0)yield
@@ -457,12 +466,12 @@ function roads(scene,space,groundAt){
           if(i%3!==0)ribbon(marks,(hw-.27)*side,(hw-.13)*side,.018,.018,white)
           continue
         }
-        if(!rural&&!mouth)ribbon(marks,(hw-.3)*side,(hw-(xiane?.21:.168))*side,.014,.014,white)
+        if(!rural&&!mouth)ribbon(marks,(hw-(xiane?.3:.206))*side,(hw-(xiane?.21:.074))*side,.014,.014,white)
         if(rural&&mouth&&space.gates.has(i*2+(side>0)))ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(0xe5e7ee))
         else if(rural)ribbon(marks,hw*side,(hw+.83)*side,0,-.06,col(0x95876c))
         else ribbon(road,hw*side,(hw+.83)*side,0,-.06,col(mouth&&space.gates.has(i*2+(side>0))?0xe5e7ee:0xffe4be))
         if(!rural&&!mouth&&i%5===0){
-          const u=(hw-.095)*side
+          const u=(hw-.067)*side
           cube(rail,p,u,.013,.105,.027,.137,ring&&side!==driving?yellow:white)
         }
         if(space.gates.has(i*2+(side>0))||bore||small||culvert||ring&&side!==driving)continue
@@ -549,6 +558,7 @@ function roads(scene,space,groundAt){
           for(const end of [A,B])if(end===A?!wallAt(i-1):!wallAt(i+1))
             rail.quad(end[0],end[3],end[4],end[5],col(0x857b67))
         }else{
+          const first=rail.pos.length
           // Double-wave rolled steel with a folded upper lip.
           const fold=u-.073*side
           ribbon(rail,u,fold,.427,.505,steel)
@@ -563,6 +573,10 @@ function roads(scene,space,groundAt){
               cube(rail,p,(4.16-inset)*side,.765,.10,.151,.06,white)
               cube(rail,p,(4.16-inset)*side,.794,.087,.078,.064,yellow)
             }
+          }
+          if(!span&&!current.bridge?.some(([l,r])=>i*2>=l-4&&i*2<=r+4)){
+            const id=railKey(i,side)
+            railKeys.add(id);spans.push({id,first,end:rail.pos.length})
           }
         }
         if(Math.abs(p.bend)>.024&&p.bend*side<0&&i%5===0){
@@ -582,7 +596,31 @@ function roads(scene,space,groundAt){
       const g=pavement.geometry
       g.setAttribute('exposure',new T.BufferAttribute(exposure(g.attributes.uv,bores),1,true))
     }
-    rail.draw(group,plain,true)
+    const steelMesh=rail.draw(group,plain,true)
+    if(spans.length){
+      const attr=steelMesh.geometry.attributes.position
+      let previous,count=0
+      group.userData.updateDamage=damage=>{
+        if(!damage||previous===damage&&count===damage.size)return
+        if(!damage.size&&!count){previous=damage;return}
+        previous=damage;count=damage.size
+        for(const span of spans){
+          const {id,first,end}=span
+          if(damage.has(id)===!!span.saved)continue
+          if(!span.saved){
+            span.saved=attr.array.slice(first,end)
+            // Fold the torn rail down and out onto the shoulder.
+            const p=points[Math.abs(id)-1],s=Math.sign(id)
+            for(let k=first;k<end;k+=3){
+              const fall=Math.max(0,attr.array[k+1]-p.y+.15)
+              attr.array[k]+=p.c*s*fall;attr.array[k+2]+=p.s*s*fall
+              attr.array[k+1]-=fall*.96
+            }
+          }else{attr.array.set(span.saved,first);span.saved=null}
+          attr.addUpdateRange(first,end-first);attr.needsUpdate=true
+        }
+      }
+    }
     yield
     if(signs.pos.length)signs.draw(group,chevrons,true)
     // Emit and release one tile at a time, independent of the forest seed.
@@ -641,11 +679,12 @@ function roads(scene,space,groundAt){
       if(d<range*range){
         // Resets, replays and showroom jumps can skip the look-ahead zone.
         if(!tile.box)complete(tile)
+        tile.deck.userData.updateDamage?.(a.damage)
         if(view)tile.group.visible=quality&&d<160**2||view.intersectsBox(tile.box)
       }else{
         if(view)tile.group.visible=false
         if(!tile.box&&d<nearest){nearest=d;next=tile}
-        if(tile.deck&&!tile.junction&&d>1450**2){
+        if(tile.deck&&!tile.junction&&d>1450**2&&(!a.other||distance(tile,a.other)>1450**2)){
           tile.deck.removeFromParent()
           for(const mesh of tile.deck.children)mesh.geometry.dispose()
           tile.deck=tile.work=tile.box=null
@@ -1142,7 +1181,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   tiles.scenery.add(tiles.asphalt)
   if(tiles.cement)tiles.scenery.add(tiles.cement)
   for(const mat of tiles.scenery)distanceFade(mat,range-210,range-114)
-  function draw(car,cam,t,quality,gl){
+  function draw(car,cam,t,quality,gl,rear=false){
     sky.position.copy(cam.position);sky.material.uniforms.time.value=t
     const effects=effectsFor(settings)
     sun.castShadow=effects.shadows
@@ -1156,7 +1195,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
     for(const update of streams)update(cam)
     woods(cam)
     farms?.(cam)
-    water?.draw(gl,cam,car,t,effects.reflections?Math.max(1,quality):0)
+    water?.draw(gl,cam,car,t,!rear&&effects.reflections?Math.max(1,quality):0)
     const {x,z}=car,y=car.road.y
     tiles.signTex.repeat.x=car.stage.dir
     tiles.signTex.offset.x=car.stage.dir<0?1:0
@@ -1169,6 +1208,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
     for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<signRange**2
     tiles.update(car,range,roadView(cam),quality)
   }
+  draw.surface={railAt:tiles.railAt,ground:groundAt}
   draw.prepare=car=>tiles.prepare(car,range)
   return draw
 }
