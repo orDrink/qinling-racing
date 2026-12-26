@@ -4,18 +4,19 @@ export function repository(value){
   const s=value.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'')
   return /^[a-z\d][a-z\d-]{0,38}\/[a-z\d_-][a-z\d._-]{0,99}$/i.test(s)?s:''
 }
-export function release(data,repo,current=version,mobile=platform==='Android',base=window.qinlingBase||window.Qinling?.baseVersion?.()){
+export function release(data,repo,current=version,mobile=platform==='Android',base=window.qinlingBase||window.Qinling?.baseVersion?.(),mac=platform==='macOS'){
   const v=/^v?(\d{1,4})\.(\d{1,3})\.(\d{1,3})$/
   if(!v.test(data.tag_name)||data.draft||data.prerelease)throw Error('请使用 v1.0.1 这样的正式版本标签')
   const tuple=s=>s.match(v).slice(1).reduce((n,x)=>n*1000+Number(x),0)
   if(tuple(data.tag_name)<=tuple(current))return null
-  const file=mobile?'Qinling-Android.apk':'Qinling-Windows-x64.zip'
+  const os=mac?'macOS':mobile?'Android':'Windows'
+  const file=mac?'Qinling-macOS-Universal.pkg':mobile?'Qinling-Android.apk':'Qinling-Windows-x64.zip'
   const url='https://github.com/'+repo+'/releases/download/'+data.tag_name+'/'+file
   const a=data.assets?.find(f=>f.name===file&&f.browser_download_url?.toLowerCase()===url.toLowerCase())
   if(!a||!/^sha256:[a-f0-9]{64}$/i.test(a.digest))throw Error('新版缺少 '+file+' 或 SHA-256 校验值')
   const result={url:a.browser_download_url,hash:a.digest.slice(7),tag:data.tag_name}
-  if(base&&base.startsWith('v')&&v.test(base)&&tuple(base)<=tuple(current)){
-    const name='Qinling-'+(mobile?'Android':'Windows')+'-'+base+'.qpatch'
+  if(base&&base.startsWith('v')&&v.test(base)&&tuple(base)<=tuple(current)&&v.exec(base)[1]===v.exec(data.tag_name)[1]){
+    const name='Qinling-'+os+'-'+base+'.qpatch'
     const match=url.slice(0,-file.length)+name
     const p=data.assets.find(f=>f.name===name&&f.browser_download_url?.toLowerCase()===match.toLowerCase())
     if(p&&/^sha256:[a-f0-9]{64}$/i.test(p.digest)&&p.size>0&&p.size<=16000000&&p.size<a.size){
@@ -40,11 +41,11 @@ export function initUpdates({$,open,storage}){
   const button=()=>{
     badge();hint()
     $('#updates').classList.toggle('new',!!latest)
-    $('#fetchDelta').hidden=!packaged||!latest?.delta
+    $('#fetchDelta').hidden=(!packaged&&platform!=='macOS')||!latest?.delta
     if(latest?.delta)$('#fetchDelta').textContent='增量更新 · '+latest.sizes[0]+' · 无需重装'
     $('#fetchUpdate').hidden=!latest
     $('#fetchDelta').disabled=$('#fetchUpdate').disabled=$('#check').disabled=$('#repo').disabled=downloading||checking
-    $('#fetchUpdate').textContent=latest?.delta?'完整更新 · '+latest.sizes[1]:packaged?'下载并更新至 '+(latest?.tag||''):'打开 GitHub 发布页'
+    $('#fetchUpdate').textContent=platform==='macOS'?'打开完整安装包下载页':latest?.delta?'完整更新 · '+latest.sizes[1]:packaged?'下载并更新至 '+(latest?.tag||''):'打开 GitHub 发布页'
   }
   async function check(){
     if(checking||downloading)return
@@ -88,7 +89,7 @@ export function initUpdates({$,open,storage}){
   $('#fetchDelta').onclick=()=>download(true)
   function download(delta){
     if(!latest||downloading||repository($('#repo').value)!==repo)return
-    if(!packaged){window.open('https://github.com/'+repo+'/releases/latest','_blank','noopener');return}
+    if(!packaged&&!(platform==='macOS'&&delta)){window.open('https://github.com/'+repo+'/releases/latest','_blank','noopener');return}
     downloading=true;button();status('等待确认下载 '+latest.tag);meter('等待系统确认')
     const {url,hash,tag}=delta?latest.delta:latest
     send({op:delta?'delta':'update',url,hash,tag})

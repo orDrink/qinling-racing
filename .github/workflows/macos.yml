@@ -14,6 +14,8 @@ on:
     paths:
       - index.html
       - native/mac/**
+      - tools/mac-*.mjs
+      - tools/mac-test.sh
       - tools/mac-package.sh
       - .github/workflows/macos.yml
 permissions:
@@ -26,7 +28,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 2
       - name: Compile, package and test the offline app
         run: bash tools/mac-package.sh --test
       - name: Save tested universal installer
@@ -35,6 +37,7 @@ jobs:
           name: Qinling-macOS-Universal
           path: |
             dist/Qinling-macOS-Universal.pkg
+            dist/Qinling-macOS-Upgrade.zip
             dist/mac-checksums.txt
           if-no-files-found: error
           retention-days: 1

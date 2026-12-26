@@ -16,8 +16,12 @@ cp native/mac/Info.plist "$plist"
 for k in CFBundleVersion CFBundleShortVersionString; do
   plutil -replace "$k" -string "$version" "$plist"
 done
-plutil -lint "$plist"
 cp index.html "$resources/index.html"
+cp native/mac/release.cer "$resources/"
+digest="$(shasum -a 256 index.html | cut -d' ' -f1)"
+plutil -insert QRDigest -string "$digest" "$plist"
+plutil -insert QRSize -integer "$(stat -f %z index.html)" "$plist"
+plutil -lint "$plist"
 for n in 16 32 128 256 512; do
   for scale in 1 2; do
     suffix=""
@@ -27,7 +31,8 @@ for n in 16 32 128 256 512; do
 done
 iconutil -c icns -o "$resources/AppIcon.icns" "$icons"
 xcrun clang -arch x86_64 -arch arm64 -mmacosx-version-min=13.0 -O2 -fobjc-arc -Wall \
-  -framework Foundation -framework AppKit -framework WebKit native/mac/main.m -o "$bin"
+  -framework Foundation -framework AppKit -framework WebKit -framework Security \
+  -framework UniformTypeIdentifiers -lz native/mac/{main,Patch,Updates}.m -o "$bin"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 lipo "$bin" -verify_arch arm64 x86_64
@@ -42,9 +47,23 @@ codesign --verify --strict --deep "$checked"
 cmp index.html "$checked/Contents/Resources/index.html"
 lipo "$checked/Contents/MacOS/QinlingRacing" -archs
 shasum -a 256 "$pkg" index.html > dist/mac-checksums.txt
+# Also package a small, separately signed app for the Mac releases that
+# pre-date the in-game updater. Never alter the full installer payload.
+small="$work/upgrade/Qinling Racing.app"
+mkdir -p "$small/Contents/MacOS" "$small/Contents/Resources"
+cp "$bin" "$small/Contents/MacOS/"
+cp "$plist" "$small/Contents/"
+cp "$resources/AppIcon.icns" "$resources/release.cer" "$small/Contents/Resources/"
+node tools/mac-seed.mjs "$small/Contents/Resources"
+codesign --force --sign - --timestamp=none "$small"
+codesign --verify --deep --strict "$small"
+zip=dist/Qinling-macOS-Upgrade.zip
+ditto -c -k --keepParent "$small" "$zip"
+shasum -a 256 "$zip" >> dist/mac-checksums.txt
 cat dist/mac-checksums.txt
 if [[ "${1:-}" == "--test" ]]; then
   exe="$checked/Contents/MacOS/QinlingRacing"
   echo "Testing packaged app on $(uname -m)"
   "$exe" --smoke-test
+  bash tools/mac-test.sh "$work" "$small"
 fi

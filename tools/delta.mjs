@@ -57,12 +57,16 @@ export function makePatches(version,output,java){
   const common=['.build/signer.cer','tools/pack.mjs']
   const host={
     Windows:fingerprint([...common,...files('native/win',/\.(cs|manifest)$/),...files('.build/windows',/\.dll$/)]),
-    Android:fingerprint([...common,...files('native/android',/\.(java|xml)$/),...files('.build/assets',/\.qmap$/)])
+    Android:fingerprint([...common,...files('native/android',/\.(java|xml)$/),...files('.build/assets',/\.qmap$/)]),
+    macOS:fingerprint(['.build/signer.cer',...files('native/mac',/\.(m|h|plist|cer)$/)])
   }
+  if(!fs.readFileSync('native/mac/release.cer').equals(fs.readFileSync('.build/signer.cer')))
+    throw Error('Mac update certificate differs from release signer')
   fs.mkdirSync(root+'/'+tag,{recursive:true})
   fs.mkdirSync(work,{recursive:true})
   for(const os of Object.keys(host)){
-    const after=fs.readFileSync(os==='Android'?'.build/assets/index.html':'index.html')
+    const after=os==='macOS'?Buffer.from(fs.readFileSync('index.html','utf8').replaceAll('\r\n','\n')):
+      fs.readFileSync(os==='Android'?'.build/assets/index.html':'index.html')
     if(after.length>50000000)throw Error('Exceeds legacy client page size limit')
     fs.writeFileSync(root+'/'+tag+'/'+os+'.html',after)
     for(const base of fs.readdirSync(root)){
@@ -75,7 +79,7 @@ export function makePatches(version,output,java){
         java('native/Sign.java',work,tag,'content.bin')
         return fs.readFileSync(work+'/release.sig')
       })
-      const full=os==='Android'?'Qinling-Android.apk':'Qinling-Windows-x64.zip'
+      const full=os==='Android'?'Qinling-Android.apk':os==='macOS'?'Qinling-HTML.zip':'Qinling-Windows-x64.zip'
       if(bytes.length>=fs.statSync(output+'/'+full).size||bytes.length>16000000)continue
       const name='Qinling-'+os+'-'+base+'.qpatch'
       fs.writeFileSync(output+'/'+name,bytes)

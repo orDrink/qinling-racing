@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
+#import "Updates.h"
 #import <dispatch/dispatch.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +52,7 @@ static NSString *const StartupProbe =
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) WKWebView *web;
 @property (nonatomic, strong) NSURL *entry;
+@property (nonatomic, strong) QRUpdates *updates;
 @property (nonatomic, strong) NSMenuItem *fullScreenItem;
 @property (nonatomic) BOOL smoke;
 @end
@@ -61,6 +63,8 @@ static NSString *const StartupProbe =
     NSMenu *bar = [[NSMenu alloc] init];
     NSMenu *app = Submenu(bar, @"秦岭竞速");
     Command(app, @"关于秦岭竞速", @selector(orderFrontStandardAboutPanel:), @"", NSApp);
+    Command(app, @"导入增量更新…", @selector(importPatch:), @"", self.updates);
+    Command(app, @"恢复安装版本…", @selector(restore:), @"", self.updates);
     [app addItem:NSMenuItem.separatorItem];
     Command(app, @"隐藏秦岭竞速", @selector(hide:), @"h", NSApp);
     Command(app, @"隐藏其他", @selector(hideOtherApplications:), @"h", NSApp)
@@ -90,7 +94,31 @@ static NSString *const StartupProbe =
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     self.smoke = [NSProcessInfo.processInfo.arguments containsObject:@"--smoke-test"];
-    self.entry = [NSBundle.mainBundle URLForResource:@"index" withExtension:@"html"];
+    self.updates=[QRUpdates new];
+    self.entry=[self.updates entryForSmokeTest:self.smoke];
+    if (!self.entry) {
+        if (self.smoke) { [self fail:@"Game reconstruction failed"]; return; }
+        NSAlert *alert=[NSAlert new];
+        alert.messageText=@"无法验证游戏资源";
+        alert.informativeText=@"请保留旧版应用并重新启动升级包，或下载完整的 Mac 安装包。";
+        [alert addButtonWithTitle:@"打开下载页"];
+        [alert addButtonWithTitle:@"退出"];
+        if ([alert runModal]==NSAlertFirstButtonReturn)
+            [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"https://github.com/orDrink/qinling-racing/releases/latest"]];
+        [NSApp terminate:nil];return;
+    }
+    __weak GameApp *weakSelf=self;
+    self.updates.reload=^(NSURL *url){
+        weakSelf.entry=url;
+        [weakSelf loadGame:nil];
+    };
+    self.updates.notify=^(NSString *text,BOOL progress){
+        NSDictionary *obj=@{@"type":progress?@"progress":@"update",@"message":text};
+        NSData *data=[NSJSONSerialization dataWithJSONObject:obj options:0 error:nil];
+        NSString *json=[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        [weakSelf.web callAsyncJavaScript:@"window.qinlingReceive?.(packet)" arguments:@{@"packet":json}
+            inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+    };
     NSRect desktop = NSScreen.mainScreen.visibleFrame;
     NSRect rect = NSMakeRect(0, 0, MIN(1440, desktop.size.width * 0.92),
                             MIN(900, desktop.size.height * 0.87));
@@ -109,6 +137,10 @@ static NSString *const StartupProbe =
     [self installMenus];
 
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
+    [config.userContentController addScriptMessageHandler:self name:@"qinlingUpdate"];
+    NSString *base=[NSString stringWithFormat:@"window.qinlingBase='%@';",self.updates.base];
+    [config.userContentController addUserScript:[[WKUserScript alloc]
+        initWithSource:base injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     config.websiteDataStore = WKWebsiteDataStore.defaultDataStore;
     if (self.smoke) {
         NSString *trace = @"window.startupErrors=[];"
@@ -212,13 +244,18 @@ static NSString *const StartupProbe =
 
 - (void)userContentController:(WKUserContentController *)controller
       didReceiveScriptMessage:(WKScriptMessage *)message {
+    if ([message.name isEqual:@"qinlingUpdate"] && message.webView==self.web &&
+        message.frameInfo.isMainFrame && [message.frameInfo.request.URL isEqual:self.entry] &&
+        [message.body isKindOfClass:NSDictionary.class] && [message.body[@"op"] isEqual:@"delta"]) {
+        [self.updates download:message.body];return;
+    }
     if (message.webView == self.web && message.frameInfo.isMainFrame &&
         [message.frameInfo.request.URL isEqual:self.entry] && [message.body isEqual:@"toggle"]) {
         [self.window toggleFullScreen:nil];
     }
 }
 
-// Only the bundled document is ever loaded in the game view. Article links
+// Only the verified game document is loaded in the game view. Article links
 // and the GitHub release button use the user's default browser.
 - (void)openReference:(WKNavigationAction *)action {
     NSURL *url = action.request.URL;
