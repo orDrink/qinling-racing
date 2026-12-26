@@ -1,3 +1,4 @@
+import {turnout,pavement,insideLot} from './turnouts.js'
 import {effectsFor,graphicsOptions,renderSize} from './graphics.js'
 import {cabin,driverEye} from './cockpit.js'
 import {bayWidth} from './bus.js'
@@ -246,7 +247,7 @@ export function createView(canvas,settings,mobile=false){
     const t=Math.cos(rel),b=Math.sin(rel),pitch=p.grade*t+p.bank*b,roll=p.bank*t-p.grade*b
     const y=p.y+p.bank*a.offset+.003
     const root=car.root,{fleet,size,trailer}=a.model
-    if(car.hitch)trailerPose(car.hitch,p,a.m,a.stage.dir,a.yaw,menu?0:a.yaw-a.trailerYaw)
+    if(car.hitch)trailerPose(car.hitch,p,a.m,a.stage.dir,a.yaw,menu?0:a.yaw-a.trailerYaw,a.offset)
     root.position.set(a.x,y+(a.flight?.lift||0),a.z)
     root.rotation.set(pitch+(a.flight?.pitch||0),-a.yaw,roll+(a.flight?.roll||0),'YXZ')
     if(menu)root.rotateY(showAngle)
@@ -324,18 +325,33 @@ export function createView(canvas,settings,mobile=false){
       cam.position.set(a.x-dist*x+shake*(rnd()-.5),y+height-pitch*dist+shake*rnd(),a.z+z*dist)
       // On hairpins, keep the chase camera on this leg of the road and
       // clear of the retaining wall, even during a sideways slide.
-      const behind=locate(cam.position.x,cam.position.z,a.m-dist*t)
+      const rear=locate(cam.position.x,cam.position.z,a.m-dist*t)
+      const behind=pavement(rear,rear.m,rear.offset)
+      const lot=turnout(a.m,dist)
+      const parking=lot?clamp((lot.s*a.offset-widthAt(a.m)+.7)/3.8,0,1):0
       // Tall chase rigs pass under portal lintels and ceiling luminaires.
       const bore=fleet||high?transition(tunnelDepth(tunnels(a.stage.course),behind.m),-25,-3):0
       const limit=widthAt(behind.m)+bayWidth(behind.m,Math.sign(behind.offset),a.stage.course.key)-.18-bore*.91
-      const push=clamp(behind.offset,-limit,limit)-behind.offset
+      const open=lot&&insideLot(lot,cam.position.x,cam.position.z,.7)
+      const push=(clamp(behind.offset,-limit,limit)-behind.offset)*(open?0:1-parking)
       cam.position.x+=behind.c*push;cam.position.z+=behind.s*push
       cam.position.y=Math.max(cam.position.y,behind.y+behind.bank*(behind.offset+push)+1.4)
       if(bore)cam.position.y=mix(cam.position.y,behind.y+behind.bank*(behind.offset+push)+5.06,bore)
       const forward=a.stage.dir
       const ahead=at(a.m+forward*(9+speed*13))
       const turn=clamp(wrap(ahead.yaw-p.yaw),-.65,.65)*clamp(a.u/16,0,1)*clamp(forward*t,0,1)
-      cam.lookAt(a.x+8*x+1.55*z*turn,y+(fleet?2.42+bore*1.07:high?1.02:.79)+pitch*8,a.z-8*z+1.55*x*turn);cam.rotateZ(lean)
+      const aim=mix(8,2.1,parking)
+      if(parking){
+        // Pull in near walls and keep the eye below the forecourt canopy.
+        // Keep the original steering direction when backing out of a stall.
+        const roof=lot.kind==='fuel'||lot.kind==='service'
+        const eye=roof?Math.min(4.82,height+1.1):height+(high?.5:1.24)
+        const arm=tail+(fleet?4.2:3.52)
+        cam.position.x=mix(cam.position.x,a.x-arm*x,parking)
+        cam.position.z=mix(cam.position.z,a.z+arm*z,parking)
+        cam.position.y=mix(cam.position.y,y+eye-arm*pitch,parking)
+      }
+      cam.lookAt(a.x+aim*x+1.55*z*turn,y+(fleet?2.42+bore*1.07:high?1.02:.79)+pitch*aim,a.z-aim*z+1.55*x*turn);cam.rotateZ(lean)
     }
     if(a.coast){
       const f=a.coast,x=Math.sin(a.yaw),z=Math.cos(a.yaw)

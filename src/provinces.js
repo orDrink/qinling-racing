@@ -1,3 +1,4 @@
+import {turnout} from './turnouts.js'
 import {parked,shelter,seating} from './parking.js'
 import {terrace,embankment} from './embankments.js'
 import {current,at,offset,widthAt,clamp} from './track.js'
@@ -100,7 +101,7 @@ function foundation(b,space,p,w,d,cap=stone){
   space.block({...p,y:p.y-(current.key==='mu'?2.2:.48)},w+margin,d+margin)
   const key=current.key
   if(key==='niu')terrace(space,p,w,d,7.4,-1,12,1.03)
-  if(key==='mu')terrace(space,p,w,d,6.4,-1,12,3)
+  if(key==='mu')terrace(space,p,w,d,6.4,-1,13.5,3)
   if(key==='man')terrace(space,p,w,d,3.3,1,0,5.6)
   if(key==='wen')terrace(space,p,w,d,7,-1,6)
   cube(b,p,0,-17,w,17,d,stone)
@@ -130,17 +131,21 @@ function access(b,space,m,side,extent,target){
   }
 }
 function parking(b,space){
-  const m=5912,p=plot(m,40,at(m).bank*widthAt(m))
+  const m=5912,lot=turnout(m),p=plot(m,40,at(m).bank*widthAt(m)-.08)
   foundation(b,space,p,39,63,col(0x676b6b))
-  // Continue the visitor pavilion's apron into the marked parking rows.
+  for(const {u,d,angle,id} of lot.cars)parked(b,p,u+lot.centre-40,.104,d,angle,id,space.lite)
+  for(const k of [-1,1]){
+    cube(b,p,-19.37,.08,.26,.28,18,stone,k*22.5)
+    cube(b,p,0,.08,39,.28,.3,stone,k*31.35)
+  }
+  cube(b,p,19.35,.08,.3,.28,63,stone)
+  for(let i=-9;i<=9;i++)cube(b,p,i*1.92,.09,.97,.013,.126,white)
+  // The central aisle is level with both rows of visitor parking.
   for(const end of [-1,1]){
     const z=end*12
-    cube(b,p,-17,.08,5,.07,6,stone,z)
     for(let i=0;i<12;i++){
       const u=-14+i*2.67
       cube(b,p,u,.101,.11,.023,5.45,white,z)
-      if(i===11||(i+end+5)%3!==0)continue
-      parked(b,p,u+1.32,.128,z,end>0?Math.PI:0,i+4+end,space.lite)
     }
     for(const u of [-12,13]){
       cube(b,p,u,.06,.16,5.9,.16,steel,22*end)

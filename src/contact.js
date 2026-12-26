@@ -1,3 +1,4 @@
+import {pavement,turnout} from './turnouts.js'
 import {clamp,at,offset,locate,wrap,widthAt} from './track.js'
 import {models} from './models.js'
 
@@ -71,8 +72,47 @@ export function applyImpulse(a,delta){
   a.u+=x*f.x+z*f.z;a.v+=x*s.x+z*s.z
   a.r=clamp(a.r+r,-1.8,1.8)
   a.x+=dx;a.z+=dz
-  a.road=locate(a.x,a.z,a.m);a.m=a.road.m;a.offset=a.road.offset
+  locateCar(a)
   a.hit=Math.max(a.hit||0,clamp(Math.hypot(x,z)/7,0,1))
+}
+export function locateCar(a){
+  const p=locate(a.x,a.z,a.m)
+  a.m=p.m;a.offset=p.offset;a.road=pavement(p,p.m,p.offset)
+}
+
+// Parked traffic has the parking brake set. Treat it as anchored, with a
+// softer restitution than concrete. Resolve the tractor and trailer against
+// the same footprint list. A broad phase keeps normal racing inexpensive.
+export function lotOverlap(a,lot=turnout(a.m,14)){
+  if(!lot)return
+  let best
+  for(const body of pieces(a)){
+    const radius=Math.hypot(...body.half)
+    for(const o of lot.solids){
+      if(o.clearance&&a.model.size[2]<o.clearance)continue
+      if((body.x-o.x)**2+(body.z-o.z)**2>(radius+o.radius)**2)continue
+      const c=overlap(body,o)
+      if(c&&(!best||best.depth<c.depth)){c.type=o.type;best=c}
+    }
+  }
+  return best
+}
+export function contactLot(a){
+  if(a.flight||!a.model.trailer&&Math.abs(a.offset)+a.model.size[0]*.5<widthAt(a.m))return
+  const lot=turnout(a.m,a.model.trailer?14:6)
+  if(!lot||lot.s*a.offset<widthAt(a.m)-a.model.size[0]/2-(a.model.trailer?10:0))return
+  for(let i=0;i<5;i++){
+    const c=lotOverlap(a,lot)
+    if(!c||c.depth<.0001)return
+    const {n,t,type}=c,A=arm(a,c)
+    const approach=Math.max(0,dot(A.v,n))
+    const bounce=approach<1?0:type==='vehicle'?.065:.13
+    const j=(1+bounce)*approach/inverse(A,n)
+    const shear=clamp(dot(A.v,t)/inverse(A,t),-j*.42,j*.42)
+    const force={x:n.x*j+t.x*shear,z:n.z*j+t.z*shear}
+    const move=Math.min(c.depth+.0008,.95)
+    applyImpulse(a,[-force.x/A.m,-force.z/A.m,-cross(A.r,force)/A.I,-move*n.x,-move*n.z])
+  }
 }
 export function resolvePair(a,b,state){
   const hit=contact(a,b)
@@ -80,6 +120,7 @@ export function resolvePair(a,b,state){
   // Cars sharing a narrow start or recovery point may pass until clear.
   if(!state.clear)return
   applyImpulse(a,hit[0]);applyImpulse(b,hit[1])
+  contactLot(a);contactLot(b)
   return hit
 }
 export function gridOffset(stage,index){

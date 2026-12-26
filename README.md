@@ -1,5 +1,15 @@
 # Qinling Racing
 
+## v1.10.0 · Pull in, park and rejoin the road
+
+| Muwang Mountain parking entrance | Tianzhu Mountain service area |
+| --- | --- |
+| ![The road widens into a forest parking lot](screenshots/muwang-1100.jpg) | ![Parked beside the lounge](screenshots/parking-1100.jpg) |
+
+You can now drive into **20 roadside stops on 11 routes** from either direction. Slow down at the dashed edge line, follow the taper and steer into an [empty space](screenshots/parked-1100.jpg). Release the brake once stopped or hold the handbrake (Space). Hold the regular brake at a standstill to reverse. Check traffic before merging. **The clock keeps running while parked.**
+
+The approaches follow the road camber and flatten into the parking aisles. Parked vehicles stay in place on impact. Watch for canopy posts, chargers, pumps and curbs, especially when swinging a trailer around a corner.
+
 ## v1.9.0 · Shangzhou streets and faster opponents
 
 | Huangsha Bridge approach | Tianzhu Mountain service area |
@@ -8,7 +18,7 @@
 
 The [Huangsha approach](screenshots/huangsha-190.jpg) now passes shops, staggered apartment rows and workshops. The [North Ring Road](screenshots/ring-190.jpg) alternates between open slopes and built-up valleys. Original low-poly models follow the visible patterns in [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer) and the existing mapped road alignment. [Shangluo Daily](https://eslrb.slrbs.com/slrb/20160119/mhtml/page_08_content_20160119009001.htm) describes the river crossing, plantings and tunnel. Building heights, individual storefronts and side streets are approximations. The game ships without imagery tiles.
 
-Look for solar canopies, charging bays, fuel pumps and the bicycle rack at Beikuanping. Parking lots and service facilities are scenery outside the timed carriageway. Villages now mix shops, timber galleries, lean-tos, roof terraces, gables and hipped roofs.
+Look for solar canopies, charging bays, fuel pumps and the bicycle rack at Beikuanping. Villages now mix shops, timber galleries, lean-tos, roof terraces, gables and hipped roofs.
 
 Select **专家** for the fastest opponents. They use more of the available grip, brake into bends and correct for sideways motion. In solo dry runs across all 21 forward routes, the median reduction in Expert finish time was **21.3%** against v1.8.0. The player's speed advice and vehicle physics are unchanged.
 

@@ -1,3 +1,4 @@
+import {pavement} from './turnouts.js'
 import {trailerPose} from './trailer.js'
 import * as T from 'three'
 import {at,offset,mix,clamp,wrap} from './track.js'
@@ -130,7 +131,7 @@ export function opponents(scene,settings,release){
       const ahead=lead?wrap(yaw-at(a.stage.from+a.stage.dir*m).yaw):0
       const distance=mix(old[0],m,alpha)+lead*a.stage.dir*(speed*Math.cos(ahead)-f[7]*Math.sin(ahead))
       const lateral=mix(old[1],l,alpha)+lead*(speed*Math.sin(ahead)+f[7]*Math.cos(ahead))
-      const station=a.stage.from+a.stage.dir*distance,road=at(station)
+      const station=a.stage.from+a.stage.dir*distance,road=pavement(at(station),station,lateral)
       const heading=old[2]+wrap(yaw-old[2])*alpha+lead*f[8]
       const [x,y,z]=offset(road,lateral,.006)
       const d=Math.hypot(x-a.x,z-a.z,y-a.road.y)
@@ -152,7 +153,7 @@ export function opponents(scene,settings,release){
           continue
         }
       }
-      if(r.hitch)trailerPose(r.hitch,road,station,a.stage.dir,heading,wrap(heading-old[9]-wrap(f[9]-old[9])*alpha))
+      if(r.hitch)trailerPose(r.hitch,road,station,a.stage.dir,heading,wrap(heading-old[9]-wrap(f[9]-old[9])*alpha),lateral)
       for(const hub of r.uprights)hub.rotation.y=hub.position.z<0?-mix(old[17],f[17],alpha):0
       r.light(a.weather,a.stage.course,station)
       r.animate(Math.abs(speed),!!brake,speed<-.3,dt,road,station,a.stage.course)

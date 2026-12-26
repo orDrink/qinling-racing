@@ -1,3 +1,4 @@
+import {accessAt} from './turnouts.js'
 import {greenway,surveyGreenway} from './greenway.js'
 import {stitchTerrain,terrainSamples} from './terrainEdges.js'
 import {ridgelines,fitContinuations} from './continuations.js'
@@ -470,7 +471,7 @@ function roads(scene,space,groundAt){
       }
       for(const side of [-1,1]){
         if(current.key==='xiong'&&i*2>=length-50)continue
-        if(bayWidth(i*2+1,side,current.key)>0){
+        if(bayWidth(i*2+1,side,current.key)>0||accessAt(i*2+1,side)){
           if(i%3!==0)ribbon(marks,(hw-.27)*side,(hw-.13)*side,.018,.018,white)
           continue
         }
@@ -1003,7 +1004,7 @@ function details(scene,range){
   for(const [m,d,label,cap,kind] of [...labels,...towns]){
     if(!kind&&towns.some(([n,s])=>d===s&&Math.abs(m-n)<47))continue
     if(ring&&d!==driving)continue
-    if(bayWidth(m,d,current.key)>0)continue
+    if(bayWidth(m,d,current.key)>0||accessAt(m,d))continue
     const p=at(m),hazard=cap.includes('减速')||cap.includes('慢行')
     const tex=canvasMap(512,320,(c,w,h)=>{
       const ink=kind==='place'?'#154378':hazard?'#191d21':'#fff'

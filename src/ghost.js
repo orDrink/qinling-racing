@@ -1,3 +1,4 @@
+import {pavement} from './turnouts.js'
 import {trailerPose} from './trailer.js'
 import * as T from 'three'
 import {at,offset,wrap,mix,clamp} from './track.js'
@@ -5,10 +6,14 @@ import {makeCar} from './car.js'
 
 // Eight bytes per sample. Record on the simulation clock so slower devices
 // and pause/resume play at the same speed. A reset holds the previous pose.
+// Existing ghosts use millimetres within the road corridor. Use four
+// millimetres per count beyond 12 m so the forest lot fits signed int16.
+const packOffset=u=>Math.round(Math.abs(u)<=12?u*1000:Math.sign(u)*(12000+(Math.abs(u)-12)*250))
+const unpackOffset=n=>Math.abs(n)<=12000?n*.001:Math.sign(n)*(12+(Math.abs(n)-12000)*.004)
 export function sample(frames,a,time){
   while(frames.length/4<=time*6){
     if(frames.length>=6*3600*4)return
-    frames.push(Math.round(a.m*1000)>>>16,Math.round(a.m*1000)&65535,Math.round(a.offset*1000),Math.round(wrap(a.yaw-a.road.yaw)*10000))
+    frames.push(Math.round(a.m*1000)>>>16,Math.round(a.m*1000)&65535,packOffset(a.offset),Math.round(wrap(a.yaw-a.road.yaw)*10000))
   }
 }
 export function encode(frames){
@@ -54,7 +59,8 @@ export function pose(data,t){
   const m=k=>((data[k]<<16)+(data[k+1]&65535))*.001
   const jump=Math.abs(m(i+4)-m(i))>11
   const station=mix(m(i),m(i+4),jump?0:f)
-  const road=at(station),l=mix(data[i+2],data[i+6],f)*.001
+  const l=mix(unpackOffset(data[i+2]),unpackOffset(data[i+6]),jump?0:f)
+  const road=pavement(at(station),station,l)
   const angle=data[i+3]*.0001
   return {road,l,station,yaw:road.yaw+angle+wrap(data[i+7]*.0001-angle)*f}
 }
@@ -80,7 +86,8 @@ export function ghostView(scene,release){
     }
     obj.visible=true;obj.position.set(x,y,z)
     const hitch=obj.getObjectByName('hitch')
-    if(hitch)trailerPose(hitch,g.road,g.station,a.stage.dir,g.yaw)
-    obj.rotation.set(g.road.grade*a.stage.dir,-g.yaw,g.road.bank*a.stage.dir,'YXZ')
+    if(hitch)trailerPose(hitch,g.road,g.station,a.stage.dir,g.yaw,undefined,g.l)
+    const c=Math.cos(g.yaw-g.road.yaw),s=Math.sin(g.yaw-g.road.yaw)
+    obj.rotation.set(g.road.grade*c+g.road.bank*s,-g.yaw,g.road.bank*c-g.road.grade*s,'YXZ')
   }
 }

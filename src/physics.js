@@ -1,4 +1,5 @@
-import {barrierHit,fly} from './contact.js'
+import {accessAt,pavement} from './turnouts.js'
+import {barrierHit,fly,locateCar,contactLot} from './contact.js'
 import {bayWidth} from './bus.js'
 import {conditions} from './weather.js'
 import {widthAt,at,locate,clamp,mix,wrap,activate} from './track.js'
@@ -23,7 +24,7 @@ export class Car {
   }
   reset(m,lateral=0){
     this.flight=null;this.needsReset=false
-    const road=at(m)
+    const road=pavement(at(m),m,lateral)
     this.trailerYaw=road.yaw+(this.stage.dir<0?Math.PI:0)
     Object.assign(this,{x:road.x+road.c*lateral,z:road.z+road.s*lateral,m,road,offset:lateral,
       yaw:road.yaw+(this.stage.dir<0?Math.PI:0),u:0,v:0,r:0,steer:0,throttle:0,brake:0,hand:0,
@@ -40,7 +41,8 @@ export class Car {
     const delta=wrap(this.yaw-this.road.yaw)
     const slope=this.road.grade*Math.cos(delta)+this.road.bank*Math.sin(delta)
     const halfWidth=widthAt(this.m)+bayWidth(this.m,Math.sign(this.offset),this.stage.course.key),traction=this.weather.traction
-    const gravel=clamp((Math.abs(this.offset)-halfWidth+spec.size[1]/2)*2,0,1)
+    const verge=Math.abs(this.offset)-halfWidth+spec.size[1]/2
+    const gravel=verge<=0||accessAt(this.m,Math.sign(this.offset))?0:Math.min(verge*2,1)
     const gas=clamp(Number(key.up||0),0,1),pedal=clamp(Number(key.down||0),0,1)
     if(pedal&&this.u<.25) this.reverseWait+=dt
     else this.reverseWait=0
@@ -100,14 +102,14 @@ export class Car {
     this.wheelSpin+=u*dt/.327
     this.hit=Math.max(0,this.hit-3*dt)
     this.slide=clamp((Math.abs(slip)-.082)*4+lock*.77+Math.abs(this.r)*.09,0,1)*low
-    const road=locate(this.x,this.z,this.m)
-    this.road=road;this.m=road.m;this.offset=road.offset
+    locateCar(this)
+    const road=this.road
     const a=wrap(this.yaw-road.yaw),sa=Math.sin(a),ca=Math.cos(a)
     // The tunnel kerbs and the divided road's median sit inside the painted edge.
     const ring=this.stage.course.key==='ring',inside=ring&&road.m>4496&&road.m<5032
     const barrier=inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+Math.max(.4,bayWidth(road.m,Math.sign(road.offset),this.stage.course.key))
     const edge=Math.max(0,barrier-(spec.size[1]*.5*Math.abs(ca)+spec.size[0]*.5*Math.abs(sa)))
-    if(Math.abs(road.offset)>edge){
+    if(Math.abs(road.offset)>edge&&!accessAt(road.m,Math.sign(road.offset))){
       barrierHit(this,edge,Math.sign(road.offset),sa,ca)
       if(this.flight)return
     }
@@ -121,13 +123,14 @@ export class Car {
         this.z+pin*c+base*Math.cos(this.trailerYaw),this.m-(pin+base)*Math.sign(ca))
       const clearance=ring&&(q.m>4496&&q.m<5032||q.offset*dir<0)?3.7:widthAt(q.m)+Math.max(.2,bayWidth(q.m,Math.sign(q.offset),this.stage.course.key))
       const margin=clearance-spec.size[1]*.5
-      const contact=q.offset-clamp(q.offset,-margin,margin)
+      const contact=accessAt(q.m,Math.sign(q.offset))?0:q.offset-clamp(q.offset,-margin,margin)
       if(contact){
         this.trailerYaw+=clamp(contact*dir/base,-dt*1.4,dt*1.4)
         this.u*=Math.max(.95,1-dt*Math.min(3,Math.abs(contact)))
       }
       this.trailerYaw=this.yaw-clamp(wrap(this.yaw-this.trailerYaw),-.99,.99)
     }
+    contactLot(this)
     if(this.progress < -4){
       this.reset(this.stage.from-3.9*this.stage.dir,this.offset)
     }

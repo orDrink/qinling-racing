@@ -1,16 +1,25 @@
+import {turnout,insideLot} from './turnouts.js'
 import {Car} from './physics.js'
 import {opponentGrid,startField} from './field.js'
-import {gridOffset,applyImpulse,proxy,raceFrame} from './contact.js'
+import {gridOffset,contactLot,locateCar,applyImpulse,proxy,raceFrame} from './contact.js'
 import {conditions} from './weather.js'
-import {widthAt,locate,clamp} from './track.js'
+import {widthAt,at,current,clamp} from './track.js'
 
 export const interval=50
 const round=x=>Math.round(x*1000)/1000
 export const snapshot=(car,time,done)=>raceFrame(car,time,done).map(round)
 
+function validOffset(f,stage){
+  if(Math.abs(f[1])<9)return true
+  if(stage.course!==current||Math.abs(f[1])>62)return false
+  const m=stage.from+stage.dir*f[0],lot=turnout(m,2)
+  if(!lot||lot.s*f[1]<0)return false
+  const q=at(m)
+  return insideLot(lot,q.x+q.c*f[1],q.z+q.s*f[1],1)
+}
 export function validFrame(f,stage){
   return Array.isArray(f)&&f.length===19&&f.every(Number.isFinite)&&f[0]>=-6&&f[0]<=stage.len+2&&
-    Math.abs(f[1])<9&&Math.abs(f[2])<=3.15&&Math.abs(f[3])<=140&&f[4]>=0&&f[4]<=86400&&
+    validOffset(f,stage)&&Math.abs(f[2])<=3.15&&Math.abs(f[3])<=140&&f[4]>=0&&f[4]<=86400&&
     (f[5]===0||f[5]===1)&&Math.abs(f[7])<160&&Math.abs(f[8])<3&&Math.abs(f[9])<=3.15&&
     f[10]>=0&&f[10]<4&&Math.abs(f[11])<80&&Math.abs(f[12])<30&&Math.abs(f[13])<2&&
     Number.isSafeInteger(f[14])&&f[14]>=0&&Math.abs(f[15])<50&&Math.abs(f[16])<50&&
@@ -36,7 +45,7 @@ export function receivePose(p,frame,stamp){
 
 export function applyContact(car,impact,ack){
   if(!impact||!Number.isSafeInteger(impact.seq)||impact.seq<=ack)return ack
-  if(car.recoveries===impact.rev)applyImpulse(car,impact.delta)
+  if(car.recoveries===impact.rev){applyImpulse(car,impact.delta);contactLot(car)}
   return impact.seq
 }
 
@@ -44,7 +53,7 @@ function extrapolate(a,dt){
   const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
   a.x+=dt*(s*a.u+c*a.v);a.z+=dt*(s*a.v-c*a.u)
   a.yaw+=dt*a.r
-  a.road=locate(a.x,a.z,a.m);a.m=a.road.m;a.offset=a.road.offset
+  locateCar(a);contactLot(a)
 }
 
 // Only the host runs bots and the contact solver. A guest owns its input and
@@ -76,7 +85,7 @@ export function authority(car,grid,skill,onBreach){
     if(f[5]&&f[0]<stage.len-.5)return
     receivePose(p,f,stamp)
     Object.assign(b,proxy(stage,p),{recoveries:f[14],time:f[4],brake:f[6],steer:f[17],hit:f[18],done:p.done})
-    b.road=locate(b.x,b.z,b.m);b.offset=f[1]
+    locateCar(b)
     if(b.flight)b.flight={age:f[10]-.001,lift:f[11],roll:f[12],pitch:f[13]}
   }
   function step(delta,time,stamp,finished){

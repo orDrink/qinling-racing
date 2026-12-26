@@ -1,3 +1,4 @@
+import {accessAt} from './turnouts.js'
 import {Car,steeringLimit} from './physics.js'
 import {at,widthAt,clamp,mix,wrap} from './track.js'
 import {steering} from './models.js'
@@ -33,6 +34,9 @@ function traffic(a,cars,desired,pace,room,bend){
   let lead,gap=Infinity,min=-room,max=room,close=false
   for(const b of cars){
     if(b===a||b.done||b.flight)continue
+    // A car wholly inside a parking area is no longer a lead vehicle.
+    if(Math.abs(b.offset)>room+1&&accessAt(b.m,Math.sign(b.offset))&&
+      Math.abs(b.offset)-span(b)>widthAt(b.m)+.35)continue
     const d=b.progress-a.progress
     if(d>65||d< -17)continue
     const clearance=d-nose(a)-tail(b)

@@ -1,3 +1,4 @@
+import {parkingArea} from './turnouts.js'
 import {previewLine} from './alignment.js'
 import {widthAt,points,fork,climbing,huangsha,onHuangsha,clamp,wrap,n,current} from './track.js'
 import {guideHint} from './guide.js'
@@ -231,9 +232,10 @@ export function hud(a,time){
     let ahead=(bend.m-a.m)*d
     if(ahead>2&&ahead<dist){dist=ahead;next=bend}
   }
-  const wrong=Math.cos(a.yaw-a.road.yaw)*d<-.25
+  const lot=parkingArea(a)
+  const wrong=!lot&&Math.cos(a.yaw-a.road.yaw)*d<-.25
   const advice=$('#advice')
-  advice.hidden=!a.settings.guide||wrong||a.gear<0
+  advice.hidden=!!lot||!a.settings.guide||wrong||a.gear<0
   if(!advice.hidden){
     const hint=guideHint(a)
     advice.className=['blue','green','red'][hint.action]
@@ -241,8 +243,11 @@ export function hud(a,time){
     label('#advice b',Math.round(hint.speed*3.6))
   }
   const approach=(fork-a.m)*d,turn=onHuangsha()&&approach>0&&approach<100
-  $('#cue').hidden=!next&&!wrong&&!turn
-  if(wrong){$('#arrow').textContent='↶';$('#turn').textContent='方向相反'}
+  $('#cue').hidden=!next&&!wrong&&!turn&&!lot
+  if(lot){
+    label('#arrow','P')
+    label('#turn',a.gear<0?'倒车中':a.speed<.15?'已停稳 · 计时中':lot.kind==='fuel'?'加油站 · 慢行':lot.kind==='service'?'服务区 · 慢行':'停车区 · 慢行')
+  }else if(wrong){$('#arrow').textContent='↶';$('#turn').textContent='方向相反'}
   else if(turn){
     const hill=current===climbing
     $('#arrow').textContent=d<0?(hill?'↷':'↰'):(hill?'↶':'↱')

@@ -283,27 +283,18 @@ export function portals(scene,driving){
   }
   b.draw(scene,vc(),true)
 }
-// A small forecourt with a splayed access, timber shelter and tiled eaves.
-// The turnout stays outside both shoulders. Its props are interpretive.
+// The visitor pavilion backs the stalls, clear of both entry tapers.
 function wayside(scene,space,season,m,side,title){
-  const r=at(m),w=widthAt(m),p={...r,y:r.y+r.bank*w*side,bank:0}
-  const b=new Batch(),u=side*(w+11),[x,y,z]=offset(p,u)
-  space.block({...p,x,y:y-.6,z},25,47)
-  terrace(space,{...p,x,y,z},16,38,4.8,-side,10.5,1.5)
+  const forest=current.key==='mu',r=at(m),w=widthAt(m)
+  const u=side*(forest?67.5:w+29.5)
+  const p={...r,y:r.y+r.bank*w*side-.09,bank:0}
+  const b=new Batch(),[x,y,z]=offset(p,u)
+  space.block({...p,x,y:y-1.1,z},28,51)
+  terrace(space,{...p,x,y,z},16,38,4.8,-side,forest?19:13.5,1.5)
   const plaster=col(0xe1d6c3),timber=col(0x783b25),roof=season===3?cap:col(0x34413e)
   const box=(a,h,d,W,H,D,c)=>cube(b,p,u+side*a,h,W,H,D,c,d)
   box(0,-12,0,16,12,38,stone);box(0,0,0,16,.09,38,concrete)
-  for(let i=-4;i<4;i++){
-    space.gates.add(m+i*2+(side>0))
-    const lane=j=>offset(at(m+j*2),side*w,.018)
-    const curb=j=>vertex(p,u-side*8,.093,j*2.6)
-    b.quad(lane(i),curb(i),curb(i+1),lane(i+1),concrete)
-  }
-  for(const d of [-12,12]){
-    box(0,.09,d,14,.14,.14,cap)
-    for(let i=-2;i<=2;i++)box(i*2.65,.09,d,.09,.04,5.4,cap)
-    box(0,.09,d*1.51,15,.54,.31,stone)
-  }
+  for(const d of [-18,18])box(0,.09,d,15,.54,.31,stone)
   box(3,.09,0,6,.32,12,stone)
   const V=(a,y,d)=>vertex(p,u+side*a,y,d)
   entrance(scene,b,box,V,p,side,current.key,title,season===3)

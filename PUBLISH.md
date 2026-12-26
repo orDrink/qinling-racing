@@ -13,6 +13,7 @@ node tools/selection.mjs
 npm run test:cars
 npm run test:weather
 npm run test:clearance
+npm run test:turnouts
 npm run test:field
 npm run test:opponents
 npm run test:duo
@@ -24,6 +25,8 @@ npm run test:fold
 ```
 
 Use `node tools/field.mjs --pace` to compare a single Expert SU7 against the v1.8.0 forward times. The benchmark uses dry weather, a 120 Hz simulation, an empty track and the same starting slot. Use `node tools/field.mjs --all` for six-car dry and snow simulations across all 110 timed directions. The shorter test includes passing on both sides, blocked lanes, contact, recovery protection and changing grip. On Windows with Edge, `npm run bench:split` reports frame submission plus a one-pixel GPU readback at fixed 1120 × 630 resolution, with zero and six opponents. It measures rendering at prescribed positions, excluding gameplay simulation and input latency.
+
+Use `npm run test:turnouts` to test both directions of every parking approach with a car, bus and semi, drive into marked spaces, check impacts and verify replay and network positions. It also runs the parking surface clearance checks. Use `node tools/turnouts.mjs` for the driving and physics checks alone.
 
 The clearance check samples the generated road deck at five offsets per metre and checks village plots and shop fronts against the terrain. Offline inspections keep the full terrain index available before the first draw. It shares the full pass geometry with the north stage and tests the mirrored ring road separately. It cannot detect every intersection. On Windows with Edge, `npm run test:mobile` reports draw calls and triangles at 22 fixed viewpoints in Smooth mode. Measure frame rate separately on a physical device.
 

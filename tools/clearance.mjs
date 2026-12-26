@@ -5,11 +5,12 @@ const code=(await build({stdin:{contents:`
   import {world} from './src/world.js'
   import {stages,activate,at,widthAt,offset} from './src/track.js'
   import {villages,clearings} from './src/villages.js'
+  import {stops,turnout,point,rampHeight} from './src/turnouts.js'
   import {vertex} from './src/geometry.js'
   import {groundSampler} from './src/ground.js'
   import {tunnels} from './src/tunnels.js'
   globalThis.tunnelTest={groundSampler,tunnels}
-  globalThis.urbanTest={vertex}
+  globalThis.urbanTest={vertex,stops,turnout,point,rampHeight}
   globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset,villages,clearings]
 `,resolveDir:process.cwd()},bundle:true,loader:{'.bin':'binary'},platform:'node',write:false})).outputFiles[0].text
 new Function(code)()
@@ -70,6 +71,24 @@ function inspect(stage,season=2,quality=1){
     if(!grid.has(k))grid.set(k,[])
     grid.get(k).push({x,y,z,m,plot})
     extra++
+  }
+  const {stops,turnout,point,rampHeight}=globalThis.urbanTest
+  for(const [m] of stops(course.key)){
+    const lot=turnout(m)
+    // Sample inside each half-metre strip. Float32 rounding of a shared
+    // outer endpoint can otherwise put the probe outside both triangles.
+    for(let i=1;i<lot.rows.length;i++){
+      const a=lot.rows[i-1],b=lot.rows[i],d=(a.d+b.d)/2
+      const edge=(a.u+b.u)/2,out=(a.out+b.out)/2
+      for(const t of [.06,.25,.5,.75,.94]){
+        const u=edge+(out-edge)*t,[x,z]=point(lot,u,d)
+        addProbe([x,rampHeight(lot,u,d),z],m,'access')
+      }
+    }
+    if(lot.kind==='forest')for(let u=-6.4;u<2;u++)for(let d=-12;d<=12;d++){
+      const [x,z]=point(lot,u,d)
+      addProbe([x,lot.level,z],m,'access')
+    }
   }
   // Project the visible continuation deck onto the final terrain. A probe
   // at each end of the timed road alone misses embankments around bends.
@@ -194,6 +213,10 @@ function inspect(stage,season=2,quality=1){
           if(l<-.0003||r<-.0003||l+r>1.0003)continue
           const h=P.getY(a)*(1-l-r)+P.getY(b)*l+P.getY(c)*r-p.y
           if(p.plot){
+            if(p.plot==='access'){
+              if(Math.abs(h)<.025&&tag!=='terrain')p.paved=true
+              if(h>.055&&h<3.8&&tag!=='terrain')hit('obstructed access '+tag,p.m,h)
+            }
             if(tag==='terrain'&&h>0)hit('buried '+(p.plot===true?'yard':p.plot),p.m,h)
             continue
           }
@@ -203,6 +226,7 @@ function inspect(stage,season=2,quality=1){
       }
     }
   })
+  for(const list of grid.values())for(const p of list)if(p.plot==='access'&&!p.paved)hit('uncovered access',p.m,1)
   for(const p of samples)if(!p.deck)hit('missing deck',p.m,1)
   console.log(stage.name,samples.length,'samples',pads.size,'yards',extra,'extra probes',issues.size,'flags')
   for(const [name,list] of issues){
@@ -211,9 +235,14 @@ function inspect(stage,season=2,quality=1){
     process.exitCode=1
   }
 }
+const checked=new Set()
 const courseFilter=process.argv.find(a=>a.startsWith('--course='))?.slice(9)
 for(const s of stages){
   if(courseFilter&&s.course.key!==courseFilter)continue
-  if(process.argv.includes('--all'))inspect(s,s.dir>0?2:3,s.dir>0?1:0)
+  if(process.argv.includes('--parking')){
+    if(!globalThis.urbanTest.stops(s.course.key).length||checked.has(s.course.key))continue
+    checked.add(s.course.key)
+    inspect(s)
+  }else if(process.argv.includes('--all'))inspect(s,s.dir>0?2:3,s.dir>0?1:0)
   else if(s.dir>0&&s.id!==2||s.course.key==='ring')inspect(s)
 }

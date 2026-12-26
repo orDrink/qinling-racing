@@ -2,6 +2,7 @@ import {current,at,widthAt,offset} from './track.js'
 import {Batch,col,cube,vertex,vc} from './geometry.js'
 import {canvasMap} from './car.js'
 import * as T from 'three'
+import {stops,turnout,point,rampHeight,halfAccess,halfDeck} from './turnouts.js'
 import {busStops,halfBay,bayWidth} from './bus.js'
 import {parked,dispenser,shelter,seating,cycleRack} from './parking.js'
 import {terrace,embankment} from './embankments.js'
@@ -24,20 +25,8 @@ const places={
   lake:[[1280,1620,'',''],[1860,2220,'','']],
   song:[[1280,1620,'',''],[1860,2220,'','']]
 }
-// Scenic rest stops on straight benches, clear of bridge decks and rivers.
-// These bays are scenery outside the timed carriageway.
-// Fuel and rest sites use the nearest suitable shoulder to mapped POIs.
-// Village bus shelters and greenway facilities are interpretive scenery.
-const bays={
-  qin:[[1768,1]],tian:[[5072,1],[8948,-1,'service','天竺山服务区'],[18536,-1]],
-  nan:[[10876,1]],arrow:[[224,1],[2248,1,'fuel','高耀']],wen:[[16900,-1]],man:[[14948,1]],
-  mang:[[16378,-1],[19300,1,'camp','北宽坪驿站']],
-  ji:[[18284,-1,'fuel','红岩']],mu:[[6988,-1,'fuel','木王山']],
-  dan:[[262,1,'fuel','竹林关'],[13900,-1,'fuel','白玉'],[15754,1,'fuel','太吉河']]
-}
-const none=[],stops=()=>bays[current.key]||none
 export function reserved(m,side){
-  return busStops(current.key).some(([station,s])=>side===s&&Math.abs(m-station)<halfBay+15)||stops().some(([station,s])=>side===s&&Math.abs(m-station)<34)
+  return busStops(current.key).some(([station,s])=>side===s&&Math.abs(m-station)<halfBay+15)||stops(current.key).some(([station,s])=>side===s&&Math.abs(m-station)<halfAccess+15)
 }
 export function highStreet(m){
   return current.key!=='ring'&&places[current.key]?.some(([a,b])=>m>=a&&m<b)
@@ -57,16 +46,16 @@ export function streetSigns(){
       }
     }
   }
-  for(const [m,s,kind,name] of stops()){
-    const label=kind==='fuel'?'加油站':kind==='service'||kind==='camp'?name:'P  停车区'
-    cards.push([m-s*56,s,label,'前方 50 m','parking'])
+  for(const [m,s,kind,name] of stops(current.key)){
+    const label=kind==='fuel'?'加油站':kind==='service'||kind==='camp'||kind==='forest'?name:'P  停车区'
+    cards.push([m-s*86,s,label,'前方 50 m','parking'])
   }
   for(const [m,s,name] of busStops(current.key))cards.push([m-s*68,s,name+'站','前方公交停靠区','bus'])
   return cards
 }
 export function restArea(scene,space){
   const signs=new Batch()
-  for(const stop of stops())layby(scene,space,signs,...stop)
+  for(const [m] of stops(current.key))layby(scene,space,signs,m)
   if(signs.pos.length){
     const map=canvasMap(1024,1024,c=>{
       c.textAlign='center'
@@ -83,26 +72,77 @@ export function restArea(scene,space){
   }
   for(const [m,s,name] of busStops(current.key))busBay(scene,space,m,s,name)
 }
-function layby(scene,space,signs,m,s,kind,name){
-  const r=at(m),edge=widthAt(m),[x,y,z]=offset(r,s*(edge+9))
-  const p={...r,x,y:y+.03,z,bank:0},b=new Batch()
+// The road edge, curb and level forecourt share the very same sections
+// as the tyre and contact models. No duplicate shoulder under the apron.
+function accessRamp(b,space,lot){
+  const {s,m,p,rows,level}=lot
+  const asphalt=col(0x676b6b),paint=col(0xf0eee1),kerb=col(0xb1ada1),gold=col(0xe8bc52)
+  const V=(r,u,h=0)=>{
+    const [x,z]=point(lot,u,r.d)
+    return [x,rampHeight(lot,u,r.d)+h,z]
+  }
+  for(let i=-halfAccess;i<halfAccess;i+=2){
+    space.gates.add(m+i+(s>0))
+    const q=at(m+i),u=widthAt(m+i)
+    space.clear(q,s*(u+5),13,7)
+    const [x,,z]=offset(q,s*(u+5.1))
+    space.block({...q,x,z,y:Math.min(q.y,level)-.79},12,6)
+  }
+  const verges=[[],[]],lane=col(0x5a5d60),pad=lot.kind==='forest'?asphalt:col(0x787b7e)
+  for(let i=1;i<rows.length;i++){
+    const a=rows[i-1],c=rows[i]
+    const across=(r,t,h=0)=>V(r,r.u+(r.out-r.u)*t,h)
+    const count=Math.max(1,Math.ceil(Math.max(a.out-a.u,c.out-c.u)))
+    const tint=t=>lane.clone().lerp(pad,t*Math.min(1,(a.out-a.u)/8))
+    for(let k=0;k<count;k++){
+      const start=k/count,end=(k+1)/count
+      b.fade(across(a,start),across(c,start),across(c,end),across(a,end),tint(start),tint(end))
+    }
+    // A turned-down lip seals sub-centimetre gaps between road and ramp
+    // triangulations without laying a second horizontal face over the road.
+    b.quad(V(a,a.u),V(c,c.u),V(c,c.u-.055,-.16),V(a,a.u-.055,-.16),lane)
+    if(Math.abs((a.d+c.d)/2)<halfDeck)continue
+    const line=(u,y,v,h,tint)=>b.quad(V(a,a.out+u,y),V(c,c.out+u,y),V(c,c.out+v,h),V(a,a.out+v,h),tint)
+    line(-.33,.019,-.213,.019,paint)
+    line(0,-.24,0,.14,kerb)
+    line(0,.14,.28,.14,i%8<4?gold:kerb)
+    line(.28,.14,.28,-.21,kerb)
+    const verge=verges[+(c.d>0)]
+    const edge=r=>[V(r,r.out+.27,.025),V(r,r.out+4)]
+    if(!verge.length)verge.push(edge(a))
+    verge.push(edge(c))
+  }
+  for(const v of verges)embankment(space,v)
+  // Pull in gradually on either approach. Dashes guide the driver to the
+  // clear aisle, leaving the mouth free for longer vehicles.
+  for(let i=5;i<rows.length-5;i+=9){
+    const a=rows[i],c=rows[i+4]
+    if(Math.min(a.out-a.u,c.out-c.u)<2.4)continue
+    b.quad(V(a,a.u+1.34,.021),V(c,c.u+1.34,.021),V(c,c.u+1.46,.021),V(a,a.u+1.46,.021),paint)
+  }
+  if(lot.kind==='forest'){
+    const boundary=20.5-lot.centre,w=boundary+6.5
+    cube(b,p,s*(boundary-6.5)/2,-10,w,10.07,27,asphalt)
+    for(const k of [-1,1])cube(b,p,s*(boundary-6.5)/2,.07,w,.22,.3,kerb,k*13.35)
+    space.block({...p,y:p.y-1},15,34)
+  }
+}
+
+function layby(scene,space,signs,m){
+  const lot=turnout(m),{s,p,kind,name}=lot,b=new Batch()
+  accessRamp(b,space,lot)
+  if(kind==='forest'){
+    const mesh=b.draw(scene,vc(),true)
+    mesh.name='Muwang access'
+    return
+  }
   const wall=col(0x827c72),base=col(0x787b7e),white=col(0xf3f0d8),dark=col(0x263441),gold=col(0xefb32f)
   const box=(u,h,d,w,v,l,c)=>cube(b,p,s*u,h,w,v,l,c,d)
-  space.block({...p,y:p.y-.62},18,33)
-  space.clear(r,s*(edge+7),16,35)
+  space.block({...p,y:p.y-.84},22,38)
   terrace(space,p,13,27,4,-s,23,1.28)
   box(0,-8,0,13,8,27,wall)
   box(0,0,0,13,.07,27,base)
-  for(let j=-14;j<14;j+=2){
-    space.gates.add(m+j+(s>0))
-    const road=i=>offset(at(m+i),s*widthAt(m+i),.018)
-    const lip=i=>vertex(p,-s*6.5,.07,i*.96)
-    b.quad(road(j),road(j+2),lip(j+2),lip(j),base)
-    if(Math.abs(j+1)===13){
-      const n=Math.sign(j)*14,A=road(n),B=lip(n)
-      b.quad(A,B,[B[0],B[1]-7,B[2]],[A[0],A[1]-7,A[2]],wall)
-    }
-  }
+  for(const {u,d,angle,id} of lot.cars)parked(b,p,s*u,.098,d,angle,id,space.lite)
   const fuel=kind==='fuel',service=kind==='service',camp=kind==='camp'
   const type=fuel?1:service?2:camp?3:0
   const trim=col([0x21537b,0xb33229,0x146357,0x764e34][type])
@@ -161,7 +201,6 @@ function layby(scene,space,signs,m,s,kind,name){
       }
     }
     if(service){
-      parked(b,p,s*2.42,.097,6.23,-s*Math.PI/2,3,space.lite)
       seating(b,p,s,2.36,-1.43)
     }
     box(.78,5.23,0,10.2,.27,20.2,white)
@@ -188,11 +227,9 @@ function layby(scene,space,signs,m,s,kind,name){
     for(let i=-4;i<4;i++){
       const d=(i+.5)*2.74
       box(5.13,.082,d,.24,.15,1.48,gold)
-      if((i+m)%3!==0)continue
-      const id=(m*7+i*3+13)%37
-      parked(b,p,s*2.64,.098,d,(id%2?1:-1)*s*Math.PI/2,id,space.lite)
     }
-    seating(b,p,s,-.7,10.16)
+    const [x,,z]=vertex(p,s*1.5,0,11.76)
+    seating(b,{...p,x,z,c:p.s,s:-p.c},1,0,0)
   }
   for(const end of [-1,1]){
     box(0,.08,end*13,12.9,.37,.58,wall)
