@@ -56,7 +56,7 @@ static BOOL Confirm(NSString *title, NSString *text, NSString *button) {
         }
         if (smoke) return NO;
         NSOpenPanel *dialog=NSOpenPanel.openPanel;
-        dialog.message=@"请选择原有的秦岭竞速 Mac 应用（v2.4.0 至 v2.6.0）。没有兼容版本时，请下载安装完整包。";
+        dialog.message=@"请选择原有的秦岭竞速 Mac 应用（v2.4.0、v2.5.0、v2.6.0 或 v2.6.1）。没有兼容版本时，请下载安装完整包。";
         dialog.allowedContentTypes=@[UTTypeApplicationBundle];
         dialog.canChooseDirectories=NO;
         if ([dialog runModal]!=NSModalResponseOK) return NO;

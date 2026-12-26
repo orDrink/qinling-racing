@@ -1,4 +1,4 @@
-// One bootstrap for the three pre-updater Mac releases. Their HTML was
+// One bootstrap for the pre-updater Mac releases. Their HTML was
 // built from LF Git checkouts. Offsets refer to bytes, not JS code units.
 import fs from 'node:fs'
 import {createHash} from 'node:crypto'
@@ -9,7 +9,7 @@ const canonical=file=>Buffer.from(fs.readFileSync(file,'utf8').replaceAll('\r\n'
 const pagesIn=data=>data.toString('latin1').matchAll(/[A-Za-z0-9+/=]{4096,}/g)
 const inventory='native/mac/legacy.json'
 if(process.argv.includes('--inventory')){
-  const bases=['v2.4.0','v2.5.0','v2.6.0'].map(tag=>{
+  const bases=['v2.4.0','v2.5.0','v2.6.0','v2.6.1'].map(tag=>{
     const data=canonical('.build/bases/'+tag+'/Windows.html'),offsets=new Map()
     for(const m of pagesIn(data))offsets.set(hash(m[0]),m.index)
     return {tag,hash:hash(data),offsets}
