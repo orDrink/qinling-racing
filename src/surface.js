@@ -237,9 +237,15 @@ export const pavementGLSL=`
   float coating=clamp(.24+track*.57+.31*(laneUV.w-.5)+delta*1.62,0.,1.);
   float wet=climate.z*laneUV.z*(.37+.63*noiseWet);
   #ifdef LOOSE_SURFACE
-    // Mud and loose chips darken, without mirror-like tarmac reflections.
+    // Rain collects first in deep hollows. The sediment tint encodes the
+    // depression already, so this needs no additional map or reflection pass.
+    float hollow=smoothstep(.14,.295,.784-vColor.r+delta*.31);
+    outgoingLight*=mix(vec3(1.),vec3(.73,.675,.664),hollow);
+    float pool=climate.z*hollow;
     outgoingLight*=mix(vec3(1.),vec3(.60,.531,.463),wet);
     outgoingLight+=wet*wet*fresnel*(1.-rough)*vec3(.088,.105,.126)*climate.x;
+    vec3 silt=mix(vec3(.078,.057,.038),vec3(.27,.31,.32),fresnel*.78);
+    outgoingLight=mix(outgoingLight,silt*(.05+.8*climate.x),pool*.73);
   #else
     outgoingLight=mix(outgoingLight,outgoingLight*.53+vec3(.014,.029,.044)*climate.x,wet);
     outgoingLight+=wet*wet*fresnel*vec3(.049,.077,.098)*(.22+.78*climate.x);

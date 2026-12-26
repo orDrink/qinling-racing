@@ -7,6 +7,7 @@ import {trailerPose} from './trailer.js'
 import {tunnels,tunnelDepth,transition} from './tunnels.js'
 import {raceGates} from './gates.js'
 import {ghostView} from './ghost.js'
+import {poseBody} from './suspension.js'
 import * as T from 'three'
 import {widthAt,at,locate,clamp,wrap,mix,offset,onLoose} from './track.js'
 import {makeCar,canvasMap} from './car.js'
@@ -265,12 +266,9 @@ export function createView(canvas,settings,mobile=false){
     root.position.set(a.x,y+(a.flight?.lift||0),a.z)
     root.rotation.set(pitch+(a.flight?.pitch||0),-a.yaw,roll+(a.flight?.roll||0),'YXZ')
     if(menu)root.rotateY(showAngle)
-    car.body.rotation.z=clamp(a.ay*(fleet?.003:.006),-.06,.06)
-    car.body.rotation.x=a.ax*(fleet?.0016:.004)
-    car.body.position.y=.002*Math.sin(clock*32)*Math.min(1,a.speed/12)
+    poseBody(car,a,menu)
     car.light(a.weather,a.stage.course,a.m,effectsFor(settings).reflections)
     car.animate(a.speed,a.brake>.1||a.hand>.12,a.gear<0,dt,p,a.m,a.stage.course)
-    for(const hub of car.uprights)hub.rotation.y=hub.position.z<0?-a.steer:0
     for(const wheel of car.wheels){
       wheel.rotation.x=-a.wheelSpin*.327/car.radius
     }
@@ -294,6 +292,8 @@ export function createView(canvas,settings,mobile=false){
     root.visible=!onboard
     driver=mode===3?a:null
     const effects=effectsFor(settings),motion=effects.motion?1:0,shake=a.hit*.042*motion
+    const suspension=a.suspension
+    const lift=motion*(suspension?.lift||0),nod=motion*(suspension?.pitch||0),tilt=motion*(suspension?.roll||0)
     cam.clearViewOffset()
     if(menu){
       const ratio=cam.aspect,portrait=ratio<1.06
@@ -317,12 +317,12 @@ export function createView(canvas,settings,mobile=false){
     }else if(onboard){
       const speed=clamp(a.speed/44,0,1),x=Math.sin(a.yaw),z=Math.cos(a.yaw)
       const [nose,side,eye]=driver?driverEye(a.model):[size[0]*.5+.09,0,fleet?1.63:.92]
-      cam.position.set(a.x+nose*x+side*z,y+eye+pitch*nose+roll*side+shake*.34,a.z-nose*z+side*x)
+      cam.position.set(a.x+nose*x+side*z,y+eye+pitch*nose+roll*side+lift+(nod*nose+tilt*side)*.56,a.z-nose*z+side*x)
       cam.fov=(driver?65:62)+speed*5+clamp(1.38-cam.aspect,0,.9)*27
       const ahead=at(a.m+a.stage.dir*(nose+10+speed*10))
       const lead=clamp(wrap(ahead.yaw-p.yaw),-.47,.47)*speed*.18
       const incline=mix(pitch,ahead.grade*t+ahead.bank*b,.32)
-      cam.rotation.set(incline-(driver?(fleet?.137:.096):.058)-motion*clamp(a.ax*.001,-.012,.012),-a.yaw-lead,roll*.58-motion*a.ay*.0016,'YXZ')
+      cam.rotation.set(incline-(driver?(fleet?.137:.096):.058)-motion*clamp(a.ax*.001,-.012,.012)+nod*.42,-a.yaw-lead,roll*.58-motion*a.ay*.0016+tilt*.4,'YXZ')
       dir=a.yaw;lean=0
     }else{
       const speed=clamp(a.speed/44,0,1)
@@ -336,7 +336,7 @@ export function createView(canvas,settings,mobile=false){
       const height=(fleet?size[2]+(close?2.64:4.46)+(trailer?1.14:0):close?1.91:2.78)+(high?(fleet?3.3:2.94):0)
       const z=Math.cos(dir),x=Math.sin(dir)
       cam.fov=(close?58:53)+speed*9+(cam.aspect<1.2?10:0)
-      cam.position.set(a.x-dist*x+shake*(rnd()-.5),y+height-pitch*dist+shake*rnd(),a.z+z*dist)
+      cam.position.set(a.x-dist*x+shake*(rnd()-.5),y+height-pitch*dist+lift*.35+shake*(rnd()-.5),a.z+z*dist)
       // On hairpins, keep the chase camera on this leg of the road and
       // clear of the retaining wall, even during a sideways slide.
       const rear=locate(cam.position.x,cam.position.z,a.m-dist*t)
@@ -365,7 +365,7 @@ export function createView(canvas,settings,mobile=false){
         cam.position.z=mix(cam.position.z,a.z+arm*z,parking)
         cam.position.y=mix(cam.position.y,y+eye-arm*pitch,parking)
       }
-      cam.lookAt(a.x+aim*x+1.55*z*turn,y+(fleet?2.42+bore*1.07:high?1.02:.79)+pitch*aim,a.z-aim*z+1.55*x*turn);cam.rotateZ(lean)
+      cam.lookAt(a.x+aim*x+1.55*z*turn,y+(fleet?2.42+bore*1.07:high?1.02:.79)+pitch*aim+lift*.33,a.z-aim*z+1.55*x*turn);cam.rotateZ(lean+.065*tilt)
     }
     if(a.coast){
       const f=a.coast,x=Math.sin(a.yaw),z=Math.cos(a.yaw)

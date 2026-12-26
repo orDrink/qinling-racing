@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {models as vehicles} from './models.js'
+import {trafficPose} from './suspension.js'
 import {trafficAtlas,trafficColor,trafficModel} from './trafficModels.js'
 import {surroundingGLSL} from './reflections.js'
 
@@ -264,9 +265,10 @@ function createFleet(scene,lite,environment){
     trafficColor(index,car.variant).toArray(colors.value,slot.id*4)
     colors.value[slot.id*4+3]=sizes.value[slot.id*2]=size[1]*.5
     sizes.value[slot.id*2+1]=size[0]*.5
-    settings[i]=car.x;settings[i+1]=car.y;settings[i+2]=car.z;settings[i+3]=opacity
+    const pose=trafficPose(car)
+    settings[i]=car.x;settings[i+1]=pose.y;settings[i+2]=car.z;settings[i+3]=opacity
     settings[i+4]=Math.cos(car.yaw);settings[i+5]=Math.sin(car.yaw)
-    settings[i+6]=car.grade??0;settings[i+7]=car.bank??0
+    settings[i+6]=pose.grade??0;settings[i+7]=pose.bank??0
     // The low bit carries brake intensity, then 7 bits for door travel,
     // then two plate bits. This leaves the vertex uniform count unchanged.
     settings[i+8]=(car.brake??0)+(index>=8?2*doorState(car):0)+256*(car.id&3)

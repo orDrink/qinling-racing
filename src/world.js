@@ -3,7 +3,8 @@ import {waterFrame} from './water.js'
 import {natureMap} from './natural.js'
 import {streetLife} from './activity.js'
 import {trafficView} from './trafficView.js'
-import {varietySurvey,varietySection,varietySites} from './variety.js'
+import {varietySurvey,varietySection,varietySites,TrailDeck} from './variety.js'
+import {roughHeight,roughStrip} from './rough.js'
 import {avenue} from './avenue.js'
 import {avenueEnds,boulevard,urbanSection} from './boulevard.js'
 import {asphaltTexture,cementTexture,gravelTexture} from './surface.js'
@@ -387,14 +388,15 @@ function roads(scene,space,groundAt){
   }
   function* build(start,group){
     const spans=[]
-    const slabs=new Batch(),road=new Batch(),marks=new Batch(),rail=new Batch(),signs=new Batch(),wallFace=new Batch()
+    const slabs=new Batch(),road=current.loose?new TrailDeck():new Batch(),marks=new Batch(),rail=new Batch(),signs=new Batch(),wallFace=new Batch()
     for(let i=start;i<Math.min(start+80,n-1);i++){
       if(i>start&&(i-start)%16===0)yield
       let p=points[i],q=points[i+1]
       const hw=widthAt(2*i),dw=widthAt(2*i+2)-hw
       // All longitudinal strips share the same spline samples and UV phase,
       // including both ends of a tile. Allocate extra sections only on bends.
-      const steps=roadSteps(p,q,hw),cuts=steps>1?[p]:null
+      const strip=current.loose&&!onPavedLink(2*i)?roughStrip(current,i):null
+      const steps=strip?.steps??roadSteps(p,q,hw),cuts=steps>1?[p]:null
       if(cuts){
         for(let j=1;j<steps;j++)cuts.push(at(2*(i+j/steps)))
         cuts.push(q)
@@ -423,6 +425,7 @@ function roads(scene,space,groundAt){
       const small=crossing(2*i),bridgeDeck=small||span
       const rural=onConcrete(i*2)||onPavedLink(i*2),mouth=onHuangsha()&&i*2>=fork-8&&i*2<fork+24
       if(rural)ribbon(slabs,-hw,hw,0,0,col(current.key==='taer'?0xe5e7ee:[0xf9f9f8,0xf1f1ed,0xf5f5f3,0xfffdf8][Math.floor(i/2.5)%4]))
+      else if(strip)road.section(i,p,q,cuts,hw,strip)
       else ribbon(road,-hw,hw,0,0,xiane?col(i%8<4?0xe2e0da:0xe6e4df):col(bore?0xb9bac2:0xe5e7ee))
       if(current.urban){
         urbanSection(i,p,q,ribbon,road,marks,rail,space,season,cycleStencil)
@@ -712,7 +715,7 @@ function roads(scene,space,groundAt){
       if(m>length||ring&&tunnel(m)||inBore(m))continue
       const p=at(m)
       const lane=(rnd()<.5?-1:1)*(widthAt(m)+.38-Math.pow(rnd(),3)*(season===3?.55:widthAt(m)+.14))
-      const [x,y,z]=offset(p,lane,.019),r=.018+rnd()*.046
+      const [x,y,z]=offset(p,lane,.019+roughHeight(current,m,lane)),r=.018+rnd()*.046
       const angle=rnd()*tau,s=Math.sin(angle)*r,c=Math.cos(angle)*r
       marks.quad([x-c*.7,y,z-s*.7],[x+s,y+.011,z-c],[x+c*.59,y,z+s*.59],[x-s,y+.004,z+c],pick(leaves))
     }

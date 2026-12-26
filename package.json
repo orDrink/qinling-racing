@@ -1,11 +1,11 @@
 {
   "name": "qinling-racing",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
     "test": "node tools/drive.mjs",
-    "test:traffic": "node tools/traffic.mjs && node tools/traffic-services.mjs",
+    "test:traffic": "node tools/traffic.mjs && node tools/traffic-services.mjs && node tools/traffic-behavior.mjs",
     "test:activity": "node tools/activity.mjs",
     "test:bays": "node tools/bays.mjs",
     "test:turnouts": "node tools/turnouts.mjs && node tools/clearance.mjs --parking",
@@ -16,6 +16,8 @@
     "test:weather": "node tools/conditions.mjs",
     "test:mobile": "node build.mjs --test && node tools/performance.mjs",
     "test:driving": "node tools/driving.mjs",
+    "test:impacts": "node tools/impacts.mjs",
+    "test:rough": "node tools/rough.mjs && node tools/suspension.mjs",
     "test:duo": "node tools/duo.mjs",
     "test:field": "node tools/field.mjs",
     "test:opponents": "node tools/opponents.mjs",

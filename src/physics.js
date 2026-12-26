@@ -5,6 +5,7 @@ import {bayWidth} from './bus.js'
 import {conditions} from './weather.js'
 import {dividedEdge,surfaceGrip,driveLimit,looseResistance,onLoose,widthAt,at,locate,clamp,mix,wrap,activate} from './track.js'
 import {models,steering} from './models.js'
+import {Suspension} from './suspension.js'
 
 // Single-track model. Local forward and right velocities in m/s, yaw clockwise
 // from grid north. The front and rear axles saturate independently.
@@ -30,6 +31,8 @@ export class Car {
     Object.assign(this,{x:road.x+road.c*lateral,z:road.z+road.s*lateral,m,road,offset:lateral,
       yaw:road.yaw+(this.stage.dir<0?Math.PI:0),u:0,v:0,r:0,steer:0,throttle:0,brake:0,hand:0,
       ax:0,ay:0,gear:1,rpm:930,slide:0,hit:0,wheelSpin:0,shift:0,reverseWait:0})
+    if(this.suspension)this.suspension.reset(this)
+    else this.suspension=new Suspension(this)
   }
   get speed(){return Math.hypot(this.u,this.v)}
   get progress(){return (this.m-this.stage.from)*this.stage.dir}
@@ -62,13 +65,18 @@ export class Car {
     const angle=this.steer+slip*assist*(.37+.21*lock)
     const load=clamp(-this.ax*.5/(wheelbase*g),-.115,.16)
     const mu=(spec.grip-.34*gravel)*traction
-    const ff=mass*g*(rear/wheelbase+load)*mu*(1-.13*this.brake)*(spec.fwd?1-.13*this.throttle:1)
-    const fr=mass*g*(front/wheelbase-load)*mu*(1-.80*lock)*(1-.09*this.brake)*(spec.fwd?1:1-.055*this.throttle*lock)
+    const springs=this.suspension
+    const ff=mass*g*(rear/wheelbase+load)*mu*(1-.13*this.brake)*(spec.fwd?1-.13*this.throttle:1)*springs.frontLoad
+    const fr=mass*g*(front/wheelbase-load)*mu*(1-.80*lock)*(1-.09*this.brake)*(spec.fwd?1:1-.055*this.throttle*lock)*springs.rearLoad
     const denom=Math.max(3.8,speed)
     const fyFront=ff*Math.tanh((forward*angle-Math.atan((this.v+this.r*front)/denom))*84000*scale/ff)
     const fyRear=fr*Math.tanh(-Math.atan((this.v-this.r*rear)/denom)*92000*scale*(1-.7*lock)/fr)
-    const low=clamp((speed-1.3)/3.5,0,1)
-    let yawAccel=(front*fyFront*Math.cos(angle)-rear*fyRear)/inertia
+    // A car hit broadside may have zero forward speed but still be sliding.
+    // Blend back to parking kinematics only once the tyres have arrested
+    // the sideways motion, including the motion at the two axles.
+    const sideSlip=Math.max(Math.abs(this.v-this.r*rear),Math.abs(this.v+this.r*front-this.u*Math.tan(angle)))
+    const low=Math.max(clamp((speed-1.3)/3.5,0,1),clamp((sideSlip-.09)/.46,0,1))
+    let yawAccel=(front*fyFront*Math.cos(angle)-rear*fyRear)/inertia+springs.turn
     yawAccel-=this.r*(tune.damping+Math.max(0,Math.abs(slip)-.16)*14)
     yawAccel+=slip*assist*(4.5+12*Math.max(0,Math.abs(slip)-.17))
     this.r=mix(this.u*Math.tan(angle)/wheelbase,this.r+yawAccel*dt,low)
@@ -88,9 +96,10 @@ export class Car {
     this.rpm=mix(this.rpm,clamp(rev,spec.ev?0:930+this.throttle*1100,7700),dt*14)
     const drive=reverse? -3.6*clamp((9-speed)*.65,0,1):
       Math.min(spec.accel,spec.power/Math.max(speed,1))*(this.shift?.35:1)*clamp((spec.top-speed)/2,0,1)
-    const force=driveLimit(this.stage.course,spec,traction,drive,this.m)*this.throttle*(1-.75*this.hand)*(1-.26*gravel)-g*slope
+    const transfer=Math.min(1,spec.fwd?springs.frontLoad:springs.rearLoad)
+    const force=driveLimit(this.stage.course,spec,traction,drive,this.m)*this.throttle*(1-.75*this.hand)*(1-.26*gravel)*transfer-g*slope
     const drag=(onLoose(this.stage.course,this.m)?looseResistance:.13)+.00052*speed*speed+gravel*1.4+(1-this.throttle)*speed*(spec.ev?.041:.022)
-    const loss=drag+(this.brake*spec.brake+this.hand*4.4)*traction+Math.abs(fyFront*Math.sin(angle))/mass
+    const loss=drag+springs.drag+(this.brake*spec.brake+this.hand*4.4)*traction*Math.min(1,(springs.frontLoad+springs.rearLoad)*.5)+Math.abs(fyFront*Math.sin(angle))/mass
     let u=approach(this.u+(force+this.r*this.v)*dt,0,loss*dt)
     if(!key.up&&!reverse&&speed<.18)u=0
     this.ax=mix(this.ax,clamp((u-this.u)/dt,-12,8),dt*10)
@@ -132,6 +141,7 @@ export class Car {
       this.trailerYaw=this.yaw-clamp(wrap(this.yaw-this.trailerYaw),-.99,.99)
     }
     contactLot(this)
+    springs.step(this,dt)
     if(this.progress < -4){
       this.reset(this.stage.from-3.9*this.stage.dir,this.offset)
     }

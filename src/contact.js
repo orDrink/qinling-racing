@@ -3,7 +3,9 @@ import {clamp,at,offset,locate,wrap,widthAt} from './track.js'
 import {models} from './models.js'
 
 // SI units. The ground plane is X/Z. Positive yaw turns the nose to the right.
-const inertia=m=>m.mass*(m.size[0]**2+m.size[1]**2)/12
+// The trailer is coupled at the pin. Include its contribution to yaw
+// inertia so a light car clipping the tail cannot spin the whole truck.
+const inertia=m=>m.mass*((m.size[0]**2+m.size[1]**2)/12+(m.trailer?m.trailer.base**2*.32:0))
 const dot=(a,b)=>a.x*b.x+a.z*b.z
 const cross=(a,b)=>a.x*b.z-a.z*b.x
 function axes(a){
@@ -26,40 +28,106 @@ function pieces(a){
 const extent=(p,n)=>p.half[0]*Math.abs(dot(p.axes[0],n))+p.half[1]*Math.abs(dot(p.axes[1],n))
 function overlap(a,b){
   const d={x:b.x-a.x,z:b.z-a.z}
-  let depth=Infinity,n
-  for(const axis of [...a.axes,...b.axes]){
+  let depth=Infinity,n,ref
+  for(const part of [a,b])for(const axis of part.axes){
     const delta=dot(d,axis),gap=extent(a,axis)+extent(b,axis)-Math.abs(delta)
     if(gap<=0)return null
     if(gap<depth){
       depth=gap
       n=delta<0?{x:-axis.x,z:-axis.z}:axis
+      ref=part
     }
   }
-  // Midpoint of the overlapping contact patch. A square rear impact has
-  // no yaw moment, while an offset clip at a corner does.
+  // Clip the incident edge to the reference face and to the half space
+  // behind it. Projecting the entire box includes its far corners, which
+  // can put a glancing impact on the wrong side of the centre of mass.
   const t={x:-n.z,z:n.x}
-  const f=(dot(a,n)+extent(a,n)+dot(b,n)-extent(b,n))*.5
-  const e=(Math.max(dot(a,t)-extent(a,t),dot(b,t)-extent(b,t))+Math.min(dot(a,t)+extent(a,t),dot(b,t)+extent(b,t)))*.5
-  return {n,t,depth,x:n.x*f+t.x*e,z:n.z*f+t.z*e}
+  const sign=ref===a?1:-1,inc=ref===a?b:a
+  const k=Math.abs(dot(inc.axes[0],n))>Math.SQRT1_2?0:1
+  const axis=inc.axes[k],span=inc.axes[1-k],h=inc.half[1-k]
+  const shift=-sign*Math.sign(dot(axis,n))*inc.half[k]
+  const edge={x:inc.x-ref.x+axis.x*shift,z:inc.z-ref.z+axis.z*shift}
+  const u=dot(edge,t),v=sign*dot(edge,n),du=dot(span,t),dv=sign*dot(span,n)
+  const limit=extent(ref,t),face=extent(ref,n)
+  // |du| >= cos(45 degrees) by construction.
+  let lo=Math.max(-h,-u/du-limit/Math.abs(du)),hi=Math.min(h,-u/du+limit/Math.abs(du))
+  if(dv>1e-8)hi=Math.min(hi,(face-v)/dv)
+  if(dv< -1e-8)lo=Math.max(lo,(face-v)/dv)
+  const s=clamp((lo+hi)*.5,-h,h),along=u+s*du,normal=sign*(v+s*dv+face)*.5
+  return {n,t,depth,x:ref.x+n.x*normal+t.x*along,z:ref.z+n.z*normal+t.z*along}
 }
 function arm(a,c){
   const r={x:c.x-a.x,z:c.z-a.z},v=velocity(a)
-  return {v:{x:v.x-a.r*r.z,z:v.z+a.r*r.x},r,m:a.model.mass,I:inertia(a.model)}
+  return {v:{x:v.x-a.r*r.z,z:v.z+a.r*r.x},r,m:a.model.mass,I:inertia(a.model),spin:a.r}
 }
-const inverse=(a,n)=>1/a.m+cross(a.r,n)**2/a.I
+// Solve closing velocity and tangential slip together. A friction force
+// at a corner also changes the speed normal to the contact through yaw.
+function solve(A,B,n,t,friction,elasticity){
+  const x=A.v.x-(B?.v.x??0),z=A.v.z-(B?.v.z??0)
+  const closing=x*n.x+z*n.z
+  if(closing<=0)return {x:0,z:0}
+  let nn=0,tt=0,nt=0
+  for(const body of [A,B]){
+    if(!body)continue
+    const rn=cross(body.r,n),rt=cross(body.r,t)
+    nn+=1/body.m+rn*rn/body.I
+    tt+=1/body.m+rt*rt/body.I
+    nt+=rn*rt/body.I
+  }
+  // Gentle contacts settle. At higher speeds progressively more energy
+  // goes into deformation. All speeds here are relative to the contact.
+  const bounce=elasticity*(1-Math.exp(-closing*closing*.44))/(1+closing*.115)
+  const goal=(1+bounce)*closing
+  let shear=(x*t.x+z*t.z-nt*goal/nn)/(tt-nt*nt/nn)
+  let push=(goal-nt*shear)/nn
+  if(Math.abs(shear)>friction*push){
+    const k=Math.sign(shear)*friction
+    push=goal/(nn+nt*k)
+    shear=k*push
+  }
+  const impulse={x:push*n.x+shear*t.x,z:push*n.z+shear*t.z}
+  // The driving integrator caps yaw speed. If that prevents the struck
+  // corner from separating, remove just the residual closing motion.
+  let residual=closing,invMass=0
+  for(const body of [A,B]){
+    if(!body)continue
+    const sign=body===A?-1:1
+    const spin=clamp(body.spin+sign*cross(body.r,impulse)/body.I,-1.8,1.8)
+    residual-=push/body.m+sign*(spin-body.spin)*cross(body.r,n)
+    invMass+=1/body.m
+  }
+  if(residual>0){
+    impulse.x+=n.x*residual/invMass
+    impulse.z+=n.z*residual/invMass
+  }
+  return impulse
+}
+function deckHeight(a,c){
+  if(Number.isFinite(a.y)){
+    const x=c.x-a.x,z=c.z-a.z,s=Math.sin(a.yaw),co=Math.cos(a.yaw)
+    return a.y+(a.grade||0)*(s*x-co*z)+(a.bank||0)*(co*x+s*z)
+  }
+  const p=a.road
+  if(!p)return 0
+  const x=c.x-a.x,z=c.z-a.z
+  return p.y+p.grade*(p.s*x-p.c*z)+p.bank*(a.offset+p.c*x+p.s*z)
+}
 export function contact(a,b){
-  if(a.flight||b.flight||Math.abs(a.m-b.m)>24||Math.hypot(a.x-b.x,a.z-b.z)>20)return
+  if(a.flight||b.flight||Math.abs(a.m-b.m)>24)return
+  const reach=a.model.trailer||b.model.trailer?20:(a.model.size[0]+b.model.size[0])*.5+1
+  if((a.x-b.x)**2+(a.z-b.z)**2>reach*reach)return
   let c
   for(const p of pieces(a))for(const q of pieces(b)){
     const h=overlap(p,q)
     if(h&&(!c||h.depth>c.depth))c=h
   }
   if(!c)return
-  const A=arm(a,c),B=arm(b,c),{n,t}=c,rel={x:A.v.x-B.v.x,z:A.v.z-B.v.z}
-  const closing=Math.max(0,dot(rel,n))
-  const j=(closing>1?1.16:1)*closing/(inverse(A,n)+inverse(B,n))
-  const shear=clamp(dot(rel,t)/(inverse(A,t)+inverse(B,t)),-j*.38,j*.38)
-  const impulse={x:j*n.x+shear*t.x,z:j*n.z+shear*t.z}
+  if(a.road&&b.road){
+    const gap=deckHeight(a,c)-deckHeight(b,c)
+    if(gap>b.model.size[2]||-gap>a.model.size[2])return
+  }
+  const A=arm(a,c),B=arm(b,c),{n,t}=c
+  const impulse=solve(A,B,n,t,.29,.235)
   const move=Math.min(.9,.8*Math.max(0,c.depth-.012))/(1/A.m+1/B.m)
   const delta=(o,s)=>[s*impulse.x/o.m,s*impulse.z/o.m,s*cross(o.r,impulse)/o.I,s*move*n.x/o.m,s*move*n.z/o.m]
   return [delta(A,-1),delta(B,1)]
@@ -69,11 +137,18 @@ export function applyImpulse(a,delta){
   const [x,z,r,dx,dz]=delta
   if(Math.hypot(x,z)>160||Math.hypot(dx,dz)>1)return
   const [f,s]=axes(a)
-  a.u+=x*f.x+z*f.z;a.v+=x*s.x+z*s.z
+  const du=x*f.x+z*f.z,dv=x*s.x+z*s.z
+  a.u+=du;a.v+=dv
+  kick(a,du,dv)
   a.r=clamp(a.r+r,-1.8,1.8)
   a.x+=dx;a.z+=dz
   locateCar(a)
-  a.hit=Math.max(a.hit||0,clamp(Math.hypot(x,z)/7,0,1))
+}
+function kick(a,du,dv){
+  const change=Math.hypot(du,dv)
+  if(change<.025)return
+  a.hit=Math.max(a.hit||0,clamp((change-.18)/8,0,1))
+  if(a.suspension)a.suspension.impact(du,dv)
 }
 export function locateCar(a){
   const p=locate(a.x,a.z,a.m)
@@ -105,11 +180,7 @@ export function contactLot(a){
     const c=lotOverlap(a,lot)
     if(!c||c.depth<.0001)return
     const {n,t,type}=c,A=arm(a,c)
-    const approach=Math.max(0,dot(A.v,n))
-    const bounce=approach<1?0:type==='vehicle'?.065:.13
-    const j=(1+bounce)*approach/inverse(A,n)
-    const shear=clamp(dot(A.v,t)/inverse(A,t),-j*.42,j*.42)
-    const force={x:n.x*j+t.x*shear,z:n.z*j+t.z*shear}
+    const force=solve(A,null,n,t,.36,type==='vehicle'?.16:.25)
     const move=Math.min(c.depth+.0008,.95)
     applyImpulse(a,[-force.x/A.m,-force.z/A.m,-cross(A.r,force)/A.I,-move*n.x,-move*n.z])
   }
@@ -166,13 +237,15 @@ export function barrierHit(a,edge,side,sa,ca){
   a.offset=edge*side
   a.x=p.x+p.c*a.offset;a.z=p.z+p.s*a.offset
   if(approach<=0)return
-  const impulse=(rail?1.19:1.09)*mass*approach
-  const tangent=a.u*ca-a.v*sa
-  const loss=clamp(tangent,-impulse*.36/s.mass,impulse*.36/s.mass)
-  a.u-=side*sa*impulse/s.mass+ca*loss
-  a.v-=side*ca*impulse/s.mass-sa*loss
-  a.r=clamp(a.r-side*lever*impulse/inertia(s),-1.8,1.8)
-  a.hit=Math.max(a.hit,clamp(impulse/s.mass*.16,0,1))
+  const n={x:p.c*side,z:p.s*side},t={x:p.s,z:-p.c}
+  const span=length*Math.abs(sa)+half*Math.abs(ca)
+  const A=arm(a,{x:a.x+t.x*lever+n.x*span,z:a.z+t.z*lever+n.z*span})
+  const force=solve(A,null,n,t,rail?.19:.32,rail?.34:.18)
+  const [f,right]=axes(a)
+  const du=-dot(force,f)/s.mass,dv=-dot(force,right)/s.mass
+  a.u+=du;a.v+=dv
+  a.r=clamp(a.r-cross(A.r,force)/A.I,-1.8,1.8)
+  kick(a,du,dv)
 }
 export function fly(a,dt){
   const f=a.flight

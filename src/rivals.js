@@ -1,5 +1,6 @@
 import {pavement} from './turnouts.js'
 import {trailerPose} from './trailer.js'
+import {poseBody,footprint} from './suspension.js'
 import * as T from 'three'
 import {at,offset,mix,clamp,wrap} from './track.js'
 import {canvasMap,makeCar} from './car.js'
@@ -73,11 +74,9 @@ export function localOpponents(scene,settings,release){
       if(b.done)car.root.position.set(...offset(p,b.offset,.003))
       else car.root.position.set(b.x,f?f.y:p.y+p.bank*b.offset+.003,b.z)
       car.root.rotation.set(p.grade*c+p.bank*s+(f?.pitch||0),-yaw,p.bank*c-p.grade*s+(f?.roll||0),'YXZ')
-      car.body.rotation.z=clamp(b.ay*.006,-.06,.06)
-      car.body.rotation.x=b.ax*.004
+      poseBody(car,b)
       car.light(b.weather,b.stage.course,b.m)
       car.animate(b.speed,b.done||b.brake>.1,b.u<-.3,dt,p,b.m,b.stage.course)
-      for(const hub of car.uprights)hub.rotation.y=hub.position.z<0?-b.steer:0
       for(const wheel of car.wheels)wheel.rotation.x=-(b.wheelSpin*.327+distance)/car.radius
     }
   }
@@ -154,7 +153,10 @@ export function opponents(scene,settings,release){
         }
       }
       if(r.hitch)trailerPose(r.hitch,road,station,a.stage.dir,heading,wrap(heading-old[9]-wrap(f[9]-old[9])*alpha),lateral)
-      for(const hub of r.uprights)hub.rotation.y=hub.position.z<0?-mix(old[17],f[17],alpha):0
+      const steer=mix(old[17],f[17],alpha),model=models[peer.model]
+      const suspension=a.stage.course.loose&&!f[10]?
+        footprint(r.ride??={wheels:new Float32Array(4)},model,a.stage.course,station,lateral,heading-road.yaw,road.bend):null
+      poseBody(r,{suspension,model,ax:0,ay:0,steer})
       r.light(a.weather,a.stage.course,station)
       r.animate(Math.abs(speed),!!brake,speed<-.3,dt,road,station,a.stage.course)
       r.wheels.forEach(w=>w.rotation.x-=dt*speed/r.radius)

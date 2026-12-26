@@ -6,6 +6,7 @@ import {distanceFade} from './transition.js'
 import {vergeFill} from './roadside.js'
 import {embankment,terrace} from './embankments.js'
 import {houseMaterial,finish} from './houseMaterials.js'
+import {bands,roughHeight} from './rough.js'
 
 // The cross sections are in survey coordinates in both directions.
 // The timed G4015 carriageway is the westbound one at u = 0.
@@ -180,6 +181,88 @@ function expressway(i,p,q,ribbon,road,marks,rail,space,ground,season){
       cube(rail,p,-7+k*4.8,8.99,1.26,.21,.45,steel)
       cube(rail,p,-7+k*4.8,8.9,1.1,.11,.37,bright)
     }
+  }
+}
+
+// Share vertices along and across dirt roads. The main surface and its
+// gravel shoulders remain in the original draw call, including on phones.
+export class TrailDeck extends Batch{
+  indices=[]
+  distant=[]
+  boundaries=[]
+  last=-1
+  quad(...args){
+    const k=this.pos.length/3
+    super.quad(...args)
+    this.indices.push(k,k+1,k+2,k,k+2,k+3)
+    this.distant.push(k,k+1,k+2,k,k+2,k+3)
+  }
+  section(i,p,q,cuts,w,strip){
+    const {steps,values,gravel}=strip
+    let prev=this.last===i-1?this.end:null
+    for(let j=prev==null?0:1;j<=steps;j++){
+      const v=j===0?p:j===steps?q:cuts[j],base=this.pos.length/3
+      for(let l=0;l<=bands;l++){
+        const u=l/bands,x=w*(2*u-1),idx=j*(bands+1)+l,mm=values[idx]
+        this.pos.push(v.x+v.c*x,v.y+v.bank*x+mm*.001,v.z+v.s*x)
+        this.uv.push(u,(i+j/steps)/5)
+        // Compacted soil and fine sediment are darker in the hollows.
+        const shade=1+mm*(mm<0?.0058:.0054),lip=(gravel?.[idx]??0)/255
+        this.color.push(.784*shade+.445*lip,.799*shade+.387*lip,.855*shade+.301*lip)
+        if(prev!=null&&l){
+          const a=prev+l-1,b=base+l-1
+          this.indices.push(a,a+1,b+1,a,b+1,b)
+        }
+      }
+      // Drop intermediate cross-road samples far from the camera. Keep
+      // every shoulder and tile-boundary vertex to avoid cracks at LODs.
+      const end=j===steps&&i%80===79
+      if(end||j===0&&i%80===0)this.boundaries.push({base,v,m:2*(i+j/steps),w})
+      if(prev!=null){
+        const da=j===1&&i%80===0?1:4,db=end?1:4
+        for(let a=0,b=0;a<bands||b<bands;){
+          if(a+da<=b+db){
+            this.distant.push(prev+a,prev+a+da,base+b);a+=da
+          }else{
+            this.distant.push(prev+a,base+b+db,base+b);b+=db
+          }
+        }
+      }
+      prev=base
+    }
+    this.end=prev;this.last=i
+  }
+  draw(group,mat){
+    if(!this.pos.length)return
+    this.completeUV()
+    const g=new T.BufferGeometry()
+    g.setIndex(this.indices)
+    g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2))
+    g.setAttribute('color',new T.Float32BufferAttribute(this.color,3))
+    g.computeVertexNormals()
+    // Both tiles use the same slope through a boundary, even after eviction.
+    for(const {base,v,m,w} of this.boundaries)for(let l=0;l<=bands;l++){
+      const x=w*(2*l/bands-1)
+      const a=v.bank+roughHeight(current,m,x+.5)-roughHeight(current,m,x-.5)
+      const b=v.grade+roughHeight(current,m+.5,x)-roughHeight(current,m-.5,x)
+      const scale=1/Math.hypot(1,a,b)
+      g.attributes.normal.setXYZ(base+l,(-v.c*a-v.s*b)*scale,scale,(v.c*b-v.s*a)*scale)
+    }
+    const mesh=new T.Mesh(g,mat)
+    if(this.distant.length<this.indices.length){
+      const full=this.indices.length,low=this.distant.length
+      g.setIndex(this.indices.concat(this.distant))
+      g.setDrawRange(0,full)
+      g.computeBoundingSphere()
+      const limit=(g.boundingSphere.radius+(mat.userData.compact?58:118))**2
+      mesh.onBeforeRender=(gl,scene,camera)=>{
+        const near=g.boundingSphere.center.distanceToSquared(camera.position)<limit
+        g.setDrawRange(near?0:full,near?full:low)
+      }
+    }
+    mesh.receiveShadow=true;group.add(mesh)
+    return mesh
   }
 }
 

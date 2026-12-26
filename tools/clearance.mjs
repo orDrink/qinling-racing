@@ -4,6 +4,7 @@ const code=(await build({stdin:{contents:`
   import * as T from 'three'
   import {world} from './src/world.js'
   import {stages,activate,at,widthAt,offset} from './src/track.js'
+  import {roughHeight} from './src/rough.js'
   import {cycleWidth} from './src/cycleways.js'
   import {stops,turnout,point,rampHeight,insideLot} from './src/turnouts.js'
   import {vertex} from './src/geometry.js'
@@ -11,10 +12,10 @@ const code=(await build({stdin:{contents:`
   import {tunnels} from './src/tunnels.js'
   globalThis.tunnelTest={groundSampler,tunnels}
   globalThis.urbanTest={vertex,stops,turnout,point,rampHeight,insideLot,cycleWidth}
-  globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset]
+  globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset,roughHeight]
 `,resolveDir:process.cwd()},bundle:true,loader:{'.bin':'binary'},platform:'node',write:false})).outputFiles[0].text
 new Function(code)()
-const [T,world,stages,activate,at,widthAt,offset]=globalThis.testWorld
+const [T,world,stages,activate,at,widthAt,offset,roughHeight]=globalThis.testWorld
 const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},{get:(o,k)=>o[k]??(()=>ctx)})
 globalThis.document={createElement:()=>({getContext:()=>ctx})}
 function inspect(stage,season=2,quality=1){
@@ -69,8 +70,8 @@ function inspect(stage,season=2,quality=1){
   // Both directions use the same road. The ring road also mirrors the twin tunnel.
   for(let m=12;m<=course.length-12;m++){
     const p=at(m),hw=widthAt(m)-(course.key==='ring'?.56:.16)
-    for(const lane of [-1,-.5,0,.5,1]){
-      const [x,y,z]=offset(p,lane*hw),k=key(x,z)
+    for(const lane of course.loose?[-1,-.5,-.33,0,.33,.5,1]:[-1,-.5,0,.5,1]){
+      const [x,y,z]=offset(p,lane*hw,roughHeight(course,m,lane*hw)),k=key(x,z)
       const sample={x,y,z,m,deck:false}
       samples.push(sample)
       if(!grid.has(k))grid.set(k,[])
@@ -246,7 +247,10 @@ function inspect(stage,season=2,quality=1){
     const g=o.geometry,P=g.attributes.position,I=g.index?.array
     const deck=o.material.userData.asphalt
     const tag=o.name||o.material.userData.label||(o.parent===scene?'static-'+P.count:'roadside')
-    for(let i=0;i<(I?.length??P.count);i+=3){
+    // The loose road stores its distant alternative in the same index
+    // buffer. Inspect the range actually drawn under the wheels.
+    const limit=Math.min(I?.length??P.count,g.drawRange.start+g.drawRange.count)
+    for(let i=g.drawRange.start;i<limit;i+=3){
       const a=I?I[i]:i,b=I?I[i+1]:i+1,c=I?I[i+2]:i+2
       const ax=P.getX(a),az=P.getZ(a),bx=P.getX(b),bz=P.getZ(b),cx=P.getX(c),cz=P.getZ(c)
       const u=bx-ax,v=bz-az,w=cx-ax,t=cz-az,D=u*t-w*v

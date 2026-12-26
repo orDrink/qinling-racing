@@ -1,4 +1,5 @@
 import {pavement} from './turnouts.js'
+import {footprint} from './suspension.js'
 import {trailerPose} from './trailer.js'
 import * as T from 'three'
 import {at,offset,wrap,mix,clamp} from './track.js'
@@ -66,6 +67,7 @@ export function pose(data,t){
 }
 export function ghostView(scene,release){
   let obj,model
+  const ride={wheels:new Float32Array(4),lift:0,pitch:0,roll:0}
   return (a,show)=>{
     const g=show&&pose(a.ghost,a.time)
     if(obj)obj.visible=false
@@ -84,10 +86,12 @@ export function ghostView(scene,release){
       })
       scene.add(obj)
     }
-    obj.visible=true;obj.position.set(x,y,z)
+    if(a.stage.course.loose)footprint(ride,a.model,a.stage.course,g.station,g.l,g.yaw-g.road.yaw,g.road.bend)
+    else ride.lift=ride.pitch=ride.roll=0
+    obj.visible=true;obj.position.set(x,y+ride.lift,z)
     const hitch=obj.getObjectByName('hitch')
     if(hitch)trailerPose(hitch,g.road,g.station,a.stage.dir,g.yaw,undefined,g.l)
     const c=Math.cos(g.yaw-g.road.yaw),s=Math.sin(g.yaw-g.road.yaw)
-    obj.rotation.set(g.road.grade*c+g.road.bank*s,-g.yaw,g.road.bank*c-g.road.grade*s,'YXZ')
+    obj.rotation.set(g.road.grade*c+g.road.bank*s+ride.pitch,-g.yaw,g.road.bank*c-g.road.grade*s+ride.roll,'YXZ')
   }
 }
