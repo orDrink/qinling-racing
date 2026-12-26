@@ -47,10 +47,4 @@ if [[ "${1:-}" == "--test" ]]; then
   exe="$checked/Contents/MacOS/QinlingRacing"
   echo "Testing packaged app on $(uname -m)"
   "$exe" --smoke-test
-  # Verify the other executable slice on the same WebGL-capable host when
-  # Rosetta is already available. No runtime installation on user devices.
-  if [[ "$(uname -m)" == arm64 ]] && /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
-    echo "Testing packaged x86_64 slice with Rosetta"
-    /usr/bin/arch -x86_64 "$exe" --smoke-test
-  fi
 fi

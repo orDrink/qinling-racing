@@ -2,7 +2,7 @@
 
 ## v2.4.0 · 港湾公交、支路汇入与长距离拉力赛
 
-**Mac 安装**　`Qinling-macOS-Universal.pkg` 适用于 macOS 13 及以上的 Apple 芯片和 Intel 电脑。安装后在「应用程序」中打开「秦岭竞速」，按 Control–Command–F 切换全屏。游戏用系统 WebKit 离线运行，成绩和设置保存在本机。Mac 版沿用单文件版功能，暂不支持原生局域网联机及增量更新。应用为本地签名，安装包未经 Apple 公证，首次安装可能出现安全提示。用源码构建时在 Mac 上运行 `bash tools/mac-package.sh --test`。
+**Mac 安装**　本版支持搭载 Apple 芯片、运行 macOS 13 或更高版本的 Mac。[下载安装包](https://github.com/orDrink/qinling-racing/releases/download/v2.4.0/Qinling-macOS-Universal.pkg)后在「应用程序」中打开「秦岭竞速」，按 Control–Command–F 切换全屏。包内含两种架构，本次暂不支持 Intel Mac。游戏用系统 WebKit 离线运行，成绩和设置保存在本机。Mac 版沿用单文件版功能，暂不支持原生局域网联机及增量更新。应用为本地签名，安装包未经 Apple 公证，首次安装可能出现安全提示。用源码构建时在 Mac 上运行 `bash tools/mac-package.sh --test`。
 
 **版本更新**　Windows 和安卓只在同一主版本内提供增量包，按原始安装版本匹配。原始安装包为 1.x 的用户需要完整升级一次，即使当前已用补丁更新到 2.x。历史发布页和完整包继续保留。
 
