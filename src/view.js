@@ -133,13 +133,13 @@ export function createView(canvas,settings,mobile=false){
       ghost=ghostView(scene,release)
       drawPeers=opponents(scene,settings,release)
       drawField=localOpponents(scene,settings,release)
-      drawWorld=yield* worldSteps(scene,settings,a.stage,a,shadowLimit)
+      drawWorld=yield* worldSteps(scene,settings,a.stage,a,shadowLimit,mobile)
       finish=null;guides=[makeGuide(scene)];fx=particles(scene)
       layout=key;car=null
     }else yield* drawWorld.prepare(a)
     if(!car||vehicle!==settings.model){
       if(car)release(car.root)
-      vehicle=settings.model;car=makeCar(vehicle,settings.season);scene.add(car.root)
+      vehicle=settings.model;car=makeCar(vehicle,settings.season,false,drawWorld.probe?.uniforms);scene.add(car.root)
     }
   }
   let drawCabin,driver,second,secondFx,glass
@@ -208,7 +208,7 @@ export function createView(canvas,settings,mobile=false){
   }
   resize();window.addEventListener('resize',resize)
   const ready=stage=>layout===keyFor(stage)
-  return {size,resize,pace,prepare,ready,drawAtlas:(s,c)=>gl.render(s,c),stats:()=>({...gl.info.render,programs:gl.info.programs.length,mirrors:chase.map(s=>s.refreshes||0)}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
+  return {size,resize,pace,prepare,ready,drawAtlas:(s,c)=>gl.render(s,c),stats:()=>({...gl.info.render,programs:gl.info.programs.length,reflections:drawWorld?.probe?.refreshes||0,mirrors:chase.map(s=>s.refreshes||0)}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
     gl.info.reset()
     if(!ready(a.stage)||vehicle!==settings.model){
       const work=prepare(a)
@@ -267,7 +267,7 @@ export function createView(canvas,settings,mobile=false){
     car.body.rotation.z=clamp(a.ay*(fleet?.003:.006),-.06,.06)
     car.body.rotation.x=a.ax*(fleet?.0016:.004)
     car.body.position.y=.002*Math.sin(clock*32)*Math.min(1,a.speed/12)
-    car.light(a.weather,a.stage.course,a.m)
+    car.light(a.weather,a.stage.course,a.m,effectsFor(settings).reflections)
     car.animate(a.speed,a.brake>.1||a.hand>.12,a.gear<0,dt,p,a.m,a.stage.course)
     for(const hub of car.uprights)hub.rotation.y=hub.position.z<0?-a.steer:0
     for(const wheel of car.wheels){

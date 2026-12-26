@@ -7,6 +7,7 @@ import * as T from 'three'
 import {current,widthAt,fork,onHuangsha,points,offset,at} from './track.js'
 import {Batch,col,vertex,vc,cube,roundedBlock} from './geometry.js'
 import {canvasMap} from './car.js'
+import {paintShopfronts} from './frontages.js'
 import shoreLand from './data/xiane/land.bin'
 import structures from './data/structures.json'
 
@@ -98,6 +99,21 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
   box(u-s*1.45,-5,0,w+3.8,5,d+1.6,stone)
   box(u-s*1.45,-.16,0,w+3.92,.19,d+1.72,mortar)
   roundedBlock(b,p,u,0,0,w,h,d,wall,.13,lite)
+  // Bake the eave shadow into the same house batch. Keep the plaster
+  // slightly inside the drip line, including along the gable walls.
+  const shade=wall.clone().multiplyScalar(timber?.43:.59)
+  const apron=(x,z,y)=>vertex(p,x,y,z)
+  const eave=flat?.24:timber?.73:.47
+  for(const k of [-1,1]){
+    const side=k*(d*.5+.018),x=u+k*(w*.5-.138)
+    b.fade(apron(x,side,h-eave),apron(2*u-x,side,h-eave),
+      apron(2*u-x,side,h-.05),apron(x,side,h-.05),wall,shade)
+  }
+  for(const k of [-1,1]){
+    const x=u+k*(w*.5+.018),side=d*.5-.138
+    b.fade(apron(x,side,h-eave),apron(x,-side,h-eave),
+      apron(x,-side,h-.05),apron(x,side,h-.05),wall,shade)
+  }
   // Rainwater pipes, sill courses and shadow gaps separate plaster from stone.
   if(!lite)for(const k of [-1,1]){
     const end=k*(d*.5-.25)
@@ -139,6 +155,20 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
       box(u,y,sign*(d*.5+.035),1.74,1.37,.09,glass)
       box(u,y-.07,sign*(d*.5+.09),1.99,.11,.22,trim)
       box(u,y,sign*(d*.5+.09),.07,1.37,.04,trim)
+      if(!lite){
+        const z=sign*(d*.5+.111)
+        box(u,y+1.02,z,1.78,.06,.055,trim)
+        box(u,y+1.37,z,2.04,.103,.31,mortar)
+        // Split transom with a partially drawn curtain or timber shutter.
+        const hand=(floor+style+sign)%2?1:-1
+        if(timber||oldTown||style===4){
+          box(u+hand*1.16,y,z,.5,1.35,.079,wood)
+          for(const a of [.22,1.11])box(u+hand*1.16,y+a,z+sign*.04,.57,.09,.081,tile)
+        }else if((id+floor)%3!==2){
+          const curtain=style%2?mortar:col(0xc8ae87)
+          box(u+hand*.702,y+.05,z,.29,.96,.044,curtain)
+        }
+      }
     }
     // Roof planes project beyond the plaster with a separate fascia and ridge.
     if(flat){
@@ -189,6 +219,28 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
         for(const k of [-1,1])box(face-s*.09,.21,k*.99,.075,2.11,.16,red)
         box(face-s*.12,2.36,0,.13,.22,2.26,red)
         box(face-s*.42,.04,0,.88,.16,2.27,mortar)
+        if(!lite&&!shop){
+          const brass=col(0xc49353)
+          for(const k of [-1,1]){
+            box(face-s*.126,.38,k*.45,.046,.52,.62,tile)
+            box(face-s*.126,1.28,k*.45,.046,.82,.62,glass)
+            box(face-s*.157,1.01,k*.155,.073,.18,.065,brass)
+          }
+          const width=2.47+(id%3)*.26
+          box(face-s*.32,2.59,0,.87,.13,width,timber?wood:tile)
+          box(face-s*.34,2.72,0,.93,.071,width+.1,winter?trim:roof)
+          // Low pot and a bench occupy the existing raised courtyard slab.
+          const z=(id%2?1:-1)*d*.32
+          if(!timber&&form!==2&&form!==8){
+            box(face-s*.72,.36,z,.48,.092,1.79,wood)
+            for(const t of [-.66,.66])box(face-s*.72,.03,z+t,.36,.34,.147,wood)
+          }
+          if(!winter){
+            box(face-s*.64,.05,-z,.46,.35,.46,col(0x925438))
+            box(face-s*.64,.37,-z,.53,.097,.53,col(0xb77b55))
+            for(let t=-1;t<=1;t++)box(face-s*(.64+.07*t),.46,-z+t*.19,.32,t?.26:.45,.28,col(t?0x557040:0x75884c))
+          }
+        }
       }else{
         box(face,y-.05,a,.13,1.48,1.98,steel)
         box(face-s*.09,y,a,.1,1.34,1.85,glass)
@@ -272,8 +324,10 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
       box(face-s*.97,0,2.3*k,.82,.43,1.41,wood)
       for(let t=0;t<3;t++)box(face-s*.97,.43,2.3*k+(t-1)*.46,.75,.18,.42,col(t===1?0xb8803a:0x758947))
     }
-    const V=(a,y)=>vertex(p,x-s*.12,y,-a*s)
-    front.quad(V(-3.3,2.51),V(3.3,2.51),V(3.3,3.3),V(-3.3,3.3),col(0xffffff),0,(5-slot)/6+.002,1,(6-slot)/6-.002)
+    const V=(a,y,depth)=>vertex(p,face-s*depth,y,-a*s)
+    const v=(5-slot)/6,split=v+124/1152,white=col(0xffffff)
+    front.quad(V(-3.3,2.51,.56),V(3.3,2.51,.56),V(3.3,3.3,.56),V(-3.3,3.3,.56),white,0,split+.001,1,v+1/6-.001)
+    front.quad(V(-3,.16,.34),V(3,.16,.34),V(3,2.4,.34),V(-3,2.4,.34),white,0,v+.001,1,split-.001)
   }
   const chimney=!originalFlat&&rand()<.56
   if(flat){
@@ -433,23 +487,19 @@ export function villages(scene,season,space){
     shader.fragmentShader='varying vec3 buildingPos;uniform float paneLight;uniform vec3 windowTint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       float pane=1.-step(.003,distance(vColor.rgb,windowTint));
       float warm=step(.45,fract(sin(dot(floor(buildingPos.xz/4.),vec2(71.15,33.35)))*338.7));
-      outgoingLight+=pane*warm*paneLight*vec3(.75,.37,.11);
+      // A glazing highlight at grazing angles. Night light is limited
+      // to the inset glass so shutters and door frames stay in silhouette.
+      float edge=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+      outgoingLight+=pane*(warm*paneLight*vec3(.75,.37,.11)
+        +edge*edge*(1.-paneLight)*vec3(.079,.115,.14));
       #include <opaque_fragment>`)
   }
   space.houses=(i,g)=>groups[i].draw(g,mat,true)
   if(front.pos.length){
     const local=({qin:'黑龙口豆腐干',man:'漫川茶楼',arrow:'山货供销',tian:'法官农家菜',ma:'麻街面馆',nan:'乡村便民店',niu:'山里人家',wen:'汽车服务',mang:'绿道客栈',dan:'丹江鱼庄',ji:'红岩客栈'})[key]||'乡村小店'
-    const tex=canvasMap(768,768,(c,w)=>{
-      c.font='bold 79px Microsoft YaHei, sans-serif';c.textAlign='center'
-      const names=[local,'便民商店','秦岭山货','农家面馆','茶舍客栈','果蔬铺']
-      names.forEach((name,j)=>{
-        const y=j*128
-        c.fillStyle=['#8e372a','#254f63','#185449','#864029','#493832','#506237'][j]
-        c.fillRect(0,y,w,128)
-        c.strokeStyle='#e7ba76';c.lineWidth=3;c.strokeRect(7,y+6,w-14,116)
-        c.fillStyle='#fff0c7';c.fillText(name.split('').join(' '),w/2,y+94,w-26)
-      })
-    })
+    const names=[local,'便民商店','秦岭山货','农家面馆','茶舍客栈','果蔬铺']
+    const width=space.lite?512:768
+    const tex=canvasMap(width,width*1.5,(c,w)=>paintShopfronts(c,w,names))
     front.draw(scene,new T.MeshLambertMaterial({map:tex,side:T.DoubleSide}))
   }
 }
@@ -470,17 +520,25 @@ export function streetBlocks(scene,space,material){
     if(!depth)continue
     const {p,w,d}=lot,{x,z}=p
     sites.push({p,w,d})
-    const b=walls[Math.abs(Math.round(x+z))%4]
+    const id=Math.abs(Math.round(x+z)),b=walls[id%4]
     cube(caps,p,0,-depth,w+.86,depth,d+.86,mortar)
     const h=(2+Math.floor(Math.abs(Math.sin(x*4+z))*3))*3.15
     const wall=col([0xf1ede1,0xd5c2af,0xd0d3cb][Math.abs(Math.floor(x))%3])
     for(const s of [-1,1]){
       const W=w/2*s,D=d/2*s,V=(a,g,k)=>vertex(p,a,g,k)
-      b.quad(V(-W,-6,D),V(W,-6,D),V(W,h,D),V(-W,h,D),wall,0,0,Math.round(w/3)/4,(h+6)/25.2)
-      b.quad(V(W,-6,D),V(W,-6,-D),V(W,h,-D),V(W,h,D),wall,0,0,Math.round(d/3)/4,(h+6)/25.2)
+      const u=((id+s)&3)/4,v=((id*3+s)&7)/8
+      b.quad(V(-W,-6,D),V(W,-6,D),V(W,h,D),V(-W,h,D),wall,u,v-6/25.2,u+Math.round(w/3)/4,v+h/25.2)
+      b.quad(V(W,-6,D),V(W,-6,-D),V(W,h,-D),V(W,h,D),wall,u,v-6/25.2,u+Math.round(d/3)/4,v+h/25.2)
+      if(!space.lite&&w>10&&d>8){
+        const bay=Math.min(w*.19,3.7)
+        cube(caps,p,0,.02,bay,h+.51,.38,id%3?mortar:tile,D)
+        cube(caps,p,0,.34,bay*.59,h-.71,.12,glass,D+s*.19)
+        cube(caps,p,0,2.7,bay+.75,.22,1.11,trim,D)
+      }
     }
     cube(caps,p,0,h-.22,w+.49,.31,d+.49,stone)
     cube(caps,p,0,h,w*.3,1.9,d*.34,mortar)
+    if(!space.lite)cube(caps,p,0,h+1.89,w*.3+.36,.14,d*.34+.36,trim)
   }
   walls.forEach((b,i)=>b.draw(scene,material[i],true))
   const mesh=caps.draw(scene,vc(),true)

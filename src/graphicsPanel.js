@@ -1,7 +1,7 @@
 import {profiles,resolutions,graphicsOptions} from './graphics.js'
 
 const toggles={
-  shadows:'动态阴影',reflections:'水面倒影',lighting:'增强灯光',weather:'雨雪粒子',
+  shadows:'动态阴影',reflections:'环境反射',lighting:'增强灯光',weather:'雨雪粒子',
   smoke:'轮胎烟雾',spray:'车轮水雾',marks:'刹车胎印',motion:'镜头晃动'
 }
 const customized=g=>Object.keys(toggles).some(key=>g.effects[key]!==profiles[g.preset].effects[key])

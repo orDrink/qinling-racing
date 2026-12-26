@@ -188,7 +188,8 @@ function street(b,line,h,space){
     const strip=(u,a,y,color)=>b.quad(v(p,u,y),v(q,u,y),v(q,a,y),v(p,a,y),color)
     for(const k of [-1,1]){
       strip(0,3.1*k,.12,road)
-      strip(3.1*k,4.18*k,.22,path)
+      strip(3.1*k,3.31*k,.22,pale)
+      strip(3.31*k,4.18*k,.22,i%3?path:plaster[1])
       strip(2.9*k,2.99*k,.157,cream)
       for(const x of [3.1,4.18]){
         const u=x*k
@@ -228,13 +229,16 @@ function building(g,{p,w,d,m,s,levels,id,type},depth,space,season){
   const H=levels*3.12,wall=plaster[id%plaster.length]
   const V=(x,y,z)=>vertex(p,x,y,z)
   const box=(x,y,z,a,v,l,c)=>cube(b,p,x,y,a,v,l,c,z)
-  const batch=walls[high&&id%3!==0?2:shed?0:short?(id%2?0:1):id%3===0?3:0]
+  const batch=walls[high&&id%3!==0?2:shed?0:short?(id%2?0:1):[0,1,3,0][id%4]]
   const basement=shop?0:Math.max(0,Math.floor((depth-1.3)/3.12)*3.12)
   box(0,-depth,0,w+.34,depth+.43-basement,d+.34,stone)
   for(const k of [-1,1]){
     const x=k*W,z=k*D
-    batch.quad(V(x,-basement,z),V(-x,-basement,z),V(-x,H,z),V(x,H,z),wall,0,-basement/24.96,Math.round(w/3.28)/4,levels/8)
-    batch.quad(V(x,-basement,z),V(x,-basement,-z),V(x,H,-z),V(x,H,z),wall,0,-basement/24.96,Math.round(d/3.28)/4,levels/8)
+    // Offset by whole apartments to vary curtains, railings and occupied
+    // windows between adjacent blocks without cutting through a sill.
+    const u=((id+3*k)&3)/4,v=((id*3+k)&7)/8
+    batch.quad(V(x,-basement,z),V(-x,-basement,z),V(-x,H,z),V(x,H,z),wall,u,v-basement/24.96,u+Math.round(w/3.28)/4,v+levels/8)
+    batch.quad(V(x,-basement,z),V(x,-basement,-z),V(x,H,-z),V(x,H,z),wall,u,v-basement/24.96,u+Math.round(d/3.28)/4,v+levels/8)
     if(!short&&!shed)for(const side of [-1,1])box(x*.97,0,side*D,.77,H,.49,accent)
     if(high){
       box(x,0,0,.79,H+1.3,d*.27,accent)
@@ -259,6 +263,15 @@ function building(g,{p,w,d,m,s,levels,id,type},depth,space,season){
   box(0,H-.14,0,w+.83,.48,d+.8,pale)
   box(0,H+.34,0,w-.56,.19,d-.55,cap)
   box(0,H+.53,0,Math.min(w*.4,9),high?3:1.88,Math.min(10,d*.38),stone)
+  if(!space.lite){
+    box(0,H+(high?3.51:2.39),0,Math.min(w*.4,9)+.36,.17,Math.min(10,d*.38)+.36,pale)
+    if(high){
+      for(const k of [-1,1]){
+        box(k*(W+.29),H+.74,0,.37,.22,d*.29,pale)
+        box(k*W,.09,D*.53,.49,H+.12,1.32,stone)
+      }
+    }
+  }
   if(!space.lite&&w>32&&season!==3){
     for(let i=-1;i<=1;i++)for(const k of [-1,1]){
       const x=k*(W-6)+i*2.49,z=(id%3-1)*D*.36
@@ -294,24 +307,31 @@ function building(g,{p,w,d,m,s,levels,id,type},depth,space,season){
   }
   const slot=(Math.floor(m/18)+(s>0?3:0))%8
   box(face,0,0,.48,3.09,d-.48,glass)
-  for(let i=-2;i<=2;i++){
-    const x=face-s*.252,z=(i+.5)*d*.15
-    box(x,.22,z,.025,1.67,d*.14,i===0?slate:col(i%2?0x41606a:0x52747a))
-    if(i&&!space.lite)for(let j=0;j<3;j++){
-      box(x-s*.013,.35+j*.38,z,.028,.11,d*.115,trim[(j+slot)%4])
+  const bay=Math.min(4.9,d*.39)
+  for(const k of [-1,1]){
+    const z=k*(bay+D-.45)*.5,l=D-bay-.58
+    box(face-s*.25,.04,k*bay,.3,3.16,.19,pale)
+    box(face-s*.25,.04,k*(D-.39),.3,3.16,.24,stone)
+    box(face-s*.24,.05,z,.12,2.95,l,slate)
+    box(face-s*.32,2.56,z,.38,.42,l+.12,accent)
+    if(!space.lite){
+      const shutter=col(0x848889)
+      for(let i=0;i<12;i++)box(face-s*.304,.24+i*.19,z,.045,.164,l-.08,shutter)
     }
   }
   box(face-s*.84,3.24,0,2.13,.32,d+.1,accent)
-  for(let i=-3;i<=3;i++)box(face-s*.26,.06,i*d*.15,.25,3.15,.15,pale)
-  const board=(k,y)=>V(face-s*.43,y,-k*s*Math.min(4.9,d*.39))
-  signs.quad(board(-1,2),board(1,2),board(1,3.12),board(-1,3.12),cream,0,(7-slot)/8+.001,1,(8-slot)/8-.001)
-  box(face-s*.92,1.9,0,1.44,.12,10.4,accent)
-  for(let i=-4;i<=4;i++)box(face-s*1.62,1.78,i*1.13,.065,.19,1.11,i%2?accent:pale)
+  const board=(k,y,u)=>V(face-s*u,y,-k*s*bay),v=(7-slot)/8
+  const panel=(a,y,u,t,bottom)=>signs.quad(board(-1,a,u),board(1,a,u),board(1,y,u),board(-1,y,u),cream,0,v+bottom/1536+.001,1,v+t/1536-.001)
+  panel(.13,2.28,.32,124,0)
+  panel(2.38,3.12,.43,192,124)
+  box(face-s*.92,2.27,0,1.44,.12,2*bay+.3,accent)
+  for(let i=-4;i<=4;i++)box(face-s*1.62,2.14,i*bay*.228,.065,.19,bay*.227,i%2||slot%3===1?accent:pale)
   const porch=(z,drop)=>V(face+s*.18,.094-drop,z)
   const link=(z,drop)=>offset(at(m+z),s*(widthAt(m+z)+5.04),.15-drop)
   for(let i=0;i<8;i++){
     const a=i*d/8-D,c=a+d/8
-    b.quad(link(a,0),link(c,0),porch(c,0),porch(a,0),i%2?path:plaster[1])
+    const tile=i%2?path:plaster[1]
+    b.fade(link(a,0),link(c,0),porch(c,0),porch(a,0),tile,tile.clone().multiplyScalar(.45))
   }
   for(const z of [-D,D])b.quad(link(z,0),porch(z,0),porch(z,4),link(z,4),stone)
   g.sites.push({p,w,d})

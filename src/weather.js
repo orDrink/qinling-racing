@@ -1,3 +1,5 @@
+import {mirrorUniforms} from './reflections.js'
+import {rainFilm} from './wet.js'
 import * as T from 'three'
 import {clamp,mix,at,widthAt,current} from './track.js'
 import {canvasMap} from './car.js'
@@ -15,16 +17,18 @@ export function conditions(settings,t=0){
     daylight:clamp((sun+.4)/.86,0,1),dusk:clamp(1-Math.abs(sun-.11)*3.1,0,1),
     traction:1-precipitation*(snow?.44:.235)}
 }
-export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures){
+export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,probe){
   const hemi=scene.children.find(o=>o.isHemisphereLight)
   const baseSun=sun.color.clone(),fog=scene.fog.color.clone(),density=scene.fog.density
   const env=new T.Vector4(1,0,0,0),uniform={value:env}
+  const filmClock={value:new T.Vector2()},vehiclePose={value:new T.Vector4()},tailState={value:new T.Vector3()}
+  const solarAxis=sky.material.uniforms.sunDir
   const road=asphalt,{urban,motorway,loose}=current
   // Each tier has a distinct program key. Keep the phone path at one
   // asphalt sample and vary the street lighting in the vertex stage.
-  road.defines={...road.defines,...urban&&{LIT_AVENUE:1},...level>=2&&{FINE_SURFACE:1},...loose&&{LOOSE_SURFACE:1}}
+  road.defines={...road.defines,...probe&&{PROJECTED_STREET:1},...urban&&{LIT_AVENUE:1},...level>=2&&{FINE_SURFACE:1},...loose&&{LOOSE_SURFACE:1}}
   road.onBeforeCompile=s=>{
-    s.uniforms.climate=uniform
+    Object.assign(s.uniforms,probe,{climate:uniform,solarAxis,vehiclePose,tailState,filmClock})
     s.vertexShader=`varying vec3 roadPoint;varying vec3 laneUV;
       #ifdef LIT_AVENUE
         attribute float streetLux;
@@ -44,13 +48,17 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures){
         laneUV.z=exposure;
       #endif
     `)
-    s.fragmentShader=`varying vec3 roadPoint;varying vec3 laneUV;uniform vec4 climate;
+    s.fragmentShader=(probe?mirrorUniforms:'')+`uniform vec2 filmClock;
+      uniform vec3 solarAxis,tailState;
+      uniform vec4 vehiclePose;
+      varying vec3 roadPoint;varying vec3 laneUV;uniform vec4 climate;
       #ifdef LIT_AVENUE
         varying float pool;
       #endif
     `+s.fragmentShader.replace('#include <opaque_fragment>',`
-      float noiseWet=.5+.25*sin(roadPoint.x*2.+roadPoint.z*.7)+.25*sin(roadPoint.z*4.3);
-      float wet=climate.z*laneUV.z*(.5+.5*noiseWet);
+      float noiseWet=.51+.23*sin(roadPoint.x*1.15+roadPoint.z*.47)
+        +.15*sin(roadPoint.z*3.4+roadPoint.x*.91)+.11*sin(roadPoint.x*5.6-roadPoint.z*.8);
+      float wet=climate.z*laneUV.z*(.37+.63*noiseWet);
       vec3 eye=normalize(vViewPosition);
       float fresnel=pow(1.-clamp(dot(eye,normal),0.,1.),4.);
       outgoingLight+=wet*wet*fresnel*vec3(.058,.083,.106)*(.22+.78*climate.x);
@@ -77,7 +85,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures){
           vec3 ray=reflect(-eye,normal);
           vec3 skyRay=inverseTransformDirection(ray,viewMatrix);
           float glaze=clamp(.18+(aggregate-.092)*1.8,0.,.5);
-          float glint=pow(max(0.,dot(skyRay,normalize(vec3(-.56,.76,.33)))),22.);
+          float glint=pow(max(0.,dot(skyRay,solarAxis)),22.);
           outgoingLight+=laneUV.z*fresnel*glaze*(.13+wet)*climate.x*
             (vec3(.11,.165,.226)+glint*vec3(.69,.52,.31));
         #endif
@@ -92,6 +100,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures){
           +wet*fresnel*(.08+.64*pool)*band*(.51+grain*3.));
         outgoingLight+=vec3(.018,.026,.041)*fresnel*(1.-climate.x);
       #endif
+      ${rainFilm}
       outgoingLight+=vec3(.32,.34,.37)*climate.w*laneUV.z*coating*(.1+climate.x*.68);
       #include <opaque_fragment>`)
   }
@@ -159,8 +168,14 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures){
     const inside=transition(depth,-12,8)
     const night=1-day
     env.set(day,dusk,r,s)
+    filmClock.value.set(t,effects.reflections?1:0)
+    vehiclePose.value.set(a.x,a.z,Math.sin(a.yaw),-Math.cos(a.yaw))
+    const trailer=a.model.trailer
+    tailState.value.set(trailer?trailer.pin+trailer.tail:a.model.size[0]*.5,a.model.size[1]*.37,Math.max(a.brake||0,a.hand||0))
     sun.color.copy(baseSun).lerp(colour.set(0xff9345),dusk).lerp(colour.set(0x829fc5),night)
     sun.intensity=(season===3?1.8:2.44)*(.075+.925*day)*(1-storm*.81)
+    sun.shadow.intensity=(.86-.29*storm)*(.53+.47*day)
+    hemi.groundColor.set(0x9da6bd).lerp(colour.set(0xc89b84),dusk).lerp(colour.set(0x657a99),night)
     hemi.intensity=mix(.24+day*1.28,1.07,inside)
     hemi.color.set(0xfff8f2).lerp(colour.set(0x839bca),night)
     scene.fog.color.copy(fog).lerp(colour.set(0xf09d6b),dusk).lerp(colour.set(0x19263c),night)
@@ -196,7 +211,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures){
     rain.visible=effects.weather&&r>.01&&depth<30;flakes.visible=effects.weather&&s>.01&&depth<30
     if(!rain.visible&&!flakes.visible)return
     const total=Math.floor(count*storm*(quality?1:.38))
-    rain.material.opacity=.38*r;flakes.material.opacity=.88*s
+    rain.material.opacity=(.18+day*.11)*r;flakes.material.opacity=.88*s
     // Clip precipitation against the actual portal plane, independently
     // of the chase camera. The particle box has a 27.6 m half-diagonal.
     const portal=portals.find(p=>Math.abs(a.m-p.m)<30)
@@ -209,7 +224,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures){
       if(portal&&((x-portal.x)*portal.s-(z-portal.z)*portal.c)*portal.dir>0)continue
       const k=6*used++
       const h=y+wrap(seeds[j+2]-t*(r?21:2.1),14)-2
-      field[k]=x;field[k+1]=h;field[k+2]=z;field[k+3]=x+(r?.059:.23);field[k+4]=h-(r?.5:.47);field[k+5]=z+.028
+      field[k]=x;field[k+1]=h;field[k+2]=z;field[k+3]=x+(r?.044:.23);field[k+4]=h-(r?.32:.47);field[k+5]=z+.028
     }
     geo.setDrawRange(0,used*2)
     if(used){pos.clearUpdateRanges();pos.addUpdateRange(0,used*6);pos.needsUpdate=true}

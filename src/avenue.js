@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {at,current,offset,mix,clamp} from './track.js'
-import {canvasMap} from './car.js'
+import {facades,shops,banner,building} from './avenueFronts.js'
 import {distanceFade} from './transition.js'
 import data from './avenueData.json'
 
@@ -20,8 +20,6 @@ const ice=col(0xe3e6eb),ivory=col(0xf3f0db),slate=col(0x4b5660),sand=col(0xc2b8a
 const stone=col(0xb0aea9),concrete=col(0x9b9d9f),cream=col(0xe3daca),glass=col(0x456979)
 const asphalt=col(0x535860),metal=col(0x637584),amber=col(0xdfac5d),jade=col(0x286b6b)
 const paving=[0xb4b2a9,0xafaba5,0xb0aea8,0xaba9a2].map(col)
-const roof=[0x842f29,0xb7583a,0x805048,0x59616d,0x384555].map(col)
-const palette=[0xede6da,0xf5ead6,0xced2d4,0xf2f1e9,0xe4d1be,0xc4c7c4,0xe9e8df,0xded2bd].map(col)
 const shift=(p,u,y,d=0)=>{
   const [x,h,z]=vertex(p,u,y,d)
   return {...p,x,y:h,z,bank:0}
@@ -52,6 +50,40 @@ function riverMaterial(scene){
 }
 function closeToJunction(m,s,room=0){
   return intersections.some(a=>a.side===s&&Math.abs(m-a.m)<a.width/2+4+room)
+}
+
+// Details fit in the furniture strip between tree pits, leaving the
+// tactile paving and cycle lanes unobstructed on both carriageways.
+function streetFurniture(g,p,m,s,lite){
+  const e=edge(s),u=e+s*1.52,b=g.detail
+  const part=(x,y,z,w,h,d,c)=>cube(b,p,u+s*x,y+.157,w,h,d,c,z)
+  if([232,840,1240,2280,2712,3160,4536,5128,5336].includes(m)){
+    for(const z of [-2.64,2.64]){
+      part(.75,0,z,.17,2.73,.17,slate)
+      part(.05,2.59,z,1.78,.15,.14,metal)
+    }
+    part(0,2.72,0,2.08,.16,6.84,jade)
+    part(-1,2.62,0,.1,.24,6.87,cream)
+    part(.77,.56,.77,.12,1.86,3.65,glass)
+    part(.77,.39,-1.89,.13,2.08,1.45,ivory)
+    part(.67,1.99,-1.89,.1,.42,1.42,jade)
+    part(.62,.43,.83,.79,.11,3.51,col(0x966541))
+    for(const z of [-.51,2.16])part(.64,0,z,.29,.45,.17,slate)
+    banner(g.front,p,s,u+s*.68,1.72,.77,3.56,.64,10)
+    if(!lite){
+      for(let j=0;j<5;j++)part(.69,.77+j*.24,-1.89,.05,.063,1.18,j%2?jade:amber)
+      part(.75,.53,.77,.14,.21,3.65,slate)
+      part(.72,.61,.77,.17,.06,3.65,amber)
+    }
+  }else if(!lite&&(m+(s>0?0:64))%160===8){
+    part(0,0,0,.47,.86,1.12,slate)
+    for(const k of [-1,1]){
+      part(-.235,.11,k*.27,.04,.55,.47,k<0?jade:metal)
+      part(-.27,.55,k*.27,.04,.04,.19,cream)
+    }
+    part(0,1,0,.61,.09,1.29,metal)
+    part(.15,.84,0,.12,.2,1.05,slate)
+  }
 }
 
 export function avenue(scene,space,season){
@@ -103,6 +135,7 @@ export function avenue(scene,space,season){
       }
       if(!gap){
         const h=closeToJunction(m+1,s,2)?.047:.157
+        if(m%16===8&&!closeToJunction(m,s,6))streetFurniture(group(m),p,m,s,lite)
         strip(b,0,-.06,0,h,stone)
         strip(b,0,h,.23,h+.008,cream)
         strip(b,.23,h,5.9,h,paving[(m/2)%4])
@@ -112,7 +145,7 @@ export function avenue(scene,space,season){
           const planter=shift(p,e+s*1.44,.157)
           cube(f,planter,0,0,1.72,.19,3.54,cream)
           cube(f,planter,0,.19,1.51,.23,3.32,hedge)
-          trees(p,e+s*1.44,.25)
+          canopy.push([...offset(p,e+s*1.44,.25),'street'])
           if(!lite&&m%80===16){
             for(const d of [-.87,.87])cube(f,planter,s*1.33,0,.46,.45,.14,slate,d)
             for(const u of [1.14,1.31,1.48])cube(f,planter,s*u,.45,.143,.062,2.12,col(0x956c49))
@@ -379,82 +412,6 @@ function bridges(group,space,lite){
   }
 }
 
-// Four tileable facade styles share a single atlas. The horizontal ledges
-// and jamb shadows are baked at draw time. Window light is selected in world
-// space to stay put while driving and as the rear-view camera is updated.
-function facades(night,lite){
-  const tex=canvasMap(1024,1024,c=>{
-    const rect=(x,y,w,h,fill)=>{c.fillStyle=fill;c.fillRect(x,y,w,h)}
-    for(let t=0;t<4;t++){
-      const x=(t%2)*512,y=(t>>1)*512
-      const wall=['#f1f1ed','#ede5dc','#b3c3c9','#eee8dc'][t]
-      rect(x,y,512,512,wall)
-      for(let j=0;j<8;j++){
-        const v=y+j*64
-        rect(x,v,512,5,'#c0bdb8')
-        for(let i=0;i<8;i++){
-          const u=x+i*64,office=t===2
-          const pair=t===1&&i%4<2,w=office?62:pair?56:t===3?31:40,h=office?51:38
-          const l=u+32-w/2,k=v+(office?6:10)
-          const q=noise(i+j*41+t*616)
-          rect(l-3,k-2,w+6,h+4,'#c6c5c0')
-          rect(l,k,w,h,q<.26?'#51748a':q<.62?'#47667e':'#354c63')
-          rect(l,k,w,7,'#2b3d51')
-          rect(l+1,k+9,w-2,4,'#97acb51e')
-          rect(u+31,k,2,h,'#b4bbb8')
-          rect(l,k+h-11,w,2,'#a4afad')
-          if(q>.72)rect(l,k+2,w*.41,h-2,'#c6cdcc77')
-          if(pair||t===0&&i%4===1){
-            rect(u,v+42,64,14,'#6f838b')
-            rect(u,v+44,64,3,'#eff0e9')
-            rect(u,v+56,64,4,'#fff9ed')
-            rect(u,v+60,64,4,'#9e9d97')
-          }
-          if(i%4===0&&!office)rect(u,v,4,64,'#cbcac5')
-        }
-      }
-    }
-  })
-  const mat=new T.MeshLambertMaterial({map:tex,vertexColors:true,side:T.DoubleSide})
-  mat.onBeforeCompile=s=>{
-    s.uniforms.dusk=night
-    s.vertexShader='varying vec3 blockPosition;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nblockPosition=position;')
-    s.fragmentShader='varying vec3 blockPosition;uniform float dusk;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-      vec3 texel=texture2D(map,vMapUv).rgb;
-      float pane=smoothstep(.036,.09,texel.b-texel.r);
-      vec3 cell=floor(blockPosition*.006)+vec3(floor(vMapUv*16.),0.);
-      float occupied=fract(52.982*fract(dot(cell,vec3(.06711,.00584,.01613))));
-      vec3 warmth=mix(vec3(1.12,.64,.24),vec3(.57,.77,.89),step(.85,occupied));
-      outgoingLight+=dusk*warmth*pane*step(.49,occupied)*(.61+texel.g);
-      #include <opaque_fragment>`)
-  }
-  return distanceFade(mat,lite?372:675,lite?523:910)
-}
-function shops(night,lite){
-  const labels=['丹江书店','商州茶社','秦岭山货','山城饭店','清风客栈','云岭面馆','溪岸咖啡','便利超市','商洛职业技术学院','体育中心','丹江公园','花艺生活']
-  const map=canvasMap(1024,1536,c=>{
-    const fills=['#144554','#804232','#395b48','#814732','#2f455e','#aa4d30','#476667','#31716c']
-    for(let i=0;i<labels.length;i++){
-      c.fillStyle=fills[i%8];c.fillRect(0,i*128,1024,128)
-      c.fillStyle='#f0b967';c.fillRect(0,i*128+119,1024,6)
-      c.fillStyle='#fff2c9';c.textAlign='center'
-      c.font='bold 90px Microsoft YaHei, sans-serif'
-      c.fillText(labels[i].split('').join(' '),512,i*128+92,970)
-    }
-  })
-  const mat=new T.MeshLambertMaterial({map,side:T.DoubleSide})
-  mat.onBeforeCompile=s=>{
-    s.uniforms.dusk=night
-    s.fragmentShader='uniform float dusk;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-      outgoingLight+=texture2D(map,vMapUv).rgb*dusk*1.53;
-      #include <opaque_fragment>`)
-  }
-  return distanceFade(mat,lite?178:330,lite?300:485)
-}
-function banner(batch,p,s,u,y,d,length,h,i){
-  const v=(k,t)=>vertex(p,u,y+t,d-k*s*length*.5)
-  batch.quad(v(-1,0),v(1,0),v(1,h),v(-1,h),ivory,0,(11-i)/12+.002,1,(12-i)/12-.002)
-}
 function homes(group,space,ground,season,streets){
   const lots=[],lite=space.lite
   function add(m,u,w,d,angle,floors,type,id=0){
@@ -491,73 +448,21 @@ function homes(group,space,ground,season,streets){
     }
     const h=[sample(-1,-1),sample(1,-1),sample(-1,1),sample(1,1),sample(0,0)]
     if(Math.max(...h)-Math.min(...h)>16)return
-    p.y=Math.abs(u)<42?q.y+.13:Math.max(...h)+.14
+    const street=Math.abs(u)<(s>0?45:64)&&Math.abs(angle)<.32
+    p.y=street?q.y+.13:Math.max(...h)+.14
     space.clear(p,0,w+5,d+4)
     lots.push({p,w,d})
-    const g=group(m),seed=Math.floor(m+u*5+6900)
-    const n=floors||6,high=n>10,height=n*3.12+1.1,front=-s*w*.5
-    const wall=palette[seed%palette.length],facade=high?seed%3:type==='old'?3:seed%2
-    const block=(x,y,z,W,H,D,tint)=>cube(g.base,p,x,y,W,H,D,tint,z)
+    const seed=Math.floor(noise(m*13+u+id)*83987)
     const depth=Math.max(1.6,p.y-Math.min(...h)+.66)
-    block(0,-depth,0,w+.32,depth+.4,d+.32,slate)
-    const top=season===3?ice:stone
-    block(0,height,0,w+.48,.38,d+.48,top)
-    // A facade covers up to 8 floors and 8 window bays per quad.
-    for(let face=0;face<4;face++){
-      const k=face<2?1:-1,span=face%2?w:d
-      const V=(x,y)=>face%2?vertex(p,-k*x,y,k*d*.5):vertex(p,k*w*.5,y,k*x)
-      const cols=Math.ceil(span/4.1),rows=n
-      const x0=facade%2*.5,y0=facade<2?.5:0
-      for(let i=0;i<cols;i+=8)for(let j=0;j<rows;j+=8){
-        const a=span*(i/cols-.5),b=span*(Math.min(cols,i+8)/cols-.5)
-        const bottom=mix(.35,height,j/rows),end=mix(.35,height,Math.min(rows,j+8)/rows)
-        g.housing.quad(V(a,bottom),V(b,bottom),V(b,end),V(a,end),wall,
-          x0+.002,y0+.002,x0+Math.min(cols-i,8)/16-.002,y0+Math.min(rows-j,8)/16-.002)
-      }
+    if(street){
+      // Meet the actual sidewalk samples even when the building turns.
+      const curb=edge(s)+s*6,front=-s*(w/2-.07)
+      const point=z=>offset(at(m+z/Math.cos(angle)-(curb-u)*Math.tan(angle)),curb,.16)
+      const v=z=>vertex(p,front,.15,z)
+      const a=d*.49
+      group(m).base.fade(point(-a),point(a),v(a),v(-a),paving[seed%4],sand)
     }
-    if(high||(!lite&&type==='college'))block(0,height+.35,0,w*.51,1.1+(high?1.8:0),Math.min(d*.45,14),cream)
-    if(high){
-      const cap=seed%2?slate:cream
-      block(0,height-.91,0,w+.73,.88,d+.65,cap)
-      for(const k of [-1,1]){
-        block(front,0,k*(d/2-1.22),.92,height-.62,1.38,cap)
-        block(front,.11,k*(d/2-3.6),.46,height-.43,.91,wall)
-      }
-      if(d>25)block(front,.21,0,1.23,height+.49,2.08,cream)
-      if(!lite&&Math.abs(u)<85)for(let j=2;j<n;j+=4)
-        block(front,j*3.12,0,1.46,.23,d-.3,cream)
-    }else if(type==='old'||type==='estate'){
-      const paint=season===3?ice:roof[(type==='old'?3:0)+seed%(type==='old'?2:3)]
-      const v=(x,y,z)=>vertex(p,x,height+y,z)
-      for(const k of [-1,1]){
-        const x=k*(w*.5+.52),z=d*.5+.46
-        g.base.quad(v(x,.32,z),v(x,.32,-z),v(0,2.52,-z),v(0,2.52,z),paint)
-        g.base.quad(v(x,.32,k*z),v(0,2.52,k*z),v(-x,.32,k*z),v(-x,.32,k*z),wall)
-      }
-    }
-    if(Math.abs(u)<62&&!lite)block(front,.15,0,2.8,.2,d+.68,concrete)
-    const campus=type==='college'&&m===237
-    if(campus||(type!=='college'&&Math.abs(u)<45&&Math.abs(angle)<.32)){
-      const sign=campus?8:seed%8
-      const depth=front-s*.21
-      block(depth,.32,0,.38,3.12,d-.5,glass)
-      block(front-s*.57,3.02,0,1.37,1.35,d+.12,slate)
-      block(front-s*.79,2.82,0,1.9,.17,d-.3,amber)
-      const stores=campus?1:Math.floor(d/13)+1
-      for(let i=0;i<stores;i++){
-        const span=d/stores,z=span*(i+.5)-d/2
-        banner(g.front,p,s,front-s*1.29,3.04,z,Math.min(17.5,span-.29),1.29,sign===8?8:(sign+i)%8)
-        if(!lite){
-          const trim=(seed+i)%3===0?jade:(seed+i)%3===1?slate:roof[0]
-          cube(g.detail,p,front-s*.52,.32,.19,2.42,1.8,slate,z)
-          for(const k of [-1,1])cube(g.detail,p,front-s*.625,.45,.04,2.1,.72,glass,z+k*.42)
-          cube(g.detail,p,front-s*.56,2.53,.29,.14,span-.21,cream,z)
-          if((seed+i)%3!==1)cube(g.detail,p,front-s*1.62,2.69,.23,.21,span-.1,trim,z)
-        }
-      }
-      if(!lite)for(let j=-d/2+.8;j<d/2;j+=3.16)
-        cube(g.detail,p,front-s*.47,.32,.19,2.52,.19,cream,j)
-    }
+    building(group(m),p,{m,u,w,d,n:floors||6,seed,type,season,lite,depth,angle})
   }
   for(const [m,u,w,d,a,n,id] of data.footprints)add(m,u,w,d,a,n||5+id%3,m>4300?'estate':'college',id)
   function row(start,end,s,u,step,w,d,floors,type,angle=0){

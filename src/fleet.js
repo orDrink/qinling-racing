@@ -4,7 +4,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 // Local +Z is aft. Keep the trailer, hubs and illuminated lamps independent,
 // then batch all the rigid panels on each frame by material.
-export function fleet(spec,canvasMap){
+export function fleet(spec,canvasMap,finish){
   const [length,width,H]=spec.size,F=-length/2,R=-F,W=width/2
   const rig=spec.trailer,van=spec.fleet==='van',coach=spec.fleet==='coach',bus=coach||spec.fleet==='bus'
   const radius=rig?.494:van?.37:coach?.464:.42
@@ -19,7 +19,7 @@ export function fleet(spec,canvasMap){
   const tail=hitch||body,back=rig?rig.tail:R
   const stop=group(tail),reverse=group(tail),uprights=[],wheels=[],batches=new Map()
   const mat=(color,shininess=18,specular=0x373737)=>new T.MeshPhongMaterial({color,shininess,specular})
-  const paint=mat(spec.paint,56),ivory=mat(0xeeeae1),glass=mat(0x142933,75,0x9cbec9)
+  const paint=finish(spec.paint,.61,56),ivory=mat(0xeeeae1),glass=finish(0x0c1e2b,1.08,104)
   const rubber=mat(0x15191e,3,0x090909),steel=mat(0x838b8e),dark=mat(0x303840)
   const red=mat(0xc81d1d),amber=mat(0xffa42a),lamp=mat(0xe1edf0)
   const lit=new T.MeshBasicMaterial({color:0xff3921}),white=new T.MeshBasicMaterial({color:0xfffee5})

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {distanceFade} from './transition.js'
 import {viewWindow} from './mobile.js'
+import {woodland} from './woodland.js'
 
 // Compact the visible trees into one instance stream per species. Keep the
 // entire forest as CPU-side cells, without a pair of GPU meshes per cell.
@@ -18,12 +19,13 @@ function pack(list,type){
   return data
 }
 
-function stream(scene,geo,material,shadow){
+function stream(scene,geo,material,shadow,canopy){
   let mesh,capacity=0,count=0
   function grow(){
     const old=mesh
     capacity=capacity?capacity*2:256
     mesh=new T.InstancedMesh(geo,material,capacity)
+    if(canopy)mesh.userData.canopy=true
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage)
     mesh.frustumCulled=false
@@ -56,7 +58,8 @@ function stream(scene,geo,material,shadow){
   }
 }
 
-export function visibleForest(scene,sections,size,near,far,material,lite,{detail,radius}){
+export function visibleForest(scene,sections,size,near,material,lite,{detail,radius,tier},season,cachedMap){
+  const far=woodland(near,material,tier,season,cachedMap)
   for(const cell of sections.values()){
     cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i):null)
   }
@@ -89,8 +92,8 @@ function forestStream(scene,sections,size,near,far,material,lite,detail,radius,s
   farMaterial.onBeforeCompile=material.onBeforeCompile
   distanceFade(material,detail-14,detail+6,true)
   distanceFade(farMaterial,radius-(lite?100:170),radius,true,detail-27)
-  const models=near.map(g=>stream(scene,g,material,!lite))
-  const distant=far.map(g=>stream(scene,g,farMaterial,false))
+  const models=near.map((g,j)=>stream(scene,g,material,!lite,j<2||j>4))
+  const distant=far.map(g=>stream(scene,g,farMaterial,false,true))
   const update=viewWindow(lite?4:5),sphere=new T.Sphere()
   return cam=>{
     const frustum=update(cam)

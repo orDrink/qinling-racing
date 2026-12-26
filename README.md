@@ -1,5 +1,15 @@
 # Qinling Racing
 
+## v2.1.0 · Street detail and rain
+
+| [Shangyang Avenue after dark](screenshots/wet-210.jpg) | [Tree-lined blocks in daylight](screenshots/city-210.jpg) |
+| --- | --- |
+| ![Wet street at night](screenshots/wet-210.jpg) | ![Street trees and residential towers](screenshots/city-210.jpg) |
+
+Shangyang Avenue mixes nine facade layouts with recessed shop windows, projecting balconies, stepped roofs, shelters and small street fixtures. See the [shopfronts](screenshots/streets-210.jpg) and the [Huangshaling approach](screenshots/market-210.jpg). North Ring homes and village shops have also changed. New [forest canopies](screenshots/forest-day-210.jpg) use tapered branches and seasonal leaf clusters.
+
+Pick rain at night on Shangyang Avenue for [reflections in the glazing and paint](screenshots/wet-close-210.jpg). Try [Wengongling at dusk](screenshots/oldwet-210.jpg) for wet pavement on a grade. In **环境反射**, the top two desktop presets share a low-resolution scene capture between the car and wet pavement. On mobile and in split screen the game uses simplified highlights and skips the extra scene pass. Road reflections fade when the road bends away from the sampled plane.
+
 ## v2.0.0 · From the Dan River to the mountain passes
 
 | Shangyang Avenue at dusk | Rain on the residential stretch |

@@ -1,3 +1,4 @@
+import {reflectedView} from './reflections.js'
 import {varietySurvey,varietySection,varietySites} from './variety.js'
 import {avenue} from './avenue.js'
 import {avenueEnds,boulevard,urbanSection} from './boulevard.js'
@@ -22,6 +23,7 @@ import {visibleRelief,viewWindow} from './mobile.js'
 import {inBore,onSpan,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
 import {junction,mainRoadPaint} from './junction.js'
 import {districts} from './districts.js'
+import {apartmentMaterials,shopfronts} from './frontages.js'
 import {climate} from './weather.js'
 import * as T from 'three'
 import {bayWidth} from './bus.js'
@@ -110,7 +112,7 @@ export function atmosphere(scene){
       // Only fill the clear depth. The moving sky must never clip a ridge.
       gl_Position.z=gl_Position.w;
     }`,
-    fragmentShader:`varying vec3 dir;uniform float time;
+    fragmentShader:`varying vec3 dir;uniform float time;uniform vec3 sunDir;
     float hash(vec2 p){
       vec3 p3=fract(vec3(p.xyx)*.1031);
       p3+=dot(p3,p3.yzx+33.33);
@@ -128,7 +130,7 @@ export function atmosphere(scene){
       vec2 uv=d.xz*2.3/(.05+e)+time*.0038;
       float f=noise(uv)*.51+noise(uv*2.35)*.24+noise(uv*4.7)*.13+noise(uv*9.3)*.08+noise(uv*18.6)*.04;
       rgb=mix(rgb,vec3(1.,.974,.92),smoothstep(.49,.79,f)*smoothstep(.005,.115,e)*.95);
-      float sun=max(dot(d,normalize(vec3(-62.,66.,32.))),0.);
+      float sun=max(dot(d,sunDir),0.);
       rgb+=vec3(1.,.735,.41)*(.38*pow(sun,10.)+.82*pow(sun,130.)+2.*pow(sun,2300.));
       float mist=pow(1.-clamp(e,0.,1.),7.);
       rgb+=vec3(.086,.049,.021)*mist*pow(sun,3.);
@@ -839,66 +841,9 @@ function model(parts){
 function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   const trees=(current.terrain??fields[current.key])[2],winter=season===3
   const data=new Int16Array(trees.buffer,trees.byteOffset,trees.length/2)
-  const trunk=[new T.CylinderGeometry(.014,.031,.64,5),0,.18,0,1,1,1,col(0x574437)]
-  let oak=[trunk],pine=[trunk],brush=[]
-  for(let i=0;i<8;i++){
-    const t=i*2.4,k=i===0?0:.145
-    oak.push([new T.IcosahedronGeometry(1,0),Math.cos(t)*k,i===0?.806:.439+i*.044,Math.sin(t)*k,.217,.259,.201,col(i<3?0xfff6e4:0xe8e2cb),.29])
-    if(i>0&&i<5){
-      const arm=new T.CylinderGeometry(.007,.017,.35,4)
-      arm.rotateZ(-.53);arm.rotateY(-t)
-      oak.push([arm,.083*Math.cos(t),.363,.083*Math.sin(t),1,1,1,col(0x584233)])
-    }
-  }
-  for(let i=0;i<5;i++)pine.push([new T.ConeGeometry(1,1,8),0,.373+i*.12,0,.24-i*.03,.43-i*.02,.24-i*.03,col(i<2?0xc5c4b0:0xffffff),.17])
-  for(let i=0;i<6;i++)brush.push([new T.ConeGeometry(.058,.75,3),Math.cos(i*2.4)*.2,.32,Math.sin(i*2.4)*.2,1,.7+rnd()*.7,1,col(0xfff3c1),.3])
-  // Distinct evergreen silhouettes keep a conifer belt readable beyond the
-  // detailed tree line, even at the mobile triangle budget.
-  const far=[
-    model([[lite?new T.OctahedronGeometry(1):new T.IcosahedronGeometry(1,0),0,.59,0,.34,.48,.32,col(winter?0xbeb6ac:0xffffff),.24],
-      [new T.CylinderGeometry(lite?0:.044,.065,.56,3,1,true),0,.19,0,1,1,1,col(0x554234)]]),
-    model([[new T.ConeGeometry(1,1,lite?5:7,1,true),0,.47,0,.32,1.15,.32,col(0xe4edd8),.08],
-      [new T.ConeGeometry(1,1,lite?5:7,1,true),0,.7,0,.224,.76,.224,col(winter?0xe5eef3:0xffffff),.07]])
-  ]
-  const shrub=model([[new T.DodecahedronGeometry(1),0,.28,0,.63,.50,.58,col(0xdac996),.27],
-    [new T.IcosahedronGeometry(1),.49,.24,.17,.39,.49,.46,col(0xffe3a2),.29],
-    [new T.IcosahedronGeometry(1),-.34,.36,-.26,.47,.62,.43,col(0xfbe7b1),.34]])
+  // Keep the six brush samples in the seeded sequence for stable tree anchors.
+  for(let j=0;j<6;j++)rnd()
   const stone=model([[new T.DodecahedronGeometry(1),0,.03,0,.77,.61,.74,col(0xf1ece8),.24]])
-  // Visible branching in winter. Use the same trunk positions in every season.
-  const dormant=[[new T.CylinderGeometry(.008,.028,.99,5),0,.37,0,1,1,1,col(0x634c3d)]]
-  for(let i=0;i<9;i++){
-    const a=i*2.4,co=Math.cos(a),si=Math.sin(a),y=.255+i*.048
-    const limb=new T.CylinderGeometry(.004,.013,.36,4)
-    limb.rotateZ(-.75);limb.rotateY(-a)
-    dormant.push([limb,.119*co,y+.13,.119*si,1,1,1,col(0x655749)])
-    const fork=new T.CylinderGeometry(.002,.007,.231,3)
-    fork.rotateZ(-.19);fork.rotateY(-a)
-    dormant.push([fork,.183*co,y+.28,.183*si,1,1,1,col(0x857668)])
-  }
-  // Branch sprays break up the concentric cone silhouette. Snow rests on
-  // individual sprays with the needles still visible beneath.
-  for(let j=0;j<13;j++){
-    const a=j*2.4,r=.145-j*.008,y=.31+j*.047
-    const x=Math.cos(a)*r,z=Math.sin(a)*r
-    pine.push([new T.IcosahedronGeometry(1),x,y,z,r*.86,.13,r*.89,col(0xc9d5bd),.25])
-    if(winter)pine.push([new T.IcosahedronGeometry(1),x,y+.071+.019*Math.sin(j*23),z,r*.86,.09,r*.87,new T.Color(3,3,3),.24])
-  }
-  const slender=[trunk]
-  for(let j=0;j<4;j++)slender.push([new T.IcosahedronGeometry(1),Math.cos(j*2)*.051,.389+j*.163,Math.sin(j*2)*.046,.141,.265,.153,col(0xfff6df),.21])
-  const ginkgo=[trunk]
-  for(let i=0;i<7;i++){
-    const r=i===6?0:.116,t=i*2.4
-    ginkgo.push([new T.IcosahedronGeometry(1),r*Math.cos(t),.46+i*.064,r*Math.sin(t),.18,.225,.17,col(i<3?0xe1d5b5:0xfff6df),.12])
-  }
-  for(let i=0;i<7;i++)oak.push([new T.IcosahedronGeometry(1),Math.cos(i*2.4)*.27,.48+i*.046,Math.sin(i*2.4)*.27,.129,.147,.123,col(0xfff3d1),.32])
-  // Use smaller meshes at the same tree positions on mobile. Keep bare branches
-  // and snowy sprays in the first row, without the full number of lobes.
-  if(lite){
-    oak=oak.filter((_,i)=>[0,1,2,4,8,11].includes(i))
-    pine=pine.filter((_,i)=>i<6||Math.floor((i-6)/(winter?2:1))%3===0)
-    dormant.splice(9)
-    brush.length=3
-  }
   // Riverbank bamboo shares the columnar tree stream on the Danjiang.
   const bamboo=[]
   if(current.key==='dan')for(let i=0;i<3;i++){
@@ -906,39 +851,8 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
     bamboo.push([new T.CylinderGeometry(.004,.009,h,4),x,h*.5,z,1,1,1,col(0x9dba65),0])
     for(let k=0;k<3;k++)bamboo.push([new T.IcosahedronGeometry(1),x+.05*Math.cos(a+k*2.4),h*(.55+k*.17),z+.05*Math.sin(a+k*2.4),.09,.155,.066,col(0xdbe799),.4])
   }
-  const near=[model(winter?dormant:oak),model(pine),model(brush),shrub,stone,model(bamboo.length?bamboo:winter?dormant:slender),model(winter?dormant:ginkgo)]
+  const near=[null,null,null,null,stone,bamboo.length?model(bamboo):null,null]
   const mat=vc(),sections=new Map()
-  if(profile.tier>=2&&!winter){
-    // A small, repeating leaf texture is shared by every species and LOD.
-    // Project it in object space so the canopy stays still during camera pans.
-    mat.map=cachedMap('leaves',256,256,(c,w,h)=>{
-      let state=1832
-      const rand=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)
-      c.fillStyle='#dedede';c.fillRect(0,0,w,h)
-      for(let i=0;i<6300;i++){
-        c.fillStyle=i%3===0?'#575e4277':'#fffdebaa'
-        const r=.9+3.6*rand(),x=rand()*w,y=rand()*h
-        c.beginPath();c.ellipse(x,y,r,r*.5,rand()*3.14,0,tau);c.fill()
-      }
-    })
-    mat.map.wrapS=mat.map.wrapT=T.RepeatWrapping
-    mat.onBeforeCompile=s=>{
-      s.vertexShader=s.vertexShader.replace('#include <uv_vertex>',`
-        #include <uv_vertex>
-        vMapUv=(position.xz+position.y*vec2(.57,-.84))*2.8;`)
-        .replace('#include <color_vertex>',`
-          #include <color_vertex>
-          float crown=smoothstep(.16,.93,position.y);
-          float tone=dot(vColor.rgb,vec3(.24,.64,.12));
-          vColor.rgb=mix(vColor.rgb,vec3(tone),.105)*(.7+.52*crown);`)
-      s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
-        #include <map_fragment>
-        diffuseColor.rgb*=1.21;`)
-    }
-  }
-  if(winter)mat.onBeforeCompile=s=>{
-    s.vertexShader=s.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\n if(color.r>1.5) vColor.rgb=vec3(.84,.9,.97);')
-  }
   const colors=plants[season].map(col)
   const size=108
   function section(x,z){
@@ -985,9 +899,12 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
     const scale=.52+Math.abs(Math.sin(7*x+z))*.77
     section(x,z).buckets[k].push([x,y-.1,z,h??scale,z, k===4?col(0x817a69):k===5?col(season===3?0x99a684:0x709246):colors[3+Math.floor(scale*3)]])
   }
-  for(const [x,y,z] of space.canopy||[]){
+  for(const [x,y,z,placement] of space.canopy||[]){
     const t=section(x,z)
-    t.buckets[rnd()>.7?1:0].push([x,y-.55,z,4+rnd()*5,rnd()*tau,colors[Math.floor(rnd()*10)]])
+    if(placement==='street'){
+      const shade=col([0x89ae45,0x60853c,0xd69f38,0xadaaa2][season]).lerp(colors[4],rnd()*.4)
+      t.buckets[6].push([x,y-.07,z,7.35+rnd()*1.72,rnd()*tau,shade.multiplyScalar(.81+rnd()*.39)])
+    }else t.buckets[rnd()>.7?1:0].push([x,y-.55,z,4+rnd()*5,rnd()*tau,colors[Math.floor(rnd()*10)]])
   }
   if(!current.urban&&!current.motorway)for(let j=0;j<n;j++){
     let p=points[j]
@@ -1031,7 +948,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   }
   if(inspectRoot)for(const tile of sections.values())for(const list of tile.buckets)
     for(const [x,y,z] of list)inspectRoot(x,y,z)
-  return visibleForest(scene,sections,size,near,far,mat,lite,profile)
+  return visibleForest(scene,sections,size,near,mat,lite,profile,season,cachedMap)
 }
 
 // Reservoir viewed from the lower switchbacks and then from beside the crest.
@@ -1078,56 +995,13 @@ function dam(scene,water){
 function homes(scene,space){
   if(xiane)return
   if(!ring&&!onHuangsha())return
-  const materials=[0,1,2,3].map(style=>{
-  const facade=canvasMap(384,768,(c,w,h)=>{
-    c.fillStyle=['#ddd8cc','#e5c19e','#b0bfc3','#eeded1'][style];c.fillRect(0,0,w,h)
-    for(let j=0;j<8;j++)for(let k=0;k<4;k++){
-      const x=k*96,y=j*96
-      c.fillStyle=k%3===0?'#aba49b':'#cec7b7';c.fillRect(x,y,8,96)
-      c.fillStyle='#656959';c.fillRect(x+15,y+14,72,63)
-      c.fillStyle=pick(['#466071','#436071','#71909e','#8599a1'])
-      c.fillRect(x+19,y+18,64,55)
-      c.fillStyle='#d4d1c6';c.fillRect(x+48,y+18,4,55);c.fillRect(x+18,y+32,65,3)
-      c.fillStyle='#9b9587';c.fillRect(x+11,y+78,80,6)
-      c.fillStyle='#faf4e5';c.fillRect(x+10,y+75,82,4)
-      if(style===1){
-        c.fillStyle='#8e5843';c.fillRect(x,y+72,96,20)
-        c.fillStyle='#d3d1c9';c.fillRect(x,y+56,28,17)
-        c.fillStyle='#81898a';c.fillRect(x+3,y+59,20,10)
-      }else if(style===2){
-        c.fillStyle=pick(['#467180','#7498a4','#577d92']);c.fillRect(x+3,y,90,88)
-        c.fillStyle='#b7cfd5';c.fillRect(x+46,y,4,88)
-      }else if(style===3){
-        c.fillStyle='#baab94';c.fillRect(x,y,23,96);c.fillRect(x+73,y,23,96)
-        c.fillStyle='#824b36';c.fillRect(x,y+83,96,8)
-      }else if(k===1||k===2){
-        c.fillStyle='#4b5962';c.fillRect(x,y+51,96,4)
-        for(let a=3;a<96;a+=10)c.fillRect(x+a,y+55,2,20)
-      }
-    }
-  })
-  facade.wrapS=facade.wrapT=T.RepeatWrapping
-  const mat=new T.MeshLambertMaterial({map:facade,side:T.DoubleSide,vertexColors:true})
-  mat.userData.windows=true;return mat
-  })
+  const materials=apartmentMaterials(cachedMap,space.lite)
   if(ring){
     space.blocks=[]
     const blocks=streetBlocks(scene,space,materials),city=districts(scene,space,materials,season)
     return ground=>{blocks(ground);city(ground)}
   }
-  const storefronts=['秦岭山货','桥头面馆','商山茶舍','山城旅店','果蔬商店','早点铺','修车行','商州小吃']
-  const shopMap=cachedMap('storefronts',768,1024,(c,w)=>{
-    c.font='bold 86px Microsoft YaHei,sans-serif';c.textAlign='center'
-    storefronts.forEach((name,j)=>{
-      const y=j*128
-      c.fillStyle=['#31574c','#9c3924','#76502f','#31536e'][j%4]
-      c.fillRect(0,y,w,128)
-      c.fillStyle='#fbe6b3'
-      c.fillRect(10,y+8,w-20,3);c.fillRect(10,y+116,w-20,3)
-      c.fillText(name.split('').join('  '),w/2,y+94)
-    })
-  })
-  return districts(scene,space,materials,season,shopMap)
+  return districts(scene,space,materials,season,shopfronts(cachedMap,space.lite))
 }
 function details(scene,range){
   const mat=vc(),posts=new Batch()
@@ -1184,7 +1058,7 @@ export function world(scene,settings={},stage){
   do{step=work.next()}while(!step.done)
   return step.value
 }
-export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
+export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=false){
   seed=83294;season=settings.season??2;ring=current.key==='ring';xiane=current.key==='xiane';driving=stage.dir
   const {sun,sky}=atmosphere(scene)
   const profile=profileFor(settings),{tier:level,range,signRange}=profile
@@ -1193,6 +1067,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   const pixels=Math.min(profile.shadow,shadowLimit)
   sun.shadow.mapSize.set(pixels,pixels)
   const aim=new T.Vector3(-62,66,32),right=new T.Vector3(aim.z,0,-aim.x).normalize()
+  const solar=sky.material.uniforms.sunDir={value:aim.clone().normalize()}
   const up=new T.Vector3().crossVectors(aim,right).normalize(),pitch=78/pixels
   const follow=new T.Vector3()
   const space=clearings()
@@ -1263,9 +1138,15 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   }
   yield 89
   const signs=current.urban||current.motorway||current.loose?[]:details(scene,signRange)
-  const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt)
+  const probe=level>=2&&!mobile&&!current.loose?reflectedView(scene,level):null
+  if(probe)tiles.asphalt.addEventListener('dispose',probe.dispose)
+  const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt,probe?.uniforms)
   const roadView=viewWindow(4)
-  if(tiles.cement)tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
+  if(tiles.cement){
+    tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
+    tiles.cement.defines={...tiles.asphalt.defines}
+    delete tiles.cement.defines.COVERED_ROAD
+  }
   // Leave margin for half a tile, lateral offsets and the chase camera.
   tiles.scenery.add(tiles.asphalt)
   if(tiles.cement)tiles.scenery.add(tiles.cement)
@@ -1289,6 +1170,13 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
     const {x,z}=car,y=car.road.y
     tiles.signTex.repeat.x=car.stage.dir
     tiles.signTex.offset.x=car.stage.dir<0?1:0
+    // Follow the sun through dusk, keeping the shadow texel grid aligned
+    // with the changing light direction rather than the camera heading.
+    const dusk=car.weather?.dusk||0
+    aim.set(-62,66-43*dusk,32+16*dusk)
+    solar.value.copy(aim).normalize()
+    right.set(aim.z,0,-aim.x).normalize()
+    up.crossVectors(aim,right).normalize()
     follow.set(x,y,z)
     for(const axis of [right,up]){
       const d=axis.dot(follow)
@@ -1297,7 +1185,9 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
     sun.target.position.copy(follow);sun.position.copy(follow).add(aim)
     for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<signRange**2
     tiles.update(car,range,roadView(cam),quality)
+    probe?.draw(gl,cam,car,t,!rear&&effects.reflections)
   }
+  draw.probe=probe
   draw.surface={railAt:tiles.railAt,ground:groundAt}
   draw.prepare=car=>tiles.prepare(car,range)
   return draw

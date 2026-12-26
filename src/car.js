@@ -1,3 +1,4 @@
+import {mirrorUniforms} from './reflections.js'
 import {fleet} from './fleet.js'
 import {profiles,coachwork} from './coachwork.js'
 import {fascias} from './fascias.js'
@@ -18,40 +19,98 @@ export function canvasMap(w,h,draw){
 }
 function lacquer(color,strength,shininess,environment){
   const m=new T.MeshPhongMaterial({color,shininess,specular:0x999088,side:T.DoubleSide})
-  m.customProgramCacheKey=()=>String(strength)
+  const detailed=!!environment.streetImage
+  m.customProgramCacheKey=()=>['lacquer',strength,detailed].join('-')
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,environment)
     s.vertexShader='varying vec3 bodyPosition;\n'+s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nbodyPosition=(modelMatrix*vec4(transformed,1.)).xyz;')
-    s.fragmentShader='varying vec3 bodyPosition;uniform vec4 centreline,ceiling;uniform vec2 forwardXZ;uniform vec3 vegetation;uniform vec3 skyLight;\n'+s.fragmentShader
+    s.fragmentShader=(detailed?mirrorUniforms:'')+'uniform vec4 finishState;varying vec3 bodyPosition;uniform vec4 centreline,ceiling;uniform vec2 forwardXZ;uniform vec3 vegetation;uniform vec3 skyLight;\n'+s.fragmentShader
     s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition), normal),viewMatrix);
-      float ridge=.12+.062*sin(8.*refl.x+2.*refl.z)+.035*cos(25.*refl.z)+.018*cos(64.*refl.x);
-      float fres=pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);
-      float sky=smoothstep(ridge-.028,ridge+.025,refl.y);
-      vec3 panorama=mix(vegetation*(1.+.48*sin(35.*refl.z)),mix(vec3(1.,.93,.78),vec3(.19,.38,.61),refl.y),sky);
-      panorama*=skyLight;
+      float incidence=clamp(dot(normalize(vViewPosition),normal),0.,1.);
+      float fres=pow(1.-incidence,4.);
+      vec3 v=bodyPosition-centreline.xyz;
+      vec2 rt=vec2(-forwardXZ.y,forwardXZ.x);
+      float side=dot(refl.xz,rt);
+      float along=dot(refl.xz,forwardXZ);
+      float height=max(refl.y,0.);
+      float ridge=.14+.065*sin(8.*refl.x+2.*refl.z)+.044*cos(24.*refl.z);
+      float detail=finishState.w;
+      float avenue=finishState.x;
+      float dusk=finishState.z;
+      float scale=(avenue>.5?17.:9.)/max(.22,abs(side));
+      float station=centreline.w+dot(v.xz,forwardXZ)+scale*along;
+      float canopy=.045*sin(station*1.6)+.027*cos(station*4.83);
+      ridge+=detail*canopy;
+      float city=avenue*detail*smoothstep(.14,.53,abs(side));
+      float windowBand=0.;
+      if(city>.001){
+        float block=floor(station/31.);
+        float wallHeight=.31+.34*fract(sin(block*83.3)*165.7);
+        ridge=mix(ridge,wallHeight,city);
+        vec2 panes=abs(fract(vec2(station*.29,(v.y+refl.y*scale)*.32))-.5);
+        windowBand=(1.-smoothstep(.28,.4,panes.x))*(1.-smoothstep(.16,.33,panes.y));
+      }
+      float sky=smoothstep(ridge-.035,ridge+.027,refl.y);
+      vec3 cloud=mix(vec3(.88,.9,.97),vec3(.094,.29,.56),smoothstep(.04,.96,height));
+      cloud=mix(cloud,vec3(.51,.57,.66),finishState.y*.82);
+      cloud+=vec3(.28,.1,.022)*dusk*(1.-height);
+      vec3 surroundings=vegetation*(.85+.24*sin(36.*refl.z)+.33*canopy);
+      surroundings=mix(surroundings,mix(vec3(.33,.29,.23),vec3(.042,.081,.13),windowBand),city);
+      vec3 panorama=mix(surroundings,cloud,sky)*skyLight;
+      panorama=mix(panorama,vec3(.058,.061,.067)*skyLight,smoothstep(.03,.32,-refl.y));
+      float illumination=(1.-skyLight.x)*city*(1.-sky)*smoothstep(.01,.19,refl.y);
+      panorama+=vec3(.97,.55,.26)*windowBand*illumination*.64;
+      vec3 sunRay=normalize(vec3(-62.,66.-43.*dusk,32.+16.*dusk));
+      float sparkle=max(0.,dot(sunRay,refl));
+      panorama+=skyLight*vec3(1.,.87,.59)*(pow(sparkle,46.)*.51+pow(sparkle,410.)*2.)*sky*(1.-finishState.y);
+      ${detailed?`
+      if(streetAmount>.01){
+        vec4 atRay=streetVP*vec4(bodyPosition+refl*35.,1.);
+        vec2 screen=atRay.xy/max(.01,atRay.w)*.5+.5;
+        float inside=step(.1,atRay.w)*edgeFade(screen)*smoothstep(-.12,.09,refl.y);
+        vec3 local=texture2D(streetImage,clamp(screen,.002,.998)).rgb;
+        panorama=mix(panorama,local*(1.+1.5*(1.-skyLight.x)),inside*.91*streetAmount);
+      }`:''}
       // Ceiling stores the local exposure, lamp height, offset and pitch.
       if(ceiling.x>0.){
-        vec3 v=bodyPosition-centreline.xyz;
+
         vec2 hit=v.xz+refl.xz*((ceiling.y-v.y)/max(.025,refl.y));
         float crossRoad=abs(dot(hit,vec2(-forwardXZ.y,forwardXZ.x)));
-        float along=dot(hit,forwardXZ)+centreline.w;
+        float overhead=dot(hit,forwardXZ)+centreline.w;
         float halfLamp=ceiling.w==8. ? .95 : 1.955;
         float lamp=(1.-smoothstep(.105,.39,abs(crossRoad-ceiling.z)))*
-          (1.-smoothstep(halfLamp-.2,halfLamp+.2,abs(mod(along+.5*ceiling.w,ceiling.w)-.5*ceiling.w)))*step(.07,refl.y);
+          (1.-smoothstep(halfLamp-.2,halfLamp+.2,abs(mod(overhead+.5*ceiling.w,ceiling.w)-.5*ceiling.w)))*step(.07,refl.y);
         panorama=mix(panorama,vec3(.085,.119,.134)+vec3(1.7,1.78,1.61)*lamp,ceiling.x);
       }
-      outgoingLight+=panorama*(.18+.63*fres)*${strength.toFixed(2)};
+      float coat=${strength.toFixed(2)}*(.105+.75*fres+.072*(1.-incidence)+.061*finishState.y);
+      outgoingLight=outgoingLight*(1.-.36*coat)+panorama*coat;
       #include <opaque_fragment>`)
   }
   return m
 }
 // Share one lighting state across the body, glazing and printed vinyl.
 // Headlights, brake lamps and electronic destination boards stay self-lit.
-export function makeCar(model=0,season=2,compact=false){
+export function makeCar(model=0,season=2,compact=false,probe){
   const skyLight={value:new T.Vector3(1,1,1)},tone={value:new T.Vector3(1,1,1)}
-  const car=buildCar(model,season,skyLight,compact),seen=new Set()
+  const environment={skyLight,centreline:{value:new T.Vector4()},forwardXZ:{value:new T.Vector2()},ceiling:{value:new T.Vector4(0,0,0,0)},
+    vegetation:{value:new T.Color([0x344328,0x243522,0x472e1c,0x787f88][season])}}
+  const finishState=environment.finishState={value:new T.Vector4(0,0,0,0)}
+  if(probe)Object.assign(environment,probe)
+  const car=buildCar(model,season,environment,compact),seen=new Set()
+  car.root.userData.skipReflection=true
+  const animate=car.animate
+  car.animate=(speed,brake,back,dt,road,m=0,course)=>{
+    if(road){
+      environment.centreline.value.set(road.x,road.y,road.z,m)
+      environment.forwardXZ.value.set(road.s,-road.c)
+      const cover=course?transition(tunnelDepth(tunnels(course),m),-3,6):0
+      if(course?.key==='ring')environment.ceiling.value.set(cover,5.59,2.33,6)
+      else environment.ceiling.value.set(cover,5.68,2,8)
+    }
+    animate(speed,brake,back,dt)
+  }
   car.root.traverse(part=>{
     const mat=part.material
     if(!mat||seen.has(mat)||mat.transparent||mat.userData.luminous||mat.isMeshBasicMaterial&&!mat.map)return
@@ -65,20 +124,21 @@ export function makeCar(model=0,season=2,compact=false){
         'outgoingLight*=vehicleTone;\n#include <opaque_fragment>')
     }
   })
-  car.light=(weather,road,station)=>{
+  car.light=(weather,road,station,detailed=true)=>{
     const {daylight=1,dusk=0,rain=0,snow=0}=weather||{}
+    finishState.value.set(road?.urban?1:0,rain,dusk,detailed?1:0)
     const outside=daylight*(1-.56*rain-.41*snow)
     const bore=road?transition(tunnelDepth(tunnels(road),station),-7,7):0
     const day=outside*(1-bore)
-    skyLight.value.set(.023+.977*day+.18*dusk,.036+.964*day,.085+.915*day-.17*dusk)
+    skyLight.value.set(.023+.977*day+.18*dusk,.036+.964*day,Math.max(.045,.085+.915*day-.17*dusk))
     const t=Math.max(daylight,bore*.92)
     tone.value.set(.26+.74*t,.31+.69*t,.43+.57*t)
   }
   return car
 }
-function buildCar(model,season,skyLight,compact){
+function buildCar(model,season,environment,compact){
   const spec=models[model]
-  if(spec.fleet)return fleet(spec,canvasMap)
+  if(spec.fleet)return fleet(spec,canvasMap,(color,amount,gloss)=>lacquer(color,amount,gloss,environment))
   const root=new T.Group(), body=new T.Group()
   root.add(body)
   const shape=profiles[model]
@@ -88,8 +148,6 @@ function buildCar(model,season,skyLight,compact){
   const rear=spec.base/sz/2+shape.shift,front=rear-spec.base/sz
   const axles=[front,rear]
   const radius=shape.radius
-  const environment={skyLight,centreline:{value:new T.Vector4()},forwardXZ:{value:new T.Vector2()},ceiling:{value:new T.Vector4(0,0,0,0)},
-    vegetation:{value:new T.Color([0x344328,0x243522,0x472e1c,0x787f88][season])}}
   const paint=lacquer(spec.paint,.79,72,environment), glass=lacquer(0x09121c,1.13,130,environment)
   const mat=(color,shininess=9)=>new T.MeshPhongMaterial({color,shininess,side:T.DoubleSide,specular:0x272524})
   const trim=mat(0x14171c),black=mat(0x08090c),grey=mat(0x393f43),alloy=mat(0x9a9fa2,55),tire=mat(0x17191c,3)
@@ -242,14 +300,7 @@ function buildCar(model,season,skyLight,compact){
     merge(w)
   }
   let lift=0,extended=false
-  function animate(speed,brake,back,dt,road,m=0,course){
-    if(road){
-      environment.centreline.value.set(road.x,road.y,road.z,m)
-      environment.forwardXZ.value.set(road.s,-road.c)
-      const cover=course?transition(tunnelDepth(tunnels(course),m),-3,6):0
-      if(course?.key==='ring')environment.ceiling.value.set(cover,5.59,2.33,6)
-      else environment.ceiling.value.set(cover,5.68,2,8)
-    }
+  function animate(speed,brake,back,dt){
     lamp.color.set(brake?0xffac86:0xff2d19)
     red.emissive.set(brake?0xf21908:0x470109)
     reverse.visible=back;stop.visible=brake
