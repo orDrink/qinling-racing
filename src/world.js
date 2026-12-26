@@ -1,10 +1,12 @@
 import {reflectedView} from './reflections.js'
+import {waterFrame} from './water.js'
+import {natureMap} from './natural.js'
 import {streetLife} from './activity.js'
 import {trafficView} from './trafficView.js'
 import {varietySurvey,varietySection,varietySites} from './variety.js'
 import {avenue} from './avenue.js'
 import {avenueEnds,boulevard,urbanSection} from './boulevard.js'
-import {gravelTexture} from './surface.js'
+import {asphaltTexture,cementTexture,gravelTexture} from './surface.js'
 import {cycleWidth} from './cycleways.js'
 import {surveyCrossings} from './crossroads.js'
 import {benches,gradeBlocks} from './benches.js'
@@ -95,7 +97,7 @@ export const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
 const pick=arr=>arr[Math.floor(rnd()*arr.length)]
 const attr=(a,k)=>a instanceof Float32Array?new T.BufferAttribute(a,k):new T.Float32BufferAttribute(a,k)
 export function atmosphere(scene){
-  const sun=new T.DirectionalLight([0xffefd4,0xfff6e2,0xffe1b1,0xf4f9ff][season],season===3?1.8:2.44)
+  const sun=new T.DirectionalLight([0xffeed4,0xfff1df,0xffe8c9,0xfff4e7][season],season===3?1.92:2.72)
   sun.position.set(-37,51,21)
   sun.castShadow=true
   Object.assign(sun.shadow.camera,{left:-39,right:39,top:39,bottom:-39,near:.1,far:158})
@@ -104,10 +106,10 @@ export function atmosphere(scene){
   sun.shadow.bias=-.00032;sun.shadow.normalBias=.046
   scene.add(sun,sun.target,new T.HemisphereLight(0xfff8f2,0x9da6bd,1.52))
   
-  scene.fog=new T.FogExp2(season===3?0xc3d3e0:0xacc8dc,[.00061,.00053,.00051,.00082][season])
+  scene.fog=new T.FogExp2(season===3?0xc3d3e0:0xb4cad4,[.00069,.00059,.00055,.0008][season])
   scene.background=col(0xaccddd)
   const sky=new T.Mesh(new T.SphereGeometry(6600,48,32),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{time:{value:0}},
+    side:T.BackSide,depthWrite:false,uniforms:{time:{value:0},clouds:{value:natureMap()}},
     vertexShader:`varying vec3 dir; void main(){
       dir=position;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
@@ -115,32 +117,34 @@ export function atmosphere(scene){
       gl_Position.z=gl_Position.w;
     }`,
     fragmentShader:`varying vec3 dir;uniform float time;uniform vec3 sunDir;
+    uniform sampler2D clouds;
     float hash(vec2 p){
       vec3 p3=fract(vec3(p.xyx)*.1031);
       p3+=dot(p3,p3.yzx+33.33);
       return fract((p3.x+p3.y)*p3.z);
     }
-    float noise(vec2 p){
-      vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
-      return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);
-    }
     void main(){
       vec3 d=normalize(dir);
       float e=max(0.,d.y);
-      vec3 rgb=mix(vec3(.89,.865,.78),vec3(.205,.51,.81),smoothstep(-.05,.31,e));
-      rgb=mix(rgb,vec3(.04,.21,.52),smoothstep(.32,.95,e));
-      vec2 uv=d.xz*2.3/(.05+e)+time*.0038;
-      float f=noise(uv)*.51+noise(uv*2.35)*.24+noise(uv*4.7)*.13+noise(uv*9.3)*.08+noise(uv*18.6)*.04;
-      rgb=mix(rgb,vec3(1.,.974,.92),smoothstep(.49,.79,f)*smoothstep(.005,.115,e)*.95);
-      float sun=max(dot(d,sunDir),0.);
-      rgb+=vec3(1.,.735,.41)*(.38*pow(sun,10.)+.82*pow(sun,130.)+2.*pow(sun,2300.));
-      float mist=pow(1.-clamp(e,0.,1.),7.);
-      rgb+=vec3(.086,.049,.021)*mist*pow(sun,3.);
+      float sun=clamp(dot(d,sunDir),0.,1.);
+      float mist=exp(-e*5.);
+      vec3 rgb=mix(vec3(.042,.185,.385),vec3(.42,.663,.841),exp(-2.9*e));
+      rgb+=vec3(.22,.144,.077)*mist+vec3(.34,.264,.181)*pow(sun,9.);
+      vec2 uv=d.xz*.31/(.06+e)+time*vec2(.00078,-.00037);
+      vec4 low=texture2D(clouds,uv);
+      vec4 billow=texture2D(clouds,mat2(1.46,1.84,-1.84,1.46)*uv+low.b*.047);
+      float f=dot(vec4(low.rb,billow.rb),vec4(.50,.19,.22,.09));
+      float cover=smoothstep(.46,.71,f)*smoothstep(.012,.145,e);
+      vec3 cloud=mix(vec3(.61,.675,.746),vec3(1.,.977,.924),smoothstep(.30,.72,billow.r+sun*.15));
+      cloud+=vec3(.12,.095,.065)*(1.-cover)*pow(sun,4.);
+      rgb=mix(rgb,cloud,cover);
+      rgb+=vec3(1.,.79,.55)*(.77*pow(sun,114.)+2.3*pow(sun,1900.))*(1.-cover*.81);
       gl_FragColor=vec4(rgb,1.);
       #include <colorspace_fragment>
     }`
   }))
   // Shade the procedural cloud layers only on pixels the opaque world left open.
+  sky.material.addEventListener('dispose',()=>sky.material.uniforms.clouds.value.dispose())
   sky.renderOrder=50;sky.frustumCulled=false;scene.add(sky)
   return {sky,sun}
 }
@@ -164,9 +168,10 @@ function* terrain(scene,grade,space,lite){
     const j=i/4*3
     pos[j]=x;pos[j+1]=y;pos[j+2]=z
     uv[i/2]=x/26;uv[i/2+1]=z/26
-    const v=patch(x,z)+rnd()*1.2-.6
-    const c=scratch.copy(palette[clamp(Math.round(4.4+v*1.4),0,7)])
-    c.lerp(earth,clamp((d-90)/510,.09,.88)).multiplyScalar(.67+rnd()*.39)
+    const band=clamp(4.2+(patch(x,z)+rnd()*.55-.275)*1.57,0,7)
+    const lo=Math.floor(band)
+    const c=scratch.copy(palette[lo]).lerp(palette[Math.min(7,lo+1)],band-lo)
+    c.lerp(earth,clamp((d-90)/580,.105,.81)).multiplyScalar(.74+rnd()*.21)
     if(d<15)c.lerp(d<6?sand:grass,clamp((16-d)*.085,0,1))
     if(season===3)c.lerp(snow,clamp(.91-d*.00058,.38,.95))
     if((current.key==='mang'||current.key==='wen')&&d>5&&d<23&&season!==3)
@@ -223,20 +228,10 @@ function* terrain(scene,grade,space,lite){
   yield 34
   lithology(g,a,space.region,season,space)
   const ground=vc()
-  let state=1781
-  const rand=()=>((state=Math.imul(state,16807)>>>0)/4294967296)
-  ground.map=cachedMap('soil',512,512,(c,w,h)=>{
-    c.fillStyle='#fff';c.fillRect(0,0,w,h)
-    for(let i=0;i<33000;i++){
-      c.fillStyle=i%2?'#46341735':'#31312120'
-      const r=rand()**5*7+1
-      c.fillRect(rand()*w,rand()*h,r,r*.65)
-    }
-  })
-  ground.map.wrapS=ground.map.wrapT=T.RepeatWrapping
+  ground.map=natureMap()
   // Rock strata use world coordinates. Their width stays consistent across
   // irregular DEM triangles and separate tunnel mantles.
-  if(space.tier>=2)ground.defines={FINE_RELIEF:1}
+  if(space.tier>=2&&!space.mobile)ground.defines={FINE_RELIEF:1}
   ground.onBeforeCompile=shader=>{
     terrainSamples(shader)
     shader.vertexShader='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -244,7 +239,12 @@ function* terrain(scene,grade,space,lite){
       reliefPoint=position;
       steepness=smoothstep(.10,.43,1.-abs(normal.y));`)
     shader.fragmentShader='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-      #include <map_fragment>
+      // Projection follows relief, including nearly vertical cuttings.
+      vec2 soil=mat2(.61,.79,-.79,.61)*reliefPoint.xz+vec2(reliefPoint.y*.67,-reliefPoint.y*.31);
+      vec4 turf=texture2D(map,soil*.029);
+      float grain=(turf.b-.5)*.34+(turf.a-.5)*.23;
+      float moss=turf.r-.5;
+      diffuseColor.rgb*=vec3(.89,.895,.905)+grain+vec3(.59,.36,.29)*moss;
       // Filter the high-frequency rock bands before they shrink below
       // a pixel. Keep the distant ridge lit by the shared terrain normals.
       float rock=steepness*(1.-smoothstep(250.,820.,length(reliefPoint-cameraPosition)));
@@ -254,15 +254,14 @@ function* terrain(scene,grade,space,lite){
       #ifdef FINE_RELIEF
         // Mipped, world-locked variation breaks up large repeated grass
         // patches on open slopes, without adding more ground geometry.
-        vec2 soil=mat2(.61,.79,-.79,.61)*p.xz+vec2(p.y*.67,-p.y*.31);
-        vec3 detail=texture2D(map,soil*.098).rgb;
-        vec3 broad=texture2D(map,soil*.012).rgb;
-        diffuseColor.rgb*=1.+clamp((detail-broad)*1.35,-.24,.23)*(1.-steepness);
+        vec4 detail=texture2D(map,soil*.135);
+        vec4 broad=texture2D(map,soil*.0029);
+        float grit=mix(detail.a-.5,detail.g-.36,steepness);
+        diffuseColor.rgb*=1.+clamp(grit*.37+(broad.r-.5)*.41+(detail.b-.5)*.31,-.29,.29);
       #endif
       float footprint=abs(dot(du,vec3(.18,1.,-.08)))+abs(dot(dv,vec3(.18,1.,-.08)))+.12*(length(du)+length(dv));
       if(rock>.01){
-        float h=p.y+.18*p.x-.08*p.z+2.6*sin(p.x*.069+p.z*.037)+.6*sin(p.z*.41+p.x*.13);
-        h+=1.56*sin(p.x*.126-p.z*.114+p.y*.078)+.78*sin(p.z*.48+p.x*.26);
+        float h=p.y+.18*p.x-.08*p.z+2.6*sin(p.x*.069+p.z*.037)+.83*turf.b+2.65*moss;
         float seam=abs(fract(h*.19)-.5);
         float crack=1.-smoothstep(.016,.085+footprint*.15,seam);
         float shade=1.+.072*sin(h*.68)+(.055*sin(h*2.33)-.17*crack)*(1.-smoothstep(.4,2.3,footprint));
@@ -281,7 +280,7 @@ function* terrain(scene,grade,space,lite){
   if(current.key==='nan')return lakeSurface(scene,g,season,attr)
   if(current.key==='lake'||xiane){
     shoreline(scene,g,season,xiane)
-    const surface=reservoirSurface(g,season),water=surface.material
+    const surface=reservoirSurface(g,season,-40.65,waterFrame(scene),current.key),water=surface.material
     if(xiane){
       for(const [src,level] of [[xianeWater,-40.65],[xianePool,-78.6]]){
         const data=new Int16Array(src.buffer,src.byteOffset,src.length/2)
@@ -303,63 +302,15 @@ function cachedMap(key,w,h,paint){
   if(!surfaces.has(key))surfaces.set(key,canvasMap(w,h,paint))
   return surfaces.get(key).clone()
 }
-function asphaltTexture(){
-  const avenue=current.urban
-  let state=78123
-  const rnd=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)
-  const tx=cachedMap(avenue?'sixLane':'asphalt',1024,1024,(c,w,h)=>{
-    const img=c.createImageData(w,h)
-    for(let x=0;x<w;x++){
-      const f=x/w
-      const wear=(avenue?[.087,.246,.42,.58,.754,.913]:[.132,.36,.64,.868]).reduce((t,p)=>t+Math.exp(-((f-p)**2)/(avenue?.001:.0025)),0)
-      let value=100-11*wear+1.2*Math.sin(f*124)+2*rnd()+9*Math.pow(Math.abs(f-.5)*2,8)
-      for(let y=0;y<h;y++){
-        const i=(y*w+x)*4, v=value+(rnd()-.5)*29+(rnd()>.991?rnd()*42:0)
-        img.data[i]=v-4;img.data[i+1]=v-2;img.data[i+2]=v;img.data[i+3]=255
-      }
-    }
-    c.putImageData(img,0,0)
-    for(let i=0;i<500;i++){
-      c.strokeStyle='rgba(37,30,23,.11)';c.lineWidth=rnd()*1.7+.3
-      let x=rnd()*w,y=rnd()*h
-      c.beginPath();c.moveTo(x,y)
-      for(let j=0;j<6;j++){x+=rnd()*6-2;y+=rnd()*6;c.lineTo(x,y)}
-      c.stroke()
-    }
-  })
-  tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=8;return tx
-}
-// Cast-in-place cement slabs with broom texture, gravel and expansion joints.
-// A separate material keeps lane paint and the blacktop wheel ruts off this road.
-function cementTexture(){
-  const tx=cachedMap('concrete',512,1024,(c,w,h)=>{
-    let seed=1329
-    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-    const data=c.createImageData(w,h)
-    for(let y=0;y<h;y++){
-      const band=(random()-.5)*5+2.6*Math.sin(y*.84)
-      for(let x=0;x<w;x++){
-        const i=4*(y*w+x),u=x/w
-        const wear=9*Math.exp(-((Math.abs(u-.5)-.18)**2)/.003)
-        const base=168+band+(random()-.5)*25-wear-18*Math.pow(Math.abs(2*u-1),7)+2*Math.sin(x*.034+y*.018)
-        data.data.set([base+4,base+2,base-5,255],i)
-      }
-    }
-    c.putImageData(data,0,0)
-    for(let i=0;i<1800;i++){
-      c.fillStyle=i%3?'#726a5b40':'#fffce962'
-      c.fillRect(random()*w,random()*h,random()*2.6+1,random()*1.5+.6)
-    }
-    for(let y=0;y<h;y+=512){
-      c.fillStyle='#49463e9a';c.fillRect(0,y,w,2)
-      c.fillStyle='#fff9e280';c.fillRect(0,y+2,w,1)
-    }
-  })
-  tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=4
-  return tx
-}
 function roads(scene,space,groundAt){
-  const asphalt=new T.MeshLambertMaterial({map:current.loose?gravelTexture(cachedMap):asphaltTexture(),vertexColors:true,side:T.DoubleSide})
+  const compact=space.mobile||space.lite
+  const base=current.loose?gravelTexture:xiane?cementTexture:asphaltTexture
+  const asphalt=new T.MeshLambertMaterial({map:base(cachedMap,compact),vertexColors:true,side:T.DoubleSide})
+  asphalt.userData.compact=compact
+  if(xiane){
+    asphalt.defines={CEMENT_SURFACE:1}
+    asphalt.map.repeat.y=1.25 // Four-metre slabs on the lakeside road.
+  }
   const bores=tunnels(current)
   if(bores.length)asphalt.defines={...asphalt.defines,COVERED_ROAD:1}
   asphalt.userData.asphalt=true
@@ -381,7 +332,7 @@ function roads(scene,space,groundAt){
   varietySites(scene,space,season,tiles.lamps)
   const pavedMap=current.key==='taer'?asphaltTexture:
     current.pavedLink||current.key==='song'||current.key==='xiong'?cementTexture:null
-  const cement=pavedMap?new T.MeshLambertMaterial({map:pavedMap(),vertexColors:true,side:T.DoubleSide}):null
+  const cement=pavedMap?new T.MeshLambertMaterial({map:pavedMap(cachedMap,compact),vertexColors:true,side:T.DoubleSide}):null
   if(cement){cement.userData.asphalt=true;tiles.cement=cement}
   const verge=col([0x808b47,0x676e3d,0x8d7949,0xd4ddd9][season]),soil=col(season===3?0xc2c2b6:0x89765a)
   const crossing=m=>current.bridge?onSpan(m):current.key==='arrow'?m>=9480&&m<9500:xiane?m>=7168&&m<7196:onHuangsha()&&(m<68||m>=9778&&m<9824)
@@ -452,27 +403,34 @@ function roads(scene,space,groundAt){
       function ribbon(layer,l,r,y0,y1,color){
         const edge=x=>Math.abs(x)>=Math.min(3,hw-.34)?x+Math.sign(x)*delta:x
         const L=edge(l),R=edge(r)
+        // A narrow apron samples the edge of the carriageway. Stretching
+        // all wheel tracks over the shoulder produced a band of dark lines.
+        const width=Math.abs(r-l),edgeStrip=layer===road&&width<2.65
+        const u0=edgeStrip&&l>0?1:0
+        const u1=edgeStrip?u0-Math.sign(l)*Math.min(.083,width/(2*hw)):1
+        const tint=bridgeDeck&&layer===road&&width>5.4?color.clone().multiplyScalar(1.068):color
         let a=offset(p,l,y0),b=offset(p,r,y1)
         for(let j=1;j<=steps;j++){
           const t=j/steps,v=cuts?cuts[j]:q
           const c=offset(v,mix(r,R,t),y1),d=offset(v,mix(l,L,t),y0)
-          layer.quad(a,b,c,d,color,0,(i+(j-1)/steps)/5,1,(i+t)/5)
+          layer.quad(a,b,c,d,tint,u0,(i+(j-1)/steps)/5,u1,(i+t)/5)
           a=d;b=c
         }
       }
       const extra=cycleWidth(i*2,current.key),nextExtra=cycleWidth(i*2+2,current.key)
       const rim=hw+extra,rimChange=dw+nextExtra-extra
       const bore=ring?tunnel(i*2):inBore(i*2),span=ring&&onBridge(i*2)
+      const small=crossing(2*i),bridgeDeck=small||span
       const rural=onConcrete(i*2)||onPavedLink(i*2),mouth=onHuangsha()&&i*2>=fork-8&&i*2<fork+24
       if(rural)ribbon(slabs,-hw,hw,0,0,col(current.key==='taer'?0xe5e7ee:[0xf9f9f8,0xf1f1ed,0xf5f5f3,0xfffdf8][Math.floor(i/2.5)%4]))
-      else ribbon(road,-hw,hw,0,0,xiane?col(0xfff6e7).multiplyScalar(i%8<4?1.48:1.54):col(bore?0xb9bac2:0xe5e7ee))
+      else ribbon(road,-hw,hw,0,0,xiane?col(i%8<4?0xe2e0da:0xe6e4df):col(bore?0xb9bac2:0xe5e7ee))
       if(current.urban){
         urbanSection(i,p,q,ribbon,road,marks,rail,space,season,cycleStencil)
         continue
       }
       if((current.motorway||current.loose)&&varietySection(i,p,q,hw,ribbon,road,marks,rail,space,groundAt,season))continue
       const town=onHuangsha()&&i<225
-      const small=crossing(2*i),culvert=isCulvert(i*2)
+      const culvert=isCulvert(i*2)
       if(bore&&!ring)gallery(rail,p,q,i*2)
       if(culvert)headwall(rail,ribbon,p,2*i,hw)
       if(town&&hw>5.45&&i%5<3)for(const side of [-1,1]){
@@ -480,9 +438,7 @@ function roads(scene,space,groundAt){
       }
       if(small)parapet(ribbon,rail,p,hw,i,town,current.key==='arrow')
       if(small!==crossing(2*i-2)||small&&i%14===0||ring&&span!==onBridge(2*i-2))joint(marks,p,hw)
-      if(xiane){
-        if(i%2===0)cube(marks,p,0,.004,hw*2,.004,.027,col(0x655f57))
-      }else if(!rural&&!mouth&&(town||i%6<3||Math.abs(p.bend)>.012))ribbon(marks,-.072,.072,.013,.013,ring?white:yellow)
+      if(!xiane&&!rural&&!mouth&&(town||i%6<3||Math.abs(p.bend)>.012))ribbon(marks,-.072,.072,.013,.013,ring?white:yellow)
       if(ring){
         const s=driving,u=-8.53*s
         // Seal the deck beneath the centre barrier between the two bores.
@@ -858,6 +814,21 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   const near=[null,null,null,null,stone,bamboo.length?model(bamboo):null,null]
   const mat=vc(),sections=new Map()
   const colors=plants[season].map(col)
+  // Closely related tones within a stand. A warmer edge catches the
+  // afternoon light without turning every autumn tree bright orange.
+  const woodlandTint=col([0x839969,0x607848,0x8c703d,0x877c72][season])
+  // Bake a soft footprint only on the triangle supporting each stem.
+  // Merge overlapping crowns by their strongest contribution.
+  const groundMesh=scene.getObjectByName('terrain').geometry.attributes
+  const positions=groundMesh.position.array,tints=groundMesh.color.array
+  const shadeMask=new Float32Array(groundMesh.position.count),face=[0,0,0]
+  function contactShade(x,y,z,r){
+    for(let k=0;k<3;k++){
+      const i=face[k],dx=positions[i]-x,dy=positions[i+1]-y,dz=positions[i+2]-z
+      const t=1-(dx*dx+dy*dy*.65+dz*dz)/(r*r)
+      if(t>0)shadeMask[i/3]=Math.max(shadeMask[i/3],t*t)
+    }
+  }
   const size=108
   function section(x,z){
     const X=Math.floor(x/size),Z=Math.floor(z/size),key=X+Z*1000
@@ -876,26 +847,46 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
     const bio=space.region,cover=bio?.patch(x,z)??0
     if(bio?.scree&&bio.scree(x,z)>.19)continue
     if(cover>.08&&!bio.fields&&d>35||cover>.18&&Math.abs(Math.sin(x*38.124+z*7.13))<.44)continue
-    const ground=groundAt(x,z)
+    const cast=d<(lite?40:76)
+    const ground=groundAt(x,z,null,cast?face:null)
     if(ground==null||space.nearRiver({x,z,s:0,c:1},.45,.45))continue
     if(xiane&&ground<(z>1336-.15*(x+960)?-78.4:-40.48)||current.key==='nan'&&ground< -29.9&&z< -4990&&x<2300)continue
     y=ground-.09
-    const tile=section(x,z)
-    const idx=clamp(Math.floor(5.1+patch(x,z)*2.25+(rnd()-.5)*5),0,10)
-    const conifer=idx>=8||rnd()<(bio?clamp(bio.pine+(y-410)/2650,.035,.62):current.key==='song'&&z<0?.64:clamp(.07+(y-70)/1420,.035,.48))
+    // Species and age have a neighbourhood scale; leave low scrub and
+    // breaks between dense stands without moving any surveyed roots.
+    const stand=patch(x,z),grove=.55*Math.sin(.047*x+.016*z)+.45*Math.sin(.082*z-.019*x)
+    const idx=clamp(Math.floor(5.1+stand*2.12+grove+(rnd()-.5)*3.4),0,10)
+    const pine=bio?clamp(bio.pine+(y-410)/2650,.035,.62):current.key==='song'&&z<0?.64:clamp(.07+(y-70)/1420,.035,.48)
+    const conifer=idx>=8||rnd()<pine+.19*grove
     const poplar=!conifer&&y<48&&idx%3===0
-    const h=(bio?.height??1)*(conifer?6+rnd()*8:poplar?7+rnd()*6:4+rnd()*6)*clamp(.6+d*.005,.77,1.81)
+    const vigour=clamp(1+.23*grove+.063*stand,.65,1.3)
+    const h=(bio?.height??1)*(conifer?6+rnd()*7:poplar?7+rnd()*6:4.8+rnd()*5.5)*clamp(.63+d*.006,.78,1.91)*vigour
     const shade=season===0&&(y>215||idx<2&&x%5<2)?Math.max(2,idx):idx
-    const color=(conifer?colors[8+Math.floor(rnd()*3)]:colors[shade]).clone().multiplyScalar(.72+rnd()*.56)
-    if(bio&&!winter)color.lerp(bio.tint,season===2?.065:.14)
+    const color=(conifer?colors[8+Math.floor(rnd()*3)]:colors[shade]).clone().multiplyScalar(.77+rnd()*.44)
+    color.lerp(woodlandTint,conifer?.085:season===2?.22:.12)
+    if(bio&&!winter)color.lerp(bio.tint,season===2?.048:.076)
+    const tile=section(x,z)
     tile.buckets[poplar?5:+conifer].push([x,y,z,h,rnd()*tau,color])
-    if(bio?.key==='niu'&&d<20&&idx%4===0)tile.buckets[5].push([x+.65,y-.32,z,5.4+idx*.5,x,colors[season===2?3:5]])
+    if(cast)contactShade(x,y,z,Math.min(7,1.45+h*.49))
+    if(bio?.key==='niu'&&d<20&&idx%4===0){
+      const root=groundAt(x+.65,z)
+      if(root!=null)tile.buckets[5].push([x+.65,root-.09,z,5.4+idx*.5,x,colors[season===2?3:5]])
+    }
     if(d<(lite?30:52)){
       const v=Math.abs(Math.sin(x*10+z*2.84))
       if(v<(lite?.14:.32))tile.buckets[4].push([x,y,z,1.03+4.25*v,x,col(0x80766b)])
       if(current.key==='mu'&&season===0&&v<.64)tile.buckets[3].push([x,y,z,1.33+v,z,col(v<.22?0xc95565:0xeb9dab)])
-      else if(v>(lite?.67:.18))tile.buckets[3].push([x+.55,y-.04,z-.73,1.31+1.6*v,z,colors[3+Math.floor(v*6)]])
+      else if(v>(lite?.67:.18)){
+        const X=x+.55,Z=z-.73,root=groundAt(X,Z)
+        if(root!=null&&!space.occupied(X,Z)&&!space.nearLane(X,root,Z))
+          tile.buckets[3].push([X,root-.1,Z,1.01+1.5*v,z,colors[3+Math.floor(v*6)]])
+      }
     }
+  }
+  for(let j=0,i=0;j<shadeMask.length;j++,i+=3){
+    if(!shadeMask[j])continue
+    const s=shadeMask[j]*(winter?.18:.35)
+    tints[i]*=1-s;tints[i+1]*=1-s*.91;tints[i+2]*=1-s*.73
   }
   yield 82
   for(const [x,y,z,k,h] of space.banks||[]){
@@ -1080,7 +1071,8 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   space.orientation=stage.dir
   const probe=level>=2&&!mobile?reflectedView(scene,level):null
   space.environment=probe?.uniforms
-  space.lite=level===0;space.tier=level
+  space.lite=level===0;space.tier=level;space.mobile=mobile
+  const waterLight=waterFrame(scene,level,mobile,solar)
   space.region=region()
   yield 11
   if(current.key==='mang')surveyGreenway(space,current.streams[0])
@@ -1118,9 +1110,9 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   const farms=yield* parcelsAlongRoad(scene,space,season,ground,lite)
   yield 64
   const tiles=roads(scene,space,groundAt)
-  for(const {deck,village} of space.linkDecks||[])deck.map=village&&!current.loose?cementTexture():tiles.asphalt.map
+  for(const {deck,village} of space.linkDecks||[])deck.map=village&&!current.loose?cementTexture(cachedMap,lite||space.mobile):tiles.asphalt.map
   space.linkGrid=space.linkDecks=space.sourceFaces=null
-  if(level>=2){
+  if(level>=2&&!space.mobile){
     tiles.asphalt.map.anisotropy=16
     if(tiles.cement)tiles.cement.map.anisotropy=8
   }
@@ -1158,6 +1150,8 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     tiles.cement.defines={...tiles.asphalt.defines}
     delete tiles.cement.defines.COVERED_ROAD
     delete tiles.cement.defines.LOOSE_SURFACE
+    if(current.key!=='taer')tiles.cement.defines.CEMENT_SURFACE=1
+    if(current.pavedLink)tiles.cement.defines.LINK_DECK=1
   }
   // Leave margin for half a tile, lateral offsets and the chase camera.
   tiles.scenery.add(tiles.asphalt)
@@ -1183,15 +1177,20 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     moving?.(flow?.cars??[],cam,day)
     woods(cam,rear?seat+2:car.other?seat:null)
     farms?.(cam,rear)
-    water?.draw(gl,cam,car,t,!rear&&effects.reflections?Math.max(1,quality):0,seat)
     const {x,z}=car,y=car.road.y
     tiles.signTex.repeat.x=car.stage.dir
     tiles.signTex.offset.x=car.stage.dir<0?1:0
     // Follow the sun through dusk, keeping the shadow texel grid aligned
     // with the changing light direction rather than the camera heading.
     const dusk=car.weather?.dusk||0
-    aim.set(-62,66-43*dusk,32+16*dusk)
+    const orbit=car.settings.hour===3?Math.sin(t*Math.PI/360):0
+    const elevation=season===3?48:season===1?76:62
+    aim.set(-62+orbit*42,elevation*(1.-.73*dusk),32+16*dusk+orbit*34)
     solar.value.copy(aim).normalize()
+    const weather=car.weather
+    waterLight.hydro.value.set(day,dusk,weather?.rain||0,weather?.snow||0)
+    waterLight.waterTime.value=t
+    water?.draw(gl,cam,car,t,!rear&&effects.reflections?Math.max(1,quality):0,seat)
     right.set(aim.z,0,-aim.x).normalize()
     up.crossVectors(aim,right).normalize()
     follow.set(x,y,z)

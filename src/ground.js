@@ -19,7 +19,7 @@ export function groundSampler(geometry){
       }
   }
   const colors=geometry.attributes.color?.array
-  return (x,z,tint)=>{
+  return (x,z,tint,face)=>{
     const eps=tint?1e-4:1e-5
     for(const {size,bins} of grids){
       const list=bins.get(Math.floor(x/size)+Math.floor(z/size)*4096)
@@ -32,6 +32,9 @@ export function groundSampler(geometry){
         if(Math.abs(det)<1e-7)continue
         const t=(dx*s-dz*r)/det,w=(dz*u-dx*v)/det
         if(t< -eps||w< -eps||t+w>1+eps)continue
+        // Optional offsets into the packed xyz/rgb arrays. The forest
+        // shades these same vertices without a second ground query.
+        if(face){face[0]=a;face[1]=b;face[2]=c}
         if(tint){
           const mix=k=>colors[a+k]*(1-t-w)+colors[b+k]*t+colors[c+k]*w
           tint.setRGB(mix(0),mix(1),mix(2))

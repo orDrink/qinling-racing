@@ -66,18 +66,21 @@ export function vergeFill(b,i,side,A,B,season,groundAt,space){
   b.fade(A,B,C,D,grass,bank)
   const wave=Math.sin(i*.083+side)+Math.sin(i*.347)+Math.sin(i*2.31)
   if(season===3||depth>2.8||depth<-.72||wave<.36||space.occupied(A[0],A[2])||space.cultivated?.(A[0],A[2]))return
-  const tint=col([0xa7ba48,0x7e9b3c,0xd09d3d][season]).multiplyScalar(.86+.09*wave)
-  const dark=col([0x5d7c30,0x455e29,0x826236][season])
+  const tint=col([0xb5c76d,0x92aa52,0xd2ad5f][season]).multiplyScalar(.86+.09*wave)
+  const dark=col([0x536930,0x394f27,0x765731][season])
   // Each root interpolates on the A-B-C triangle, independent of the DEM.
   for(let k=0;k<3;k++){
     const u=.12+.24*k+.074*Math.sin(i*22+k),v=.04+.08*(1+Math.sin(k*24+i))
-    const h=.42+.19*Math.sin(i*4.2+k)+.12*wave
+    const h=.32+.108*Math.sin(i*4.2+k)+.075*wave
     const x=A[0]+u*(B[0]-A[0])+v*(C[0]-A[0]),z=A[2]+u*(B[2]-A[2])+v*(C[2]-A[2])
     const y=A[1]+u*(B[1]-A[1])+v*(C[1]-A[1])-.08
-    const p=points[i],dx=p.s*.22,dz=-p.c*.22
+    const p=points[i],width=.046+.013*Math.cos(i*3.7+k),dx=p.s*width,dz=-p.c*width
     for(const sign of [-1,1]){
-      const a=x+sign*p.c*h*.39,c=z+sign*p.s*h*.39
-      b.fade([x-dx,y,z-dz],[x+dx,y,z+dz],[a+dx*.42,y+h*.81,c+dz*.42],[a-dx*.47,y+h,c-dz*.47],dark,tint)
+      const lift=h*(1+.21*Math.sin(i*2.24+sign+k)),lean=lift*(.27+.11*wave)
+      const a=x+sign*p.c*lean,c=z+sign*p.s*lean
+      const sweep=2.8*Math.cos(k*5.4+sign+i*.32)
+      b.fade([x-dx,y,z-dz],[x+dx,y,z+dz],[a+dx*(sweep+.26),y+lift*.84,c+dz*(sweep+.26)],
+        [a+dx*sweep,y+lift,c+dz*sweep],dark,tint)
     }
   }
 }

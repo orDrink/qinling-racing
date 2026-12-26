@@ -5,16 +5,19 @@ export const rainFilm=`
     if(wet>.003){
       float dist=length(vViewPosition);
       float nearFilm=1.-smoothstep(17.,81.,dist);
-      float smoothFilm=smoothstep(.32,.78,noiseWet+.13*track);
+      float smoothFilm=smoothstep(.32,.81,noiseWet+.12*track+.31*(.57-rough));
       float film=climate.z*laneUV.z;
-      float gloss=film*(.26+.43*fresnel+.25*smoothFilm);
+      #ifdef LINK_DECK
+        film*=1.-carry*.76;
+      #endif
+      float gloss=film*(.20+.43*fresnel+.27*smoothFilm+.25*(.64-rough));
       float dusk=climate.y;
       vec3 reflection=mix(vec3(.023,.041,.079),vec3(.22,.31,.40),climate.x)
                       +vec3(.23,.079,.018)*dusk;
       vec3 worldRay=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
       float sunDot=max(0.,dot(worldRay,solarAxis));
       reflection+=vec3(1.,.73,.38)*pow(sunDot,32.)*climate.x*.66;
-      float breaks=clamp(.8+(grain-.12)*2.6,.45,1.);
+      float breaks=clamp(.83+(grain-.12)*1.55+.25*(.58-rough),.42,1.);
       #ifdef FINE_SURFACE
         vec2 drops=roadPoint.xz*2.25;
         vec2 tile=floor(drops);
@@ -35,8 +38,8 @@ export const rainFilm=`
             // from the tangent plane used for this particular capture.
             float offPlane=abs(dot(vec4(roadPoint,1.),streetPlane));
             float mask=edgeFade(suv)*step(.01,projected.w)*(1.-smoothstep(.23,1.26,offPlane));
-            float blur=.0023+.011*(1.-smoothFilm);
-            vec2 wobble=vec2((aggregate-.12)*.081,(grain-.125)*.46+ripple*.034);
+            float blur=.0014+.008*(1.-smoothFilm)+.004*rough;
+            vec2 wobble=vec2(mineral.x*.019*closeUp,delta*.146+ripple*.027)+pores.rg*.006;
             suv+=wobble*(.44+.56*nearFilm);
             vec3 reflected=texture2D(streetImage,suv).rgb*.48;
             reflected+=(texture2D(streetImage,suv+vec2(.0012,blur)).rgb+

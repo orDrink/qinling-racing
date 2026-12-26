@@ -1,5 +1,6 @@
 import {mirrorUniforms} from './reflections.js'
 import {rainFilm} from './wet.js'
+import {mineralTexture,pavementGLSL} from './surface.js'
 import * as T from 'three'
 import {clamp,mix,at,widthAt,current} from './track.js'
 import {canvasMap} from './car.js'
@@ -24,12 +25,19 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
   const filmClock={value:new T.Vector2()},vehiclePose={value:new T.Vector4()},tailState={value:new T.Vector3()}
   const solarAxis=sky.material.uniforms.sunDir
   const road=asphalt,{urban,motorway,loose}=current
+  const link=current.pavedLink&&new T.Vector2(...current.pavedLink)
+  const fine=level>=2&&!road.userData.compact
+  const mineral=fine?mineralTexture():null
+  if(mineral)road.addEventListener('dispose',()=>mineral.dispose())
   // Each tier has a distinct program key. Keep the phone path at one
   // asphalt sample and vary the street lighting in the vertex stage.
-  road.defines={...road.defines,...probe&&{PROJECTED_STREET:1},...urban&&{LIT_AVENUE:1},...level>=2&&{FINE_SURFACE:1},...loose&&{LOOSE_SURFACE:1}}
+  road.defines={...road.defines,...probe&&{PROJECTED_STREET:1},...urban&&{LIT_AVENUE:1},...fine&&{FINE_SURFACE:1},
+    ...!road.userData.compact&&{ROAD_REPAIRS:1},...loose&&{LOOSE_SURFACE:1}}
   road.onBeforeCompile=s=>{
+    if(mineral)s.uniforms.mineralMap={value:mineral}
+    if(link)s.uniforms.linkLimits={value:link}
     Object.assign(s.uniforms,probe,{climate:uniform,solarAxis,vehiclePose,tailState,filmClock})
-    s.vertexShader=`varying vec3 roadPoint;varying vec3 laneUV;
+    s.vertexShader=`varying vec3 roadPoint;varying vec4 laneUV;
       #ifdef LIT_AVENUE
         attribute float streetLux;
         varying float pool;
@@ -43,53 +51,27 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
         pool=streetLux;
       #endif
       roadPoint=position;
-      laneUV=vec3(uv,1.);
+      laneUV=vec4(uv,1.,.51+.233*sin(position.x*.313+position.z*.195)
+        +.16*sin(position.x*.103-position.z*.419)+.096*sin(position.x*.527-position.z*.083));
       #ifdef COVERED_ROAD
         laneUV.z=exposure;
       #endif
     `)
     s.fragmentShader=(probe?mirrorUniforms:'')+`uniform vec2 filmClock;
+      #ifdef FINE_SURFACE
+        uniform sampler2D mineralMap;
+      #endif
+      #ifdef LINK_DECK
+        uniform vec2 linkLimits;
+      #endif
       uniform vec3 solarAxis,tailState;
       uniform vec4 vehiclePose;
-      varying vec3 roadPoint;varying vec3 laneUV;uniform vec4 climate;
+      varying vec3 roadPoint;varying vec4 laneUV;uniform vec4 climate;
       #ifdef LIT_AVENUE
         varying float pool;
       #endif
     `+s.fragmentShader.replace('#include <opaque_fragment>',`
-      float noiseWet=.51+.23*sin(roadPoint.x*1.15+roadPoint.z*.47)
-        +.15*sin(roadPoint.z*3.4+roadPoint.x*.91)+.11*sin(roadPoint.x*5.6-roadPoint.z*.8);
-      float wet=climate.z*laneUV.z*(.37+.63*noiseWet);
-      vec3 eye=normalize(vViewPosition);
-      float fresnel=pow(1.-clamp(dot(eye,normal),0.,1.),4.);
-      outgoingLight+=wet*wet*fresnel*vec3(.058,.083,.106)*(.22+.78*climate.x);
-      #ifdef LIT_AVENUE
-        float rut=abs(fract(laneUV.x*3.)-.5);
-      #else
-        float rut=abs(fract(laneUV.x*2.)-.5);
-      #endif
-      float track=smoothstep(.03,.19,abs(rut-.23));
-      float grain=sampledDiffuseColor.g;
-      float coating=clamp(.22+track*.57+.15*sin(laneUV.y*.68+laneUV.x*9.)+(grain-.14)*3.,0.,1.);
-      outgoingLight=mix(outgoingLight,outgoingLight*.52+vec3(.023,.051,.071)*climate.x,wet);
-      #ifdef FINE_SURFACE
-        // Two non-aligned scales of aggregate and patching, attenuated
-        // by the texture mip chain. Keep the highlights in world space.
-        vec2 patchUV=mat2(.83,.55,-.55,.83)*roadPoint.xz;
-        float aggregate=texture2D(map,patchUV*.38).g;
-        float mottling=texture2D(map,patchUV*.026).r;
-        float closeUp=1.-smoothstep(22.,94.,length(vViewPosition));
-        #ifdef LOOSE_SURFACE
-          outgoingLight*=1.+clamp((aggregate-.24)*.68,-.16,.16)*closeUp;
-        #else
-          outgoingLight*=1.+clamp((aggregate-.128)*1.6+(mottling-.11)*.8,-.17,.14)*closeUp;
-          vec3 ray=reflect(-eye,normal);
-          vec3 skyRay=inverseTransformDirection(ray,viewMatrix);
-          float glaze=clamp(.18+(aggregate-.092)*1.8,0.,.5);
-          float glint=pow(max(0.,dot(skyRay,solarAxis)),22.);
-          outgoingLight+=laneUV.z*fresnel*glaze*(.13+wet)*climate.x*
-            (vec3(.11,.165,.226)+glint*vec3(.69,.52,.31));
-        #endif
-      #endif
+      ${pavementGLSL}
       #ifdef LIT_AVENUE
         // The same fixtures feed both near dynamic lighting and distant,
         // view-independent pools. Wet pavement elongates the warm reflection.
@@ -109,11 +91,14 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
   sky.material.fragmentShader='uniform vec3 haze;uniform vec4 climate;\n'+sky.material.fragmentShader.replace('gl_FragColor=vec4(rgb,1.);',`
     float storm=climate.z+climate.w;
     vec3 night=mix(vec3(.037,.051,.102),vec3(.002,.005,.021),smoothstep(0.,.5,e));
-    night+=smoothstep(.998,.9999,hash(floor(d.xz*500.)))*smoothstep(.19,.64,e)*.62;
-    rgb=mix(rgb,mix(vec3(.43,.5,.56),vec3(.11,.15,.21),f),storm*.94);
+    night+=smoothstep(.998,.9999,hash(floor(d.xz*500.)))*smoothstep(.19,.64,e)*.46*(1.-storm);
+    night=mix(night,vec3(.016,.023,.04),cover*.57);
+    float dusk=climate.y;
+    float glow=exp(-e*5.2)*(.29+.54*pow(sun,3.));
+    rgb=mix(rgb,rgb*vec3(1.,.64,.54)+glow*vec3(.94,.26,.054),dusk);
+    rgb=mix(rgb,mix(vec3(.54,.586,.62),vec3(.12,.158,.195),f),storm*.96);
     rgb=mix(night,rgb,climate.x);
-    rgb+=climate.y*vec3(1.,.253,.032)*exp(-e*6.)*(.86-.49*storm);
-    rgb=mix(rgb,haze,storm*(1.-smoothstep(.075,.38,e)));
+    rgb=mix(rgb,haze,(.76+.24*storm)*(1.-smoothstep(0.,.15+storm*.19,e)));
     gl_FragColor=vec4(rgb,1.);`)
   scene.traverse(o=>{
     const mat=o.material
@@ -124,8 +109,11 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
         vec2 flatId=floor(vMapUv*vec2(4.,8.));
         float occupancy=fract(sin(dot(flatId,vec2(58.2,813.5)))*4358.);
         vec3 windowTint=texture2D(map,vMapUv).rgb;
-        float pane=step(.025,windowTint.b-windowTint.r);
-        outgoingLight+=vec3(1.,.57,.21)*pane*step(.58,occupancy)*(1.-climate.x)*.76;
+        float pane=smoothstep(.021,.085,windowTint.b-windowTint.r);
+        float grazing=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+        outgoingLight+=vec3(.077,.126,.177)*grazing*grazing*climate.x*pane;
+        vec3 room=mix(vec3(1.,.52,.2),vec3(.64,.76,.88),step(.92,occupancy));
+        outgoingLight+=room*pane*step(.58,occupancy)*(1.-climate.x)*(.47+windowTint.g);
         #include <opaque_fragment>`)
     }
   })
@@ -172,14 +160,16 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
     vehiclePose.value.set(a.x,a.z,Math.sin(a.yaw),-Math.cos(a.yaw))
     const trailer=a.model.trailer
     tailState.value.set(trailer?trailer.pin+trailer.tail:a.model.size[0]*.5,a.model.size[1]*.37,Math.max(a.brake||0,a.hand||0))
-    sun.color.copy(baseSun).lerp(colour.set(0xff9345),dusk).lerp(colour.set(0x829fc5),night)
-    sun.intensity=(season===3?1.8:2.44)*(.075+.925*day)*(1-storm*.81)
-    sun.shadow.intensity=(.86-.29*storm)*(.53+.47*day)
-    hemi.groundColor.set(0x9da6bd).lerp(colour.set(0xc89b84),dusk).lerp(colour.set(0x657a99),night)
-    hemi.intensity=mix(.24+day*1.28,1.07,inside)
-    hemi.color.set(0xfff8f2).lerp(colour.set(0x839bca),night)
-    scene.fog.color.copy(fog).lerp(colour.set(0xf09d6b),dusk).lerp(colour.set(0x19263c),night)
-    scene.fog.density=density+storm*.0023+night*.001
+    // Warm direct light, cool skylight and subdued earth bounce. When
+    // overcast the sky supplies more of the exposure and shadows soften.
+    sun.color.copy(baseSun).lerp(colour.set(0xffa05b),dusk).lerp(colour.set(0x819dcc),night)
+    sun.intensity=(season===3?1.92:2.72)*(.062+.938*day)*(1-storm*.87)
+    sun.shadow.intensity=(.81-.55*storm)*(.51+.49*day)
+    hemi.groundColor.set(season===3?0xc2ccdc:0xb4aa94).lerp(colour.set(0xc99a82),dusk).lerp(colour.set(0x667692),night)
+    hemi.intensity=mix(.19+day*(1.27+.58*storm),1.03,inside)
+    hemi.color.set(0xe4efff).lerp(colour.set(0xffebe0),dusk*.55).lerp(colour.set(0x8fa5ce),night)
+    scene.fog.color.copy(fog).lerp(colour.set(0xecac84),dusk).lerp(colour.set(0xa2b1b9),storm*.79).lerp(colour.set(0x19263c),night)
+    scene.fog.density=density+storm*.00205+night*.001
     const exterior=Math.max(night,dusk*.48,storm*.45)
     const power=Math.max(exterior,inside*.68)
     const c=Math.cos(a.yaw),v=Math.sin(a.yaw),y=a.road.y+a.offset*a.road.bank

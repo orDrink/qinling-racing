@@ -1,3 +1,4 @@
+import {waterUniforms,waves} from './water.js'
 import * as T from 'three'
 import {Batch,col,vc} from './geometry.js'
 
@@ -47,11 +48,45 @@ export function shoreline(scene,geo,season,xiane,nan=false){
   if(shore.pos.length)shore.draw(scene,vc()).name='shoreline'
 }
 
+// Rasterize submerged terrain once in map space. Each byte encodes optical
+// depth from the actual graded triangles. No screen-depth copy, transparency
+// sorting or refraction camera is needed on mobile. Lake and dam pool use
+// their own water levels, even though they share one texture.
+function depthMap(land,key,level,compact){
+  const nan=key==='nan',two=key==='xiane'
+  const [x0,z0,dx,dz]=nan?[40,-6520,2270,1620]:two?[-5070,-2500,7030,4340]:[-5180,-3660,5850,2400]
+  const w=compact?256:512,h=compact?144:288,sx=w/dx,sz=h/dz
+  const depth=new Uint8Array(w*h).fill(255)
+  const p=land.attributes.position.array,ii=land.index.array
+  for(let k=0;k<ii.length;k+=3){
+    const a=ii[k]*3,b=ii[k+1]*3,c=ii[k+2]*3
+    const ax=(p[a]-x0)*sx-.5,bx=(p[b]-x0)*sx-.5,cx=(p[c]-x0)*sx-.5
+    const left=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),right=Math.min(w-1,Math.floor(Math.max(ax,bx,cx)))
+    if(left>right)continue
+    const az=(p[a+2]-z0)*sz-.5,bz=(p[b+2]-z0)*sz-.5,cz=(p[c+2]-z0)*sz-.5
+    const top=Math.max(0,Math.ceil(Math.min(az,bz,cz))),bottom=Math.min(h-1,Math.floor(Math.max(az,bz,cz)))
+    if(top>bottom)continue
+    const ux=bx-ax,uz=bz-az,vx=cx-ax,vz=cz-az,det=ux*vz-uz*vx
+    if(Math.abs(det)<1e-9)continue
+    for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+      const u=((i-ax)*vz-(j-az)*vx)/det,v=((j-az)*ux-(i-ax)*uz)/det
+      if(u<0||v<0||u+v>1)continue
+      const elevation=p[a+1]*(1-u-v)+p[b+1]*u+p[c+1]*v
+      const surface=two&&z0+(j+.5)/sz>1336-.15*(x0+(i+.5)/sx+960)?-78.6:level
+      depth[i+j*w]=Math.min(255,Math.max(0,(surface-elevation)*19))
+    }
+  }
+  const map=new T.DataTexture(depth,w,h,T.RedFormat)
+  map.minFilter=map.magFilter=T.LinearFilter
+  map.needsUpdate=true
+  return {bed:{value:map},bounds:{value:new T.Vector4(x0,z0,1/dx,1/dz)}}
+}
+
 // A single small colour pass for the reflected landscape. Reuse the actual
 // ground, viaduct and dam geometry, excluding cars, UI, particles and shadows.
-export function reservoirSurface(land,season,level=-40.65){
-  const nan=level===-30,mirror=new T.Scene(),target=new T.WebGLRenderTarget(nan?288:384,nan?162:216)
-  mirror.background=col(0xadcbde)
+export function reservoirSurface(land,season,level,frame,key){
+  const nan=level===-30,mirror=new T.Scene()
+  mirror.background=col(0xbbcdd2)
   const plane={value:level}
   const reflected=new T.ShaderMaterial({
     uniforms:{level:plane},vertexColors:true,side:T.DoubleSide,
@@ -91,68 +126,90 @@ export function reservoirSurface(land,season,level=-40.65){
     basin.setIndex(ids)
   }
   include(basin||land)
-  const views=[{target,last:-Infinity,matrix:new T.Matrix4()}]
-  const uniforms={brightness:{value:1},rain:{value:0},mirrorVP:{value:new T.Matrix4()},time:{value:0},level:plane,hasMirror:{value:false},reflection:{value:null},
-    deep:{value:col(season===3?0x598492:nan?0x22605c:0x166666)}}
+  const views=[]
+  const uniforms={...waterUniforms(frame),...depthMap(land,key,level,frame.mobile||frame.tier===0),
+    mirrorVP:{value:new T.Matrix4()},level:plane,hasMirror:{value:false},reflection:{value:null},
+    deep:{value:col(season===3?0x395f59:nan?0x195841:0x1d604f)},
+    shoal:{value:col(season===3?0x778b7e:nan?0x80995f:0x719573)}}
   const material=new T.ShaderMaterial({
-    uniforms,side:T.DoubleSide,
-    vertexShader:`varying vec3 wp;varying vec4 clip;
+    uniforms,side:T.DoubleSide,defines:frame.fine?{FINE_WATER:1}:{},
+    vertexShader:`varying vec3 wp;
       void main(){
         wp=(modelMatrix*vec4(position,1.)).xyz;
-        clip=projectionMatrix*viewMatrix*vec4(wp,1.);
-        gl_Position=clip;
+        gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
-    fragmentShader:`uniform float time,level,brightness,rain;
+    fragmentShader:waves+`
+      uniform float level;
       uniform mat4 mirrorVP;
       uniform bool hasMirror;
-      uniform sampler2D reflection;
-      uniform vec3 deep;
-      varying vec3 wp;varying vec4 clip;
+      uniform sampler2D reflection,bed;
+      uniform vec4 bounds;
+      uniform vec3 deep,shoal;
+      varying vec3 wp;
       void main(){
-        vec3 eye=cameraPosition-wp;
-        float d=length(eye),f=clamp(normalize(eye).y,0.,1.);
+        vec3 v=cameraPosition-wp;
+        float d=max(.05,length(v));
+        vec3 eye=v/d;
         vec2 q=wp.xz;
-        float ripple=sin(q.x*1.52+sin(q.y*.56+time)+time*.9)+.7*sin(q.y*3.7+q.x*.73-time*.77)+.64*cos(q.x*3.72-q.y*2.6+time);
-        vec2 cell=fract(q*1.8)-.5;
-        float phase=fract(time*1.7+sin(dot(floor(q*1.8),vec2(11.1,3.72)))*31.);
-        ripple+=rain*sin((length(cell)-phase*.48)*59.)*(1.-phase)*2.*(1.-smoothstep(10.,80.,d));
-        float gloss=1.-smoothstep(.03,.46,f+.024*ripple);
-        vec3 sky=vec3(.32,.56,.74);
+        vec3 wave=currentWave(q,d);
+        float f=clamp(abs(eye.y)+wave.x*.125+wave.y*.075,0.,1.);
+        float storm=hydro.z+hydro.w;
+        float light=.049+.951*hydro.x;
+        float depth=texture2D(bed,(q-bounds.xy)*bounds.zw).r;
+        float path=depth/(.68+.32*f);
+        float clarity=exp(-3.1*path)*(1.-.76*storm);
+        vec3 bottom=shoal;
+        #ifdef FINE_WATER
+          vec2 drift=q+wave.xy*(.46+depth*1.7);
+          vec4 shelf=texture2D(waterNoise,drift*.009);
+          float pebble=texture2D(waterNoise,drift*.36).g;
+          bottom=mix(bottom,vec3(.33,.284,.164),.3+.37*shelf.b)*(.52+.56*shelf.r+.55*pebble);
+        #endif
+        vec3 body=mix(deep,bottom,clarity);
+        body=mix(body,vec3(.093,.144,.097),hydro.z*.43);
+        vec3 sky=mix(vec3(.205,.328,.318),vec3(.47,.505,.48),storm);
         if(hasMirror&&abs(wp.y-level)<.5){
           vec4 old=mirrorVP*vec4(wp,1.);
           vec2 uv=(old.xy/max(.001,old.w))*.5+.5;
-          vec2 wave=vec2(sin(q.y+time)*.002,ripple*.009);
-          vec3 hill=texture2D(reflection,clamp(uv+wave,vec2(.001),vec2(.999))).rgb;
-          sky=mix(sky,hill,.84*(1.-smoothstep(.44,.5,max(abs(uv.x-.5),abs(uv.y-.5)))));
+          vec2 shift=wave.xy*vec2(.026,.056);
+          vec3 hill=texture2D(reflection,clamp(uv+shift,vec2(.001),vec2(.999))).rgb;
+          float valid=1.-smoothstep(.415,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
+          sky=mix(sky,hill*vec3(.78,.89,.79),valid*.90);
         }
-        vec3 water=mix(deep,sky,.23+.54*gloss);
-        water+=(.011*ripple+.19*smoothstep(1.98,2.33,ripple))*(1.-.92*smoothstep(24.,215.,d));
-        water=mix(water,vec3(.46,.61,.71),smoothstep(280.,1800.,d));
-        gl_FragColor=vec4(water*brightness,1.);
+        float fresnel=.055+.58*pow(1.-f,4.6);
+        vec3 water=mix(body,sky,fresnel*(1.-.28*storm));
+        water+=vec3(.045,.094,.081)*(wave.y+.19*wave.z);
+        water*=daylightWater()*light*(1.-.18*storm);
+        water+=sunGlitter(eye,wave.xy)*vec3(1.,.83,.61)*(.63+.33*fresnel);
+        float mist=1.-exp(-pow(d*(.00066+.00145*storm),2.));
+        water=mix(water,vec3(.46,.57,.59)*daylightWater()*light,mist);
+        gl_FragColor=vec4(max(water,vec3(.001)),1.);
         #include <colorspace_fragment>
       }`
   })
-  material.addEventListener('dispose',()=>{for(const v of views)v.target.dispose();basin?.dispose();reflected.dispose()})
+  material.addEventListener('dispose',()=>{
+    for(const v of views)v?.target.dispose()
+    uniforms.bed.value.dispose();uniforms.waterNoise.value.dispose()
+    basin.dispose();reflected.dispose()
+  })
   return {material,include,draw(gl,cam,car,t,quality,seat=0){
-    uniforms.time.value=t
-    uniforms.rain.value=car.weather?.rain||0
-    uniforms.brightness.value=.094+.906*(car.weather?.daylight??1)
     const near=car.stage.course.key==='nan'?car.m<3400:car.stage.course.key==='xiane'||car.m>8200
     uniforms.hasMirror.value=!!(quality&&near)
     if(!uniforms.hasMirror.value)return
     plane.value=car.z>1336&&car.stage.course.key==='xiane'?-78.6:level
+    if(frame.mobile||car.other)quality=1
     const width=quality>=3?960:quality>=2?640:nan?288:384
     const view=views[seat]??={target:new T.WebGLRenderTarget(width,width*9/16),last:-Infinity,matrix:new T.Matrix4()}
     uniforms.mirrorVP.value=view.matrix
     uniforms.reflection.value=view.target.texture
-    const period=quality>=3?1/48:quality>=2?1/32:nan?1/16:1/24
-    if(view.car===car&&view.camera===car.settings.camera&&view.target.width===width&&t-view.last<period&&view.level===plane.value)return
+    const period=frame.mobile?1/12:car.other?1/16:quality>=3?1/48:quality>=2?1/32:nan?1/16:1/24
+    if(view.car===car&&view.camera===car.settings.camera&&view.target.width===width&&t>=view.last&&t-view.last<period&&view.level===plane.value)return
     view.target.setSize(width,width*9/16)
     view.car=car;view.camera=car.settings.camera;view.last=t;view.level=plane.value
     cam.updateMatrixWorld()
     uniforms.mirrorVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+    const previous=gl.getRenderTarget()
     gl.setRenderTarget(view.target)
-    gl.render(mirror,cam)
-    gl.setRenderTarget(null)
+    try{gl.render(mirror,cam)}finally{gl.setRenderTarget(previous)}
   }}
 }

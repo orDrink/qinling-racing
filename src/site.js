@@ -2,7 +2,7 @@ import {cycleWidth} from './cycleways.js'
 import {bayWidth} from './bus.js'
 import {continuation} from './continuations.js'
 import {isCulvert} from './roadside.js'
-import * as T from 'three'
+import {riverMaterial} from './water.js'
 import {Batch,vc,col,cube,vertex} from './geometry.js'
 import {current,onHuangsha,points,offset,widthAt,clamp,mix,at,length} from './track.js'
 
@@ -201,7 +201,8 @@ export function waterways(scene){
     const point=(d,y,x)=>V(s*x,d,y)
     for(let i=-reach;i<reach;i+=5){
       const a=point(i,0,0),v=point(i,0,size),e=point(i+5,0,size),q=point(i+5,0,0)
-      b.quad(a,v,e,q,col(0x347b80).multiplyScalar(.87+.1*Math.sin(i)))
+      const channel=col(lake?0x3c7862:0x326952),bank=col(lake?0x709479:0x58826c)
+      b.fade(a,q,e,v,channel,bank)
       const h=lake?2.95:1.38
       walls.quad(point(i,-2,size),point(i+5,-2,size),point(i+5,h,size+2),point(i,h,size+2),col(0x928d81))
       if(lake&&(i>=10||i<=-15)){
@@ -224,6 +225,6 @@ export function waterways(scene){
       if(!lake||Math.abs(i)>10||i===10)walls.quad(point(i,h,size+2),point(i+5,h,size+2),point(i+5,h,size+6),point(i,h,size+6),col(0xbcb6a4))
     }
   }
-  b.draw(scene,new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:32,specular:0x476371}))
+  b.draw(scene,riverMaterial(scene,lake)).name='river channel'
   walls.draw(scene,vc())
 }

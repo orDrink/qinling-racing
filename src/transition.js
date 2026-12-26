@@ -14,10 +14,14 @@ export function distanceFade(mat,start,end,instances=false,enter=0){
       float eyeRange=length(${root} - cameraPosition.xz);
       distanceAlpha=${rise} * (1.-smoothstep(${start}.0,${end}.0,eyeRange));
     `)
-    const coverage=renderer.getContext().getContextAttributes()?.antialias
+    // Tree cutouts already use an alpha test. Applying a second fractional
+    // alpha to every overlapping crown turns distant stands pale. Keep the
+    // surviving samples opaque and thin the whole stand with a fixed mask.
+    const coverage=!instances&&renderer.getContext().getContextAttributes()?.antialias
     const cut=coverage?'gl_FragColor.a = distanceAlpha;':`
-      // A fixed pattern for non-multisampled WebViews, with no time jitter.
+      // A fixed pattern for foliage and non-multisampled WebViews.
       if(distanceAlpha < 1. && distanceAlpha <= fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;
+      ${instances?'gl_FragColor.a = 1.;':''}
     `
     shader.fragmentShader='varying float distanceAlpha;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\n'+cut)
   }

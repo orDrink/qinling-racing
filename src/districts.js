@@ -278,6 +278,33 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
   const batch=walls[high&&id%3!==0?2:shed?0:short?(id%2?0:1):[0,1,3,0][id%4]]
   const basement=shop?0:Math.max(0,Math.floor((depth-1.3)/3.12)*3.12)
   box(0,-depth,0,w+.34,depth+.43-basement,d+.34,stone)
+  if(!shed&&!high&&!space.lite&&d>=14&&(shop||short||id%3!==1)){
+    // Recess the balcony on one side, keeping the other half open above
+    // the doorway. Its front guard, side cheeks and soffit share the wall
+    // batch. Leave shop awnings and the pitched end walls unobstructed.
+    const count=Math.round(d/3.28),span=d/count
+    const z=(id%2?1:-1)*span*(count/2-1.4),r=span*.86
+    const face=(x,y,a)=>V(-s*(W+x),y,z+a)
+    const open=id%3===0
+    for(let j=1;j<Math.min(levels,space.mobile?4:7);j++){
+      const y=j*3.12+(shop&&j===1?.49:.16),width=id%3===1?.79:1.03
+      const rail=(a,h)=>face(width,y+h,a)
+      b.quad(rail(-r,0),rail(r,0),face(.05,y,r),face(.05,y,-r),slate)
+      b.quad(rail(-r,0),rail(r,0),rail(r,.17),rail(-r,.17),pale)
+      const height=open?.38:.91
+      b.fade(rail(-r,.17),rail(r,.17),rail(r,height),rail(-r,height),slate,id%2?glass:accent)
+      b.quad(rail(-r,.91),rail(r,.91),rail(r,.98),rail(-r,.98),pale)
+      for(const k of [-1,1]){
+        const side=k*r
+        b.quad(rail(side,0),rail(side,.99),face(.04,y+.99,side),face(.04,y,side),stone)
+      }
+      const dividers=open?9:4
+      for(let i=1;i<dividers;i++){
+        const a=r*(i*2/dividers-1),post=(x,h)=>face(width+.024,y+h,a+x)
+        b.quad(post(-.034,.15),post(.034,.15),post(.034,.94),post(-.034,.94),pale)
+      }
+    }
+  }
   for(const k of [-1,1]){
     const x=k*W,z=k*D
     // Offset by whole apartments to vary curtains, railings and occupied

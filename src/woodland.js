@@ -18,7 +18,18 @@ function foliage(c,w){
   for(let k=0;k<8;k++){
     c.save();c.translate(k%4*side,Math.floor(k/4)*side);c.scale(side/256,side/256)
     c.beginPath();c.rect(7,7,242,242);c.clip()
-    if(k===7){c.fillStyle='#fff';c.fillRect(0,0,256,256)}
+    if(k===7){
+      // The central texel remains white for stone, bamboo and bare twigs.
+      // Leave a generous gutter for their lower mip levels as well.
+      c.fillStyle='#fff';c.fillRect(0,0,256,256)
+      c.fillStyle='#d4d2cf';c.fillRect(0,0,102,256)
+      c.lineCap='round'
+      for(let i=0;i<360;i++){
+        const x=3+93*random(),y=random()*254
+        c.strokeStyle=ink(Math.floor(113+random()*132))
+        stroke(x,y,x+random()*7-3,y+3+random()*44,.6+random()*2)
+      }
+    }
     else if(k===3){
       for(let i=0;i<38;i++){
         const x=95+random()*66,y=25+random()*165,d=2*random()-1
@@ -39,17 +50,23 @@ function foliage(c,w){
       }
       split(128,239,-.08,69,8.5)
     }else if(k===2||k===5){
-      c.strokeStyle='#bebeb8';stroke(128,238,129,20,k===2?4:7)
-      const layers=k===2?14:28
+      c.strokeStyle='#94948c';stroke(128,238,129,20,k===2?4:8)
+      const layers=k===2?15:24
       for(let j=0;j<layers;j++){
         const t=j/layers,y=206-184*t
         for(const s of [-1,1]){
-          const radius=(.74+random()*.29)*106*(k===2?Math.sin((t+.16)*2.47):1-.92*t)
-          const light=105+Math.floor(random()*60+t*56)
-          for(let n=0;n<34;n++){
-            const f=random(),x=128+s*radius*f,h=y+f*(24-16*t)-random()*11
-            c.fillStyle=ink(Math.min(255,light+Math.floor(random()*62)))
-            leaf(x,h,k===2?5+random()*10:4+random()*6,s*(random()-.28))
+          const radius=(.7+random()*.34)*103*(k===2?Math.sin((t+.14)*2.63):1-.92*t)
+          const light=118+Math.floor(random()*41+t*43)
+          const drop=(k===2?32:23)*(1-.44*t)
+          stroke(128,y,128+s*radius,y+drop,k===2?2.8:3)
+          for(let n=0;n<35;n++){
+            const f=random(),x=128+s*radius*f,h=y+f*drop-random()*10
+            c.fillStyle=ink(Math.min(255,light+Math.floor(random()*54)))
+            leaf(x,h,k===2?5+random()*9:4+random()*6,s*(random()-.37))
+            if(k===2){
+              c.fillStyle=ink(Math.min(255,light+52))
+              leaf(x+2*s,h-5,4+random()*8,s*(random()-.95))
+            }
           }
         }
       }
@@ -58,20 +75,31 @@ function foliage(c,w){
       const count=far?71:34
       const bunch=[]
       for(let i=0;i<count;i++){
-        const a=i*2.4,r=(90+9*Math.sin(i*2.795))*Math.sqrt(i/count)
-        bunch.push([126+Math.sin(a)*r,125+Math.cos(a)*r*.91,.7+random()*.42])
+        const a=i*2.4,r=(79+13*Math.sin(a*3+k)+8*Math.sin(a*5.1))*Math.sqrt(i/count)
+        bunch.push([126+Math.sin(a)*r,121+Math.cos(a)*r*.96,.68+random()*.55])
       }
       bunch.sort((a,b)=>b[1]-a[1])
+      c.lineCap='round'
+      c.strokeStyle='#858478'
+      for(let i=0;i<count;i+=4){
+        const [x,y]=bunch[i]
+        stroke(128,far?211:192,x,y,far?4:2)
+      }
       for(const [x,y,size] of bunch){
-        const shade=103+(1-y/256)*60+random()*39
+        const shade=99+(1-y/256)*68+random()*42
         const width=(far?21:26)*size
         c.fillStyle=ink(Math.floor(shade*.81))
         leaf(x,y,width*.89,random()*.8)
         for(let j=0;j<(far?30:42);j++){
           const a=random()*tau,d=width*Math.sqrt(random()),h=d*Math.cos(a)
-          const brightness=Math.min(255,Math.floor(shade-1.31*h+random()*66))
+          const brightness=Math.min(255,Math.floor(shade-1.85*h+random()*70))
           c.fillStyle=ink(brightness)
-          leaf(x+Math.sin(a)*d,y+h,(far?3:4)+random()*(far?4:6),a+.7)
+          const u=x+Math.sin(a)*d,v=y+h
+          leaf(u,v,(far?3:4)+random()*(far?4:5),a+.7)
+          if(!far){
+            c.fillStyle=ink(Math.min(255,brightness+36))
+            leaf(u+2,v-4,2.6+random()*3.7,a*.77)
+          }
         }
       }
     }
@@ -80,7 +108,7 @@ function foliage(c,w){
 }
 
 // Geometry is normalised to tree height. Trunk and crown occupy a single
-// indexed stream. UVs in the white square leave the bark tint untouched.
+// indexed stream. Bark and cutouts occupy different parts of one atlas.
 function tree(type,tier,winter,far=false){
   const lite=tier===0,rich=tier>=2
   const xyz=[],rgb=[],uv=[],normals=[],indices=[]
@@ -91,7 +119,7 @@ function tree(type,tier,winter,far=false){
     rgb.push(...tint)
     uv.push((tile%4+.023+u*.954)/4,1-(Math.floor(tile/4)+.023+(1-v)*.954)/2)
   }
-  const bark=s=>[.19*s,.132*s,2+.083*s]
+  const bark=s=>[.178*s,.126*s,2+.081*s]
   function limb(a,b,r,t,n=3){
     const dir=b.clone().sub(a).normalize()
     const side=new T.Vector3(-dir.y,dir.x,0).normalize()
@@ -101,7 +129,9 @@ function tree(type,tier,winter,far=false){
       const v=side.clone().multiplyScalar(Math.sin(tau*i/n)).addScaledVector(cross,Math.cos(tau*i/n))
       for(const [p,size] of [[a,r],[b,t]]){
         const q=p.clone().addScaledVector(v,size)
-        point(q.x,q.y,q.z,v.x,v.y,v.z,.5,.5,7,bark(.61+.5*q.y))
+        const textured=!far&&r>=.012
+        const tone=(.63+.49*q.y)*(p===a&&a.y<0?.45:1)
+        point(q.x,q.y,q.z,v.x,v.y,v.z,textured?.03+.29*(i%2):.5,textured?p===a?.05:.95:.5,7,bark(tone))
       }
       const k=start+i*2,j=start+(i+1)%n*2
       indices.push(k,k+1,j,j,k+1,j+1)
@@ -113,14 +143,22 @@ function tree(type,tier,winter,far=false){
     for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
       const a=(u-.5)*w,b=(v-.5)*h
       const x=p.x+a*cx-b*sx*slope,z=p.z+a*sx+b*cx*slope,y=p.y+b*rise
-      const light=tone*(v?1.49:.76)
-      const color=tile===6?bark(.94):[light,light,light*(v?.87:1)]
-      point(x,y,z,x+.24*a*cx,(far?.86:.275)+v*.22,z+.24*a*sx,u,v,tile,color)
+      // Shade the inner crown and lower leaf faces, retaining a cool
+      // ambient component. Normals belong to the crown, not the cards.
+      const light=tone*(v?1.49:.74)*(far?1:.83+.24*p.y)
+      const color=tile===6?bark(.88):[light*(v?1.055:.89),light,light*(v?.82:1.08)]
+      point(x,y,z,x+.16*a*cx,(far?.18:.086)+v*.31,z+.16*a*sx,u,v,tile,color)
     }
     indices.push(k,k+1,k+2,k,k+2,k+3)
   }
   const V=(x,y,z)=>new T.Vector3(x,y,z)
   const root=V(0,-.095,0),top=V(.012,.79,-.021)
+  function trunk(base,tip,r,thin,n){
+    if(lite||type!==6){limb(base,tip,r,thin,n);return}
+    const collar=V(.002,.063,.003)
+    limb(base,collar,r*1.42,r*.86,n)
+    limb(collar,tip,r*.86,thin,n)
+  }
   if(type===2||type===3){
     const shrub=type===3
     for(let j=0;j<(shrub?lite?4:7:lite?2:4);j++){
@@ -134,37 +172,41 @@ function tree(type,tier,winter,far=false){
     for(let i=0;i<count;i++){
       const angle=i*Math.PI/count
       const bare=winter&&!pine
-      spray(V(0,pine?.51:.655,0),pine?.58:bare?.73:.72,pine?1.22:.825,angle,.18*Math.sin(i*3.8),pine?5:bare?6:4)
+      spray(V(0,pine?.52:.651,0),pine?.64:bare?.73:.84,pine?1.14:.865,angle,.18*Math.sin(i*3.8),pine?5:bare?6:4)
     }
   }else if(type===1){
-    limb(root,V(0,.956,0),.025,.004,lite?4:6)
-    const layers=lite?6:rich?14:10
+    trunk(root,V(0,.956,0),.024,.004,lite?4:6)
+    // Stagger radial boughs around the leader. Wider, drooping lower
+    // whorls give way to shorter upward sprays near the growing tip.
+    const layers=lite?4:rich?7:5,branches=lite?3:4
     for(let j=0;j<layers;j++){
-      const f=j/layers,a=j*2.4,r=.126*(1-f)
-      const p=V(r*Math.cos(a),.325+.58*f,r*Math.sin(a))
-      const width=.44-.28*f
-      spray(p,width,.415-.136*f,a+.4,.68,2,.86+.27*f)
-      spray(p,width,.356-.17*f,a+1.88,-.46,2)
-      if(rich)limb(V(0,.377+.58*f,0),p,.008,.003)
+      const f=j/layers,y=.29+.611*f
+      for(let k=0;k<branches;k++){
+        const a=j*2.4+k*tau/branches+.12*Math.cos(k*4+j)
+        const r=(.125-.082*f)*(1+.25*Math.sin(a*4.63))
+        const p=V(r*Math.cos(a),y+.036*Math.sin(a*3),r*Math.sin(a))
+        spray(p,.429-.249*f,.376-.092*f,a+Math.PI/2,.87-.75*f,2,.87+.35*f)
+        if(rich&&k%2===0)limb(V(0,y+.04,0),p,.006,.002)
+      }
     }
     for(const a of [0,1.57])spray(V(0,.818,0),.226,.49,a,0,5)
   }else{
     const street=type===6,tall=type===5
-    const height=street?.36:tall?.28:.216
+    const height=street?.31:tall?.28:.19
     const joint=V(-.006,height,.013)
-    limb(root,joint,street?.024:.029,.016,lite?4:7)
+    trunk(root,joint,street?.022:.026,.015,lite?4:7)
     limb(joint,top,.017,.006,lite?4:6)
     const count=lite?5:rich?10:7
     for(let j=0;j<count;j++){
       const t=j/count,a=j*2.4+.24*Math.sin(j*17.4)
-      const r=(tall?.092:street?.224:.207)*(.87+.19*Math.sin(j*13.7))*(1-.46*t)
+      const r=(tall?.097:street?.225:.233)*(.91+.23*Math.sin(j*13.7))*(1-.39*t)
       const base=joint.clone().lerp(top,t*.78)
-      const mid=V(.64*r*Math.cos(a),base.y+.082,.64*r*Math.sin(a))
-      const tip=V(r*Math.cos(a+.13),height+.188+t*(.69-height),r*Math.sin(a+.13))
-      const w=tall?.235:.403-.092*t,h=tall?.39:.323
+      const mid=V(.53*r*Math.cos(a),base.y+.116,.53*r*Math.sin(a))
+      const tip=V(r*Math.cos(a+.13),height+.196+t*(.67-height)+.046*Math.sin(a*3),r*Math.sin(a+.13))
+      const w=tall?.235:.43-.074*t,h=tall?.39:.346
       if(lite)limb(base,tip,.012,.004)
       else{
-        limb(base,mid,.014-.007*t,.009)
+        limb(base,mid,.013-.005*t,.009)
         limb(mid,tip,.01,.003)
       }
       if(!lite&&(rich||winter)){
@@ -172,7 +214,10 @@ function tree(type,tier,winter,far=false){
         limb(mid,fork,.006,.002)
         spray(fork,w*.67,h*.76,a-.86,.51,winter?6:j%2,.88)
       }
-      if(winter)tip.y+=.116
+      if(winter){
+        // Place the foot of the twig fan at the end of the limb.
+        tip.y+=h*.41
+      }
       spray(tip,w,h,a,.32,winter?6:j%2,.79+.32*t)
       spray(tip,w*.91,h,a+1.6,-.41,winter?6:(j+1)%2,.89+.22*t)
       if(!winter&&!lite)spray(tip,w,h*1.09,a+2.16,1.18,1,.89+.25*t)
@@ -198,14 +243,15 @@ export function woodland(near,material,tier,season,cachedMap){
   }
   material.map=cachedMap('tree foliage',1024,512,foliage)
   material.map.anisotropy=1
-  material.alphaTest=.34
+  material.alphaTest=.32
+  material.defines={...material.defines,...tier>0&&{LEAF_TRANSMISSION:1},...winter&&{FROSTED_BOUGHS:1}}
   material.onBeforeCompile=s=>{
     s.vertexShader=s.vertexShader.replace('#include <color_vertex>',`
       #include <color_vertex>
       if(color.b>1.8) vColor.rgb=vec3(color.rg,color.b-2.);
       else{
         float l=dot(vColor.rgb,vec3(.24,.64,.12));
-        vColor.rgb=mix(vColor.rgb,vec3(l),.13);
+        vColor.rgb=mix(vColor.rgb,vec3(l),.105);
       }`)
     // Normals are radial from the crown, independent of which side of
     // a leaf spray the camera sees. Do not flip them on the back face.
@@ -213,10 +259,33 @@ export function woodland(near,material,tier,season,cachedMap){
     // that filtered edge before applying light to avoid dark outlines.
     s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      diffuseColor.rgb/=max(.58,diffuseColor.a);`)
+      diffuseColor.rgb/=max(.58,diffuseColor.a);
+      bool leaves=vMapUv.x<.75||vMapUv.y>.5;`)
+    .replace('#include <alphatest_fragment>',`
+      #include <alphatest_fragment>
+      #ifdef FROSTED_BOUGHS
+        bool pine=(vMapUv.y>.5 && vMapUv.x>.5 && vMapUv.x<.75)
+          || (vMapUv.y<.5 && vMapUv.x>.25 && vMapUv.x<.5);
+        if(pine){
+          float snow=smoothstep(.52,.93,sampledDiffuseColor.g);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.78,.81),snow*.72);
+        }
+      #endif`)
     .replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
-      if(vMapUv.x<.75||vMapUv.y>.5)normal*=faceDirection;`)
+      if(leaves)normal*=faceDirection;`)
+    .replace('#include <opaque_fragment>',`
+      #if defined(LEAF_TRANSMISSION) && NUM_DIR_LIGHTS > 0
+        // Thin leaves pass a little warm light when seen against the sun.
+        // The same directional light drives day, dusk and headlight scenes.
+        if(leaves){
+          float back=max(0.,-dot(normalize(vViewPosition),directionalLights[0].direction));
+          float tips=smoothstep(.21,.96,sampledDiffuseColor.g);
+          outgoingLight+=diffuseColor.rgb*directionalLights[0].color*
+            vec3(.156,.118,.049)*(tips*back*back);
+        }
+      #endif
+      #include <opaque_fragment>`)
   }
   return [tree(0,tier,winter,true),tree(1,tier,winter,true)]
 }

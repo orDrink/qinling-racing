@@ -2,6 +2,7 @@ import * as T from 'three'
 import {current,at,widthAt,offset} from './track.js'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {reservoirSurface,shoreline} from './reservoir.js'
+import {riverMaterial,waterFrame} from './water.js'
 import lake from './data/nan/lake.json'
 import {riverWidth} from './riverbank.js'
 
@@ -9,7 +10,7 @@ export const inBore=m=>current.tunnel?.some(([a,b])=>m>=a&&m<b)
 export const onSpan=m=>current.bridge?.some(([a,b])=>m>=a&&m<b)
 
 export function lakeSurface(scene,g,season,attr){
-  const surface=reservoirSurface(g,season,lake.level)
+  const surface=reservoirSurface(g,season,lake.level,waterFrame(scene),'nan')
   shoreline(scene,g,season,false,true)
   const structure=scene.getObjectByName('local scenery')
   if(structure)surface.include(structure.geometry)
@@ -47,10 +48,10 @@ export function valleys(scene,season,space,lite){
   const b=new Batch(),beds=new Batch()
   const key=current.key
   const fast=['mu','luo','niu'].includes(key),wide=key==='man'||key==='dan'
-  const water=col(wide?0x527e72:key==='tian'?0x307765:fast?0x3b8588:0x397773)
+  const water=col(wide?0x396955:key==='tian'?0x34745b:fast?0x458275:0x356f60)
   const gravel=col(season===3?0xd8dfda:fast?0x928677:0xb09b7a)
   const grass=col([0x819648,0x637d3e,0x9c8044,0xdbe2dd][season])
-  const shallow=water.clone().lerp(gravel,.24)
+  const shallow=water.clone().lerp(gravel,wide?.28:.51)
   const wet=gravel.clone().multiplyScalar(.59)
   for(const line of current.streams){
     if(key==='dan'&&line.length>1865)for(const j of [798,1865])danBridge(beds,line,j,space)
@@ -63,7 +64,7 @@ export function valleys(scene,season,space,lite){
       }
       const strip=(a,c,tint,h=0)=>b.quad(pos(i,a,h),pos(i,c,h),pos(i+1,c,h),pos(i+1,a,h),tint)
       const center=j=>.17*Math.sin(j*.19)
-      const shore=j=>.76+.07*Math.sin(j*.37)
+      const shore=j=>(wide?.68:.47)+.105*Math.sin(j*.37)+.06*Math.cos(j*.13)
       b.quad(pos(i,-shore(i)),pos(i,shore(i)),pos(i+1,shore(i+1)),pos(i+1,-shore(i+1)),water)
       for(const side of [-1,1]){
         const A=j=>pos(j,.96*side,.015)
@@ -111,7 +112,7 @@ export function valleys(scene,season,space,lite){
       if(i%7<2)strip(center(i),center(i)+.012,col(0x759f92),.024)
     }
   }
-  const surface=b.draw(scene,new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:41,specular:0x406066}))
+  const surface=b.draw(scene,riverMaterial(scene,!wide))
   if(surface)surface.name='mapped river'
   if(beds.pos.length)beds.draw(scene,vc()).name='riverbank'
 }

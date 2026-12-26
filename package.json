@@ -1,6 +1,6 @@
 {
   "name": "qinling-racing",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
@@ -21,6 +21,7 @@
     "test:opponents": "node tools/opponents.mjs",
     "bench:split": "node tools/split-bench.mjs",
     "test:graphics": "node tools/graphics.mjs",
+    "test:water": "node tools/water.mjs",
     "test:browser": "node tools/play.mjs",
     "test:atlas": "node tools/atlas.mjs",
     "test:visuals": "node tools/visuals.mjs",

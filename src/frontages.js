@@ -21,6 +21,14 @@ function apartments(c,width,style){
     const y=curtain?5:13,w=96-x*2,h=curtain?79:balcony?72:55
     c.save();c.translate(96*k,96*j)
     fill(0,0,96,96,ramp(0,92,'#ada89f',wall,wall))
+    if(!curtain){
+      const tiled=style===3||style===0
+      for(let v=0;v<96;v+=tiled?9:6){
+        fill(0,v,96,1,tiled?'#55463522':'#5f453132')
+        for(let u=tiled?2:v%12;u<96;u+=tiled?19:12)fill(u,v,1,tiled?9:6,'#674b3322')
+      }
+      fill(0,0,96,14,ramp(0,14,'#352e2873','#433e3900'))
+    }
     if(style===1){
       fill(0,73,96,23,trim)
       for(let t=0;t<4;t++)fill(0,77+t*5,96,1,'#b76e53')
@@ -38,6 +46,18 @@ function apartments(c,width,style){
     fill(x-3,y-3,w+6,h+6,'#f3ebda')
     fill(x-3,y-3,w+5,h+5,'#655e52')
     fill(x,y,w,h,ramp(y,h,'#35454e',glass[id%6],'#314856'))
+    // Reflect the valley skyline in each lower sash. The higher strip
+    // remains sky coloured above the darker kitchen and stair windows.
+    const ridge=y+h*(.48+.024*(id%7))
+    for(let i=0;i<w;i+=3){
+      const top=ridge+Math.sin((i+x+id*6)*.12)*3+Math.sin(i*.29)*1.2
+      fill(x+i,top,Math.min(w-i,3),y+h-top,'#13263282')
+    }
+    fill(x+2,y+h-9,w-4,3,'#bca78955')
+    if(id%6===2){
+      fill(x+3,y+14,w*.42,h-17,'#111a21ba')
+      fill(x+4,y+15,3,h-21,'#e1dfd989')
+    }
     fill(x+3,y+3,w-6,8,glass[(id+1)%6])
     const split=Math.round(w*(curtain?.5:balcony?.64:.41))
     if(!curtain&&id%4!==0){
@@ -55,6 +75,8 @@ function apartments(c,width,style){
     fill(x+split-2,y,4,h,'#363731');fill(x+split-1,y,2,h,frame)
     fill(x,y+12,w,3,frame);fill(x,y+15,w,1,'#1b211e9a')
     fill(x,y,w,3,'#2525255c')
+    fill(x+1,y+2,4,h-2,'#1d252ba3')
+    fill(x+1,y+2,w-1,6,ramp(y+2,6,'#161e24a0','#151b1f00'))
     fill(x-4,y+h+3,w+8,7,ramp(y+h+3,7,'#211c168c','#32291d00'))
     fill(x-5,y+h+1,w+10,3,'#faf4e4')
     if(balcony){
@@ -76,7 +98,7 @@ function apartments(c,width,style){
 }
 
 export function apartmentMaterials(cachedMap,lite){
-  const width=lite?256:384
+  const width=lite?256:448
   return [0,1,2,3].map(style=>{
     const map=cachedMap('apartments'+style+'-'+width,width,width*2,(c,w)=>apartments(c,w,style))
     map.wrapS=map.wrapT=T.RepeatWrapping

@@ -5,6 +5,7 @@ import {canvasMap} from './car.js'
 import {distanceFade} from './transition.js'
 import {vergeFill} from './roadside.js'
 import {embankment,terrace} from './embankments.js'
+import {houseMaterial,finish} from './houseMaterials.js'
 
 // The cross sections are in survey coordinates in both directions.
 // The timed G4015 carriageway is the westbound one at u = 0.
@@ -182,7 +183,7 @@ function expressway(i,p,q,ribbon,road,marks,rail,space,ground,season){
   }
 }
 
-function trailEdge(i,p,q,w,ribbon,marks,rail,space,ground,season){
+function trailEdge(i,p,q,w,ribbon,road,marks,rail,space,ground,season){
   const gravel=current.key==='taer',next=widthAt(i*2+2),paved=onPavedLink(i*2)
   // G211 is a two-lane through road. The village concrete link remains
   // unmarked. Paint and kerbs follow the width taper into each turn.
@@ -212,7 +213,8 @@ function trailEdge(i,p,q,w,ribbon,marks,rail,space,ground,season){
     const edge=(v,j)=>offset(v,s*((j===i?w:next)+.78+.17*Math.sin(j*.81+s)), -.14-.046*Math.sin(j*2.81))
     const a=edge(p,i),b=edge(q,i+1)
     const u=(w+.32)*s
-    ribbon(marks,s*w,u,0,-.035,soil)
+    if(paved||season===3)ribbon(marks,s*w,u,0,-.035,soil)
+    else ribbon(road,s*w,u,0,-.035,col(0xe3e4e4))
     marks.fade(offset(p,u,-.035),offset(q,s*(next+.32),-.035),b,a,soil,verge)
     vergeFill(marks,i,s,a,b,season,ground,space)
     if(space.gates.has(i*2+(s>0))||space.farmPads?.some(pad=>pad.s===s&&Math.abs(i*2+1-pad.m)<4))continue
@@ -252,7 +254,7 @@ function trailEdge(i,p,q,w,ribbon,marks,rail,space,ground,season){
 
 export function varietySection(i,p,q,w,ribbon,road,marks,rail,space,ground,season){
   if(current.key==='danning')expressway(i,p,q,ribbon,road,marks,rail,space,ground,season)
-  else if(rural())trailEdge(i,p,q,w,ribbon,marks,rail,space,ground,season)
+  else if(rural())trailEdge(i,p,q,w,ribbon,road,marks,rail,space,ground,season)
   else return false
   return true
 }
@@ -291,7 +293,7 @@ function homestead(b,p,s,id,m,season,lite){
   const box=(u,y,d,w,h,l,c)=>cube(b,p,s*u,y,w,h,l,c,d)
   const V=(u,y,d)=>vertex(p,s*u,y,d)
   const tile=season===3?chalk:col(id===0?0x565c61:0x5b4a40)
-  const timber=col(0x664a34),clay=col(0xa47a54),window=col(0x364650)
+  const timber=col(0x664a34),clay=col(0xa47a54)
   const stone=col(0x898477),wall=[0xe1d6bc,0xd1b995,0xa88060,0xdccac0].map(col)[id]
   box(0,-11,0,13,11,18,stone)
   box(0,0,0,13,.1,18,id===2?dirt:concrete)
@@ -319,18 +321,10 @@ function homestead(b,p,s,id,m,season,lite){
     return
   }
   const h=id===3?6.04:3.31,ridge=h+1.53
-  // Reuse the casing as mullions and transom. Only the four inset panes
-  // need separate faces, including the glass catching the sky at the top.
-  const casing=id===0?zinc:timber,sky=col(0x7493a0),linen=col(0xc6b8a0)
+  const casing=id===0?zinc:timber,sky=col(0x7493a0)
   const panes=(point,w,h,hand)=>{
-    for(const k of sides){
-      const a=k*.036,d=k*(w*.5-.063),top=h-.38
-      const curtain=!lite&&k===hand&&(m+Math.floor(w*10))%3
-      const end=curtain?d*.62:d
-      b.fade(point(a,.06),point(end,.06),point(end,top),point(a,top),window,sky)
-      if(curtain)b.fade(point(end,.06),point(d,.06),point(d,top),point(end,top),linen,stone)
-      b.fade(point(a,top+.057),point(d,top+.057),point(d,h-.06),point(a,h-.06),sky,window)
-    }
+    const r=w*.5-.045
+    finish(b,id===1?8:hand>0?6:7,point(-r,.04),point(r,.04),point(r,h-.04),point(-r,h-.04))
   }
   box(1.37,.1,0,7.04,h,11,wall)
   box(1.37,.1,0,7.12,.57,11.11,stone)
@@ -338,7 +332,7 @@ function homestead(b,p,s,id,m,season,lite){
     const gable=V(1.37,ridge,5.52*k)
     b.quad(V(-2.15,h,5.52*k),V(4.89,h,5.52*k),gable,gable,clay)
     const r=1.37+4.51*k
-    b.quad(V(1.37,ridge,-6.28),V(1.37,ridge,6.28),V(r,h-.2,6.28),V(r,h-.2,-6.28),tile)
+    finish(b,1,V(r,h-.2,-6.28),V(r,h-.2,6.28),V(1.37,ridge,6.28),V(1.37,ridge,-6.28),tile)
     box(r,h-.36,0,.16,.25,12.74,timber)
     box(-3.12,.1,5*k,.21,h-.38,.23,timber)
     for(let y=1.26;y<h-1;y+=2.8){
@@ -347,8 +341,6 @@ function homestead(b,p,s,id,m,season,lite){
       panes((a,t)=>V(.48+a,y+t,5.592*k),1.34,1.16,k)
       if(!lite)box(.48,y+1.15,5.57*k,1.56,.095,.21,concrete)
     }
-    if(!lite)for(let z=-6;z<6;z+=.42)
-      b.quad(V(1.37,ridge+.033,z),V(1.37,ridge+.033,z+.063),V(r,h-.17,z+.063),V(r,h-.17,z),steel)
   }
   box(1.37,ridge-.05,0,.26,.22,12.9,steel)
   box(-2.18,.11,0,.12,2.42,1.51,timber)
@@ -504,10 +496,11 @@ export function varietySites(scene,space,season,lamps){
       for(const x of [-2.2,-11.8])lamps.push(new T.Vector3(...offset(at(m),x,8.86)))
     }
   }
+  const finishMat=space.farmPads?.length&&distanceFade(houseMaterial(space),space.lite?176:285,space.lite?250:398)
   for(const {p,s,id,m} of space.farmPads||[]){
     const b=new Batch()
     homestead(b,p,s,id,m,season,space.lite)
-    const mesh=b.draw(scene,distanceFade(vc(),space.lite?176:285,space.lite?250:398),true)
+    const mesh=b.draw(scene,id===2?distanceFade(vc(),space.lite?176:285,space.lite?250:398):finishMat,true)
     mesh.name=id===2?'Trail gardens':'Trail farmhouse'
     mesh.userData.sites=[{p,w:13,d:18}]
   }

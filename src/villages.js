@@ -8,6 +8,7 @@ import * as T from 'three'
 import {current,widthAt,fork,onHuangsha,points,offset,at} from './track.js'
 import {Batch,col,vertex,vc,cube,roundedBlock} from './geometry.js'
 import {canvasMap} from './car.js'
+import {finish,houseMaterial,wallUV} from './houseMaterials.js'
 import {paintShopfronts} from './frontages.js'
 import {resident} from './residents.js'
 import shoreLand from './data/xiane/land.bin'
@@ -124,7 +125,9 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     if(shop||id%7===0&&!hamlet&&(special||form!==2&&form!==8))
       resident(plot.space,plot.id+2,'person',p,face-s*2.09,-close*2.85,.03,s*1.22)
   }
+  const shell=b.pos.length/3
   roundedBlock(b,p,u,0,0,w,h,d,wall,.13,lite)
+  wallUV(b,shell,timber||form===2&&!special?2:flat||style===3?4:3,lite)
   // Bake the eave shadow into the same house batch. Keep the plaster
   // slightly inside the drip line, including along the gable walls.
   const shade=wall.clone().multiplyScalar(timber?.43:.59)
@@ -147,7 +150,12 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     box(face-s*.084,.32,end,.187,.164,.14,stone)
     box(face-s*.083,h-.22,end,.164,.114,.156,trim)
   }
-  box(face-s*.065,.53,0,.162,.085,d-.1,mortar)
+  for(const k of [-1,1]){
+    const edge=.5*d-.06,length=edge-1.08
+    box(face-s*.065,.53,k*(edge+1.08)/2,.162,.085,length,mortar)
+    const v=(z,h)=>vertex(p,face-s*.047,h,k*z)
+    finish(b,0,v(1.08,.036),v(edge,.036),v(edge,.54),v(1.08,.54),mortar)
+  }
   if(!timber&&!shop&&!oldTown&&levels===2&&style%3!==1){
     const rail=face-s*1.014
     box(face-s*.52,2.96,0,1.22,.17,5.26,trim)
@@ -176,6 +184,8 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
         box(face-s*3,1.09,far,.365,.093,.392,tile)
       }
     }
+    const plinth=(x,y)=>vertex(p,u+x,y,sign*(d*.5+.043))
+    finish(b,0,plinth(-w*.5,.04),plinth(w*.5,.04),plinth(w*.5,.55),plinth(-w*.5,.55),mortar)
     // Plastered gable ends and the vent under each ridge.
     if(!flat&&!stepped&&!hip&&!gable){
       const V=(a,y)=>vertex(p,u+a,y,sign*d*.5)
@@ -184,21 +194,23 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     }
     for(let floor=0;floor<levels;floor++){
       const y=floor*3.05+1.05
-      box(u,y,sign*(d*.5+.035),1.74,1.37,.09,glass)
+      const opening=(x,t,z=.042)=>vertex(p,u+x,y+t,sign*(d*.5+z))
+      finish(b,timber||oldTown?8:6+(floor+style+(sign>0))%2,
+        opening(-.87,0),opening(.87,0),opening(.87,1.37),opening(-.87,1.37))
       box(u,y-.07,sign*(d*.5+.09),1.99,.11,.22,trim)
-      box(u,y,sign*(d*.5+.09),.07,1.37,.04,trim)
       if(!lite){
         const z=sign*(d*.5+.111)
-        box(u,y+1.02,z,1.78,.06,.055,trim)
+        for(const k of [-1,1]){
+          const a=k*.87
+          b.fade(opening(a,0),opening(a,1.37),opening(a*1.1,1.37,.17),opening(a*1.1,0,.17),stone,trim)
+        }
+        b.fade(opening(-1.03,-.27,.022),opening(1.03,-.27,.022),opening(1.03,-.066,.022),opening(-1.03,-.066,.022),wall,shade)
         box(u,y+1.37,z,2.04,.103,.31,mortar)
         // Split transom with a partially drawn curtain or timber shutter.
         const hand=(floor+style+sign)%2?1:-1
         if(timber||oldTown||style===4){
           box(u+hand*1.16,y,z,.5,1.35,.079,wood)
           for(const a of [.22,1.11])box(u+hand*1.16,y+a,z+sign*.04,.57,.09,.081,tile)
-        }else if((id+floor)%3!==2){
-          const curtain=style%2?mortar:col(0xc8ae87)
-          box(u+hand*.702,y+.05,z,.29,.96,.044,curtain)
         }
       }
     }
@@ -213,11 +225,11 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
       const X=sign*(w*.5+.57),Z=sign*(d*.5+.55)
       if(hip){
         const end=sign*(d*.5-2.68)
-        b.quad(A(X,0,-Z),A(X,0,Z),A(0,1.91,end),A(0,1.91,-end),roof)
+        finish(b,1,A(X,0,-Z),A(X,0,Z),A(0,1.91,end),A(0,1.91,-end),roof)
         b.quad(A(X,0,Z),A(-X,0,Z),A(0,1.91,end),A(0,1.91,end),roof)
         box(u+X,h-.17,0,.12,.18,d+1.15,tile)
       }else{
-        b.quad(A(-X,0,Z),A(X,0,Z),A(X,2.19,0),A(-X,2.19,0),roof)
+        finish(b,1,A(-X,0,Z),A(X,0,Z),A(X,2.19,0),A(-X,2.19,0),roof)
         const x=sign*w/2
         b.quad(A(x,-.03,-d*.5),A(x,-.03,d*.5),A(x,2.16,0),A(x,2.16,0),wall)
         box(u+x,h+.57,0,.15,.59,1.33,wood)
@@ -228,14 +240,9 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     }
     const e=sign*(w*.5+.56),overhang=stepped?0:.46
     const V2=(x,y,k)=>vertex(p,u+x,y,k*(d*.5+overhang))
-    b.quad(V2(0,h+1.57,-1),V2(e,h-.1,-1),V2(e,h-.1,1),V2(0,h+1.57,1),roof)
+    finish(b,1,V2(e,h-.1,-1),V2(e,h-.1,1),V2(0,h+1.57,1),V2(0,h+1.57,-1),roof)
     box(u+e,h-.24,0,.15,.17,d+2*overhang,tile)
     for(const k of [-1,1])b.quad(V2(0,h+1.57,k),V2(e,h-.1,k),V2(e,h-.25,k),V2(0,h+1.4,k),tile)
-    if(stepped||lite)continue
-    for(let z=-d*.5;z<=d*.5;z+=.63){
-      const A=(x,y,a)=>vertex(p,u+x,y,z+a)
-      b.quad(A(0,h+1.593,0),A(e,h-.079,0),A(e,h-.079,.047),A(0,h+1.593,.047),winter?trim:steel)
-    }
   }
   if(flat)box(u,h,0,w+.51,.21,d+.5,trim)
   else if(hip)box(u,h+1.84,0,.27,.23,d-5.04,tile)
@@ -247,6 +254,8 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
       const a=j*d*.32,y=1.01+f*3.05
       if(!j&&!f){
         box(face,.03,0,.22,2.4,1.85,wood)
+        const door=(x,h)=>vertex(p,face-s*.128,h,x)
+        finish(b,5,door(-.91,.17),door(.91,.17),door(.91,2.36),door(-.91,2.36))
         box(face-s*.09,.04,0,.07,2.28,.05,steel)
         for(const k of [-1,1])box(face-s*.09,.21,k*.99,.075,2.11,.16,red)
         box(face-s*.12,2.36,0,.13,.22,2.26,red)
@@ -254,8 +263,6 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
         if(!lite&&!shop){
           const brass=col(0xc49353)
           for(const k of [-1,1]){
-            box(face-s*.126,.38,k*.45,.046,.52,.62,tile)
-            box(face-s*.126,1.28,k*.45,.046,.82,.62,glass)
             box(face-s*.157,1.01,k*.155,.073,.18,.065,brass)
           }
           const width=2.47+(id%3)*.26
@@ -274,10 +281,14 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
           }
         }
       }else{
-        box(face,y-.05,a,.13,1.48,1.98,steel)
-        box(face-s*.09,y,a,.1,1.34,1.85,glass)
-        box(face-s*.15,y,a,.05,1.37,.065,trim)
-        box(face-s*.15,y+.94,a,.05,.065,1.89,trim)
+        const win=(z,t,u=.061)=>vertex(p,face-s*u,y+t,a+z)
+        finish(b,timber||oldTown?8:6+((id+j+f)&1),win(-.94,0),win(.94,0),win(.94,1.36),win(-.94,1.36))
+        for(const k of [-1,1]){
+          const edge=k*.937
+          b.fade(win(edge,0),win(edge,1.36),win(k,1.4,.19),win(k,0,.19),steel,trim)
+        }
+        b.fade(win(-1,1.4,.19),win(1,1.4,.19),win(.94,1.36),win(-.94,1.36),trim,steel)
+        if(!lite)box(face-s*.11,y+1.38,a,.25,.09,2.07,trim)
         box(face-s*.14,y-.1,a,.29,.12,2.17,trim)
       }
     }
@@ -526,23 +537,7 @@ export function villages(scene,season,space){
   }
   if(key==='arrow')valley(groups[Math.floor(9490/160)],front,space,season,farmhouse,rand)
   for(const span of lines[key]??settlements.filter(([a,b])=>b-a>265).map(([a,b])=>[a,b,1]))powerLine(groups,...span,space)
-  const mat=vc()
-  space.paneLight={value:0}
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.paneLight=space.paneLight
-    shader.uniforms.windowTint={value:glass}
-    shader.vertexShader='varying vec3 buildingPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nbuildingPos=position;')
-    shader.fragmentShader='varying vec3 buildingPos;uniform float paneLight;uniform vec3 windowTint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float pane=1.-step(.003,distance(vColor.rgb,windowTint));
-      float warm=step(.45,fract(sin(dot(floor(buildingPos.xz/4.),vec2(71.15,33.35)))*338.7));
-      // A glazing highlight at grazing angles. Night light is limited
-      // to the inset glass so shutters and door frames stay in silhouette.
-      float edge=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
-      outgoingLight+=pane*(warm*paneLight*vec3(.75,.37,.11)
-        +edge*edge*(1.-paneLight)*vec3(.079,.115,.14));
-      #include <opaque_fragment>`)
-  }
+  const mat=houseMaterial(space)
   space.houses=(i,g)=>groups[i].draw(g,mat,true)
   if(front.pos.length){
     const local=({qin:'黑龙口豆腐干',man:'漫川茶楼',arrow:'山货供销',tian:'法官农家菜',ma:'麻街面馆',nan:'乡村便民店',niu:'山里人家',wen:'汽车服务',mang:'绿道客栈',dan:'丹江鱼庄',ji:'红岩客栈'})[key]||'乡村小店'

@@ -5,6 +5,7 @@ import {facades,shops,banner,building,footway} from './avenueFronts.js'
 import {streetLife,shelters,kerb as edge} from './avenueLife.js'
 import {junctionActivity,mouth} from './signals.js'
 import {walkwayAnchors,linkPremises} from './accessPaths.js'
+import {riverMaterial} from './water.js'
 import {distanceFade} from './transition.js'
 import data from './avenueData.json'
 
@@ -27,29 +28,6 @@ const shift=(p,u,y,d=0)=>{
   return {...p,x,y:h,z,bank:0}
 }
 const noise=i=>Math.abs(Math.sin(i*746.88+.245)*3758)%1
-// One rippled surface for the whole high-detail pass. Keep the bank shade
-// for both tiers, but skip these extra draws and fragment work on mobile.
-function riverMaterial(scene){
-  const mat=vc()
-  const time=scene.children.find(o=>o.material?.uniforms?.time)?.material.uniforms.time??{value:0}
-  mat.onBeforeCompile=s=>{
-    s.uniforms.flow=time
-    s.vertexShader='varying vec3 waterPos;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwaterPos=position;')
-    s.fragmentShader='varying vec3 waterPos;uniform float flow;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-      vec3 eye=normalize(cameraPosition-waterPos);
-      vec2 p=waterPos.xz;
-      float swell=sin(dot(p,vec2(.26,.11))+flow*.59);
-      float bend=sin(p.x*.51-p.y*.07)+sin(p.y*1.39+p.x*.61+flow*.21);
-      float phase=dot(p,vec2(-1.21,3.04))+.91*swell+flow*.79+.83*bend;
-      float fade=1.-smoothstep(.55,3.,fwidth(phase));
-      float chop=sin(phase)*sin(p.x*.86-flow*.4+swell)+.6*sin(phase*.31+swell);
-      float glint=smoothstep(1.11,1.56,chop)*fade*(.69+.15*bend);
-      float sky=pow(1.-abs(eye.y),3.);
-      outgoingLight+=outgoingLight.g*(vec3(.51,.68,.88)*(sky+.08*swell+.19*chop*fade)+vec3(2.6,2.64,2.46)*glint);
-      #include <opaque_fragment>`)
-  }
-  return distanceFade(mat,640,830)
-}
 function closeToJunction(m,s,room=0){
   return intersections.some(a=>a.side===s&&Math.abs(m-a.m)<a.width/2+4+room)
 }
@@ -102,10 +80,10 @@ export function avenue(scene,space,season){
   }
   const main=distanceFade(vc(),lite?335:640,lite?480:830)
   const detail=distanceFade(vc(),lite?134:265,lite?210:364)
-  const walls=facades(night,lite,space.environment),retail=shops(night,lite,space.environment)
+  const walls=facades(night,lite,space.environment,space.mobile),retail=shops(night,lite,space.environment,space.mobile)
   const walks=[],pavers=lite?null:footway()
-  const riverChunks=[],ripple=space.tier>=2?riverMaterial(scene):null
-  const shallow=col(0x416c6d),deep=col(0x3f818e),lawn=grass.clone().lerp(hedge,.62)
+  const riverChunks=[],ripple=distanceFade(riverMaterial(scene),lite?335:640,lite?480:830)
+  const shallow=col(0x718f6f),deep=col(0x2b6959),lawn=grass.clone().lerp(hedge,.62)
   function show(batch,mat,cast,name){
     const mesh=batch.draw(scene,mat,cast)
     if(!mesh)return
@@ -203,7 +181,7 @@ export function avenue(scene,space,season){
     if(m%4===0)space.clear(p,-(near+far)/2,far-near+18,12)
     band(near,-.15,near+3,-4,n2,n2+3,concrete)
     band(near+3,-4,near+3,-8,n2+3,n2+3,stone)
-    const water=ripple?(riverChunks[Math.floor(m/780)]??=new Batch()):b
+    const water=riverChunks[Math.floor(m/780)]??=new Batch()
     const row=(a,d,c,h)=>water.fade(offset(p,-a,-3.2),offset(q,-d,-3.2),offset(q,-h,-3.2),offset(p,-c,-3.2),shallow,deep)
     row(near+2.9,n2+2.9,(near+far)*.5,(n2+f2)*.5)
     row(far-2.9,f2-2.9,(near+far)*.5,(n2+f2)*.5)

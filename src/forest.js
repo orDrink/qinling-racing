@@ -5,15 +5,17 @@ import {woodland} from './woodland.js'
 
 // Compact the visible trees into one instance stream per species. Keep the
 // entire forest as CPU-side cells, without a pair of GPU meshes per cell.
-// Each record holds the root, height, rotation, crown aspect and linear tint.
-const stride=10
+// The two rotation coefficients already include the crown width.
+const stride=9
 function pack(list,type){
   const data=new Float32Array(list.length*stride)
   let j=0
   for(const [x,y,z,h,a,color] of list){
-    const w=type<2?h*(1+.211*Math.cos(5*a)):h
+    // A stand mixes different ages, columnar and spreading crowns. Keep
+    // the underlying root and the same width through both levels of detail.
+    const w=type<2?h*(1.11+.237*Math.cos(5*a)):type===6?h*(1.01+.098*Math.cos(a*4)):h
     data[j++]=x;data[j++]=y;data[j++]=z;data[j++]=h
-    data[j++]=Math.cos(a)*w;data[j++]=Math.sin(a)*w;data[j++]=w
+    data[j++]=Math.cos(a)*w;data[j++]=Math.sin(a)*w
     data[j++]=color.r;data[j++]=color.g;data[j++]=color.b
   }
   return data
@@ -38,12 +40,12 @@ function stream(scene,geo,material,shadow,canopy){
     scene.add(mesh)
   }
   return {
-    push(a,i){
+    push(a,i,width=1){
       if(count===capacity)grow()
       const m=mesh.instanceMatrix.array,c=mesh.instanceColor.array,k=count*16,j=count*3
-      m[k]=m[k+10]=a[i+4];m[k+8]=a[i+5];m[k+2]=-a[i+5];m[k+5]=a[i+3]
+      m[k]=m[k+10]=a[i+4]*width;m[k+8]=a[i+5]*width;m[k+2]=-m[k+8];m[k+5]=a[i+3]
       m[k+12]=a[i];m[k+13]=a[i+1];m[k+14]=a[i+2]
-      c[j]=a[i+7];c[j+1]=a[i+8];c[j+2]=a[i+9]
+      c[j]=a[i+6];c[j+1]=a[i+7];c[j+2]=a[i+8]
       count++
     },
     flush(){
@@ -62,6 +64,16 @@ export function visibleForest(scene,sections,size,near,material,lite,{detail,rad
   const far=woodland(near,material,tier,season,cachedMap)
   for(const cell of sections.values()){
     cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i):null)
+    // One conservative test rejects entire cells outside the camera.
+    // Include each tree's height and the culling hysteresis pad.
+    let lo=Infinity,hi=-Infinity
+    for(const data of cell.buckets)if(data)for(let i=0;i<data.length;i+=stride){
+      const y=data[i+1],h=data[i+3]
+      lo=Math.min(lo,y-.65*h-6);hi=Math.max(hi,y+1.56*h+6)
+    }
+    if(hi<lo){sections.delete(Math.floor(cell.x/size)+Math.floor(cell.z/size)*1000);continue}
+    cell.y=(lo+hi)*.5
+    cell.radius=Math.sqrt(.5*size*size+.25*(hi-lo)**2)+24
   }
   // Share the packed tree data, but keep each camera's instance buffers
   // and culling hysteresis. Switching seats no longer triggers two full
@@ -106,6 +118,10 @@ function forestStream(scene,sections,size,near,far,material,lite,detail,radius,s
         if(!cell)continue
         const d=(cell.x-x)**2+(cell.z-z)**2
         if(d>range*range)continue
+        if(d>(size+75)**2){
+          sphere.center.set(cell.x,cell.y,cell.z);sphere.radius=cell.radius
+          if(!frustum.intersectsSphere(sphere))continue
+        }
         for(let j=0;j<models.length;j++){
           const data=cell.buckets[j],small=j>=2&&j<=4
           if(!data||small&&d>(detail+size*.75+6+pad)**2)continue
@@ -122,7 +138,7 @@ function forestStream(scene,sections,size,near,far,material,lite,detail,radius,s
               if(!frustum.intersectsSphere(sphere))continue
             }
             if(close)models[j].push(data,i)
-            if(!small&&r>(detail-27-pad)**2)distant[+(j===1)].push(data,i)
+            if(!small&&r>(detail-27-pad)**2)distant[+(j===1)].push(data,i,j===5?.58:1)
           }
         }
       }
