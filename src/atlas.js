@@ -114,8 +114,9 @@ export function atlas(cards,origins,levels,render,select){
       if(!indices.includes(i))continue
       if(collapse&&city.includes(i)&&i!==combined[0])continue
       const group=collapse&&i===combined[0],b=group?cluster:buttons[i]
-      let [x,y]=view(...lines[i].center)
-      if(zoom>1)for(const [u,v] of lines[i].projected){
+      const anchor=!group&&model.sites.find(s=>s.id===i)
+      let [x,y]=view(...(anchor?anchor.p:lines[i].center))
+      if(!anchor&&zoom>1)for(const [u,v] of lines[i].projected){
         if((u-w/2)**2+(v-h/2)**2<(x-w/2)**2+(y-h/2)**2){x=u;y=v}
       }
       if(x<0||x>w||y<0||y>h)continue
@@ -125,8 +126,9 @@ export function atlas(cards,origins,levels,render,select){
     for(const b of [...buttons,cluster])if(!used.has(b))b.hidden=true
     // Read the final font metrics together before writing any transforms.
     for(const r of rows){r.width=r.b.offsetWidth;r.height=r.b.offsetHeight}
-    const sites=model.sites.filter(s=>s.obj.visible).map(s=>{
+    const sites=model.sites.filter(s=>s.shown).map(s=>{
       const [x,y]=view(...s.p)
+      if(!pitch)return [x,y,9]
       return [x,y-1.5*s.obj.scale.x*scale,2.13*s.obj.scale.x*scale]
     })
     for(const r of rows){
@@ -184,11 +186,19 @@ export function atlas(cards,origins,levels,render,select){
       const on=matchesFocus(i)
       stroke(path,'#06171ad1',on?7.2:4.6)
       stroke(path,on?'#f9a826':'#55f1d2',on?5.1:2.6)
-      if(!entries.some(q=>q.i===i)&&(!city.includes(i)||cluster.hidden)){
+      if(!model.sites.some(s=>s.id===i)&&!entries.some(q=>q.i===i)&&(!city.includes(i)||cluster.hidden)){
         const [x,y]=view(...lines[i].center)
         dot(x,y,4.8,'#071f26');dot(x,y,3,on?'#ffd361':'#86ffe3')
       }
       if(on)stroke(path,'#fff1a3',1.9)
+    }
+    // Keep an exact anchor even when the raised symbol hides the terrain.
+    for(const site of model.sites)if(site.shown){
+      const [x,y]=view(...site.p)
+      const color=matchesFocus(site.id)?'#ffd25d':'#ffedaf'
+      dot(x,y,pitch?4:7,'#142e32')
+      dot(x,y,pitch?2.4:4.8,color)
+      if(!pitch)dot(x,y,2,'#142e32')
     }
     for(const {x,y,b,px,py,i,group} of entries){
       const on=matchesFocus(i)||group&&city.includes(focus)
@@ -252,10 +262,11 @@ export function atlas(cards,origins,levels,render,select){
   canvas.onpointermove=e=>{
     if(!pointers.has(e.pointerId)){
       if(e.pointerType==='mouse'&&directory.hidden&&lines){
-        const i=nearest(e.x,e.y)
+        const landmark=siteAt(e.x,e.y)
+        const i=landmark?.id??nearest(e.x,e.y)
         highlight(i??-1)
         canvas.style.cursor=i!=null?'pointer':orbit?'move':'grab'
-        if(i!=null)canvas.title=cards[i][0]+' · '+km(stage(i))+' km'
+        if(i!=null)canvas.title=(landmark?landmark.name+'　→　':'')+cards[i][0]+' · '+km(stage(i))+' km'
         else canvas.removeAttribute('title')
       }
       return
@@ -272,20 +283,28 @@ export function atlas(cards,origins,levels,render,select){
     }else transform(x,y,d&&r?r/d:1,a-x,b-y)
   }
   canvas.onpointerleave=()=>highlight(-1)
+  function siteAt(ax,ay){
+    let found,best=Infinity
+    for(const site of model?.sites||[]){
+      if(!site.shown)continue
+      const [x,y]=view(...site.p),k=pitch?scale*site.obj.scale.x:0
+      const d=Math.hypot(x-ax,limit(ay,y-k*3.6*Math.sin(pitch),y)-ay)
+      if(d<Math.max(10,k*1.55)&&d<best){found=site;best=d}
+    }
+    return found
+  }
   function nearest(ax,ay){
     let best=14,found
     for(const i of visible())for(const [x,y] of lines[i].projected||[]){
       const d=Math.hypot(ax-x,ay-y)
       if(d<best){best=d;found=i}
     }
-    if(found===undefined&&pitch)for(const {id,p,obj} of model.sites){
-      const [x,y]=view(...p)
-      if(obj.visible&&matches(id)&&Math.hypot(x-ax,y-ay-1.65*scale*obj.scale.x)<24){found=id;break}
-    }
     return found
   }
   canvas.onpointerup=e=>{
     if(!pointers.delete(e.pointerId)||moved)return
+    const landmark=siteAt(e.x,e.y)
+    if(landmark){pick(landmark.id);return}
     const found=nearest(e.x,e.y)
     if(found===undefined)return
     if(city.includes(found)&&!cluster.hidden)showList(city.filter(matches))
@@ -312,7 +331,7 @@ export function atlas(cards,origins,levels,render,select){
   return {
     open(i,level,initial){
       if(!model){
-        model=makeRelief(stage,origins)
+        model=makeRelief()
         lines=cards.map((_,j)=>survey(j))
         towns=seats.map(([n,x,y])=>[n,model.survey(x,y)])
       }

@@ -16,6 +16,7 @@ npm run test:clearance
 npm run test:field
 npm run test:opponents
 npm run test:duo
+npm run test:lan
 ```
 
 Use `node tools/field.mjs --all` for six-car dry and snow simulations across all 110 timed directions. The shorter test includes passing on both sides, blocked lanes, contact, recovery protection and changing grip. On Windows with Edge, `npm run bench:split` reports frame submission plus a one-pixel GPU readback at fixed 1120 × 630 resolution, with zero and six opponents. It measures rendering at prescribed positions, excluding gameplay simulation and input latency.
@@ -23,6 +24,8 @@ Use `node tools/field.mjs --all` for six-car dry and snow simulations across all
 The clearance check samples the generated road deck at five offsets per metre and checks village plots against the terrain. It shares the full pass geometry with the north stage and tests the mirrored ring road separately. It cannot detect every intersection. On Windows with Edge, `npm run test:mobile` reports draw calls and triangles at 22 fixed viewpoints in Smooth mode. Measure frame rate separately on a physical device.
 
 Open `index.html` in a browser with WebGL 2. On Windows with Edge, `npm run test:browser` exercises the game. With the JDK on PATH and the .NET Framework compiler installed, `npm run test:rooms` connects the two native transports over loopback using browser clients. It also tests release selection against a simulated GitHub response.
+
+Use `npm run test:lan` to check the ten-car grid in all 110 directions and exercise host contact resolution, acknowledgements, recovery, disconnection and AI finishes. Use `node tools/rooms.mjs --ai` for six opponents with each native transport hosting in turn. This also checks that changing the difficulty clears guest readiness. Add `--android-assets` after packing to test the Android map files.
 
 ## Native builds
 

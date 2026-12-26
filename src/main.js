@@ -80,7 +80,7 @@ function best(){
 }
 function recordKey(){
   const revision='v8'
-  return revision+(rooms?.active?'.room.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')
+  return revision+(rooms?.active?'.room9.'+rooms.spawn+'.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')
 }
 let loading
 function choose(s,local=true){
@@ -143,10 +143,11 @@ function setupRace(){
   $('#timer .pb').hidden=!!count
   $('#position').hidden=!count
   keys2={}
-  car=new Car(stage,stage.from,rooms.active?rooms.grid:duo?gridOffset(stage,0):0,options)
+  car=new Car(stage,rooms.active?rooms.spawn:stage.from,rooms.active?rooms.grid:duo?gridOffset(stage,0):0,options)
   car.guide=plan(stage,car.model,car.weather.traction,lastStage===stage?lastPlan:null)
   lastStage=stage;lastPlan=car.guide
   car.frames=[]
+  if(rooms.active)rooms.prepare(car)
   $('#duoHUD').hidden=!duo;$('#hud').classList.toggle('dual',duo)
   if(duo){
     second=new Car(stage,stage.from,gridOffset(stage,1),{...options,...options.second})
@@ -172,9 +173,10 @@ function countIn(){
   meter(0)
   mode='count';open()
   $('#home').hidden=true;$('#hud').hidden=false
-  countdown=rooms.active?Math.max(dt,-rooms.phase()):3
-  announce(Math.ceil(countdown),true)
-  if(options.sound)audio.beep(600)
+  if(rooms.active)rooms.loaded(car)
+  countdown=rooms.active?4:3
+  if(rooms.active)announce('等待车手加载')
+  else{announce(3,true);if(options.sound)audio.beep(600)}
   hud(car,0)
   prev=performance.now()
 }
@@ -413,7 +415,9 @@ function localStep(){
 }
 function step(){
   if(mode==='count'){
+    if(rooms.waiting)return
     const last=Math.ceil(countdown);countdown=rooms.active?-rooms.phase():countdown-dt
+    if(rooms.active&&countdown>3){countdown=4;return}
     if(Math.ceil(countdown)!==last){
       if(countdown<=0){mode='race';announce('GO',true);if(options.sound)audio.beep(1190,.38)}
       else {announce(Math.ceil(countdown),true);if(options.sound)audio.beep(600)}

@@ -1,15 +1,28 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-// Exaggerated relief-map symbols anchored to the corresponding road stations.
+// WGS84 site anchors, independent of the associated route's survey origin,
+// timing gates and direction. Sources and representative points in SITES.md.
+export const landmarks=[
+  [4,'二龙山水库大坝','lake',109.915664,33.900732],
+  [5,'松朵峰','radio',109.933611,33.908333],
+  [7,'箭杆岭 · 陕豫界','pass',110.628805,33.920833],
+  [9,'牛背梁主峰','peak',108.969268,33.874189],
+  [10,'木王山景区停车场','forest',108.652605,33.443685],
+  [11,'漫川关镇','town',110.056675,33.234112],
+  [12,'天竺山主峰区域','spire',110.009444,33.397222],
+  [13,'南秦水库','lake',109.846,33.86183],
+  [17,'金丝大峡谷','gorge',110.557890,33.351187],
+  [19,'北宽坪河谷公路桥','bridge',110.141291,33.918287]
+]
 // All pieces of one site share one geometry, including the painted details.
-export function atlasSites(scene,project,stage){
+export function atlasSites(scene,survey){
   const sites=[],material=new T.MeshLambertMaterial({vertexColors:true,flatShading:true})
   const sun=new T.DirectionalLight(0xffebc7,2.12)
   sun.position.set(-20,32,11);scene.add(sun,new T.HemisphereLight(0xebf8ff,0x516f75,1.65))
   const clay=0xcf4930,ivory=0xfff2cf,brass=0xffbd59,wood=0x99512d,ink=0x293d41
-  function site(id,m,type){
-    const {course}=stage(id),p=project(course,course.points[Math.round((m||course.length-24)/2)])
+  function site([id,name,type,lon,lat]){
+    const p=survey(lon,lat)
     const pieces=[]
     const put=(g,x,y,z,tint,angle=0)=>{
       g.rotateZ(angle);g.translate(x,y,z)
@@ -75,16 +88,13 @@ export function atlasSites(scene,project,stage){
       box(0,2.44,.86,.8,.36,.05,brass)
     }else if(type==='bridge'){
       box(0,.48,0,3.54,.19,1.93,0x2eafbc)
-      box(0,1,0,6,.34,1.15,ivory)
+      box(0,1.19,0,4.4,.28,1.36,ivory)
+      box(0,1.37,0,4.4,.09,1.21,ink)
       for(const s of [-1,1]){
-        for(const z of [-.53,.53])box(1.61*s,1.6,z,.23,3.8,.23,clay)
-        box(1.61*s,3.22,0,.32,.24,1.34,clay)
-      }
-      const cable=x=>1.45+Math.min(1.52,.68*x*x)-1.16*Math.max(0,Math.abs(x)-1.65)
-      for(let j=-12;j<12;j++){
-        const x=j/4,h=cable(x),v=cable(x+.25)
-        box(x+.125,(h+v)*.5,.55,.295+Math.abs(h-v)*.48,.104,.12,brass,Math.atan2(v-h,.25))
-        if(!(j%2))box(x,(1+h)*.5,.55,.057,h-1,.065,ivory)
+        box(s*.94,.85,0,.26,.81,1.04,ivory)
+        box(0,1.72,s*.62,4.4,.13,.13,clay)
+        for(let j=-4;j<=4;j++)box(j*.51,1.52,s*.62,.08,.43,.09,clay)
+        pine(1.54*s,-.82,1.18)
       }
     }else if(type==='radio'){
       for(let i=0;i<8;i++)cone(0,1+i*.42,0,.49-i*.059,.56-i*.059,.46,i%2?ivory:clay,5)
@@ -121,18 +131,17 @@ export function atlasSites(scene,project,stage){
     const obj=new T.Mesh(mergeGeometries(pieces),material)
     for(const g of pieces)g.dispose()
     obj.position.set(...p);obj.name=type;scene.add(obj)
-    sites.push({id,obj,p})
+    sites.push({id,obj,p,name})
   }
-  site(4,6800,'lake');site(5,0,'radio');site(9,8610,'peak')
-  site(7,9600,'pass');site(10,5912,'forest');site(11,15226,'town');site(12,22672,'spire')
-  site(13,1880,'lake');site(17,9144,'gorge');site(19,18882,'bridge')
+  landmarks.forEach(site)
   return {sites,update(lift,scale,bearing,zoom,matches){
-    for(const {id,obj,p} of sites){
-      obj.visible=!!lift&&matches(id)&&(zoom>1.65||![4,5,12].includes(id))
-      if(id===4&&matches(5)&&scale<23)obj.visible=false
+    for(const entry of sites){
+      const {id,obj,p}=entry
+      entry.shown=matches(id)&&(![4,5,13].includes(id)||zoom>=2.4)
+      obj.visible=!!lift&&entry.shown
       obj.position.y=p[1]*lift
       obj.rotation.y=bearing*.24-.27
-      obj.scale.setScalar(Math.min(2.6,Math.max(.38,(zoom>1.65?16:11)/scale)))
+      obj.scale.setScalar(Math.min(2.6,Math.max(.22,(zoom>1.65?11:8)/scale)))
     }
   },dispose(){for(const {obj} of sites)obj.geometry.dispose();material.dispose()}}
 }

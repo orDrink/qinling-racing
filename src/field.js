@@ -10,6 +10,13 @@ const entries=[
   [1,'青岚',0x35caca],[0,'飞羽',0xef9131],[3,'星河',0x5a83dd],
   [2,'云舟',0xe5ebed],[4,'赤岩',0xad2247],[5,'松风',0x58ac6e]
 ]
+export function opponentGrid(stage,count,first=10){
+  return entries.slice(0,count).map(([model,name,paint],i)=>{
+    const m=stage.from+stage.dir*(first+i*7)
+    const lateral=stage.dir*(i%2?-1:1)*Math.min(1.45,widthAt(m,stage.course)-1.23)
+    return {model,name,paint,m,lateral}
+  })
+}
 const half=a=>a.model.size[1]*.5
 const nose=a=>a.model.size[0]*.5
 const tail=a=>a.model.trailer?a.model.trailer.pin+a.model.trailer.tail:nose(a)
@@ -128,7 +135,7 @@ export function standings(cars){
     (a.done?a.time-b.time:b.progress-a.progress))
 }
 
-export function startField(players,count,level){
+export function startField(players,count,level,{firstRow,onContact}={}){
   const first=players[0],{stage}=first,dir=stage.dir
   const bots=[],cars=players.slice(),pairs=[],profiles=new Map()
   const settings={season:first.settings.season,weather:first.settings.weather,hour:first.settings.hour}
@@ -141,10 +148,8 @@ export function startField(players,count,level){
     profiles.set(model,guide)
     return guide
   }
-  for(let i=0;i<count;i++){
-    const [model,name,paint]=entries[i]
-    const m=stage.from+dir*(10+i*7)
-    const lateral=dir*(i%2?-1:1)*Math.min(1.45,widthAt(m)-1.23)
+  for(const {model,name,paint,m,lateral} of opponentGrid(stage,count,firstRow)){
+    const i=bots.length
     const a=new Car(stage,m,lateral,{...settings,model})
     a.name=name;a.paint=paint;a.penalty=0;a.damage=first.damage
     a.guide=profile(a.model,a.weather.traction)
@@ -159,8 +164,7 @@ export function startField(players,count,level){
     for(const p of pairs)if(p.a===a||p.b===a)p.clear=false
   }
   // Human cars have already advanced by the same fixed 1/120 s tick.
-  function step(dt,elapsed){
-    const weather=first.weather
+  function step(dt,elapsed,weather=first.weather){
     for(const a of bots){
       if(a.done)continue
       a.surface=first.surface
@@ -189,7 +193,8 @@ export function startField(players,count,level){
       const {a,b}=pair
       if(a.done||b.done)continue
       if(Math.abs(a.m-b.m)>24){pair.clear=true;continue}
-      resolvePair(a,b,pair)
+      const hit=resolvePair(a,b,pair)
+      if(hit&&onContact){onContact(a,hit[0]);onContact(b,hit[1])}
     }
     ticks++
   }

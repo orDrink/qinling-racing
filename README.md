@@ -4,6 +4,16 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
+## v1.7.0 · LAN races with up to ten cars
+
+| Four players and six AI drivers at Nanqin Lake | Shangluo relief map with independent landmark positions |
+| --- | --- |
+| ![The ten-car starting grid](screenshots/lan-170.jpg) | ![Shangluo stage selection](screenshots/atlas-170.jpg) |
+
+In **好友房间**, the host can add up to six AI drivers and choose one of four difficulty levels. The host runs the AI and resolves vehicle contacts. All players share the countdown, standings and damaged barriers. Distant cars use simpler geometry, and the standings panel follows your position in the field.
+
+Ten [landmarks](SITES.md) now have their own geographic coordinates. Select an icon to open the associated route. Zoom in around Shangzhou to see nearby sites separately.
+
 ## v1.6.0 · Race against AI drivers
 
 | Set the grid and difficulty | Two players and six opponents |
@@ -12,7 +22,7 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 Choose a route, then set **AI 对手** to 1–6 cars and choose **难度** (Beginner, Normal, Advanced or Expert). Start a local race or choose split screen on desktop. The grid starts ahead of the players. Opponents use the timed racing line, with individual braking and acceleration profiles. They look for space on either side, leave room for overlapping cars and brake behind traffic when the road narrows.
 
-Everyone uses the same contact physics and shares broken barriers. Recoveries add three seconds. Positions update during the race. Results use corrected finish times, with distance remaining for cars still on course when the players finish and their penalties expire. AI races leave time-trial records and ghosts untouched. Turn AI off for time trials or a two-player duel. LAN rooms remain human-only.
+Everyone uses the same contact physics and shares broken barriers. Recoveries add three seconds. Positions update during the race. Results use corrected finish times, with distance remaining for cars still on course when the players finish and their penalties expire. AI races leave time-trial records and ghosts untouched. Turn AI off for time trials or a two-player duel.
 
 Split screen now keeps separate vegetation, guide and reflection data for each view. Nearby chase cameras reuse a shadow map. The forest switches to simpler crowns earlier while retaining the distant tree line.
 
@@ -245,7 +255,8 @@ Drag horizontally on the car in the main menu to turn it around. Double-click th
 
 1. Use the same release on all devices. Pick a car. The host also selects the route, direction, season, weather and time of day.
 2. Open **好友房间** (Friends), enter a nickname and choose **创建房间** (Host). Check the host's reachable IPv4 address and use **复制邀请** (Copy invite). Share the invitation privately because it contains the room key.
-3. Friends paste the full invitation, choose **加入房间** (Join) and press **准备** (Ready). The host starts the countdown with **全员发车** (Start race).
+3. The host sets the number of AI opponents (off or 1–6) and their difficulty. Friends paste the full invitation, choose **加入房间** (Join), check the settings and press **准备** (Ready). Changes to the AI settings clear guest readiness.
+4. With two to four people in the room, choose **全员发车** (Start race). The countdown starts after everyone loads the track. Stay in the room after finishing to let the remaining drivers finish.
 
 The host listens on TCP port 38107 while the room is open. Use a shared LAN or a directly reachable host address. There is no public lobby, relay or automatic NAT traversal. The host handles contact between cars. The clock keeps running during multiplayer pauses, and the room closes when the host leaves.
 

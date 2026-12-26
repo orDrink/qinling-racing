@@ -89,7 +89,7 @@ export function gridOffset(stage,index){
 export function raceFrame(a,time,done){
   const f=a.flight
   return [clamp(a.progress,-5,a.stage.len),a.offset,wrap(a.yaw),a.u,time,+done,+(a.brake>.1||a.hand>.12),
-    a.v,a.r,wrap(a.trailerYaw),f?f.age+.001:0,f?.lift||0,f?.roll||0,f?.pitch||0,a.recoveries||0,f?a.x-a.road.x:0,f?a.z-a.road.z:0]
+    a.v,a.r,wrap(a.trailerYaw),f?f.age+.001:0,f?.lift||0,f?.roll||0,f?.pitch||0,a.recoveries||0,f?a.x-a.road.x:0,f?a.z-a.road.z:0,a.steer,a.hit]
 }
 export function proxy(stage,p){
   const [d,l,yaw,u,,,,v,r,trailerYaw,flight]=p.frame

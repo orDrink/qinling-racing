@@ -82,7 +82,7 @@
         <label for="invite">朋友发来的邀请</label>
         <input id="invite" maxlength="52" placeholder="房主 IP:38107#房间密钥" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="none">
         <button id="join">加入房间</button>
-        <div class="help" id="networkHelp">2–4 人实时竞速，支持车辆碰撞。用同一局域网或可直连的 IPv4 地址加入。房主退出即解散。</div>
+        <div class="help" id="networkHelp">2–4 人联机，房主开房后可加 1–6 辆 AI。用同一局域网或可直连的 IPv4 地址加入。房主退出即解散。</div>
       </div>
       <div id="lobby" hidden>
         <b id="lobbyTrack"></b>
@@ -91,6 +91,11 @@
           <div class="pair"><input id="address" list="myIps" maxlength="15" inputmode="decimal"><datalist id="myIps"></datalist><button id="copy">复制邀请</button></div>
           <div id="invitation"></div>
         </div>
+        <div id="roomField">
+          <label for="roomCount">AI 对手</label><select id="roomCount"></select>
+          <label for="roomSkill">难度</label><select id="roomSkill"></select>
+        </div>
+        <div id="guestField"></div>
         <div id="drivers"></div>
         <button class="primary" id="ready">准备</button>
         <button id="leave">退出房间</button>

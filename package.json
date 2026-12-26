@@ -1,6 +1,6 @@
 {
   "name": "qinling-racing",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
@@ -24,6 +24,7 @@
     "test:fold": "node tools/fold.mjs",
     "test:cars": "node tools/cars.mjs",
     "test:rooms": "node tools/rooms.mjs",
+    "test:lan": "node tools/network.mjs",
     "pack": "node tools/pack.mjs"
   },
   "dependencies": {

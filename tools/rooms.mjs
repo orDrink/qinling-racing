@@ -11,9 +11,10 @@ execFileSync('javac',['-d','.build/test','native/android/Room.java','tools/Peer.
 execFileSync(process.env.WINDIR+'/Microsoft.NET/Framework64/v4.0.30319/csc.exe',['/nologo','/out:.build\\test\\Peer.exe','native\\win\\Room.cs','tools\\Peer.cs'])
 const b=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
 const errors=[],processes=[]
+const withBots=process.argv.includes('--ai')
 async function client(mobile){
  const p=await b.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile})
- p.on('pageerror',e=>{errors.push(e);console.error(e)})
+ p.on('pageerror',e=>{errors.push(e);console.error(e.message,e.stack?.slice(0,180))})
  await p.route('https://api.github.com/**',route=>route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{tag_name:nextTag,assets:['Qinling-Android.apk','Qinling-Windows-x64.zip'].map(name=>({name,browser_download_url:'https://github.com/orDrink/qinling-racing/releases/download/'+nextTag+'/'+name,digest:'sha256:'+'a'.repeat(64)}))}}))
  let peer
  await p.exposeBinding('native',(_,text)=>{
@@ -71,6 +72,16 @@ try{
    await g.fill('#invite',invitation)
    await g.click('#join')
    await g.waitForSelector('#ready',{timeout:16000})
+   if(withBots){
+     await a.selectOption('#roomCount','6')
+     await g.waitForFunction(()=>document.querySelector('#guestField').textContent.includes('6 辆'))
+     assert(await g.isHidden('#roomField'))
+     await g.click('#ready')
+     await a.waitForSelector('#ready:enabled')
+     await a.selectOption('#roomSkill',a===win?'3':'2')
+     await g.waitForFunction(level=>document.querySelector('#guestField').textContent.includes(level)&&document.querySelector('#ready').textContent==='准备',a===win?'专家':'高手')
+     assert(await a.isDisabled('#ready'))
+   }
    await g.click('#ready')
    await a.waitForSelector('#ready:enabled')
    await a.screenshot({path:'.build/lobby.jpg'})
@@ -79,7 +90,14 @@ try{
    assert.match(await g.innerText('#distance'),a===win?/18\.71/:/19\.65/)
    await g.keyboard.down('ArrowUp')
    await g.waitForFunction(()=>Number(document.querySelector('#speed').textContent)>35,null,{timeout:25000})
-   await a.waitForFunction(()=>document.querySelectorAll('#order div').length===2&&/0\.0[1-9]|0\.[1-9]/.test(document.querySelector('#order').innerText))
+   await a.waitForFunction(ai=>document.querySelectorAll('#order div').length===(ai?5:2)&&/0\.0[1-9]|0\.[1-9]/.test(document.querySelector('#order').innerText),withBots)
+   if(withBots){
+     for(const p of [a,g]){
+       assert.match(await p.innerText('#order .me'),/\/8/)
+       assert.match(await p.innerText('#order'),/AI · /)
+     }
+     await a.screenshot({path:'.build/lan-grid.jpg'})
+   }
    await g.keyboard.up('ArrowUp')
    await a.screenshot({path:a===win?'tools/room-test.jpg':'.build/mobile-race.jpg'})
    console.log(a===win?'Windows host':'Java host',await a.innerText('#order'))

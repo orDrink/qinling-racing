@@ -5,7 +5,7 @@ import archive from './data/atlas.bin'
 import boundaries from './data/prefecture.json'
 
 // The overview and the stage locator use the same east/south survey origins.
-export function makeRelief(stage,origins){
+export function makeRelief(){
   const bytes=unzlibSync(archive),data=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
   const cols=data.getUint16(0,true),rows=data.getUint16(2,true)
   const [west,south,east,north]=[4,8,12,16].map(offset=>data.getFloat32(offset,true))
@@ -180,10 +180,7 @@ export function makeRelief(stage,origins){
   const corridors=new T.Mesh(roads,paving)
   corridors.renderOrder=1
   scene.add(mountain,corridors)
-  const landmarks=atlasSites(scene,(course,p)=>{
-    const [x,y]=origins[course.key]
-    return survey(x+p.x/(course.key==='qin'?92336:92484),y-p.z/110921)
-  },stage)
+  const landmarks=atlasSites(scene,survey)
   return {survey,sites:landmarks.sites,draw(render,w,h,cx,cz,scale,pitch,lift,bearing,zoom,matches){
     if(zoom>1.8&&!detailed)detailed=grid(1)
     mountain.geometry=zoom>1.8?detailed:mesh
