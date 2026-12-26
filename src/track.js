@@ -13,17 +13,22 @@ export function wrap(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 export const {fork,summit:passStation}=junction
 export function onHuangsha(course=current){return course.key==='lake'||course.key==='song'}
 export function onConcrete(m,course=current){return course.key==='xiong'||course.key==='song'&&m>=fork+14}
+export function onPavedLink(m,course=current){
+  const link=course.pavedLink
+  return !!link&&m>=link[0]&&m<link[1]
+}
+export function onLoose(course,m){return course.loose&&!onPavedLink(m,course)}
 // On loose climbs grip caps the tractive force at the tyre contact patch.
 // Multiplying the engine output by grip again can leave low-power vehicles
 // unable to start on an otherwise passable snowy grade. Units are m/s².
 export const looseResistance=.34
-export function driveLimit(course,spec,grip,accel){
-  if(!course.loose)return accel*grip
+export function driveLimit(course,spec,grip,accel,m){
+  if(!onLoose(course,m))return accel*grip
   const limit=9.81*spec.grip*grip*.73
   return clamp(accel,-limit,limit)
 }
-export function surfaceGrip(course,traction){
-  if(!course.loose)return traction
+export function surfaceGrip(course,traction,m){
+  if(!onLoose(course,m))return traction
   const dry=course.key==='jiang'?.71:.78
   return traction*(dry-.31*(1-traction))
 }
@@ -33,6 +38,13 @@ export function dividedEdge(course,side){
   if(course.motorway)return side<0?4.55:6.10
 }
 export function widthAt(m,course=current){
+  if(course.pavedLink){
+    // G211 broadens to two lanes. Hanbu Road is six metres wide before
+    // the last 208 m spur. Keep a playable minimum on the narrow links.
+    const [a,b]=course.pavedLink,highway=course.key==='taer'
+    const t=clamp(Math.min(m-a,b-(highway?0:208)-m)/38,0,1)
+    return mix(course.halfWidth,highway?3.64:3,t*t*(3-2*t))
+  }
   if(course.key==='song'){
     const f=clamp((m-fork)/20,0,1)
     if(m>=fork)return 3.6-1.35*f*f*(3-2*f)

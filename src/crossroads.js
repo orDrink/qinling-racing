@@ -3,6 +3,7 @@ import {Batch,vc,vertex,col,cube} from './geometry.js'
 import {at,offset,widthAt,current,points,clamp,mix,fork} from './track.js'
 import {reserved} from './streets.js'
 import {distanceFade} from './transition.js'
+import {walkwayAnchors} from './accessPaths.js'
 import data from './data/crossings.json'
 
 const asphalt=col(0x666769),paint=col(0xf3eee1),ochre=col(0xeab456),stone=col(0xbfc2bd)
@@ -221,6 +222,7 @@ export function surveyCrossings(space,driving){
     // inner verge through the other lane.
     for(const {line,w,m,over} of roads)if(!over)for(const p of line)
       if(!m||p.d>4)cut(p,w+3,4,p.y-.53,3,Infinity)
+    for(const {line,w,under} of roads)if(under)walkwayAnchors(space,line,w+.49,.12)
   }
   space.buildRoads=(scene,ground)=>{
     const mats=[distanceFade(vc(),space.lite?105:155,space.lite?160:225),distanceFade(vc(),space.lite?260:450,space.lite?390:630)]

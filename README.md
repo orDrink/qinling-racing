@@ -1,5 +1,17 @@
 # Qinling Racing
 
+## v2.4.0 · Buses, side streets and longer rallies
+
+| Pulling into a bus bay on the old Qinling highway | Joining Shangyang Avenue |
+| --- | --- |
+| ![Bus at the platform](screenshots/station-240.jpg) | ![A car entering from the side street](screenshots/jam-240.jpg) |
+
+Turn on **车流** in race setup to see six passenger car designs, delivery trucks, city buses and [intercity coaches](screenshots/dusk-240.jpg). Buses serve six existing bays, [open their doors](screenshots/doors-240.jpg) and [wait for space to rejoin](screenshots/pullout-240.jpg). Expect traffic in both directions on mountain roads. Drivers check bends, oncoming vehicles and the return gap before passing.
+
+Shangyang Avenue now has traffic entering from 14 side-street approaches, [revised ramps](screenshots/interchange-240.jpg), new direction signs and paths to buildings. Elevation samples restore the hills above the tunnels on [North Ring Road](screenshots/ridge-240.jpg), Nanqin Lake and the [Danning Expressway](screenshots/mountain-240.jpg).
+
+[Ta'erping](screenshots/taer-240.jpg) now runs 9.850 km and [Jiangjunmiao](screenshots/jiang-240.jpg) runs 10.186 km. Both combine loose and paved surfaces. The new timings and ghosts for these two routes are stored separately from the short layouts. See the [route data notes](ROUTES.zh-CN.md) and [visual development plan](VISUAL-PLAN.zh-CN.md) in Chinese.
+
 ## v2.3.0 · Road traffic
 
 | Shangyang Avenue at dusk | Turning into a side street |
@@ -377,8 +389,8 @@ Select **黄沙岭 → 北坡** to drive the 5.452 km descent from the summit to
 | Mangling · X211 | North of Yecun ↔ Beikuanping | 19.648 km |
 | Zhulinguan · G345 | East of Zhulinguan ↔ West of Jinsixia town | 16.198 km |
 | Shangyang Avenue | Gouyukou east ↔ Guishan Avenue | 5.500 km |
-| Ta'erping | Valley entrance ↔ Hillside | 1.228 km |
-| Jiangjunmiao | Village edge ↔ Forest bend | 1.684 km |
+| Ta'erping | Northern valley ↔ Hillside | 9.850 km |
+| Jiangjunmiao | Southern junction ↔ Northern plateau | 10.186 km |
 | Danning Expressway · G4015 | West of Zhulinguan ↔ Towards Yinhua | 17.012 km |
 
 The two halves of the Luofu climb share a timing location and have separate timers. X212 follows the valley toward Tianzhu Mountain. The G242 stage ends at the western edge of the old town. The Xiong'er village road is an estimate based on visible switchbacks. The plaza at the top is an interpretation of the clearing seen in imagery. The Huanglongpu endpoint is approximate. See the [route notes](ROUTES.zh-CN.md) for sources and reconstruction limits.

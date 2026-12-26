@@ -3,7 +3,8 @@
 From the project root run python tools/variety.py <source-folder>. The input
 folder must contain shaanxi.osm.pbf and Skadi N33/34E108..110.hgt.gz tiles.
 An optional --cache roads.json supplies the same OSM ways as [tags,coords]
-for repeat runs. Source data © OpenStreetMap contributors, ODbL.
+for repeat runs. Use --trails to rebuild the two village stages alone.
+Source data © OpenStreetMap contributors, ODbL.
 """
 from pathlib import Path
 import argparse
@@ -19,8 +20,22 @@ OUT = Path('src/data')
 SCALE = np.array([92484., -110921.])
 WAYS = {
     'shang': [159520791],
-    'taer': [1471906023],
-    'jiang': [1030332042],
+    # Inclusive way-node ranges, in driving order. Joins must be actual
+    # shared nodes, never closest-point snaps. Retain the complete original
+    # unpaved way 1471906023 and dirt way 1030332042. Hanbu Road and its
+    # concrete spur lead to another mapped dirt track, 1030192524.
+    'taer': [
+        (293139727,18,0), (1246134896,1,0), (1246134895,4,0),
+        (1246134894,1,0), (1246134893,24,0), (293138711,39,0),
+        (236715533,122,101), 293138707, 293138709,
+        (293138708,0,4), 1471906023
+    ],
+    'jiang': [
+        (292136918,22,12), 1030332042, (1030332044,2,1), (1030332047,3,0),
+        (1032943004,29,5), (1028131612,7,0), 1030192524, (1030341126,6,0),
+        (205255709,2,1), 407945787, (291707641,10,41), (84014098,0,2),
+        (289851171,62,1)
+    ],
     'danning': [
         377944774, 1233628908, 1233628911, 1233628907, 1233628906, 1233628903,
         1233628902, 1233628901, 1233628900, 1233628899, 1233628758, 1233628759,
@@ -87,14 +102,20 @@ def smooth(x, sigma):
 
 def centreline(key, ways):
     ll, spans = [], []
-    for wid in WAYS[key]:
+    for segment in WAYS[key]:
+        wid = segment if isinstance(segment, int) else segment[0]
         tags, pts = ways[wid]
+        if isinstance(segment, tuple):
+            _, a, b = segment
+            pts = pts[min(a,b):max(a,b)+1][::1 if a < b else -1]
         if ll:
             assert ll[-1] == pts[0], wid
         ll.extend(pts[1:] if ll else pts)
         for label in ['bridge', 'tunnel']:
             if tags.get(label) == 'yes':
                 spans.append((label, [pts[0], pts[-1]]))
+    if key in ['taer', 'jiang']:
+        assert len(set(map(tuple, ll))) == len(ll), 'repeated trail node'
     ll = np.array(ll)
     origin = np.round((ll.min(0)+ll.max(0))*.5, 7)
     line = (ll-origin)*SCALE
@@ -114,8 +135,8 @@ def centreline(key, ways):
     correction = line[[0, -1]]-sample(xy, [a, b])
     for side, delta in enumerate(correction):
         axis += delta*np.exp(-((dist-(b-a)*side)/90)**2)[:, None]
-    if key == 'jiang':
-        # Two switchbacks were encoded with 90 and 118 degree vertices.
+    if key in ['taer', 'jiang']:
+        # Several rural junctions were encoded with 90–118 degree vertices.
         # Redistribute curvature into both approaches. Fairing the vertex
         # alone pinches the inside tyre path on each subsequent pass.
         axis = sample(axis, np.arange(0, lengths(axis)[-1], .5))
@@ -225,11 +246,24 @@ def terrain(out, key, road, tree, dem, right, spans):
     elif city:
         rings = [(0,8),(14,8),(32,9),(48,12),(78,15)]
     else:
-        rings = [(0,3),(3.5,2),(5.5,2),(8,3),(12,4),(19,5),(29,7),(47,10)]
+        rings = [(0,4),(4.5,3),(7.5,4),(13,6),(23,8),(41,12)]
     xy = []
     for radius, step in rings:
         for side in ([-1,1] if radius else [0]):
             xy.append((centre+right*(side*radius))[::step])
+    if not (wide or city):
+        # At run-outs extend the graded platform beyond the last Delaunay
+        # strip. Inside switchbacks two decks can be only ~14 m apart yet
+        # differ in elevation by 9 m. Pin both shoulders independently so
+        # the hillside between them cannot cut across the lower road.
+        sharp = np.abs(road[:, 4]) > .031
+        for side in [-1, 1]:
+            for u in [3.8, 5.45]:
+                xy.append(centre[sharp]+right[sharp]*(side*u))
+        for j, sign in [(0, -1), (-1, 1)]:
+            forward = right[j, ::-1]*[1,-1]
+            for along in [0,3,6,11,18]:
+                xy.append(centre[j]+sign*forward*along+np.arange(-9,10,3)[:,None]*right[j])
     if wide:
         for j, sign in [(0, -1), (-1, 1)]:
             forward = right[j, ::-1]*[1,-1]
@@ -263,8 +297,9 @@ def terrain(out, key, road, tree, dem, right, spans):
         d = tree.query(g)[0]
         return g[(d>=lo) & (d<hi) & (abs(g).max(axis=1)<bound)]
 
-    for step, lo, hi in [(36,72 if wide else 44,320),(82,320,1240),
-                         (133,1240,2980),(248,2980,4550)]:
+    belts = ([(36,72 if wide else 44,320),(82,320,1240),(133,1240,2980),(248,2980,4550)]
+             if wide or city else [(44,48,280),(96,280,1100),(164,1100,2750),(290,2750,4550)])
+    for step, lo, hi in belts:
         xy.append(belt(step, lo, hi))
     encoded = np.unique(encode(np.vstack(xy), wide), axis=0)
     assert np.max(abs(encoded)) < 32767
@@ -304,6 +339,23 @@ def terrain(out, key, road, tree, dem, right, spans):
         deck = surface+np.clip(lateral,-4,4)*bank[i]-.39
         bank_profile = np.clip(natural, deck-.65*reach, deck+.57*reach)
         y = bank_profile + (natural-bank_profile)*blend((reach-9)/31)
+        if key == 'jiang':
+            # In the three close switchbacks, blend the upper and lower
+            # terraces across the free ground between shoulders. Selecting
+            # just the nearest segment gives a vertical seam at the bisector.
+            q = np.where((d>3.8) & (d<24) & (station>8310) & (station<8750))[0]
+            distances, neighbours = tree.query(x[q], k=44)
+            across = np.where(abs(neighbours-i[q, None])>32, distances, np.inf)
+            other = neighbours[np.arange(len(q)), across.argmin(1)]
+            far = across.min(1)
+            ratio = (d[q]-3.8) / np.maximum(.1, d[q]+far-7.6)
+            target = deck[q]+(h[other]-.39-deck[q])*ratio
+            strength = blend((32-far)/10)*blend((abs(h[other]-deck[q])-3)/3)
+            y[q] += strength*(target-y[q])
+        for a, b in spans['bridge']:
+            depth = min((b-a)*.23, 5.)
+            margin = np.minimum(station-a, b-station)
+            y -= depth*blend(margin/(depth*1.4))*blend((28-d)/14)
     relief = np.rint((y-800)*20)
     assert abs(relief).max() < 32767
     np.c_[encoded, relief, np.minimum(np.rint(d*10),32000)].astype('<i2').tofile(out/'land.bin')
@@ -314,7 +366,9 @@ def terrain(out, key, road, tree, dem, right, spans):
     # Runtime queries correct the handful of roots at manually graded sites.
     vegetation = []
     start = 94 if city else 29 if wide else 8.4
-    for step, lo, hi in [(7 if not wide else 10,start,86),(13, max(86,start),240),(24,240,590)]:
+    forest = ([(7 if not wide else 10,start,86),(13, max(86,start),240),(24,240,590)]
+              if wide or city else [(7,start,54),(13,54,160),(25,160,460)])
+    for step, lo, hi in forest:
         if hi <= lo:
             continue
         points = np.rint(belt(step, lo, hi)*4)/4
@@ -343,8 +397,8 @@ def dirt_ends(key, ways, road, origin, dem):
     # Join the residential roads outside the timed interval. At the end
     # of an OSM way let the scenery curl out of sight behind the hill.
     # The Ta'erping climb has no further surveyed geometry at its top.
-    links = {'taer': [(293138708, 4, -1), None],
-             'jiang': [(292136918, None, 1), (1030332048, 2, -1)]}
+    links = {'taer': [(293139727, 18, 1), None],
+             'jiang': [(292136918, 22, 1), (289851171, 1, -1)]}
     result = []
     for side, direction in enumerate([-1,1]):
         last = road[::direction]
@@ -354,8 +408,6 @@ def dirt_ends(key, ways, road, origin, dem):
         if link:
             wid, first, step = link
             line = ways[wid][1]
-            if first is None:
-                first = line.index(ways[WAYS[key][0]][1][0])
             path = (np.array(line[first::step])-origin)*SCALE
             d = lengths(path)
             t = np.arange(0, min(640., d[-1]-24), 1.)
@@ -393,7 +445,14 @@ def bake(folder, key, ways):
     out.mkdir(exist_ok=True)
     dump(out/'centerline.json', ll.tolist())
     dump(out/'spans.json', structures)
-    dump(out/'settlements.json', dict(villages=[], anchors=[]))
+    # Illustrative clusters along mapped residential ways, away from
+    # junctions, bridge approaches and the high-gradient switchbacks.
+    settlements = {
+        'taer': [[1110,1350],[2370,2590],[3470,3630],[8530,8630]],
+        'jiang': [[2440,2630],[2740,3100],[3550,3840],[3960,4060],
+                  [5830,5880],[6200,6430],[6710,6800],[7920,8080],[9250,9450]]
+    }
+    dump(out/'settlements.json', dict(villages=settlements.get(key, []), anchors=[]))
     dump(out/'streams.json', [])
     road.astype('<f4').tofile(out/'road.bin')
     (out/'fields.bin').write_bytes(b'')
@@ -405,10 +464,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     parser.add_argument('--cache', type=Path)
+    parser.add_argument('--trails', action='store_true')
     args = parser.parse_args()
     ways = source(args.folder, args.cache)
     ends = {}
-    for key in WAYS:
+    for key in (['taer', 'jiang'] if args.trails else WAYS):
         road, _, dem, _, origin, _ = bake(args.folder, key, ways)
         if key in ['taer', 'jiang']:
             ends[key] = dirt_ends(key, ways, road, origin, dem)

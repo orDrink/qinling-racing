@@ -130,10 +130,10 @@ import xiongsettlements from './data/xiong/settlements.json'
 const routes=[
  ['shang','商鞅大道','G312','构峪口东侧','龟山大道口','商鞅大道 · 丹江南岸','沿江穿城','西返构峪',10.5,45,4370,
  '三车道封闭赛段。沿丹江驶过体育场馆和住宅街区，穿过南秦路立交，傍晚可见河畔和商铺亮灯。'],
- ['taer','塔儿坪','乡道','沟口','山腰','塔儿坪 · 碎石坡道','沿沟爬坡','沿沟下坡',5.4,16.5,440,
- '柞水山间的未铺装短坡。碎石路面会延长制动距离，雨后出弯时循序加油。'],
- ['jiang','将军庙村','土路','村旁','林间弯道','将军庙村 · 北麓土路','穿林入弯','林道返程',5.2,15,720,
- '秦岭北麓的乡间土路。车辙、浮土和连续急弯考验低速控车，推荐先用短轴距车辆熟悉路线。'],
+ ['taer','塔儿坪','乡道','北侧山谷','塔儿坪山腰','塔儿坪 · 河谷碎石赛','下沟越桥','回北侧山谷',5.4,16.5,9000,
+ '沿山谷下行，经两座小桥接入 G211，过桥后转上塔儿坪碎石坡。末段有未铺装记录，其余村道按碎石赛道估绘。'],
+ ['jiang','将军庙村','村道','村南路口','北侧塬上','将军庙村 · 北麓土路','穿村上塬','下塬回村',5.2,15,1350,
+ '从村南驶入土路，经韩布路水泥路段转入第二条土路，穿过巩刘路后再上塬。两段土路有地图记录，部分村道路面按土路估绘。'],
  ['danning','丹宁高速','G4015','竹林关西','银花方向','丹宁高速 · 竹林关段','向西穿山','东返竹林关',7.5,66,5750,
  '沿丹宁高速西行线穿越秦岭南麓。高架桥和隧道交替出现，长弧弯前注意提前减速。反向为同一幅路面的封闭赛。'],
  ['niu','牛背梁','G211','西坡谷口','黄花岭村附近','牛背梁 · 黄花岭','东越黄花岭','西下黄花岭',7.28,28,8600,
@@ -179,9 +179,12 @@ const assets={
  wen:[wenroad,wenland,wentri,wentrees,wenfields,wenspans,wenstreams,wensettlements],
  xiong:[xiongroad,xiongland,xiongtri,xiongtrees,xiongfields,xiongspans,xiongstreams,xiongsettlements]
 }
+// Stations at the ends of the G211 link and the concrete Hanbu Road
+// section including its short spur. Unknown rural surfaces use rally dirt.
+const pavedLinks={taer:[7012,8432],jiang:[2688,4106]}
 export const expansion=routes.map(([key,name,ref,start,end,title,outward,inward,width,guideCeiling,photo,note])=>{
   const [road,land,tri,trees,fields,spans,streams,settlements]=assets[key]
   return {key,name,ref,start,end,title,outward,inward,width,guideCeiling,photo,note,
-    loose:key==='taer'||key==='jiang',urban:key==='shang',motorway:key==='danning',
+    loose:!!pavedLinks[key],pavedLink:pavedLinks[key],urban:key==='shang',motorway:key==='danning',
     wideTerrain:['danning','jin','ji','mang','dan'].includes(key),road,terrain:[land,tri,trees],fields,...spans,streams,...settlements}
 })

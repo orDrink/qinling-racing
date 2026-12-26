@@ -1,4 +1,5 @@
 import {foundation} from './benches.js'
+import {linkPremises} from './accessPaths.js'
 import {highStreet,reserved} from './streets.js'
 import {channelMask} from './riverbank.js'
 import {terrace} from './embankments.js'
@@ -565,7 +566,7 @@ export function streetBlocks(scene,space,material){
   for(const lot of lots){
     if(lot.skip)continue
     const depth=foundation(lot,ground)
-    if(!depth)continue
+    if(!depth){lot.skip=true;continue}
     const {p,w,d}=lot,{x,z}=p
     sites.push({p,w,d})
     const id=Math.abs(Math.round(x+z)),b=walls[id%4]
@@ -588,6 +589,7 @@ export function streetBlocks(scene,space,material){
     cube(caps,p,0,h,w*.3,1.9,d*.34,mortar)
     if(!space.lite)cube(caps,p,0,h+1.89,w*.3+.36,.14,d*.34+.36,trim)
   }
+  linkPremises(space,lots,ground,()=>caps)
   walls.forEach((b,i)=>b.draw(scene,material[i],true))
   const mesh=caps.draw(scene,vc(),true)
   if(mesh){mesh.name="North Ring foundations";mesh.userData.sites=sites}

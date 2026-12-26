@@ -1,11 +1,11 @@
 {
   "name": "qinling-racing",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
     "test": "node tools/drive.mjs",
-    "test:traffic": "node tools/traffic.mjs",
+    "test:traffic": "node tools/traffic.mjs && node tools/traffic-services.mjs",
     "test:activity": "node tools/activity.mjs",
     "test:bays": "node tools/bays.mjs",
     "test:turnouts": "node tools/turnouts.mjs && node tools/clearance.mjs --parking",

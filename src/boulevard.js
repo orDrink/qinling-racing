@@ -224,28 +224,64 @@ export function boulevard(scene,space,season,lamps){
     space.lampAt.add(m)
     for(const side of [1,-1])lamps.push(new T.Vector3(...offset(at(m),side>0?4.34:-18.34,8.83)))
   }
-  const boards=[[690,1,'丹江公园','丹江南岸'],[1404,1,'民主路','丹江公园'],[1554,-1,'民主路','构峪口'],
-    [3410,1,'南秦路','龟山大道'],[4090,-1,'南秦路','构峪口'],[4844,1,'惠民一路','龟山大道'],[4974,-1,'惠民一路','丹江公园']]
-  // Route-specific signs share a single atlas and mesh. The same ink
-  // remains visible under the streetlights without an extra light per sign.
-  const map=canvasMap(1024,1024,c=>{
-    boards.forEach(([m,s,left,right],i)=>{
-      const y=i*144
-      c.fillStyle='#f3f7ef';c.fillRect(0,y,1024,144)
-      c.fillStyle='#135293';c.fillRect(5,y+5,1014,134)
-      c.fillStyle='#eef7ff';c.font='bold 72px Microsoft YaHei, sans-serif';c.textAlign='center'
-      c.fillText('↰  '+left,238,y+99,435);c.fillText('↑  '+right,742,y+99,479)
-      c.fillRect(485,y+17,3,110)
+  // G312 follows Shangyang Avenue. Use the physical approach of each
+  // G242 ramp and the actual travel orientation to pick the turn arrow.
+  const orientation=space.orientation||1,boards=[]
+  for(const road of intersections){
+    if(!road.name)continue
+    const {side,m}=road
+    if(road.ramp&&road.exit!==(orientation===1))continue
+    const dir=side*orientation
+    const title=road.ramp?((3737-m)*orientation>0?'南秦路':'工农路'):road.name
+    const note=road.ramp?'G242':title==='民主路'&&side<0?'江滨路':'前方路口'
+    boards.push([m-dir*(road.ramp?94:m===5490&&dir<0?42:78),dir,side,title,note])
+    if(m===5490)boards.push([m+dir*(dir>0?42:78),-dir,-side,title,'前方路口'])
+  }
+  const map=canvasMap(1024,boards.length*168,c=>{
+    boards.forEach(([m,dir,side,title,note],i)=>{
+      const y=i*168
+      c.fillStyle='#f3f7ef';c.fillRect(0,y,1024,168)
+      c.fillStyle='#124993';c.fillRect(6,y+6,1012,156)
+      c.fillStyle='#f2f5f8';c.fillRect(502,y+19,3,130)
+      c.textAlign='center'
+      const panel=(x,label,cap,turn)=>{
+        c.fillStyle='#fff'
+        c.font='bold 71px Microsoft YaHei, sans-serif'
+        c.fillText(label,x+42,y+88,337)
+        c.font='bold 41px Microsoft YaHei, sans-serif'
+        if(cap.startsWith('G')){
+          c.fillRect(x-45,y+100,174,49)
+          c.fillStyle='#af2736';c.fillRect(x-41,y+104,166,41)
+          c.fillStyle='#fff'
+        }
+        c.fillText(cap,x+42,y+140,238)
+        // Draw the arrow manually. WebView fallback fonts often omit ↰.
+        const stem=x-177
+        c.strokeStyle='#fff';c.lineWidth=12
+        c.beginPath();c.moveTo(stem,y+137);c.lineTo(stem,y+(turn?94:42))
+        if(turn)c.quadraticCurveTo(stem,y+56,stem+turn*44,y+56)
+        c.stroke()
+        c.beginPath()
+        if(turn){
+          c.moveTo(stem+turn*66,y+56);c.lineTo(stem+turn*29,y+31);c.lineTo(stem+turn*29,y+81)
+        }else{
+          c.moveTo(stem,y+27);c.lineTo(stem-24,y+64);c.lineTo(stem+24,y+64)
+        }
+        c.closePath();c.fill()
+      }
+      const right=dir===side
+      panel(right?250:766,'商鞅大道','G312',0)
+      panel(right?766:250,title,note,right?1:-1)
     })
   })
   const frames=new Batch(),signs=new Batch()
-  for(const [i,[m,s]] of boards.entries()){
-    const p=at(m),x=s>0?8.53:-22.53,u=x-s*5
-    cube(frames,p,x,0,.23,7.08,.23,silver)
-    cube(frames,p,u,6.84,10.2,.17,.17,silver)
-    cube(frames,p,u,5.67,9.14,1.3,.16,dark)
-    const v=(a,h)=>vertex(p,u+s*a,h,-s*.1)
-    signs.quad(v(-4.55,5.68),v(4.55,5.68),v(4.55,6.96),v(-4.55,6.96),white,0,1-(i+1)*144/1024,1,1-i*144/1024)
+  for(const [i,[m,dir,side]] of boards.entries()){
+    const p=at(m),x=kerb(side)+side*.31,u=x-side*5
+    cube(frames,p,x,0,.23,7.45,.23,silver)
+    cube(frames,p,u,7.23,10.2,.17,.17,silver)
+    cube(frames,p,u,5.67,9.14,1.54,.16,dark)
+    const v=(a,h)=>vertex(p,u+dir*a,h,-dir*.1)
+    signs.quad(v(-4.55,5.68),v(4.55,5.68),v(4.55,7.18),v(-4.55,7.18),white,0,1-(i+1)/boards.length,1,1-i/boards.length)
   }
   frames.draw(scene,distanceFade(vc(),245,340),true)
   signs.draw(scene,distanceFade(new T.MeshBasicMaterial({map,side:T.DoubleSide}),235,324))

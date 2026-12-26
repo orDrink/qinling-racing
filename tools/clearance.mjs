@@ -37,6 +37,20 @@ function inspect(stage,season=2,quality=1){
   const bores=tunnels(course)
   if(bores.length){
     const roof=groundSampler(scene.getObjectByName('tunnel hillside').geometry)
+    // A continuous cross-slope can fall towards the valley, but the centre
+    // should never sink into a trench between the adjacent mountainsides.
+    const axis=course.motorway?-7:course.key==='ring'?-4.265*stage.dir:0
+    for(const [lo,hi] of bores){
+      let peak=0,trench=0
+      for(let m=lo+40;m<hi-40;m+=2){
+        const p=at(m)
+        const h=u=>roof(p.x+(axis+u)*p.c,p.z+(axis+u)*p.s)
+        peak=Math.max(peak,h(0)-p.y)
+        trench=Math.max(trench,Math.min(h(-25),h(25))-h(0))
+      }
+      console.log('bore',lo,'peak cover',peak.toFixed(1),'max depression',trench.toFixed(1))
+      if(!(peak>(course.motorway?80:course.key==='ring'?50:15)&&trench<6))hit('ridge profile',lo,1)
+    }
     const lanes=course.key==='ring'?[0,-8.53*stage.dir]:[0]
     for(const [lo,hi] of bores)for(let m=lo+1;m<=hi-1;m+=.5){
       const p=at(m)

@@ -33,7 +33,7 @@ import {roundedBlock} from './geometry.js'
 import {highStreet,streetSigns,restArea,reserved} from './streets.js'
 import {parcelsAlongRoad} from './parcels.js'
 import {endings,grading,waterways,riverDistance} from './site.js'
-import {widthAt,onHuangsha,onConcrete,fork,clamp,mix,at,points,offset,n,current,length,peak} from './track.js'
+import {widthAt,onHuangsha,onConcrete,onPavedLink,fork,clamp,mix,at,points,offset,n,current,length,peak} from './track.js'
 import {canvasMap} from './car.js'
 import {Batch,cube,vc,col,vertex} from './geometry.js'
 import {clearings,streetBlocks,villages} from './villages.js'
@@ -379,7 +379,9 @@ function roads(scene,space,groundAt){
   const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt
   if(current.urban)boulevard(scene,space,season,tiles.lamps)
   varietySites(scene,space,season,tiles.lamps)
-  const cement=(current.key==='song'||current.key==='xiong')?new T.MeshLambertMaterial({map:cementTexture(),vertexColors:true,side:T.DoubleSide}):null
+  const pavedMap=current.key==='taer'?asphaltTexture:
+    current.pavedLink||current.key==='song'||current.key==='xiong'?cementTexture:null
+  const cement=pavedMap?new T.MeshLambertMaterial({map:pavedMap(),vertexColors:true,side:T.DoubleSide}):null
   if(cement){cement.userData.asphalt=true;tiles.cement=cement}
   const verge=col([0x808b47,0x676e3d,0x8d7949,0xd4ddd9][season]),soil=col(season===3?0xc2c2b6:0x89765a)
   const crossing=m=>current.bridge?onSpan(m):current.key==='arrow'?m>=9480&&m<9500:xiane?m>=7168&&m<7196:onHuangsha()&&(m<68||m>=9778&&m<9824)
@@ -461,8 +463,8 @@ function roads(scene,space,groundAt){
       const extra=cycleWidth(i*2,current.key),nextExtra=cycleWidth(i*2+2,current.key)
       const rim=hw+extra,rimChange=dw+nextExtra-extra
       const bore=ring?tunnel(i*2):inBore(i*2),span=ring&&onBridge(i*2)
-      const rural=onConcrete(i*2),mouth=onHuangsha()&&i*2>=fork-8&&i*2<fork+24
-      if(rural)ribbon(slabs,-hw,hw,0,0,col([0xf9f9f8,0xf1f1ed,0xf5f5f3,0xfffdf8][Math.floor(i/2.5)%4]))
+      const rural=onConcrete(i*2)||onPavedLink(i*2),mouth=onHuangsha()&&i*2>=fork-8&&i*2<fork+24
+      if(rural)ribbon(slabs,-hw,hw,0,0,col(current.key==='taer'?0xe5e7ee:[0xf9f9f8,0xf1f1ed,0xf5f5f3,0xfffdf8][Math.floor(i/2.5)%4]))
       else ribbon(road,-hw,hw,0,0,xiane?col(0xfff6e7).multiplyScalar(i%8<4?1.48:1.54):col(bore?0xb9bac2:0xe5e7ee))
       if(current.urban){
         urbanSection(i,p,q,ribbon,road,marks,rail,space,season,cycleStencil)
@@ -1155,6 +1157,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
     tiles.cement.defines={...tiles.asphalt.defines}
     delete tiles.cement.defines.COVERED_ROAD
+    delete tiles.cement.defines.LOOSE_SURFACE
   }
   // Leave margin for half a tile, lateral offsets and the chase camera.
   tiles.scenery.add(tiles.asphalt)

@@ -81,7 +81,8 @@ function best(){
   document.querySelectorAll('.best').forEach(o=>o.textContent=format(record?.time))
 }
 function recordKey(){
-  const revision='v8'
+  // The two extended rallies have new origins and timing distances.
+  const revision=stage.course.loose?'v9':'v8'
   const flow=rooms?.active?rooms.traffic:options.traffic
   return revision+(rooms?.active?'.room9.'+rooms.spawn+'.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')+(flow?'.traffic'+flow:'')
 }

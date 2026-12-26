@@ -6,6 +6,7 @@ import {Batch,vertex,cube,col,vc} from './geometry.js'
 import {parked} from './parking.js'
 import {resident,pavement} from './residents.js'
 import {reserved} from './streets.js'
+import {walkwayAnchors,linkPremises} from './accessPaths.js'
 
 // Visual survey of the Shangzhou valley. Coordinates are metres along the
 // alignment and signed metres across it. Each row has its own bearing and
@@ -133,7 +134,7 @@ export function districts(scene,space,materials,season,shopMap){
       const {p,m,w,d,type}=lot
       if(ring){
         const depth=foundation(lot,ground)
-        if(!depth)continue
+        if(!depth){lot.skip=true;continue}
         const g=group(m)
         g.sites.push({p,w,d})
         if(type===court){
@@ -185,7 +186,25 @@ export function districts(scene,space,materials,season,shopMap){
       if(type===court)sports(g,p,w,d,h)
       else building(g,lot,depth,space,season)
     }
-    for(const [i,[m,line]] of lanes.entries())street(group(m).base,line,h,space,lots,2250000+i*100)
+    for(const [i,[m,line]] of lanes.entries()){
+      street(group(m).base,line,h,space,lots,2250000+i*100)
+      walkwayAnchors(space,line,3.83,.22,ground)
+    }
+    for(const lot of lots)lot.street=lot.type===shops||lot.type===court
+    // On the bend a pavement on the opposite bank may be closer than
+    // the one behind the house. Never bridge across the running lanes.
+    linkPremises(space,lots,ground,lot=>group(lot.m).base,(lot,q)=>{
+      const start=Math.max(0,Math.floor(lot.m/2)-55)
+      const end=Math.min(current.n-1,start+110)
+      for(let j=start;j<=end;j+=2){
+        const a=current.points[j],dx=q.x-a.x,dz=q.z-a.z
+        if(Math.abs(dx)>25||Math.abs(dz)>25||Math.abs(dx*a.s-dz*a.c)>2.5)continue
+        const u=dx*a.c+dz*a.s
+        const margin=widthAt(2*j)+cycleWidth(2*j,current.key)+1.7
+        if(Math.abs(u)<margin||ring&&Math.abs(u+8.53*space.orientation)<5.5)return true
+      }
+      return false
+    })
     const signs=shopMap&&new T.MeshLambertMaterial({map:shopMap,side:T.DoubleSide})
     for(const {base,signs:panels,walls,sites} of parts.values()){
       const mesh=base.draw(scene,mat,true)

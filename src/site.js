@@ -120,7 +120,10 @@ export function grading(space,driving){
       }
       // Cut after grading yards. Otherwise a level uphill yard can lift a
       // terrain triangle through the asphalt between adjacent road samples.
-      if(d<(ring?13:edge+(current.key==='xiane'?4.3:3.6)))h=Math.min(y-.24,h)
+      // The opposing decks of the Jiangjunmiao switchbacks can be just
+      // 14 m apart. Preserve the bank graded between both shoulders.
+      const tight=current.key==='jiang'&&m>8310&&m<8750
+      if(d<(ring?13:edge+(tight?1.16:current.key==='xiane'?4.3:3.6)))h=Math.min(y-.24,h)
     }
     if(space.dam){
       const p=space.dam,dx=x-p.x,dz=z-p.z

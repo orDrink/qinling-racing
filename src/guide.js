@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {surfaceGrip,driveLimit,looseResistance,widthAt,clamp,offset,wrap,at} from './track.js'
+import {surfaceGrip,driveLimit,looseResistance,onLoose,onPavedLink,widthAt,clamp,offset,wrap,at} from './track.js'
 
 // Relax a path inside the pavement envelope at successively finer scales.
 // Long spans set up the entry and exit; short spans smooth the apex.
@@ -83,7 +83,7 @@ export function pacePlan(route,spec,traction,attack=0){
   return timeProfile(route.stage,spec,traction,route.line,route.margin,route,attack)
 }
 function timeProfile(stage,spec,baseTraction,line,margin,previous,attack=0){
-  const traction=surfaceGrip(stage.course,baseTraction)
+  const gripAt=i=>surfaceGrip(stage.course,baseTraction,2*i)
   const {points:p,n}=stage.course,dir=stage.dir,start=stage.from/2,end=stage.to/2
   const path=previous?.path||p.map((q,i)=>offset(q,line[i],.047))
   const speed=new Float32Array(n),turns=previous?.turns||new Float32Array(n)
@@ -104,13 +104,14 @@ function timeProfile(stage,spec,baseTraction,line,margin,previous,attack=0){
   const lateral=spec.fleet?5.82:7.1+attack*.43
   const ceiling=spec.top*(.93+.06*attack)
   for(let j=0;j<n;j++){
-    const bend=turns[j],grip=lateral*spec.grip*traction-9.81*bank[j]
-    const advisory=stage.course.limitAt?.(j*2)??stage.course.guideCeiling??(stage.course.key==='ring'?55:41)
+    const bend=turns[j],grip=lateral*spec.grip*gripAt(j)-9.81*bank[j]
+    const advisory=onPavedLink(j*2,stage.course)?(stage.course.key==='taer'?26:18):stage.course.limitAt?.(j*2)??stage.course.guideCeiling??(stage.course.key==='ring'?55:41)
     speed[j]=Math.min(advisory*(1+.66*attack),ceiling,Math.sqrt(grip/bend))
   }
   // Work backwards from each apex so braking starts before the corner,
   // then constrain corner exits by the selected car's available acceleration.
   for(let i=end-dir;i*dir>=start*dir;i-=dir){
+    const traction=gripAt(i)
     const v=speed[i+dir],load=clamp(v*v*turns[i]/(9.81*spec.grip*traction),0,.95)
     const braking=spec.brake*(.69+.064*attack)*traction*Math.sqrt(1-load**2)+9.81*p[i].grade*dir
     speed[i]=Math.min(speed[i],Math.sqrt(Math.max(1,v*v+2*steps[i]*braking)))
@@ -119,7 +120,8 @@ function timeProfile(stage,spec,baseTraction,line,margin,previous,attack=0){
   // Standing start for timing only. Keep a nonzero target at the start line.
   let entry=0
   for(let i=start+dir;i*dir<=end*dir;i+=dir){
-    const v=speed[i-dir],acc=driveLimit(stage.course,spec,traction,Math.min(spec.accel,spec.power/Math.max(1,v)))-(stage.course.loose?looseResistance:0)-9.81*p[i].grade*dir
+    const traction=gripAt(i),m=2*i
+    const v=speed[i-dir],acc=driveLimit(stage.course,spec,traction,Math.min(spec.accel,spec.power/Math.max(1,v)),m)-(onLoose(stage.course,m)?looseResistance:0)-9.81*p[i].grade*dir
     const ds=steps[i-dir]
     const available=Math.sqrt(1-clamp(v*v*turns[i-dir]/(9.81*spec.grip*traction),0,.95)**2)
     speed[i]=Math.min(speed[i],Math.sqrt(Math.max(1,v*v+2*ds*acc*available)))

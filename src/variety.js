@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {at,current,offset,widthAt,clamp} from './track.js'
+import {at,current,offset,widthAt,clamp,onPavedLink} from './track.js'
 import {Batch,col,vc,vertex,cube} from './geometry.js'
 import {canvasMap} from './car.js'
 import {distanceFade} from './transition.js'
@@ -183,7 +183,30 @@ function expressway(i,p,q,ribbon,road,marks,rail,space,ground,season){
 }
 
 function trailEdge(i,p,q,w,ribbon,marks,rail,space,ground,season){
-  const gravel=current.key==='taer',next=widthAt(i*2+2)
+  const gravel=current.key==='taer',next=widthAt(i*2+2),paved=onPavedLink(i*2)
+  // G211 is a two-lane through road. The village concrete link remains
+  // unmarked. Paint and kerbs follow the width taper into each turn.
+  if(paved&&gravel){
+    if(i%5<3)ribbon(marks,-.065,.065,.018,.018,amber)
+    for(const s of sides)ribbon(marks,s*(w-.24),s*(w-.12),.017,.017,white)
+  }
+  if(spanAt(i*2)){
+    for(const s of sides){
+      const u=s*(w+.33)
+      ribbon(rail,s*w,u,0,0,concrete)
+      ribbon(rail,u,u,0,-.76,grey)
+      ribbon(rail,s*w,u,.16,.16,chalk)
+      ribbon(rail,s*w,s*w,0,.16,concrete)
+      ribbon(rail,u,u,.16,0,grey)
+      cube(rail,p,u-s*.14,.15,.19,.84,.23,concrete)
+      for(const y of [.48,.84]){
+        ribbon(rail,u-s*.22,u-s*.22,y,y+.115,steel)
+        ribbon(rail,u-s*.22,u-s*.06,y+.115,y+.115,chalk)
+        ribbon(rail,u-s*.06,u-s*.06,y+.115,y,grey)
+      }
+    }
+    return
+  }
   for(const s of sides){
     const verge=grass[season],soil=season===3?chalk:gravel?col(0x9d907d):dirt
     const edge=(v,j)=>offset(v,s*((j===i?w:next)+.78+.17*Math.sin(j*.81+s)), -.14-.046*Math.sin(j*2.81))
@@ -192,7 +215,7 @@ function trailEdge(i,p,q,w,ribbon,marks,rail,space,ground,season){
     ribbon(marks,s*w,u,0,-.035,soil)
     marks.fade(offset(p,u,-.035),offset(q,s*(next+.32),-.035),b,a,soil,verge)
     vergeFill(marks,i,s,a,b,season,ground,space)
-    if(space.farmPads?.some(pad=>pad.s===s&&Math.abs(i*2+1-pad.m)<4))continue
+    if(space.gates.has(i*2+(s>0))||space.farmPads?.some(pad=>pad.s===s&&Math.abs(i*2+1-pad.m)<4))continue
     // Low dry-stone retaining courses where a trail cuts across a bank.
     const wall=p.side*s>.17
     if(wall){
@@ -210,7 +233,7 @@ function trailEdge(i,p,q,w,ribbon,marks,rail,space,ground,season){
       cube(rail,p,x,.4,.298,.19,.273,s>0?col(0xb54126):dark)
       cube(rail,p,x,.71,.302,.052,.28,concrete)
     }
-    if(!space.lite&&season!==3){
+    if(!paved&&!space.lite&&season!==3){
       const seed=i*37.162+s*15.22
       const count=Math.floor(1.66+1.65*Math.sin(seed))
       for(let j=0;j<count;j++){
@@ -235,8 +258,15 @@ export function varietySection(i,p,q,w,ribbon,road,marks,rail,space,ground,seaso
 }
 
 const farms={
-  taer:[[76,-1,0],[128,1,1],[169,-1,3],[384,1,2],[604,-1,1],[831,-1,2],[1158,1,0]],
-  jiang:[[54,1,3],[408,-1,2],[644,1,1],[706,-1,2],[814,1,0],[1292,-1,2],[1570,1,1],[1640,-1,3]]
+  taer:[[128,-1,1],[194,1,2],[742,-1,0],[992,-1,2],[1536,1,3],[1960,-1,2],
+    [2184,-1,0],[2768,1,2],[2860,-1,1],[3298,-1,1],[3370,1,0],[4108,1,2],
+    [4612,1,1],[4940,-1,2],[5702,-1,0],[5972,1,3],[6648,1,2],[6890,1,1],
+    [8730,-1,0],[8782,1,1],[8824,-1,3],[9038,1,2],[9258,-1,1],[9484,-1,2],[9812,1,0]],
+  jiang:[[142,-1,0],[524,1,2],[666,1,3],[1020,-1,2],[1256,1,1],[1318,-1,2],
+    [1426,1,0],[1904,-1,2],[2182,1,1],[2252,-1,3],[3290,1,0],[3334,-1,2],
+    [4288,-1,2],[4614,1,1],[4876,1,2],[5056,-1,3],[5324,-1,2],[5676,1,1],
+    [6108,-1,2],[6508,1,3],[6872,-1,0],[7156,-1,2],[7628,-1,2],
+    [7830,1,3],[8770,1,1],[9126,-1,2],[9526,1,3],[9692,1,2],[9936,-1,0]]
 }
 function plotTrail(space){
   space.farmPads=[]

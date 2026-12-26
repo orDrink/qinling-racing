@@ -78,6 +78,33 @@ export function turnPath(node,dir,network,orientation=1){
   const road=network?.find(r=>r.entry.m===node.m&&r.entry.side===s&&!r.entry.ramp)
   if(!road)return null
   if(road.turn?.dir===dir)return road.turn
+  const path=armPath(node,dir,road,orientation)
+  for(const crossing of road.crossings||[])crossing.d=crossing.kind==='walk'?path.conflict:path.cycleConflict
+  return road.turn=path
+}
+
+// Reversing both signs preserves the physical arm but puts the guide on
+// its opposite lane. Reverse its arc length and tangent for joining traffic.
+// Keep the same actors but never mutate the outgoing conflict distances.
+export function enterPath(node,dir,network,orientation=1){
+  const road=network?.find(r=>r.entry.m===node.m&&r.entry.side===dir*orientation&&!r.entry.ramp)
+  if(!road)return null
+  if(road.enter?.dir===dir)return road.enter
+  const back=armPath(node,-dir,road,-orientation)
+  const {start,length,radius}=back
+  function at(d){
+    const p=back.at(length-d)
+    p.c=-p.c;p.s=-p.s;p.yaw=Math.atan2(p.s,p.c)
+    p.grade=-p.grade;p.bank=-p.bank
+    return p
+  }
+  const crossings=back.crossings.map(c=>({...c,d:length-c.d})).sort((a,b)=>a.d-b.d)
+  return road.enter={dir,start,length,radius,at,crossings,
+    conflict:length-back.conflict,cycleConflict:length-back.cycleConflict}
+}
+
+function armPath(node,dir,road,orientation){
+  const s=dir*orientation
   const edge=kerb(s),lane=edge-s*5.2
   const exit=Math.min(3,road.entry.width/4),start=node.m-dir*(node.half+1.5)
   const radius=node.half+1.5-exit,points=[]
@@ -134,7 +161,6 @@ export function turnPath(node,dir,network,orientation=1){
       y:curve(a.y,b.y,a.grade,b.grade),grade:derivative(a.y,b.y,a.grade,b.grade),bank:0,
       yaw,s:Math.sin(yaw),c:Math.cos(yaw)}
   }
-  const crossings=road.crossings||[]
-  for(const cross of crossings)cross.d=cross.kind==='walk'?conflict:cycleConflict
-  return road.turn={dir,start,length,at,conflict,cycleConflict,crossings,radius}
+  const crossings=(road.crossings||[]).map(c=>({...c,d:c.kind==='walk'?conflict:cycleConflict}))
+  return {dir,start,length,at,conflict,cycleConflict,crossings,radius}
 }

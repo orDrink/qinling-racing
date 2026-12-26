@@ -4,6 +4,7 @@ import {at,current,offset,mix,clamp} from './track.js'
 import {facades,shops,banner,building,footway} from './avenueFronts.js'
 import {streetLife,shelters,kerb as edge} from './avenueLife.js'
 import {junctionActivity,mouth} from './signals.js'
+import {walkwayAnchors,linkPremises} from './accessPaths.js'
 import {distanceFade} from './transition.js'
 import data from './avenueData.json'
 
@@ -216,13 +217,16 @@ export function avenue(scene,space,season){
   space.clear(at(4220),-70,84,108)
   // Keep the paved central avenue out of procedural settlement placement.
   return ground=>{
-    for(const road of streets)street(group(road.entry.m),road,ground,lite,closures)
+    for(const road of streets)street(group(road.entry.m),road,ground,lite,closures,streets,space.orientation||1)
     space.closures=closures.draw(scene,detail,true)
     junctionActivity(space,streets)
     for(const chunk of riverChunks)show(chunk,ripple,false,'Danjiang water')
     for(const batch of walks)show(batch,pavers,false,'Avenue paving')
-    bridges(group,space,lite)
+    bridges(group,space,lite,ground,streets)
     const lots=homes(group,space,ground,season,streets)
+    for(const r of streets)if(!r.entry.ramp)
+      walkwayAnchors(space,r.positions.slice(3),r.entry.width/2+1.18,.18)
+    linkPremises(space,lots,ground,lot=>group(lot.m).base)
     streetLife(space,group,lots,intersections)
     stadium(group(840),season,lite,canopy,hedge)
     fountain(group(4220),season,lite,canopy,hedge)
@@ -236,15 +240,45 @@ export function avenue(scene,space,season){
   }
 }
 
+// Every G242 ramp shares a pair of vertices with the bridge edge. Sample
+// the projected centre of the two OSM carriageways at the same 4 m pitch
+// as the deck. Lateral coordinates are relative to Shangyang Avenue.
+const flyWidth=12.6
+function flyPose(u){
+  const rows=data.flyover
+  const along=x=>{
+    let i=1
+    while(i<rows.length-1&&x>rows[i][0])i++
+    const a=rows[i-1],b=rows[i]
+    return mix(a[1],b[1],(x-a[0])/(b[0]-a[0]))
+  }
+  const p=shift(at((along(u-9)+2*along(u)+along(u+9))*.25),u,0)
+  p.y=at(3737).y+9.4
+  return p
+}
+const landing=(side,u)=>vertex(flyPose(u),0,0,side*flyWidth)
+
 // Side streets start normal to the same spline as the main road before
 // following their mapped centreline. Taper the opening over the kerb return.
 function sideRoad(entry,space){
   const {m,side:s,path,width}=entry,e=edge(s),a=at(m)
   const start=shift(a,e,0)
-  const coords=[start,shift(a,e+s*6,0)]
-  for(const [j,u] of path){
-    const p=shift(at(j),u,0)
+  const coords=[start]
+  const branch=Math.sign(m-3737),dock=entry.ramp?4*Math.round(path.at(-1)[1]/4):null
+  if(!entry.ramp)coords.push(shift(a,e+s*6,0))
+  else coords.push(shift(at(m+Math.sign(path[0][0]-m)*5),e+s*3.4,0))
+  for(const [j,u] of entry.ramp?path.slice(0,-1):path){
+    const p=shift(at(j),m===3810?Math.max(u,9-river(j)[0]):u,0)
     if(Math.hypot(p.x-coords.at(-1).x,p.z-coords.at(-1).z)>4)coords.push(p)
+  }
+  if(entry.ramp){
+    const [x,,z]=landing(branch,dock)
+    const last=coords.at(-1)
+    // Ease the approach onto the opening between the two deck rail ends.
+    const fly=flyPose(dock)
+    const distance=Math.hypot(x-last.x,z-last.z)
+    const lead=Math.min(8,distance*.4)
+    coords.push({x:x+branch*lead*fly.s,z:z-branch*lead*fly.c},{x,z})
   }
   // Two diagonal connections turn sharply at the first mapped vertex.
   // Round the lead-in while retaining the surveyed alignment.
@@ -262,15 +296,34 @@ function sideRoad(entry,space){
   // The rest of OSM 290528487 turns northeast behind the riverside blocks.
   if(m===1489&&s<0)for(const [j,u] of [[1488.26,-222.58],[1487.78,-469.44],[1586.63,-584.92],[1767.95,-751.66]])
     coords.push(shift(at(j),u,0))
-  const curve=new T.CatmullRomCurve3(coords.map(p=>new T.Vector3(p.x,0,p.z)))
-  const L=curve.getLength(),length=entry.ramp||m===1489?L:Math.min(L,209),count=Math.ceil(length/3.5)
+  let control=coords.map(p=>new T.Vector3(p.x,0,p.z))
+  if(entry.ramp){
+    // Subdivide long straight chords before smoothing. An unconstrained
+    // cubic across the last 80 m overshoots into the paired one-way slip.
+    const dense=[control[0]]
+    for(let j=1;j<control.length;j++){
+      const a=control[j-1],b=control[j],n=Math.ceil(a.distanceTo(b)/5)
+      for(let k=1;k<=n;k++)dense.push(a.clone().lerp(b,k/n))
+    }
+    control=dense
+    for(let j=0;j<2;j++)control=control.map((p,i)=>i&&i<control.length-1?
+      p.clone().multiplyScalar(.6).addScaledVector(control[i-1],.2).addScaledVector(control[i+1],.2):p)
+  }
+  const curve=new T.CatmullRomCurve3(control)
+  const L=curve.getLength(),length=entry.ramp||[1489,2138,2457,3810].includes(m)?L:Math.min(L,209),count=Math.ceil(length/(entry.ramp?2.4:3.5))
   const positions=[]
   for(let i=0;i<=count;i++){
     const d=length*i/count,t=d/L
     if(!entry.ramp&&d<7.6)continue
     const p=curve.getPointAt(t),v=curve.getTangentAt(t)
-    const w=width/2+4*(1-clamp(d/6,0,1))**2
+    const w=width/2+(mouth(entry)-width/2)*(1-clamp(d/(entry.ramp?12:6),0,1))**2
     const pose={x:p.x,z:p.z,y:start.y,c:-v.z,s:v.x,bank:0,w,d}
+    if(entry.ramp){
+      // Leave space for both railings between the returning lanes. Fade
+      // the correction at each end so both deck seams stay exact.
+      const bias=(entry.exit?.58:-.58)*clamp(Math.min(d,length-d)/19,0,1)
+      pose.x+=bias*pose.c;pose.z+=bias*pose.s
+    }
     if(d<12)space.block({...pose,y:start.y-1},w*2+3,8)
     else space.clear(pose,0,w*2+4,8)
     positions.push(pose)
@@ -288,28 +341,57 @@ function sideRoad(entry,space){
     const p=shift(at(1488.26),-218,0)
     for(let d=-190;d<=190;d+=10)space.clear(shift(p,0,0,d),0,32,16)
   }
-  return {entry,positions,start,length}
+  return {entry,positions,start,length,branch,dock}
 }
-function street(g,road,ground,lite,closures){
-  const {entry,positions:line,start,length}=road,{m,side:s,ramp}=entry,b=g.base
+function street(g,road,ground,lite,closures,streets,orientation){
+  const {entry,positions:line,start,length,branch,dock}=road,{m,side:s,ramp}=entry,b=g.base
   const bridge=m===1489&&s<0
   let prev=start.y
   for(const p of line){
-    const t=clamp((p.d-6)/(length-6),0,1)
+    // Use an almost uniform grade with short eased crests. Double
+    // smoothstep grades made the short inside slips far too steep.
+    const rampEnd=14,x=Math.min(p.d,length-p.d)
+    const eased=x<rampEnd?x*x/(2*rampEnd):x-rampEnd/2
+    const t=p.d<length/2?eased/(length-rampEnd):1-eased/(length-rampEnd)
     const y=ground(p.x,p.z)??prev
-    p.y=ramp?mix(start.y,at(3737).y+9.34,t*t*(3-2*t)):
+    p.y=ramp?mix(start.y,at(3737).y+9.4,t):
       (bridge&&p.d<147)||p.d<11?start.y:clamp(y+.14,prev-.21,prev+.21)
-    if(!ramp&&length>145&&length-p.d<17)p.y-=.17*(1-(length-p.d)/17)
+    if(!ramp&&length>145&&length-p.d<17&&![2138,2457,3810].includes(m))p.y-=.17*(1-(length-p.d)/17)
     prev=p.y
   }
+  // Residential way 402347335 links to both the 4416 access and Huimin
+  // No. 1 Road. Blend the carriageways together and break their curbs.
+  const joins=[]
+  const tie=(station,u,other)=>{
+    const target=shift(at(station),u,0)
+    const near=road=>road.positions.reduce((best,p)=>
+      Math.hypot(p.x-target.x,p.z-target.z)<Math.hypot(best.x-target.x,best.z-target.z)?p:best)
+    const anchor=near(road).d
+    joins.push(anchor)
+    if(other){
+      const h=near(streets.find(r=>r.entry.m===other)).y
+      for(const p of line)p.y=mix(h+.026,p.y,clamp((Math.abs(p.d-anchor)-6)/12,0,1))
+    }
+  }
+  if(m===3810){tie(4434,-160.5);tie(4949.7,-170.5)}
+  if(m===4416)tie(4434,-160.5,3810)
+  if(m===4910&&s<0)tie(4949.7,-170.5,3810)
+  if(m===2138||m===2457)tie(2190,247.4,m===2457?2138:0)
   // The first section is the exact side edge of the mouth.
   if(bridge){
     const approach=line.filter(p=>Math.abs(p.d-195.3)<15)
     const h=Math.max(...approach.map(p=>p.y))
     for(const p of line)p.y=mix(h,p.y,clamp((Math.abs(p.d-195.3)-13)/15,0,1))
   }
-  const V=(p,k,h=0,pad=0)=>p.d===0||!ramp&&p.d<=6?
-    offset(at(m-k*s*(p.w+pad)),edge(s)+s*p.d,h):offset(p,k*(p.w+pad),h)
+  const V=(p,k,h=0,pad=0)=>{
+    if(ramp&&p===line.at(-1)){
+      const v=landing(branch,dock-k*branch*(4+pad))
+      v[1]+=h
+      return v
+    }
+    return p.d===0||!ramp&&p.d<=6?offset(at(m-k*s*(p.w+pad)),edge(s)+s*p.d,h):offset(p,k*(p.w+pad),h)
+  }
+  let lastPier=8
   for(let j=1;j<line.length;j++){
     const a=line[j-1],p=line[j]
     const strip=(k,x,y,w,h,c)=>b.quad(V(a,k,y,x),V(p,k,y,x),V(p,k,h,w),V(a,k,h,w),c)
@@ -323,29 +405,54 @@ function street(g,road,ground,lite,closures){
       }
       continue
     }
-    const crossing=bridge&&Math.abs((a.d+p.d)*.5-195.3)<9
+    const crossing=bridge&&Math.abs((a.d+p.d)*.5-195.3)<9||joins.some(d=>Math.abs(d-(a.d+p.d)/2)<6)
     const elevated=ramp||bridge&&p.d<136
     if(crossing)continue
     for(const k of [-1,1]){
       strip(k,-.38,.022,-.23,.022,ivory)
-      strip(k,0,0,0,bridge||ramp?-1.05:-3,concrete)
-      if(ramp&&length-p.d<7)continue
+      strip(k,0,0,0,elevated?-1.05:-3,concrete)
+      if(ramp&&p.d<7)continue
       strip(k,0,0,.22,.18,stone)
       if(elevated){
-        strip(k,.13,.16,.13,.85,concrete)
-        strip(k,-.02,.85,.23,.85,ivory)
+        strip(k,.13,.16,.13,.75,concrete)
+        strip(k,-.02,.75,.23,.75,ivory)
+        strip(k,.13,.91,.13,1.02,metal)
+        if(j%2===0)cube(b,p,k*(p.w+.13),.75,.09,.21,.09,metal)
       }else{
         strip(k,.22,.18,1.91,.18,sand)
         strip(k,1.91,.18,1.91,-2.5,stone)
       }
     }
+    if(elevated){
+      // Close the underside and taper the box girder below the main slab.
+      b.quad(V(a,-1,-1.05),V(p,-1,-1.05),V(p,1,-1.05),V(a,1,-1.05),slate)
+      if(!lite)for(const k of [-1,1])strip(k,0,-.33,0,-.22,jade)
+    }
     if(j%2===0&&!ramp)b.quad(offset(a,-.065,.02),offset(p,-.065,.02),offset(p,.065,.02),offset(a,.065,.02),amber)
-    if(elevated&&j%7===4&&p.d>21){
-      cube(b,p,0,-15,1.34,13.65,2.22,stone)
-      cube(b,p,0,-1.72,p.w*1.8,1,2.46,concrete)
+    if(elevated&&p.d-lastPier>21&&length-p.d>10){
+      // Local streets pass below the east pair. No support may emerge
+      // through the carriageway under the ramp.
+      if(ramp&&streets.some(r=>!r.entry.ramp&&r.positions.some(q=>(p.x-q.x)**2+(p.z-q.z)**2<(q.w+3.8)**2)))continue
+      const drop=p.y-(ground(p.x,p.z)??(p.y-14))+1.6
+      if(drop>1.8){
+        cube(b,p,0,-drop,1.24,drop-1.31,1.71,stone)
+        cube(b,p,0,-1.64,p.w*1.65,.65,2.15,concrete)
+      }
+      lastPier=p.d
     }
   }
-  if(bridge)jiangbin(b,line,ground)
+  if(ramp){
+    // A one-way slip has no centre line. Painted arrows follow its real
+    // travel direction and flip with the mirrored race configuration.
+    const sign=(entry.exit?1:-1)*orientation
+    for(let j=8;j<line.length-4;j+=20){
+      const p=line[j],q=line[j+1],slope=(q.y-p.y)/(q.d-p.d)
+      const v=(x,d)=>vertex(p,x,.035+d*slope*sign,d*sign)
+      b.quad(v(-.105,-1.8),v(.105,-1.8),v(.105,.53),v(-.105,.53),ivory)
+      b.quad(v(-.61,.49),v(.61,.49),v(0,1.78),v(0,1.78),ivory)
+    }
+    if(sign>0)return
+  }
   const f=ramp?g.detail:closures
   for(const k of [-1,1]){
     const p=line[2],u=k*(p.w-.33)
@@ -353,75 +460,136 @@ function street(g,road,ground,lite,closures){
     cube(f,p,u,1.9,.64,.64,.1,col(0xb34334))
     cube(f,p,u,2.16,.49,.12,.12,ivory)
   }
-  if(!lite){
+  if(!lite&&!ramp){
     // Thin closure booms stand clear of the cycle lane.
     const p=line[3]
     for(let j=-5;j<=5;j++)cube(f,p,j*p.w*.17,.73,p.w*.17,.19,.16,j%2?ivory:col(0xc43424))
     for(const k of [-1,1])cube(f,p,k*(p.w-.52),0,.15,1,.15,slate)
   }
 }
-// OSM 284971716 / 284971722. The bridge continues through the two
-// carriageways on the opposite bank before climbing into the city.
-function jiangbin(b,line,ground){
-  const centre=shift(at(1488.26),-218,0)
-  const h=line.find(pt=>pt.d>=195.3).y
-  for(const k of [-1,1]){
-    let prev
-    for(let d=0;d<=192;d+=4){
-      const p=shift(centre,0,0,k*d)
-      const z=ground(p.x,p.z)??h
-      p.y=d<16?h+.04:clamp(z+.21,prev.y-.32,prev.y+.32)
-      if(prev){
-        const strip=(x,t,y,v,c)=>b.quad(offset(prev,x,t),offset(p,x,t),offset(p,y,v),offset(prev,y,v),c)
-        strip(-9,0,9,0,asphalt)
-        if(d>8){
-          strip(-.5,0,-.5,.29,stone)
-          strip(-.5,.29,.5,.29,jade)
-          strip(.5,.29,.5,0,stone)
-          for(const s of [-1,1]){
-            strip(s*9,0,s*9,.16,cream)
-            strip(s*9,.16,s*10.8,.16,sand)
-            strip(s*10.8,.16,s*10.8,-4,concrete)
-            strip(s*8.56,.02,s*8.74,.02,ivory)
-            if(d%8)strip(s*4.5,.02,s*4.65,.02,cream)
-          }
-          if(d%28===12){
-            cube(b,p,0,.23,.19,7.4,.19,metal)
-            cube(b,p,0,7.62,4,.14,.31,cream)
-          }
-        }
-        if(d===12)for(let i=-8;i<=8;i++)strip(i-.26,.03,i+.26,.03,ivory)
-      }
-      prev=p
+// Paired OSM Jiangbin carriageways. The riverside avenue meets both
+// Minzhu Road and G242, rather than stopping a block beyond each bridge.
+function riverRoadU(m){
+  const rows=data.riverRoad
+  let i=1
+  while(i<rows.length-1&&m>rows[i][0])i++
+  const a=rows[i-1],b=rows[i]
+  return mix(a[1],b[1],clamp((m-a[0])/(b[0]-a[0]),0,1))
+}
+function shoulderLevel(p,w,ground){
+  let level=-Infinity
+  for(const dx of [-w,0,w]){
+    const [x,,z]=offset(p,dx)
+    level=Math.max(level,ground(x,z)??-Infinity)
+  }
+  return Number.isFinite(level)?level:p.y
+}
+function jiangbin(group,ground,space,streets){
+  const minzhu=streets.find(r=>r.entry.m===1489&&r.entry.side<0)
+  const west=minzhu.positions.find(q=>q.d>=195.3).y
+  const centre=shift(at(3721),riverRoadU(3721),0)
+  const east=shoulderLevel(centre,10,ground)+.23
+  const line=[]
+  for(let m=386;m<5492;m+=8){
+    const p=shift(at(m),riverRoadU(m),0)
+    p.y=shoulderLevel(p,10,ground)+.19
+    p.m=m
+    space.clear(p,0,26,13)
+    line.push(p)
+  }
+  for(let i=1;i<line.length;i++)line[i].y=Math.max(line[i].y,line[i-1].y-.49)
+  for(let i=line.length-2;i>=0;i--)line[i].y=Math.max(line[i].y,line[i+1].y-.49)
+  for(const p of line){
+    for(const [m,h] of [[1488,west],[3721,east]]){
+      const limit=Math.max(0,Math.abs(p.m-m)-25)*.073
+      p.y=clamp(p.y,h+.049-limit,h+.049+limit)
     }
   }
+  walkwayAnchors(space,line,9.9,.16)
+  for(let i=1;i<line.length;i++){
+    const a=line[i-1],p=line[i],m=p.m-4
+    const b=group(m).base
+    const strip=(x,t,y,v,c)=>b.quad(offset(a,x,t),offset(p,x,t),offset(p,y,v),offset(a,y,v),c)
+    const crossing=Math.abs(m-1488)<8||Math.abs(m-3721)<16
+    strip(-9,0,9,0,asphalt)
+    if(crossing)continue
+    strip(-.52,.09,.52,.09,jade)
+    for(const s of [-1,1]){
+      strip(s*9,0,s*9,.16,cream)
+      strip(s*9,.16,s*10.5,.16,sand)
+      strip(s*10.5,.16,s*10.5,-4,concrete)
+      strip(s*8.56,.019,s*8.74,.019,ivory)
+      if(i%2)strip(s*4.5,.019,s*4.65,.019,cream)
+    }
+    if(i%5===0){
+      cube(b,p,0,.08,.19,7.4,.19,metal)
+      cube(b,p,0,7.45,4,.14,.31,cream)
+    }
+  }
+  return {east,line}
 }
-function bridges(group,space,lite){
-  // The G242 crossing follows the projected mean of two separate bridge
-  // centre lines (OSM ways 159520351 and 159520362).
+
+function bridges(group,space,lite,ground,streets){
+  const {east,line:bankLine}=jiangbin(group,ground,space,streets)
   for(const pedestrian of [false,true]){
-    const m=pedestrian?2600:3737,w=pedestrian?2.1:12.6
+    const m=pedestrian?2600:3737,w=pedestrian?2.1:flyWidth
     const {base:b,detail:f}=group(m),origin=at(m)
-    const y=origin.y+(pedestrian?.36:9.4)
     const line=[]
-    const stop=pedestrian?Math.ceil(river(m)[1]+13):320
-    for(let u=pedestrian?31:-185;u<=stop;u+=4){
-      const p=shift(at(m-.043*u),-u,0)
-      p.y=y
+    const stop=pedestrian?-riverRoadU(m)-9:480
+    const far=river(m)[1]
+    const shore=bankLine.find(p=>p.m>=m)
+    for(let u=pedestrian?28.7:-512;u<=stop+1;u+=4){
+      const p=pedestrian?shift(at(m-.043*u),-u,0):flyPose(u)
+      p.u=u
+      space.clear(p,0,10,2*w+4)
+      const floor=ground(p.x,p.z)??p.y-14
+      if(pedestrian){
+        p.y=mix(origin.y+.16,origin.y+.52,clamp((u-29)/23,0,1))
+        p.y=mix(p.y,shore.y+.13,clamp((u-far-4)/(stop-far-6),0,1))
+      }else if(u< -156){
+        const blend=clamp((-u-156)/149,0,1)
+        p.y=mix(p.y,east,blend*blend*(3-2*blend))
+        if(u< -345)p.y=mix(p.y,floor+.35,clamp((-u-345)/65,0,1))
+      }else if(u>116){
+        const sides=[-w,w].map(k=>{const [x,,z]=vertex(p,0,0,k);return ground(x,z)??floor})
+        p.y=Math.max(p.y,Math.max(floor,...sides)+.29)
+      }
+      if(!pedestrian&&Math.abs(u)>400){
+        const limit=u<0?512:480
+        p.y-=clamp((Math.abs(u)-limit+26)/26,0,1)*2.6
+      }
+      p.floor=floor
       line.push(p)
     }
+    if(!pedestrian){
+      for(let j=1;j<line.length;j++)if(line[j].u>144)
+        line[j].y=Math.min(line[j].y,line[j-1].y+.28)
+      for(let j=0;j<line.length-1;j++)if(line[j].u< -352)
+        line[j].y=clamp(line[j].y,line[j+1].y-.31,line[j+1].y+.31)
+    }
     for(let j=1;j<line.length;j++){
-      const a=line[j-1],p=line[j]
+      const a=line[j-1],p=line[j],mid=(p.u+a.u)/2
       const V=(q,d,h)=>vertex(q,0,h,d)
       const strip=(v,h,d,k,c)=>b.quad(V(a,v,h),V(p,v,h),V(p,d,k),V(a,d,k),c)
+      const crossing=!pedestrian&&Math.abs(mid+322)<12
+      const elevated=pedestrian?p.u>47&&p.u<far+13:mid> -289&&mid<132
       strip(-w,0,w,0,pedestrian?col(0xb47048):asphalt)
       const bottom=pedestrian?-.46:-1.47
-      strip(-w,bottom,w,bottom,stone)
+      if(elevated)strip(-w,bottom,w,bottom,stone)
       for(const k of [-1,1]){
         const u=k*w
-        strip(u,bottom,u,.28,concrete)
-        strip(u,.93,u,1.08,metal)
-        if(j%2||pedestrian)cube(b,p,0,.1,.115,.87,.13,metal,u)
+        if(crossing)continue
+        const gap=!pedestrian&&streets.some(r=>r.dock!==null&&r.branch===k&&Math.abs(mid-r.dock)<4)
+        if(gap){
+          strip(u,bottom,u,0,concrete)
+          continue
+        }
+        strip(u,elevated?bottom:-3,u,.29,concrete)
+        if(elevated){
+          strip(u,.93,u,1.08,metal)
+          if(j%2||pedestrian)cube(b,p,0,.18,.115,.87,.13,metal,u)
+          if(!pedestrian)strip(u,-.27,u,-.12,jade)
+        }
         if(!pedestrian){
           strip(k*(w-.41),.019,k*(w-.26),.019,ivory)
           if(j%6===2){
@@ -430,17 +598,17 @@ function bridges(group,space,lite){
           }
         }
       }
-      if(!pedestrian){
+      if(!pedestrian&&!crossing){
         strip(-.2,0,-.2,.82,stone)
         strip(.2,0,.2,.82,stone)
         strip(-.2,.82,.2,.82,cream)
         if(j%3===1)for(const x of [-8,-4,4,8])strip(x,.018,x+.14,.018,ivory)
       }
-      const along=(p.x-origin.x)*origin.c+(p.z-origin.z)*origin.s
       const support=pedestrian?j%6===3:
-        (Math.abs(along-15)<1.9||Math.abs(along+29)<1.9||Math.abs(along)>49&&j%7===2)
-      if(support){
-        const depth=pedestrian?7:29
+        p.u===16||p.u===-32||Math.abs(p.u)>49&&j%7===2
+      if(elevated&&support){
+        const depth=p.y-p.floor+1.2
+        if(depth< -bottom+1.2)continue
         cube(b,p,0,-depth,pedestrian?1.06:2.52,depth+bottom,w*1.19,concrete)
         cube(b,p,0,bottom-1.12,pedestrian?1.32:3.28,1.18,w*1.8,stone)
         if(!pedestrian&&!lite)cube(f,p,0,bottom-.24,3.42,.12,w*1.81,jade)
@@ -459,6 +627,8 @@ function homes(group,space,ground,season,streets){
     const along=.5*(Math.abs(Math.cos(angle))*d+Math.abs(Math.sin(angle))*w)
     if(Math.abs(u)-half<Math.abs(edge(s))+6.6)return
     if(s<0&&-u-half<near[1]+12&&-u+half>near[0]-10)return
+    if(s<0&&m>365&&Math.abs(u-riverRoadU(m))<half+14)return
+    if(s<0&&Math.abs(m-2592)<along+6&&u>riverRoadU(m))return
     if(closeToJunction(m,s,along+2)&&Math.abs(u)<55)return
     if(m>3400&&m<4130)return
     // A setback measured along the avenue alone fails on diagonal streets.
@@ -506,7 +676,11 @@ function homes(group,space,ground,season,streets){
     for(let m=start;m<=end;m+=step){
       const r=noise(m+u),v=noise(m+u*3)
       let offset=s<0&&m<3500?-river(m)[1]-u:s*u
-      if(s<0&&Math.abs(m-1488)<238)offset=u<70?-186:-255
+      if(s<0&&m>=386&&m<3500){
+        const road=riverRoadU(m)
+        offset=u<70?road+34:road-38
+        if(offset> -river(m)[1]-29)offset=road-83
+      }
       add(m,offset+s*(v-.5)*5,w*(.91+r*.16),d*(.89+v*.18),angle+(r-.5)*.095,
         Math.max(2,Math.round(floors*(.67+.53*r))),type)
     }

@@ -8,7 +8,7 @@ import {tunnels,tunnelDepth,transition} from './tunnels.js'
 import {raceGates} from './gates.js'
 import {ghostView} from './ghost.js'
 import * as T from 'three'
-import {widthAt,at,locate,clamp,wrap,mix,offset} from './track.js'
+import {widthAt,at,locate,clamp,wrap,mix,offset,onLoose} from './track.js'
 import {makeCar,canvasMap} from './car.js'
 import {worldSteps,rnd} from './world.js'
 import {makeGuide} from './guide.js'
@@ -53,7 +53,7 @@ function particles(scene){
       }
     }
     const drifting=a.slide>=.34
-    const dust=a.stage.course.loose&&a.speed>4&&a.weather.rain<.25&&a.weather.snow<.25
+    const dust=onLoose(a.stage.course,a.m)&&a.speed>4&&a.weather.rain<.25&&a.weather.snow<.25
     const spray=effects.spray&&!drifting&&a.weather.rain>.22&&a.speed>9
     const mark=effects.marks&&drifting
     const emit=spray||effects.smoke&&(drifting||dust)

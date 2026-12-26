@@ -2,9 +2,20 @@ import {current,at,clamp,mix} from './track.js'
 import {Batch,col,vertex,vc} from './geometry.js'
 import {sampleTerrain} from './embankments.js'
 import {tunnels} from './tunnels.js'
+import relief from './data/tunnelRelief.json'
 import * as T from 'three'
 
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)}
+
+// The archived terrain directly under a bore is cut down to road level.
+// Reconstruct the uncut surface from a small ladder of absolute HGT samples
+// (10 m between rows, 30 m between rails, half-metre height quantization).
+function elevation(rows,t,u){
+  const q=t*(rows.length-1),i=Math.min(rows.length-2,Math.floor(q))
+  const x=clamp(u/30+3,0,6),j=Math.min(5,Math.floor(x))
+  const h=r=>mix(rows[r][j],rows[r][j+1],x-j)
+  return mix(h(i),h(i+1),q-i)*.5-800
+}
 
 // Bridge the open terrain cut with a continuous hillside above each vault.
 // Cross sections reach into the existing ground on both sides. The uphill
@@ -14,7 +25,7 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
   const bores=tunnels(current)
   if(!bores.length)return
   const half=express?14.2:twin?10.2:6,crown=express?10:twin?9.17:8,centre=express?-7:twin?-4.265*dir:0
-  const width=twin?66:48,n=twin?18:15
+  const width=twin?94:66,n=twin?21:16
   const pos=[],uv=[],colors=[],indices=[],wings=new Batch(),sections=[],hills=[]
   const grass=col([0x82944e,0x56763f,0x997c42,0xe1e7e8][season]),rock=col(0x827668)
   for(const [start,end] of bores){
@@ -27,8 +38,8 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
         const u=Math.sign(j)*(Math.abs(j)<=edge?half*Math.abs(j)/edge:
           half+(width-half)*(Math.abs(j)-edge)/(n-edge))
         // The approach cut opens gradually into the valley on each side.
-        const apron=clamp((Math.abs(u)-half)*1.55,0,19)
-        const overhang=(.55-apron)*smooth(1-depth/24)*(i<count/2?1:-1)
+        const apron=32*(1-Math.exp(-Math.max(0,Math.abs(u)-half)/16))
+        const overhang=(.55-apron)*smooth(1-depth/42)*(i<count/2?1:-1)
         const v=vertex(p,centre+u,0,overhang)
         const sample=[[0,Infinity],v.slice()]
         sections.push(sample)
@@ -36,43 +47,35 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
       }
       rows.push({m,depth,row})
     }
-    hills.push(rows)
+    hills.push({rows,profile:relief[current.key][start]})
   }
   sampleTerrain(groundAt,[{sections}])
   space.canopy??=[]
-  for(const rows of hills){
-    // Filter the two flanks along the road so one steep DEM triangle cannot
-    // turn into an isolated peak above the crown.
-    const flank=twin?12:11
-    const levels=rows.map(({row})=>[-1,1].map(s=>{
-      const height=j=>row[n+s*j].sample[1][1]
-      return (height(flank-2)+2*height(flank)+height(flank+2))/4
-    }))
+  for(const {rows,profile} of hills){
     for(const [i,{row,depth,m}] of rows.entries()){
-      const level=s=>[1,2,3,4,3,2,1].reduce((h,w,j)=>h+w*levels[clamp(i+j-3,0,rows.length-1)][s],0)/16
-      const left=level(0),right=level(1)
-      const rise=smooth(depth/(twin?84:46))
+      const t=i/(rows.length-1),rise=smooth(depth/(twin?55:38))
+      // Preserve cross-slope where the route bores into a valley wall.
+      // Short bores may be missed by the coarse DEM. Spread the necessary
+      // vault clearance across the hill instead of raising a narrow ledge.
+      const axis=elevation(profile,t,centre)
+      const fill=Math.max(0,row[n].v[1]+crown+(twin?13:10)-axis)
       for(const [j,pt] of row.entries()){
         const {u,v,sample}=pt,r=Math.abs(u),h=v[1],natural=sample[1][1]
         const limit=h+crown
-        const ridge=mix(left,right,clamp(.5+u/(width*1.5),0,1))
-        const shift=width*(.12*Math.sin(m*.031)+.065*Math.cos(m*.069))
-        const undulation=1.8*Math.sin(m*.047+u*.07)+1.2*Math.sin(m*.097-u*.084)
-        const high=Math.max(limit+(twin?11:6),ridge+4)+undulation
         const edge=Math.max(0,r-half)
-        const face=mix(limit-edge*.72,natural-.7,smooth(edge/11))
-        const blend=smooth(edge/(width-half-4))
-        const top=mix(face,high-.004*(u-shift)**2,rise)
-        // Ease the high side into the sampled land without a constant-height
-        // shelf parallel to the road. Leave extra overlap at the final strip.
-        const foot=natural-.55+1.55*smooth(depth/24)*(1-blend)
+        const blend=smooth((r-width*.60)/(width*.4))
+        const uncut=elevation(profile,t,u+centre)
+        const rounded=fill*(1-smooth(r/(width*.88)))
+        const detail=.55*Math.sin(m*.057+u*.078)+.36*Math.sin(m*.117-u*.077)
+        const high=uncut+rounded+detail
+        const face=mix(limit-edge*.73,natural-.7,smooth(edge/11))
+        const top=mix(face,high,rise)
+        const foot=natural-.6
         const excess=top-foot
-        const rounded=.5*(excess+Math.sqrt(excess*excess+4))
-        pt.height=foot+(1-blend)*rounded-1.1*smooth((r-width+7)/7)
-        if(r<=half)pt.height=Math.max(limit-.04,top)
+        pt.height=foot+(1-blend)*.5*(excess+Math.sqrt(excess**2+2))-smooth((r-width+8)/8)
         pt.floor=r<=half?limit-.04:-Infinity
         const noise=Math.sin(v[0]*1.71+v[2]*.94)
-        pt.color=grass.clone().lerp(rock,(1-rise)*.48).multiplyScalar(.95+.13*noise)
+        pt.color=grass.clone().lerp(rock,(1-rise)*.35*(1-blend)).multiplyScalar(.95+.13*noise)
         if(sample[2])pt.color.lerp(sample[2],blend)
       }
     }
@@ -91,7 +94,7 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
         const k=pos.length/3
         pos.push(...v);uv.push(v[0]/26,v[2]/26);colors.push(pt.color.r,pt.color.g,pt.color.b)
         if(i&&j)indices.push(k-stride-1,k-stride,k,k-stride-1,k,k-1)
-        if(depth>4&&v[1]>natural+.8&&r<width*.88&&Math.sin(v[0]*1.71+v[2]*.94)>.22)
+        if((depth>5||r>half+6)&&v[1]>natural+.8&&r<width*.96&&Math.sin(v[0]*1.71+v[2]*.94)>.05)
           space.canopy.push(v)
         if(depth===0&&j&&Math.abs((row[j-1].u+u)/2)>half){
           const a=row[j-1].v

@@ -76,9 +76,39 @@ def bake(data):
                     continue
                 if not controls or np.linalg.norm([a-controls[-1][0],u-controls[-1][1]])>3:
                     controls.append([round(a,1),round(u,1)])
-                if abs(u)>200: break
+                if abs(u)>200 and m!=3810: break
         ramp = 3450<m<4100 and bool(title)
-        roads.append(dict(m=m,side=s,width=w,name=title,ramp=ramp,path=controls))
+        # Each G242 slip is one-way, 4 to 4.5 m from its opposite number.
+        # Fitting the former 8 m double carriageway to each way overlapped
+        # both sets of parapets. Signed IDs indicate the original flow.
+        road=dict(m=m,side=s,width=3.55 if ramp else w,name=title,ramp=ramp,path=controls)
+        if ramp:
+            road['exit']=ids[0]>0
+        roads.append(road)
+
+    # Mean centre of G242 at control sections across the Danjiang bridge,
+    # extended to the actual approaches on Gongnong and Nanqin roads.
+    tracks = []
+    for ways in [[159520383,284971704,159520351,159520382],
+                 [284971695,159520385,159520362,159520375]]:
+        raw=np.concatenate([local(project(data[str(wid)][1])) for wid in ways])
+        tracks.append(raw[raw[:,1].argsort()])
+    flyover=[]
+    for u in [-440,-370,-322,-286,-98,-68,0,44,66,102,208,360,476]:
+        at_u=[np.interp(u,ll[:,1],ll[:,0]) for ll in tracks]
+        flyover.append([u,round(float(np.mean(at_u)),2)])
+
+    # The four carriageways either side of the Jiangbin / G242 crossing.
+    tracks = []
+    for ways in [[284971722,284971698],[284971716,464206160]]:
+        raw=np.concatenate([local(project(data[str(wid)][1])) for wid in ways])
+        tracks.append(raw[raw[:,0].argsort()])
+    river_road=[]
+    for m in [386,590,716,906,1089,1289,1488,1720,1929,2010,2258,2480,
+              2656,2726,2918,3002,3151,3290,3400,3648,3721,3877,4440,4980,5490]:
+        u=float(np.interp(m,tracks[0][:,0],tracks[0][:,1]))
+        rival=float(np.interp(m,tracks[1][:,0],tracks[1][:,1]))
+        river_road.append([m,round((u+rival)*.5 if m<3770 else u-5,2)])
 
     # Fit a rotated box to the longest facade, ignoring irregular compounds.
     # Store centreline coordinates to follow the runtime spline exactly.
@@ -107,7 +137,7 @@ def bake(data):
         levels=tags.get('building:levels','')
         lots.append([round(m,1),round(u,1),round(w,1),round(l,1),round(angle,4),
                      int(levels) if levels.isdigit() else 0,int(wid)])
-    result={'roads':roads,'footprints':sorted(lots)}
+    result={'roads':roads,'flyover':flyover,'riverRoad':river_road,'footprints':sorted(lots)}
     Path('src/avenueData.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf8')
 
 

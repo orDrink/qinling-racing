@@ -29,7 +29,7 @@ for(const stage of [stages[110],stages[111]]){
   do{entry=work.next()}while(!entry.done)
   const roads=entry.value.streetNetwork
   assert.equal(roads.filter(r=>r.turn).length,14)
-  let stops=0,yields=0,exits=0,green=0,closest=Infinity,errors=0,checked=0
+  let entries=0,stops=0,yields=0,exits=0,green=0,closest=Infinity,errors=0,checked=0
   const hit=(...args)=>{if(errors++<5)console.log('conflict',...args)}
   for(const m of [732,1120,1489,2410,4910]){
     driver.m=m
@@ -42,9 +42,10 @@ for(const stage of [stages[110],stages[111]]){
       for(const a of f.cars){
         if(!Number.isFinite(a.x+a.y+a.z+a.yaw+a.steer+a.u+a.bank+a.grade))throw Error('non-finite pose')
         if(!a.turning){
+          if(a.joined){entries++;a.joined=false}
           if(a.skid)hit('unprovoked crash',a.id)
           const line=a.node?stopLine(a.node,a.dir):0
-          const distance=(line-a.m)*a.dir-2.23
+          const distance=(line-a.m)*a.dir-a.front
           if(a.node&&a.lastNode===a.node&&a.lastDistance>0&&distance<=0&&signalAt(a.node,f.time)===0)
             hit('red',a.id,a.node.m,f.time)
           a.lastNode=a.node;a.lastDistance=distance
@@ -52,19 +53,20 @@ for(const stage of [stages[110],stages[111]]){
           if(a.reason==='crossing'&&a.u<.15&&!pause.has(a.id)){pause.add(a.id);yields++}
           if(queue.has(a.id)&&a.u>2){green++;queue.delete(a.id)}
         }else{
-          if(a.travel>20&&!ids.has(a.id)){ids.add(a.id);exits++}
-          if(a.travel<21)for(const cross of a.path.crossings){
+          if(a.entering)a.joined=true
+          else if(a.travel>20&&!ids.has(a.id)){ids.add(a.id);exits++}
+          if(a.entering?a.travel>a.path.conflict-9:a.travel<21)for(const cross of a.path.crossings){
             cross.actor.pose(f.time,pose)
             const x=pose[0]-a.x,z=pose[2]-a.z
             const along=Math.abs(x*Math.sin(a.yaw)-z*Math.cos(a.yaw))
             const side=Math.abs(x*Math.cos(a.yaw)+z*Math.sin(a.yaw))
-            const clearance=Math.hypot(Math.max(0,side-.96),Math.max(0,along-2.23))
+            const clearance=Math.hypot(Math.max(0,side-a.model.size[1]/2),Math.max(0,along-a.front))
             closest=Math.min(closest,clearance)
             if(clearance<(cross.kind==='walk'?.32:.94))hit('crossing',a.node.m,cross.kind,a.id,f.time,a.travel,clearance)
           }
         }
         if(step%60===0)for(const b of f.cars){
-          if(a.id>=b.id||Math.abs(a.m-b.m)>8)continue
+          if(a.id>=b.id||Math.abs(a.m-b.m)>12)continue
           if(contact(a,b))hit('overlap',a.id,b.id,a.m,b.m,f.time)
         }
         checked++
@@ -80,12 +82,12 @@ for(const stage of [stages[110],stages[111]]){
     f.step(dt,64+dt)
     assert(readTraffic(trafficSnapshot(f),remote,1100))
     sampleTraffic(remote,1200)
-    for(const [i,a] of f.cars.entries())assert(Math.abs(a.x-remote.cars[i].x)<.006)
+    for(const [i,a] of f.cars.entries())assert(Math.abs(a.x-remote.cars[i].x)<.006&&a.modelIndex===remote.cars[i].modelIndex)
     assert(!readTraffic([[1,NaN]],remote))
     assert(readTraffic([],remote)&&!remote.cars.length)
   }
-  console.log({dir,stops,yields,green,exits,closest,checked,errors})
-  assert(stops&&yields&&exits&&green)
+  console.log({dir,entries,stops,yields,green,exits,closest,checked,errors})
+  assert(entries&&stops&&yields&&exits&&green)
   assert.equal(errors,0)
 }
 for(const stage of stages.filter(s=>!s.leg&&!s.course.urban)){
@@ -95,7 +97,7 @@ for(const stage of stages.filter(s=>!s.leg&&!s.course.urban)){
     const f=trafficFlow(stage,density,[driver])
     amounts.push(f.cars.length)
     if(!density)continue
-    assert(f.cars.some(a=>a.dir===-stage.dir))
+    assert(f.cars.some(a=>a.dir===-stage.dir)&&f.cars.some(a=>a.dir===stage.dir))
     for(let i=0;i<240;i++)f.step(dt,i*dt)
     for(const a of f.cars){
       const deck=a.dir===stage.dir?0:stage.course.motorway?-14:stage.course.key==='ring'?-8.53*stage.dir:0

@@ -1,6 +1,6 @@
 import {accessAt} from './turnouts.js'
 import {Car,steeringLimit} from './physics.js'
-import {at,surfaceGrip,driveLimit,looseResistance,widthAt,clamp,mix,wrap} from './track.js'
+import {at,surfaceGrip,driveLimit,looseResistance,onLoose,widthAt,clamp,mix,wrap} from './track.js'
 import {steering} from './models.js'
 import {pacePlan} from './guide.js'
 import {resolvePair} from './contact.js'
@@ -92,7 +92,7 @@ function traffic(a,cars,desired,pace,room,bend,grip){
 
 function pilot(a,cars){
   const {stage,ai,guide,model}=a,dir=stage.dir,speed=Math.max(0,a.u)
-  const grip=surfaceGrip(stage.course,a.weather.traction)
+  const grip=surfaceGrip(stage.course,a.weather.traction,a.m)
   const ahead=clamp(3.4+speed*(.51-.055*ai.attack),4,24)
   const m=clamp(a.m+dir*ahead,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to))
   const q=at(a.m+dir*ahead),j=m*.5,i=Math.floor(j)
@@ -132,8 +132,8 @@ function pilot(a,cars){
   const lock=clamp(.12+.28*speed,.12,1)
   key.axis=clamp(steer*(1+Math.min(.31,speed*.011)+ai.attack*Math.min(.74,speed*.018))/limit,-lock,lock)
   // Keep enough tractive effort for a snowy uphill restart on all levels.
-  const load=dir*a.road.grade*9.81+(stage.course.loose?looseResistance:0)
-  const climb=clamp(load/driveLimit(stage.course,model,grip,model.accel),0,1)
+  const load=dir*a.road.grade*9.81+(onLoose(stage.course,a.m)?looseResistance:0)
+  const climb=clamp(load/driveLimit(stage.course,model,grip,model.accel,a.m),0,1)
   const pullAway=speed<2&&wanted>1.5?clamp(climb+.39,0,1):0
   key.down=speed<.3?0:clamp(-delta*.55,0,1)
   key.up=key.down||wanted<.1?0:clamp(delta*.85+climb+ai.attack*.32,0,Math.min(1,Math.max(ai.gas,pullAway)))

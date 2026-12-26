@@ -1,11 +1,28 @@
 import {at,clamp,mix,wrap,widthAt,locate} from './track.js'
 import {contact,applyImpulse,contactLot} from './contact.js'
-import {junctions,signalAt,turnPath,stopLine} from './signals.js'
+import {junctions,signalAt,enterPath,turnPath,stopLine} from './signals.js'
+
+import {models} from './models.js'
+import {profiles} from './coachwork.js'
+import {busStops,bayWidth} from './bus.js'
+import {tunnels} from './tunnels.js'
 
 const limit=48,pi=Math.PI,tau=2*pi
 const fraction=n=>(Math.imul(n,0x9e3779b1)>>>0)/4294967296
-const spec=Array.from({length:16},(_,i)=>({size:[4.43,1.91,1.57],mass:1260+((i*83)%520)}))
-const front=2.23
+const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
+const halfLength=a=>a.model.size[0]*.5
+const halfWidth=a=>a.model.size[1]*.5
+function vehicle(stage,m,k,side){
+  const c=stage.course
+  const roll=fraction(1237*k+17*stage.id+(side>0?20:0))
+  if(!c.loose&&widthAt(m)>3.16){
+    if(roll<.15)return 6
+    if(roll<.22&&c.key!=='song')return 9
+    if(roll<.32&&(c.urban||c.key==='ring'))return 8
+  }
+  return Math.floor(6*fraction(k*67+13*stage.id))
+}
+
 
 // The survey axis of a divided road is the racing carriageway, including
 // on the return stage. The ring's second deck also switches physical sides.
@@ -30,19 +47,38 @@ function cruise(a,weather){
   return goal
 }
 function roadPose(a){
-  const p=a.road=at(a.m),u=a.offset=lane(a.stage,a.m,a.dir,a.lane)
+  const p=a.road=at(a.m)
+  const home=lane(a.stage,a.m,a.dir,a.lane)
+  let u=home,sideSpeed=0
+  if(a.bay!=null){
+    // Sweep the bus into the full-width part of the actual paved bay.
+    // The nose and tail also have to fit inside the two 23 m tapers.
+    const d=(a.bay-a.m)*a.dir,t=clamp((34-Math.abs(d))/25,0,1)
+    const shift=a.dir*(widthAt(a.m)+1.91)-home
+    u+=shift*ease(t)-a.dir*.21*ease((54-Math.abs(d))/18)*(1-ease(t))
+    sideSpeed=(shift+a.dir*.21)*6*t*(1-t)*Math.sign(d)*a.u/25
+  }else if(a.pass){
+    const other=a.stage.course.motorway||a.stage.course.key==='ring'||a.stage.course.urban?
+      lane(a.stage,a.m,a.dir,a.pass.target):-home
+    u=mix(home,other,ease(a.pass.t))
+    sideSpeed=(other-home)*6*a.pass.t*(1-a.pass.t)*a.pass.rate
+  }
+  a.offset=u
   a.x=p.x+u*p.c;a.z=p.z+u*p.s;a.y=p.y+u*p.bank+.012
-  a.yaw=p.yaw+(a.dir<0?pi:0)
-  a.grade=p.grade*a.dir;a.bank=p.bank*a.dir
-  a.steer=clamp(Math.atan(2.65*p.bend*a.dir),-.47,.47)
-  a.r=a.u*p.bend*a.dir
+  const slip=Math.atan2(sideSpeed*a.dir,Math.max(2,a.u))
+  const yaw=p.yaw+(a.dir<0?pi:0)+slip
+  a.grade=(p.grade*Math.cos(slip)+p.bank*Math.sin(slip))*a.dir
+  a.bank=(p.bank*Math.cos(slip)-p.grade*Math.sin(slip))*a.dir
+  const curvature=p.bend*a.dir+(slip-(a.slip||0))/Math.max(.04,a.step||0)
+  a.steer=clamp(Math.atan(a.model.base*curvature),-.55,.55)
+  a.r=a.u*curvature;a.yaw=yaw;a.slip=slip
 }
 function turnPose(a){
   const p=a.path.at(a.travel)
   a.x=p.x;a.y=p.y+.012;a.z=p.z
   const dt=Math.max(.01,a.travel-a.lastTravel)
   const yawDelta=wrap(p.yaw-a.yaw)/dt
-  a.steer=clamp(Math.atan(2.65*yawDelta),-.55,.55)
+  a.steer=clamp(Math.atan(a.model.base*yawDelta),-.55,.55)
   a.r=yawDelta*a.u;a.yaw=p.yaw
   a.grade=p.grade??0;a.bank=p.bank??0
   a.lastTravel=a.travel
@@ -53,12 +89,12 @@ function turnPose(a){
 // Keep the whole car upstream of the first conflict until there is room to
 // clear both the cycle lane and the sidewalk, even on a standing restart.
 const scratch=new Float64Array(12)
-function blocked(path,time){
+function blocked(path,time,from=0){
   for(const {actor,d} of path.crossings){
     const q=path.at(d),r=actor.kind==='walk'?1.78:2.45
     // From a standing start: approach from the setback behind the line,
     // accelerate to turn speed, then clear the crossing with the rear axle.
-    const horizon=1.4+(d+8)/3.9
+    const horizon=1.4+(d-from+8)/3.9
     for(let dt=0;dt<horizon;dt+=.35){
       actor.pose(time+dt,scratch,0)
       if((q.x-scratch[0])**2+(q.z-scratch[2])**2<r*r)return true
@@ -71,9 +107,9 @@ function selectJunction(a,network){
   let nearest=Infinity
   for(const n of junctions){
     const d=(stopLine(n,a.dir)-a.m)*a.dir
-    if(d>front&&d<nearest){nearest=d;a.node=n}
+    if(d>a.front&&d<nearest){nearest=d;a.node=n}
   }
-  if(a.node&&a.lane===1&&fraction(a.id*37+a.node.m)<.68)
+  if(a.node&&!a.model.fleet&&!a.pass&&a.lane===1&&fraction(a.id*37+a.node.m)<.68)
     a.path=turnPath(a.node,a.dir,network,a.stage.dir)
 }
 function approach(a,time){
@@ -88,17 +124,17 @@ function approach(a,time){
   if(!a.committed){
     const light=signalAt(n,time)
     // Enter on yellow only if a comfortable stop is no longer possible.
-    if(light===1&&d-front<a.u*a.u/8+.35&&a.u>1)a.committed=true
+    if(light===1&&d-a.front<a.u*a.u/8+.35&&a.u>1)a.committed=true
     else if(light!==2){
-      a.stop=Math.min(a.stop,Math.max(0,d-front-.55))
+      a.stop=Math.min(a.stop,Math.max(0,d-a.front-.55))
       a.reason='signal'
-    }else if(d<=front)a.committed=true
+    }else if(d<=a.front)a.committed=true
   }
   if(!a.path)return
   const toTurn=(a.path.start-a.m)*a.dir
   a.goal=Math.min(a.goal,Math.sqrt(3.9**2+Math.max(0,toTurn-3)*5.4))
   if(toTurn<24&&!a.committed&&blocked(a.path,time)){
-    a.stop=Math.min(a.stop,Math.max(0,d-front-.55))
+    a.stop=Math.min(a.stop,Math.max(0,d-a.front-.55))
     a.reason='crossing'
   }
 }
@@ -107,7 +143,7 @@ function follow(a,b,racer){
   const length=b.model.size[0]*.5
   let distance,relative
   if(b.turning||a.turning||b.skid){
-    if(a.turning&&b.turning&&a.path.start===b.path.start){
+    if(a.turning&&b.turning&&a.path===b.path){
       distance=b.travel-a.travel;relative=0
     }else{
       const x=b.x-a.x,z=b.z-a.z,s=Math.sin(a.yaw),c=Math.cos(a.yaw)
@@ -117,9 +153,10 @@ function follow(a,b,racer){
   }else{
     distance=(b.m-a.m)*a.dir;relative=b.offset-a.offset
   }
-  if(distance<=0||Math.abs(relative)>1.1+b.model.size[1]*.5)return
+  if(distance<=0||Math.abs(relative)>halfWidth(a)+halfWidth(b)+.14)return
+  if(!racer&&!a.turning&&!b.turning&&a.dir!==b.dir&&!a.pass&&!b.pass&&!b.skid)return
   const angle=wrap(b.yaw-a.yaw),v=Math.max(0,b.u*Math.cos(angle)-b.v*Math.sin(angle))
-  const gap=distance-front-(b.model.trailer&&Math.cos(angle)>0?b.model.trailer.tail+b.model.trailer.pin:length)-1.65
+  const gap=distance-a.front-(b.model.trailer&&Math.cos(angle)>0?b.model.trailer.tail+b.model.trailer.pin:length)-1.65
   // Drivers hold their lane and brake if a racer enters it. They do not
   // teleport out of the player's way, so a late cut-in can still collide.
   const closing=Math.max(0,a.u-v)
@@ -130,24 +167,130 @@ function follow(a,b,racer){
   }
   if(v<.5)a.stop=Math.min(a.stop,Math.max(0,gap))
 }
+// A through driver has priority over both a bus leaving a lay-by and
+// cars turning out of a side street. Include fast players in the lookahead.
+function clearLane(a,atM,offset,cars,drivers,seconds,front=13){
+  const heading=at(atM).yaw
+  for(const list of [cars,drivers])for(const b of list){
+    if(b===a||b.flight||b.done||b.turning&&!b.skid)continue
+    const d=(b.m-atM)*a.dir
+    if(Math.abs(b.offset-offset)>halfWidth(b)+halfWidth(a)+.68)continue
+    const v=b.u*Math.cos(b.yaw-heading)*a.dir
+    const future=d+seconds*v
+    const gap=halfLength(a)+halfLength(b)+2.5
+    if(Math.max(d,future)>-gap&&Math.min(d,future)<gap+front)return false
+  }
+  return true
+}
+
+function serve(a,time,cars,drivers){
+  const d=(a.bay-a.m)*a.dir
+  if(d< -36){a.bay=null;return}
+  if(!a.until){
+    a.stop=Math.min(a.stop,Math.max(0,d))
+    a.goal=Math.min(a.goal,Math.sqrt(4*Math.max(0,d-26)+6.8**2))
+    if(d<=.02&&a.u<.4)a.until=time+5+a.id%4
+  }
+  if(!a.until)return
+  a.doors=time<a.until-.9
+  if(!a.departing&&(time<a.until||!clearLane(a,a.bay,lane(a.stage,a.m,a.dir,0),cars,drivers,4.4,22))){
+    a.stop=0;a.reason='station'
+  }else a.departing=true
+}
+function join(a,time,cars,drivers){
+  const path=a.path
+  const line=path.conflict-a.front-2.45-a.travel
+  a.goal=Math.min(8.2,Math.sqrt(3.9**2+Math.max(0,line-1)*5))
+  if(a.committed||line>40)return
+  // A red through phase releases side streets. Wait behind the footpath
+  // until both crossings and the receiving traffic lane can be cleared.
+  const lateral=lane(a.stage,path.start,a.dir,1)
+  if(signalAt(a.node,time)!==0||blocked(path,time,path.conflict-a.front-2.45)||
+     !clearLane(a,path.start,lateral,cars,drivers,5)){
+    a.stop=Math.max(0,line);a.reason='yield'
+  }else if(line<.3)a.committed=true
+}
+
+// Only use the next lane. On undivided roads the entire manoeuvre needs
+// a straight, wide, clear sight line in both directions and a safe return.
+function passing(a,cars,drivers,time){
+  if(a.bay!=null||a.path||a.model.fleet||a.stage.course.loose)return
+  const c=a.stage.course,divided=c.motorway||c.key==='ring'||c.urban
+  const gap=b=>(b.m-a.m)*a.dir
+  if(a.pass){
+    const p=a.pass
+    if(p.rate<0)return
+    const b=p.lead
+    const behind=gap(b)<-a.front-halfLength(b)-5
+    const abort=time>p.expires||b.skid||b.turning||(!divided&&
+      (cars.some(o=>o.dir!==a.dir&&gap(o)>0&&gap(o)<95)||
+       drivers.some(o=>!o.flight&&!o.done&&o.stage.dir!==a.dir&&gap(o)>0&&gap(o)<Math.max(95,4*o.u))))
+    const home=lane(a.stage,a.m,a.dir,a.lane)
+    if((behind||abort||!cars.includes(b))&&clearLane(a,a.m,home,cars,drivers,.5,1)){
+      p.rate=-.48
+    }else if(abort&&!behind)a.goal=Math.min(a.goal,Math.max(0,b.u-2))
+    else if(p.t===1)p.rate=0
+    return
+  }
+  if(a.u<4||a.nextPass>time||a.lane<0||drivers[0].weather?.traction<.76)return
+  a.nextPass=time+.42
+  let lead,dist=36
+  for(const b of cars){
+    const d=gap(b)
+    if(b.dir===a.dir&&!b.turning&&!b.skid&&!b.pass&&d>0&&d<dist&&
+        b.bay==null&&Math.abs(a.offset-b.offset)<1.25){lead=b;dist=d}
+  }
+  if(!lead||lead.u<3||dist<11||a.goal-lead.u<2.3)return
+  const target=c.urban?a.lane-1:-1
+  const other=divided?lane(a.stage,a.m,a.dir,target):-a.offset
+  const duration=(dist+14)/(a.goal-lead.u)+2
+  if(duration>12)return
+  const reach=a.goal*duration+25
+  if(c.urban&&junctions.some(n=>Math.abs(n.m-a.m)<reach+45))return
+  if(!divided){
+    if(widthAt(a.m)<3.25||a.m<460||a.m+a.dir*reach>c.length-35||a.m+a.dir*reach<460)return
+    if(tunnels(c).some(([s,e])=>a.m>s-reach&&a.m<e+reach)||
+       busStops(c.key).some(([m])=>Math.abs(m-a.m)<reach+45))return
+    for(let j=0;j<reach+40;j+=6){
+      const p=c.points[Math.round((a.m+a.dir*j)/2)]
+      if(!p||Math.abs(p.bend)>.005||Math.abs(p.grade-a.road.grade)>.035)return
+    }
+  }
+  for(const list of [cars,drivers])for(const b of list){
+    if(b===a||b===lead||b.done||b.flight)continue
+    const d=gap(b),v=b.u*Math.cos(b.yaw-a.yaw)
+    if(d> -Math.max(26,(v-a.u)*4+15)&&d<reach+(divided?0:70)+Math.max(0,-v*duration)&&
+       (!divided||Math.abs(b.offset-other)<2.8||Math.abs(b.offset-a.offset)<2.5))return
+  }
+  a.pass={t:0,rate:.48,lead,target,expires:time+duration+2,
+    clearTo:a.m+a.dir*(reach+70+14*duration)}
+  a.nextPass=time+duration+8
+}
 function plan(a,cars,drivers,time){
   a.stop=Infinity;a.reason=''
-  if(a.turning)a.goal=Math.min(8.7,3.9+Math.max(0,a.travel-a.path.conflict-3)*.36)
+  if(a.entering)join(a,time,cars,drivers)
+  else if(a.turning)a.goal=Math.min(8.7,3.9+Math.max(0,a.travel-a.path.conflict-3)*.36)
   else{
     a.goal=cruise(a,drivers[0].weather)
     if(a.stage.course.urban)approach(a,time)
+    if(a.bay!=null)serve(a,time,cars,drivers)
+    passing(a,cars,drivers,time)
   }
   for(const b of cars)follow(a,b,false)
   for(const b of drivers)follow(a,b,true)
 }
 function drive(a,dt){
   const goal=Math.min(a.goal,Math.sqrt(6.7*a.stop))
-  const dv=clamp(goal-a.u,-dt*5.9,dt*2.15)
+  const dv=clamp(goal-a.u,-dt*5.9,dt*(a.model.fleet?1.55:2.15))
   a.brake=dv<-.55*dt||goal<.16?1:0
   const step=Math.min(a.stop,Math.max(0,(a.u+dv*.5)*dt))
   a.u=step>=a.stop?0:Math.max(0,a.u+dv)
-  a.spin=(a.spin+step/.324)%tau
-  a.stop-=step
+  a.spin=(a.spin+step/a.radius)%tau
+  a.stop-=step;a.step=step
+  if(a.pass){
+    a.pass.t=clamp(a.pass.t+a.pass.rate*dt,0,1)
+    if(a.pass.t===0&&a.pass.rate<0)a.pass=null
+  }
   if(!a.turning){
     const p=a.road
     const advance=step/clamp(1-p.bend*a.offset,.55,1.55)
@@ -158,8 +301,12 @@ function drive(a,dt){
     }else roadPose(a)
   }else a.travel+=step
   if(a.turning){
-    if(a.travel>=a.path.length)return false
-    turnPose(a)
+    if(a.travel>=a.path.length){
+      if(!a.entering)return false
+      a.m=a.path.start+(a.travel-a.path.length)*a.dir
+      a.turning=a.entering=false
+      roadPose(a);selectJunction(a,a.network)
+    }else turnPose(a)
   }
   return a.m>1&&a.m<a.stage.course.length-1
 }
@@ -175,8 +322,8 @@ function slide(a,dt){
   a.u-=clamp(a.u,-dt*6.1,dt*6.1);a.v*=Math.exp(-dt*3.5)
   const p=a.road=locate(a.x,a.z,a.m),h=a.stage.course
   a.m=p.m
-  const center=a.center,room=h.urban?5.25:h.motorway||h.key==='ring'?3.75:widthAt(a.m)
-  const rel=a.yaw-p.yaw,edge=Math.max(0,room-.96*Math.abs(Math.cos(rel))-front*Math.abs(Math.sin(rel)))
+  const center=a.turning?a.impactCenter:a.center,room=a.turning?3.7:h.urban?5.25:h.motorway||h.key==='ring'?3.75:widthAt(a.m)+bayWidth(a.m,Math.sign(p.offset),h.key)
+  const rel=a.yaw-p.yaw,edge=Math.max(0,room-halfWidth(a)*Math.abs(Math.cos(rel))-a.front*Math.abs(Math.sin(rel)))
   a.offset=clamp(p.offset,center-edge,center+edge)
   if(p.offset!==a.offset){
     a.x=p.x+p.c*a.offset;a.z=p.z+p.s*a.offset
@@ -185,15 +332,17 @@ function slide(a,dt){
   a.grade=p.grade*Math.cos(rel)+p.bank*Math.sin(rel)
   a.bank=p.bank*Math.cos(rel)-p.grade*Math.sin(rel)
   a.y=p.y+p.bank*a.offset+.015
-  a.spin=(a.spin+a.u*dt/.324)%tau
+  a.spin=(a.spin+a.u*dt/a.radius)%tau
   return a.skid<5.8
 }
 function impact(a,b,racer,onContact){
   if(a.alpha<.65||b.done||b.flight||Math.abs(a.m-b.m)>20||(!racer&&b.alpha<.65))return
-  if((a.x-b.x)**2+(a.z-b.z)**2>(b.model.trailer?400:65))return
+  if((a.x-b.x)**2+(a.z-b.z)**2>(b.model.trailer?400:(a.front+halfLength(b)+1.5)**2))return
   const result=contact(a,b)
   if(!result)return
   applyImpulse(a,result[0]);applyImpulse(b,result[1])
+  if(!a.skid)a.impactCenter=a.offset
+  if(!racer&&!b.skid)b.impactCenter=b.offset
   a.skid=a.skid||.001
   if(racer){contactLot(b);onContact?.(b,result[1])}
   else b.skid=b.skid||.001
@@ -207,23 +356,62 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
   const cars=[],protection=new Map(),zones=[]
   const flow={enabled,cars,time:0,step}
   let id=0,tick=0
-  function spawn(m,side,initial){
+  const arrivals=new Map()
+  function spawn(m,side,initial,bay=null,entry=null){
     if(m<7||m>c.length-7||cars.length>=limit)return
-    if(city&&junctions.some(n=>Math.abs(m-n.m)<n.half+7))return
-    for(const p of drivers)if(Math.abs(p.m-m)<(initial?26:195))return
-    for(const b of cars)if(b.dir===side&&!b.turning&&Math.abs(b.m-m)<interval*.72)return
+    if(!entry){
+      if(city&&junctions.some(n=>Math.abs(m-n.m)<n.half+11))return
+      for(const p of drivers)if(Math.abs(p.m-m)<(initial?26:bay!=null?145:195))return
+      const gap=bay!=null?24:interval*(divided||side!==dir?.72:1.16)
+      for(const b of cars){
+        if(b.dir===side&&!b.turning&&Math.abs(b.m-m)<gap)return
+        if(!divided&&b.pass&&(m-b.m)*b.dir>0&&(b.pass.clearTo-m)*b.dir>0)return
+      }
+    }
     const k=++id
-    const laneID=city?[1,0,1,-1,0,1,0][(k*3+1)%7]:divided?(fraction(k*9)<.63?1:-1):0
+    const laneID=entry?1:city?[1,0,1,-1,0,1,0][(k*3+1)%7]:divided?(fraction(k*9)<.63?1:-1):0
     const variant=Math.floor(fraction(k*47+stage.id)*16)
-    const a={id:k,stage,m,dir:side,lane:laneID,variant,model:spec[variant],network,
-      u:0,v:0,r:0,spin:0,brake:0,steer:0,pace:.87+.23*fraction(k*53),alpha:initial?1:0,
+    const modelIndex=bay!=null?8:entry?Math.floor(fraction(k*13)*6):vehicle(stage,m,k,side)
+    const model=models[modelIndex]
+    const radius=profiles[modelIndex]?.radius??(modelIndex===6?.37:modelIndex===9?.464:.42)
+    const a={id:k,stage,m,dir:side,lane:laneID,variant,modelIndex,model,front:model.size[0]*.5,radius,network,bay,
+      u:0,v:0,r:0,spin:0,brake:0,steer:0,pace:(.83+.31*fraction(k*53))*(model.fleet?.76:1),alpha:initial&&!entry?1:0,
       center:!divided||side===dir?0:c.key==='ring'?-8.53*dir:-14,skid:0}
-    roadPose(a)
+    if(entry){
+      a.turning=a.entering=true;a.node=entry;a.path=enterPath(entry,side,network,dir)
+      a.travel=a.lastTravel=0;a.yaw=a.path.at(0).yaw
+      turnPose(a)
+    }else{
+      roadPose(a)
+      if(city)selectJunction(a,network)
+    }
     a.progress=(m-stage.from)*dir
-    if(city)selectJunction(a,network)
     plan(a,cars,drivers,flow.time)
     a.u=Math.min(a.goal,Math.sqrt(5*a.stop))
     cars.push(a)
+    return a
+  }
+  function services(m,initial){
+    for(const [station,side] of busStops(c.key)){
+      if(Math.abs(station-m)>400||(arrivals.get(station)||0)>flow.time)continue
+      // Start beyond the camera in live play. Reserve service slots first.
+      const d=initial?clamp(175-(station-m)*side,55,235):112
+      for(const approach of [d,d+55,85,245]){
+        const start=station-side*approach
+        if(Math.abs(start-m)<445&&spawn(start,side,initial,station)){
+          arrivals.set(station,flow.time+85-10*density);break
+        }
+      }
+    }
+    if(!city)return
+    for(const n of junctions){
+      if(Math.abs(n.m-m)>340)continue
+      for(const s of n.sides){
+        const path=enterPath(n,s*dir,network,dir)
+        if(!path||(arrivals.get(path)||0)>flow.time||cars.some(a=>a.path===path))continue
+        if(spawn(n.m,s*dir,initial,null,n))arrivals.set(path,flow.time+[0,76,46,28][density])
+      }
+    }
   }
   // Replenish only outside the camera range. Nearby drivers share the same
   // pool; separate parts of a multiplayer race get their own approaches.
@@ -231,14 +419,14 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
     zones.length=0
     for(const p of drivers){
       if(p.done||zones.some(m=>Math.abs(m-p.m)<280))continue
-      zones.push(p.m)
+      zones.push(p.m);services(p.m,initial)
     }
     const stride=initial?interval:34
     for(let dist=initial?67:273;dist<=445;dist+=stride){
       for(const m of zones)for(const sign of [1,-1]){
         const anchor=m+sign*dir*dist
         spawn(anchor+dir*sign*19,-dir,initial)
-        if(divided)spawn(anchor,dir,initial)
+        spawn(anchor+dir*sign*(divided?0:37),dir,initial)
       }
     }
   }
@@ -258,12 +446,16 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
         cars.splice(i,1);continue
       }
       a.progress=(a.m-stage.from)*dir
-      const turning=a.path&&(a.turning?a.travel<18:(a.path.start-a.m)*a.dir<41)
+      const turning=a.entering?a.travel>a.path.conflict-22:a.path&&(a.turning?a.travel<18:(a.path.start-a.m)*a.dir<41)
       // 1 right, 2 left, 3 hazards. Apply the same blink clock to the
       // network snapshots and the local view, even at a full stop.
-      a.blink=(time+.13*a.id)%.78<.39?(a.skid?3:turning?(dir===1?1:2):0):0
+      const bay=a.bay!=null&&(a.bay-a.m)*a.dir<55
+      const left=a.pass?.rate>0
+      const signal=turning?(dir===1?1:2):bay?(a.departing?2:1):
+        a.pass?.rate?(left===(dir>0||c.key==='ring'||!divided)?2:1):0
+      a.blink=(time+.13*a.id)%.78<.39?(a.skid?3:signal):0
       a.alpha=clamp(Math.min(a.alpha+dt*1.7,a.m/22,(c.length-a.m)/22,
-        a.turning?(a.path.length-a.travel)/19:1,a.skid?5.8-a.skid:1),0,1)
+        a.entering?a.travel/16:a.turning?(a.path.length-a.travel)/19:1,a.skid?5.8-a.skid:1),0,1)
       for(const p of drivers)if(time>=protection.get(p).until)impact(a,p,true,onContact)
     }
     for(let i=0;i<cars.length;i++){
@@ -283,22 +475,22 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
 // Only the authority simulates road users. These compact rows are independent
 // of the ranked driver frames so reception cannot affect a guest's physics.
 export function trafficSnapshot(flow){
-  return flow.cars.map(a=>[a.id,a.variant,a.x*100,a.y*100,a.z*100,wrap(a.yaw)*1000,
+  return flow.cars.map(a=>[a.id,a.variant+a.modelIndex*16+(a.doors?256:0),a.x*100,a.y*100,a.z*100,wrap(a.yaw)*1000,
     a.grade*1000,a.bank*1000,a.u*100,a.brake*100+(a.blink||0)*128,a.alpha*100,a.steer*1000,a.spin*100].map(Math.round))
 }
-const bounds=[1e8,15,1e7,1e6,1e7,3142,1600,1600,16000,484,100,650,629]
+const bounds=[1e8,399,1e7,1e6,1e7,3142,1600,1600,16000,484,100,650,629]
 export function readTraffic(rows,flow,stamp=performance.now()){
   if(!Array.isArray(rows)||rows.length>limit||!Number.isFinite(stamp))return false
   const seen=new Set()
   for(const r of rows){
     if(!Array.isArray(r)||r.length!==bounds.length||r.some((v,i)=>!Number.isSafeInteger(v)||Math.abs(v)>bounds[i])||
-        r[0]<1||r[1]<0||r[9]<0||r[9]%128>100||r[10]<0||seen.has(r[0]))return false
+        r[0]<1||r[1]<0||(r[1]>>4)===7||(r[1]>=160&&(r[1]>>4)!==24)||r[9]<0||r[9]%128>100||r[10]<0||seen.has(r[0]))return false
     seen.add(r[0])
   }
   const previous=new Map(flow.cars.map(a=>[a.id,a]))
   flow.cars=rows.map(r=>{
-    const [id,variant,x,y,z,yaw,grade,bank,u,brake,alpha,steer,spin]=r
-    const a={id,variant,x:x/100,y:y/100,z:z/100,yaw:yaw/1000,grade:grade/1000,bank:bank/1000,
+    const [id,code,x,y,z,yaw,grade,bank,u,brake,alpha,steer,spin]=r
+    const a={id,variant:code&15,modelIndex:(code>>4)&15,doors:code>=256,x:x/100,y:y/100,z:z/100,yaw:yaw/1000,grade:grade/1000,bank:bank/1000,
       u:u/100,brake:(brake%128)/100,blink:brake>>7,alpha:alpha/100,steer:steer/1000,spin:spin/100}
     const last=previous.get(id)?.target
     const from=last&&Math.hypot(a.x-last.x,a.z-last.z)<13?last:a
@@ -312,7 +504,7 @@ export function sampleTraffic(flow,stamp=performance.now()){
     a.x=mix(p.x,q.x,t);a.y=mix(p.y,q.y,t);a.z=mix(p.z,q.z,t)
     a.yaw=p.yaw+wrap(q.yaw-p.yaw)*t
     a.spin=p.spin+wrap(q.spin-p.spin)*t
-    a.alpha=mix(p.alpha,q.alpha,t);a.brake=q.brake;a.blink=q.blink;a.steer=q.steer
+    a.alpha=mix(p.alpha,q.alpha,t);a.brake=q.brake;a.blink=q.blink;a.doors=q.doors;a.steer=q.steer
     a.grade=q.grade;a.bank=q.bank;a.u=q.u
   }
 }
