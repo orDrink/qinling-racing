@@ -1,5 +1,15 @@
 # Qinling Racing
 
+## v2.2.0 · Street life and reflections
+
+| Shangyang Avenue | Shop windows and wet pavement |
+| --- | --- |
+| ![Cyclist and pedestrians beside the shops](screenshots/streets-220.jpg) | ![Paint and glass reflecting the street at night](screenshots/wet-close-220.jpg) |
+
+Follow Shangyang Avenue past [parking bays](screenshots/park-220.jpg), bus stops and cyclists on the green lanes. Look for people outside [village shops](screenshots/houses-220.jpg) and along the [Huangshaling approach](screenshots/shops-220.jpg). The new street activity stays outside the racing line and follows short local paths. These are ambient models with no new collision targets. Existing drivable service areas keep their original collision rules.
+
+Balconies, window frames, shop interiors and masonry have more depth. On the two highest desktop presets, **环境反射** captures the surrounding scene in stages for [paint, parked cars and nearby glazing](screenshots/skylight-220.jpg). Rain adds a separate road reflection. Mobile and split-screen skip these captures. Mobile also uses simpler people and vehicles, shorter visibility and grouped draws.
+
 ## v2.1.0 · Street detail and rain
 
 | [Shangyang Avenue after dark](screenshots/wet-210.jpg) | [Tree-lined blocks in daylight](screenshots/city-210.jpg) |

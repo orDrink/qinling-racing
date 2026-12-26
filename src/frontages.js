@@ -101,7 +101,10 @@ export function paintShopfronts(c,w,names){
     const fill=(x,y,a,b,t)=>{c.fillStyle=t;c.fillRect(x,y,a,b)}
     names.forEach((name,j)=>{
       c.save();c.translate(0,j*192)
-      fill(0,0,768,68,color[j])
+      const fascia=c.createLinearGradient(0,0,0,68)
+      fascia.addColorStop(0,'#31291f');fascia.addColorStop(.17,color[j])
+      fascia.addColorStop(.83,color[j]);fascia.addColorStop(1,'#302a24')
+      fill(0,0,768,68,fascia)
       for(const y of [6,61])fill(10,y,748,1.5,'#e9c58a')
       for(const x of [108,660]){
         fill(x-76,33,152,2,'#e7bf7c');fill(x-14,20,28,28,color[j])
@@ -116,7 +119,28 @@ export function paintShopfronts(c,w,names){
         const x=i*128,entry=i===2||i===3
         fill(x+4,86,120,99,entry?'#1c2629':'#4e4740')
         fill(x+12,78,104,4,'#ffd697')
-        if(!entry){
+        if(!entry&&/面|茶|吃|早点|农家|客栈|旅店/.test(name)){
+          // Dining rooms and inns get pendant lamps, interior partitions
+          // and a row of tables instead of supermarket shelves.
+          fill(x+4,89,120,90,'#594031')
+          for(let k=0;k<7;k++)fill(x+9+k*17,90,4,65,'#806047')
+          fill(x+61,88,3,13,'#312b28')
+          fill(x+45,101,35,10,'#c77b42')
+          fill(x+49,110,27,4,'#fff0bf')
+          for(const t of [17,93]){
+            fill(x+t,132,16,39,'#302522')
+            fill(x+t+3,136,10,11,'#966041')
+          }
+          fill(x+59,148,7,25,'#302522')
+          fill(x+25,146,79,6,'#c48e5b')
+          for(const t of [43,75])fill(x+t,139,11,7,'#d9cdb0')
+        }else if(!entry&&/修车|汽车/.test(name)){
+          fill(x+4,87,120,85,'#414b4b')
+          fill(x+12,97,98,5,'#b4aa90')
+          for(let k=0;k<6;k++)fill(x+15+k*15,104,6,12+k*2,'#b8b5a9')
+          fill(x+14,135,92,35,'#87291b')
+          for(let k=0;k<4;k++)fill(x+18,140+7*k,84,2,'#e0c4a4')
+        }else if(!entry){
           for(let shelf=0;shelf<3;shelf++){
             const y=115+26*shelf
             fill(x+5,y,118,4,'#9e8663')

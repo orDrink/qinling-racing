@@ -1,4 +1,5 @@
 import {reflectedView} from './reflections.js'
+import {streetLife} from './activity.js'
 import {varietySurvey,varietySection,varietySites} from './variety.js'
 import {avenue} from './avenue.js'
 import {avenueEnds,boulevard,urbanSection} from './boulevard.js'
@@ -1071,6 +1072,10 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   const up=new T.Vector3().crossVectors(aim,right).normalize(),pitch=78/pixels
   const follow=new T.Vector3()
   const space=clearings()
+  const activity=[]
+  space.activity=actor=>activity.push(actor)
+  const probe=level>=2&&!mobile?reflectedView(scene,level):null
+  space.environment=probe?.uniforms
   space.lite=level===0;space.tier=level
   space.region=region()
   yield 11
@@ -1104,6 +1109,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   if(!current.urban&&!current.motorway&&!current.loose)warnings(scene,driving)
   landmarks(scene,season,space,driving,water)
   if(xiane)dam(scene,water)
+  settings.inspectActivity?.(activity,groundAt)
   yield 47
   const farms=yield* parcelsAlongRoad(scene,space,season,ground,lite)
   yield 64
@@ -1137,8 +1143,8 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     distant.push({mesh,min,max,squared:(end+5)**2})
   }
   yield 89
+  const life=streetLife(scene,activity,lite||mobile,space.environment)
   const signs=current.urban||current.motorway||current.loose?[]:details(scene,signRange)
-  const probe=level>=2&&!mobile&&!current.loose?reflectedView(scene,level):null
   if(probe)tiles.asphalt.addEventListener('dispose',probe.dispose)
   const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt,probe?.uniforms)
   const roadView=viewWindow(4)
@@ -1164,6 +1170,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     }
     for(const update of streams)update(cam,rear)
     space.avenueView?.(cam,rear)
+    life?.(cam,t,car.weather?.daylight??1)
     woods(cam,rear?seat+2:car.other?seat:null)
     farms?.(cam,rear)
     water?.draw(gl,cam,car,t,!rear&&effects.reflections?Math.max(1,quality):0,seat)

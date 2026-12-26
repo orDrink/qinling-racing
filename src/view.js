@@ -208,7 +208,7 @@ export function createView(canvas,settings,mobile=false){
   }
   resize();window.addEventListener('resize',resize)
   const ready=stage=>layout===keyFor(stage)
-  return {size,resize,pace,prepare,ready,drawAtlas:(s,c)=>gl.render(s,c),stats:()=>({...gl.info.render,programs:gl.info.programs.length,reflections:drawWorld?.probe?.refreshes||0,mirrors:chase.map(s=>s.refreshes||0)}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
+  return {size,resize,pace,prepare,ready,drawAtlas:(s,c)=>gl.render(s,c),stats:()=>({...gl.info.render,programs:gl.info.programs.length,reflections:drawWorld?.probe?.refreshes||0,faces:drawWorld?.probe?.faces||0,mirrors:chase.map(s=>s.refreshes||0)}),draw(a,dt,menu,peers=[],showAngle=0,warm=false){
     gl.info.reset()
     if(!ready(a.stage)||vehicle!==settings.model){
       const work=prepare(a)

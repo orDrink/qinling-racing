@@ -289,6 +289,19 @@ function homestead(b,p,s,id,m,season,lite){
     return
   }
   const h=id===3?6.04:3.31,ridge=h+1.53
+  // Reuse the casing as mullions and transom. Only the four inset panes
+  // need separate faces, including the glass catching the sky at the top.
+  const casing=id===0?zinc:timber,sky=col(0x7493a0),linen=col(0xc6b8a0)
+  const panes=(point,w,h,hand)=>{
+    for(const k of sides){
+      const a=k*.036,d=k*(w*.5-.063),top=h-.38
+      const curtain=!lite&&k===hand&&(m+Math.floor(w*10))%3
+      const end=curtain?d*.62:d
+      b.fade(point(a,.06),point(end,.06),point(end,top),point(a,top),window,sky)
+      if(curtain)b.fade(point(end,.06),point(d,.06),point(d,top),point(end,top),linen,stone)
+      b.fade(point(a,top+.057),point(d,top+.057),point(d,h-.06),point(a,h-.06),sky,window)
+    }
+  }
   box(1.37,.1,0,7.04,h,11,wall)
   box(1.37,.1,0,7.12,.57,11.11,stone)
   for(const k of sides){
@@ -299,19 +312,36 @@ function homestead(b,p,s,id,m,season,lite){
     box(r,h-.36,0,.16,.25,12.74,timber)
     box(-3.12,.1,5*k,.21,h-.38,.23,timber)
     for(let y=1.26;y<h-1;y+=2.8){
-      box(.48,y,5.52*k,1.34,1.16,.1,window)
+      box(.48,y,5.52*k,1.34,1.16,.1,casing)
       box(.48,y-.06,5.61*k,1.52,.1,.24,white)
-      box(.48,y,5.58*k,.07,1.18,.05,timber)
+      panes((a,t)=>V(.48+a,y+t,5.592*k),1.34,1.16,k)
+      if(!lite)box(.48,y+1.15,5.57*k,1.56,.095,.21,concrete)
     }
     if(!lite)for(let z=-6;z<6;z+=.42)
       b.quad(V(1.37,ridge+.033,z),V(1.37,ridge+.033,z+.063),V(r,h-.17,z+.063),V(r,h-.17,z),steel)
   }
   box(1.37,ridge-.05,0,.26,.22,12.9,steel)
   box(-2.18,.11,0,.12,2.42,1.51,timber)
+  const lacquer=col(m%3===0?0x813b2c:0x74462f),brass=col(0xbc9053)
+  for(const k of sides){
+    const panel=(y,top,w,x,color)=>{
+      const a=k*(.37-w),d=k*(.37+w)
+      b.fade(V(x,y,a),V(x,y,d),V(x,top,d),V(x,top,a),color,color.clone().multiplyScalar(.63))
+    }
+    panel(.29,2.46,.35,-2.267,lacquer)
+    panel(1.36,2.26,.258,-2.29,sky)
+    if(!lite)panel(.42,.95,.258,-2.29,timber)
+    box(-2.31,1.05,k*.122,.073,.176,.052,brass)
+    box(-2.22,.23,k*.83,.23,2.35,.15,timber)
+    box(-2.22,.23,k*.83,.29,.37,.23,stone)
+  }
+  box(-2.25,2.52,0,.34,.15,2.02,timber)
+  box(-2.29,2.67,0,.45,.082,2.18,tile)
   for(const z of [-3.44,3.44])for(let y=1.14;y<h-1;y+=2.8){
-    box(-2.19,y,z,.16,1.28,2.12,window)
+    box(-2.19,y,z,.16,1.28,2.12,casing)
     box(-2.27,y-.04,z,.29,.09,2.23,white)
-    box(-2.29,y,z,.06,1.28,.084,timber)
+    panes((a,t)=>V(-2.296,y+t,z+a),2.12,1.28,Math.sign(z))
+    if(!lite)box(-2.23,y+1.27,z,.27,.088,2.32,concrete)
   }
   if(id===3){
     box(-3.04,3.14,0,1.88,.22,11.8,stone)

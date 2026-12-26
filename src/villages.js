@@ -8,6 +8,7 @@ import {current,widthAt,fork,onHuangsha,points,offset,at} from './track.js'
 import {Batch,col,vertex,vc,cube,roundedBlock} from './geometry.js'
 import {canvasMap} from './car.js'
 import {paintShopfronts} from './frontages.js'
+import {resident} from './residents.js'
 import shoreLand from './data/xiane/land.bin'
 import structures from './data/structures.json'
 
@@ -71,7 +72,7 @@ const lines={
   xiane:[[110,420,1],[1680,2260,1],[2590,3540,1],[4690,5310,1],[6550,6910,1]]
 }
 
-function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=false){
+function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=false,plot){
   // Hash the plot, not the build order. Changing roof detail must never
   // move the next yard, including when switching between graphics tiers.
   const id=(Math.imul(Math.round(p.x+u*p.c),73856093)^Math.imul(Math.round(p.z+u*p.s),19349663))>>>0
@@ -98,6 +99,30 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
   // Level stone plinth, gate and yard on the road-facing side.
   box(u-s*1.45,-5,0,w+3.8,5,d+1.6,stone)
   box(u-s*1.45,-.16,0,w+3.92,.19,d+1.72,mortar)
+  // Only the level, generous plots have space to turn into a side bay.
+  // Keep the original throat and the entire front of the doorway free.
+  const bay=plot?.parking&&d<9.8
+  if(bay){
+    const z=d*.5+2.38,x=u-s*1.45
+    box(x,-3.1,z,w+3.78,3.1,3.08,stone)
+    box(x,-.15,z,w+3.92,.18,3.04,mortar)
+    for(const a of [-1,1])box(x,.031,z+1.41*a,5.86,.012,.073,trim)
+    for(const a of [-1,1])box(u+s*2.03,.03,z+a*.68,.19,.13,.56,steel)
+    resident(plot.space,plot.id,'car',p,u-s*.94,z,.03,-s*Math.PI/2)
+  }
+  if(plot&&d>9.84&&!shop&&!hamlet&&!timber&&form!==2&&form!==8&&id%5===0){
+    // The broad half of the porch has room to pace parallel to the facade.
+    resident(plot.space,plot.id+1,'walk',p,face-s*2.26,2.34,.03,0,4.02)
+  }else if(plot&&(shop||id%4!==0)){
+    const close=hamlet?1:!special&&!shop&&(form===2||form===8)?(style%2?-1:1):id%2?1:-1
+    const bike=id%3===2
+    // Stay beyond the edge of the 4.48 m opening and inside the two
+    // end walls. A shopper faces the display; a resident faces the road.
+    resident(plot.space,plot.id+1,bike?'cycleRack':'person',p,face-s*2.39,
+      close*(d*.5-(bike?.83:1.25)),.03,bike?0:(shop?s:-s)*1.38)
+    if(shop||id%7===0&&!hamlet&&(special||form!==2&&form!==8))
+      resident(plot.space,plot.id+2,'person',p,face-s*2.09,-close*2.85,.03,s*1.22)
+  }
   roundedBlock(b,p,u,0,0,w,h,d,wall,.13,lite)
   // Bake the eave shadow into the same house batch. Keep the plaster
   // slightly inside the drip line, including along the gable walls.
@@ -140,10 +165,16 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
   box(u,.02,0,w+.06,.55,d+.06,stone)
   for(const sign of [-1,1]){
     const far=sign*(d*.5+.52)
-    box(face-s*1.55,0,far,3,.83,.22,wall)
-    box(face-s*1.55,.82,far,3.13,.12,.36,tile)
-    box(face-s*3,.01,far,.31,1.26,.34,mortar)
-    box(face-s*3,1.25,far,.43,.13,.44,roof)
+    if(!(bay&&sign===1)){
+      box(face-s*1.55,0,far,3,.83,.22,wall)
+      box(face-s*1.55,.82,far,3.13,.12,.36,tile)
+      box(face-s*3,.01,far,.31,1.26,.34,mortar)
+      box(face-s*3,1.25,far,.43,.13,.44,roof)
+      if(!lite){
+        box(face-s*1.55,.114,far,3,.145,.247,stone)
+        box(face-s*3,1.09,far,.365,.093,.392,tile)
+      }
+    }
     // Plastered gable ends and the vent under each ridge.
     if(!flat&&!stepped&&!hip&&!gable){
       const V=(a,y)=>vertex(p,u+a,y,sign*d*.5)
@@ -391,6 +422,15 @@ function steepShore(x,z,y){
 }
 export function villages(scene,season,space){
   const key=current.key
+  // The trail survey has already rejected tight bends and occupied plots.
+  // Keep to the concrete side court of the single-storey farmhouses only.
+  // The central gate, doorway steps and garden trellises stay clear.
+  for(const {p,s,id,m} of space.farmPads||[]){
+    if(id!==1)continue
+    const stroll=m>500
+    resident(space,2150000+m,stroll?'walk':'person',p,-s*4.55,stroll?5.18:3.47,
+      .1,stroll?0:-s*1.35,stroll?4.34:0)
+  }
   const settlements=sites[key]??current.villages
   if(!settlements)return
   let seed=8461
@@ -448,7 +488,15 @@ export function villages(scene,season,space){
     space.clear(base,u*.55,Math.abs(u),7)
     const b=groups[Math.floor(m/160)],lane=hw*s
     const shop=highStreet(m)&&!['lake','song'].includes(key)&&plots.length%3===1
-    const yard=farmhouse(b,front,base,s,u,shop||rand()>.53?2:1,rand,season===3,shop,false,space.lite)
+    const parking=plots.length%4===1&&!shop&&Math.abs(p.side)<.105&&Math.abs(p.bend)<.01&&
+      Math.abs(p.grade)<.055&&Math.abs(u)>hw+9.3&&!reserved(m+8,s)&&
+      !space.roadConflict?.({...p,x,z},14,21)&&!space.nearRiver({...p,x,z},7.6,10.5)
+    const plot={space,parking,id:2100000+plots.length*4}
+    const yard=farmhouse(b,front,base,s,u,shop||rand()>.53?2:1,rand,season===3,shop,false,space.lite,plot)
+    if(parking&&yard.d<11.4){
+      const [xx,,zz]=vertex(base,u-s*1.45,0,yard.d*.5+1.58)
+      space.block({...base,x:xx,y:base.y-.48,z:zz},yard.w,3.35)
+    }
     const [cx,,cz]=vertex(base,u-s*1.45,0)
     const gap=Math.abs(u)-1.45-yard.w/2-hw
     terrace(space,{...base,x:cx,z:cz},yard.w,yard.d,2.45,-s,2.25,Math.max(.1,Math.min(1.9,(gap-.55)*.65)),Math.floor(m/160))

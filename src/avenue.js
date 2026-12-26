@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {at,current,offset,mix,clamp} from './track.js'
-import {facades,shops,banner,building} from './avenueFronts.js'
+import {facades,shops,banner,building,footway} from './avenueFronts.js'
+import {streetLife,shelters,kerb as edge} from './avenueLife.js'
 import {distanceFade} from './transition.js'
 import data from './avenueData.json'
 
@@ -15,7 +16,6 @@ function river(m){
   const a=bank[j-1],b=bank[j],t=(m-a[0])/(b[0]-a[0])
   return [mix(a[1],b[1],t),mix(a[2],b[2],t)]
 }
-const edge=s=>s===1?8.70:-22.70
 const ice=col(0xe3e6eb),ivory=col(0xf3f0db),slate=col(0x4b5660),sand=col(0xc2b8a6)
 const stone=col(0xb0aea9),concrete=col(0x9b9d9f),cream=col(0xe3daca),glass=col(0x456979)
 const asphalt=col(0x535860),metal=col(0x637584),amber=col(0xdfac5d),jade=col(0x286b6b)
@@ -57,7 +57,7 @@ function closeToJunction(m,s,room=0){
 function streetFurniture(g,p,m,s,lite){
   const e=edge(s),u=e+s*1.52,b=g.detail
   const part=(x,y,z,w,h,d,c)=>cube(b,p,u+s*x,y+.157,w,h,d,c,z)
-  if([232,840,1240,2280,2712,3160,4536,5128,5336].includes(m)){
+  if(shelters.includes(m)){
     for(const z of [-2.64,2.64]){
       part(.75,0,z,.17,2.73,.17,slate)
       part(.05,2.59,z,1.78,.15,.14,metal)
@@ -100,7 +100,8 @@ export function avenue(scene,space,season){
   }
   const main=distanceFade(vc(),lite?335:640,lite?480:830)
   const detail=distanceFade(vc(),lite?134:265,lite?210:364)
-  const walls=facades(night,lite),retail=shops(night,lite)
+  const walls=facades(night,lite,space.environment),retail=shops(night,lite,space.environment)
+  const walks=[],pavers=lite?null:footway()
   const riverChunks=[],ripple=space.tier>=2?riverMaterial(scene):null
   const shallow=col(0x416c6d),deep=col(0x3f818e),lawn=grass.clone().lerp(hedge,.62)
   function show(batch,mat,cast,name){
@@ -138,7 +139,8 @@ export function avenue(scene,space,season){
         if(m%16===8&&!closeToJunction(m,s,6))streetFurniture(group(m),p,m,s,lite)
         strip(b,0,-.06,0,h,stone)
         strip(b,0,h,.23,h+.008,cream)
-        strip(b,.23,h,5.9,h,paving[(m/2)%4])
+        const walk=lite?b:(walks[Math.floor(m/520)]??=new Batch())
+        strip(walk,.23,h,5.9,h,paving[(m/2)%4])
         strip(b,5.9,h,6.04,h-.018,sand)
         strip(b,6.04,h-.018,6.04,-1.7,slate)
         if(m%16===0&&!closeToJunction(m,s,3)){
@@ -151,11 +153,7 @@ export function avenue(scene,space,season){
             for(const u of [1.14,1.31,1.48])cube(f,planter,s*u,.45,.143,.062,2.12,col(0x956c49))
           }
         }
-        strip(f,3.26,h+.013,3.61,h+.013,amber)
-        if(!lite){
-          strip(f,.31,h+.01,.36,h+.01,slate)
-          strip(f,4.76,h+.01,4.81,h+.01,slate)
-        }
+        if(lite)strip(f,3.26,h+.013,3.61,h+.013,amber)
       }
       if(s>0||m>4010){
         if(!gap){
@@ -218,8 +216,10 @@ export function avenue(scene,space,season){
   return ground=>{
     for(const road of streets)street(group(road.entry.m),road,ground,lite)
     for(const chunk of riverChunks)show(chunk,ripple,false,'Danjiang water')
+    for(const batch of walks)show(batch,pavers,false,'Avenue paving')
     bridges(group,space,lite)
-    homes(group,space,ground,season,streets)
+    const lots=homes(group,space,ground,season,streets)
+    streetLife(space,group,lots,intersections)
     stadium(group(840),season,lite,canopy,hedge)
     fountain(group(4220),season,lite,canopy,hedge)
     for(const {base,detail:f,housing,front} of parts.values()){
@@ -451,7 +451,7 @@ function homes(group,space,ground,season,streets){
     const street=Math.abs(u)<(s>0?45:64)&&Math.abs(angle)<.32
     p.y=street?q.y+.13:Math.max(...h)+.14
     space.clear(p,0,w+5,d+4)
-    lots.push({p,w,d})
+    lots.push({p,w,d,m,s,street})
     const seed=Math.floor(noise(m*13+u+id)*83987)
     const depth=Math.max(1.6,p.y-Math.min(...h)+.66)
     if(street){
@@ -491,6 +491,7 @@ function homes(group,space,ground,season,streets){
   row(4730,5440,1,97,59,24,41,25,'tower',.23)
   row(4830,5480,-1,58,64,24,45,18,'tower')
   row(4890,5470,-1,147,75,26,48,24,'tower',-.17)
+  return lots
 }
 
 function stadium({base:b,front},season,lite,canopy,hedge){

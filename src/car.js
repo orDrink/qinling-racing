@@ -1,4 +1,4 @@
-import {mirrorUniforms} from './reflections.js'
+import {mirrorUniforms,surroundingGLSL} from './reflections.js'
 import {fleet} from './fleet.js'
 import {profiles,coachwork} from './coachwork.js'
 import {fascias} from './fascias.js'
@@ -25,7 +25,7 @@ function lacquer(color,strength,shininess,environment){
     Object.assign(s.uniforms,environment)
     s.vertexShader='varying vec3 bodyPosition;\n'+s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nbodyPosition=(modelMatrix*vec4(transformed,1.)).xyz;')
-    s.fragmentShader=(detailed?mirrorUniforms:'')+'uniform vec4 finishState;varying vec3 bodyPosition;uniform vec4 centreline,ceiling;uniform vec2 forwardXZ;uniform vec3 vegetation;uniform vec3 skyLight;\n'+s.fragmentShader
+    s.fragmentShader=(detailed?mirrorUniforms+surroundingGLSL:'')+'uniform vec4 finishState;varying vec3 bodyPosition;uniform vec4 centreline,ceiling;uniform vec2 forwardXZ;uniform vec3 vegetation;uniform vec3 skyLight;\n'+s.fragmentShader
     s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition), normal),viewMatrix);
       float incidence=clamp(dot(normalize(vViewPosition),normal),0.,1.);
@@ -66,6 +66,7 @@ function lacquer(color,strength,shininess,environment){
       float sparkle=max(0.,dot(sunRay,refl));
       panorama+=skyLight*vec3(1.,.87,.59)*(pow(sparkle,46.)*.51+pow(sparkle,410.)*2.)*sky*(1.-finishState.y);
       ${detailed?`
+      panorama=surround(panorama,bodyPosition,refl,.91);
       if(streetAmount>.01){
         vec4 atRay=streetVP*vec4(bodyPosition+refl*35.,1.);
         vec2 screen=atRay.xy/max(.01,atRay.w)*.5+.5;
@@ -99,7 +100,7 @@ export function makeCar(model=0,season=2,compact=false,probe){
   const finishState=environment.finishState={value:new T.Vector4(0,0,0,0)}
   if(probe)Object.assign(environment,probe)
   const car=buildCar(model,season,environment,compact),seen=new Set()
-  car.root.userData.skipReflection=true
+  car.root.userData.skipReflection=!compact
   const animate=car.animate
   car.animate=(speed,brake,back,dt,road,m=0,course)=>{
     if(road){

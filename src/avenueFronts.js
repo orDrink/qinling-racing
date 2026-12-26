@@ -2,6 +2,7 @@ import * as T from 'three'
 import {col,cube,vertex} from './geometry.js'
 import {canvasMap} from './car.js'
 import {distanceFade} from './transition.js'
+import {surroundingGLSL} from './reflections.js'
 
 // One 3 x 3 sheet for the entire avenue. A cell is an eight-bay, eight-floor
 // elevation, including baked reveals, railings, drapes and condenser units.
@@ -11,7 +12,55 @@ const glass=col(0x476680),jade=col(0x366668),stone=col(0xb6b0a7),ice=col(0xe3e6e
 const trim=[clay,slate,glass,stone,ochre,slate,pearl,clay,stone]
 const whites=[0xfffef8,0xf3ebe0,0xf4f5f7,0xfaf2ed,0xf1e6db].map(col)
 const tiles=[0x833e30,0xb45938,0x85483c,0x535d67,0x3e4853].map(col)
-export function facades(night,lite){
+const baySize=[3.7,3.3,4.5,3.1,3.9,3.4,3.6,3.4,3.1]
+// The 2 m spline intervals line up with five courses of running-bond
+// pavers. Texture the curb-to-lot section once, including the tactile rib.
+export function footway(){
+  const map=canvasMap(256,768,c=>{
+    const fill=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)}
+    const v=u=>Math.round((5.9-u)/5.67*768)
+    fill(0,0,256,768,'#a9a8a3')
+    for(let row=0;row<16;row++)for(let j=-1;j<5;j++){
+      const x=(j+.5*(row%2))*51.2,y=row*48
+      const b=238+Math.floor(random(row*19+j)*15)
+      fill(x+1,y+1,50,47,'rgb('+b+','+b+','+(b-3)+')')
+      fill(x+1,y+1,49,1,'#ffffff')
+    }
+    for(const u of [.36,4.81])fill(0,v(u),256,9,'#929394')
+    fill(0,v(3.61),256,v(3.26)-v(3.61),'#f5c05b')
+    for(let j=0;j<5;j++)for(let k=0;k<4;k++){
+      const y=v(3.61)+5+k*10
+      fill(j*51+3,y+2,44,4,'#ad8042')
+      fill(j*51+3,y,44,3,'#ffe7a9')
+    }
+  })
+  return distanceFade(new T.MeshLambertMaterial({map,side:T.DoubleSide,vertexColors:true}),640,830)
+}
+
+// A view-dependent approximation for the sky and distant city reflected
+// in the glazing. Use the existing pane mask and lighting from the same
+// draw, so reflected highlights follow daylight, fog and changes of view.
+function reflection(shader,environment){
+  if(environment){
+    Object.assign(shader.uniforms,environment)
+    shader.fragmentShader=surroundingGLSL+shader.fragmentShader
+  }
+  return [
+    'vec3 ray=normalize(positionWS-cameraPosition);',
+    'vec3 reflected=reflect(ray,inverseTransformDirection(normal,viewMatrix));',
+    'float profile=sin(dot(reflected.xz,vec2(26.,42.)))+.42*sin(dot(reflected.xz,vec2(-57.,135.)));',
+    'float horizon=smoothstep(-.07,.14,reflected.y+.054*profile);',
+    'float fresnel=1.-abs(dot(ray,inverseTransformDirection(normal,viewMatrix)));',
+    'vec3 haze=mix(vec3(.082,.118,.104),vec3(.36,.51,.67),horizon);',
+    'float light=min(1.,.09+outgoingLight.g*4.8);',
+    'outgoingLight=mix(outgoingLight,light*haze,pane*(.16+.42*fresnel*fresnel)*(1.-dusk));',
+    environment?`if(pane>.01){
+      float close=1.-smoothstep(27.,85.,length(positionWS-cameraPosition));
+      outgoingLight=surround(outgoingLight,positionWS,reflected,pane*close*(.21+.38*fresnel*fresnel));
+    }`:''
+  ].join('\n')
+}
+export function facades(night,lite,environment){
   const tex=canvasMap(1152,1152,c=>{
     const box=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)}
     const walls=['#ebe7df','#e8e7df','#788d9b','#eee9e0','#ddd2bc','#525c69','#e4e8e9','#dbc1a9','#ededec']
@@ -33,8 +82,10 @@ export function facades(night,lite){
       if(t===8&&i%4===0)box(x,y,7,48,'#596573')
       if(t===1||t===6)box(x,y+42,48,6,t===6?'#5c707a':'#938777')
       if(!curtain){
-        box(left-2,top-2,w+4,h+5,'#00000035')
+        box(left-2,top-2,w+4,h+5,'#00000046')
         box(left-1,top-1,w+2,h+2,metal?'#bbb7b2':'#435358')
+        box(left-2,top+h+1,w+4,1.6,'#fffdf0')
+        box(left-1,top+h+3,w+4,1.4,'#00000026')
       }
       const pane=c.createLinearGradient(0,top,0,top+h)
       pane.addColorStop(0,curtain?'#416278':'#253b4b')
@@ -64,13 +115,16 @@ export function facades(night,lite){
     }
   })
   const mat=new T.MeshLambertMaterial({map:tex,vertexColors:true,side:T.DoubleSide})
+  mat.customProgramCacheKey=()=> 'avenue-walls-'+!!environment
   mat.onBeforeCompile=s=>{
     s.uniforms.dusk=night
+    const glazing=lite?'':reflection(s,environment)
     s.vertexShader='varying vec3 blockPosition;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nblockPosition=position;')
     s.fragmentShader='varying vec3 blockPosition;uniform float dusk;\n'+s.fragmentShader
       .replace('#include <map_fragment>','vec3 texel=texture2D(map,vMapUv).rgb; diffuseColor.rgb*=texel;')
       .replace('#include <opaque_fragment>',[
         'float pane=smoothstep(.035,.09,texel.b-texel.r);',
+        lite?'':'vec3 positionWS=blockPosition;\n'+glazing,
         'vec3 cell=floor(blockPosition*.009)+vec3(floor(vMapUv*24.),0.);',
         'vec3 q=fract(cell*vec3(.1031,.103,.0973));',
         'q+=dot(q,q.yzx+33.33);',
@@ -87,7 +141,7 @@ const labels=['丹江书店','商州茶社','秦岭山货','山城饭店','清�
   '商洛职业技术学院','体育中心','商洛公交','花艺生活','山里人家','西点工坊','家常小炒','橙子果铺',
   '山野骑行','早餐铺','秦岭药房','商州印象','城南文具','小满茶饮','丹江照相馆','手作面包']
 const paints=['#144554','#754e3c','#395b48','#993c2e','#2f455e','#af5033','#476667','#31716c']
-export function shops(night,lite){
+export function shops(night,lite,environment){
   // Leave the lower quarter of the sign texture for four shop interiors.
   const map=canvasMap(768,2048,c=>{
     const box=(x,y,w,h,fill)=>{c.fillStyle=fill;c.fillRect(x,y,w,h)}
@@ -131,10 +185,16 @@ export function shops(night,lite){
     }
   })
   const mat=new T.MeshLambertMaterial({map,side:T.DoubleSide})
+  mat.customProgramCacheKey=()=> 'avenue-shops-'+!!environment
   mat.onBeforeCompile=s=>{
     s.uniforms.dusk=night
-    s.fragmentShader='uniform float dusk;\n'+s.fragmentShader.replace('#include <opaque_fragment>',
-      'outgoingLight+=diffuseColor.rgb*dusk*(vMapUv.y<.25?2.25:1.37);\n#include <opaque_fragment>')
+    const glazing=lite?'':reflection(s,environment)
+    s.vertexShader='varying vec3 positionWS;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\npositionWS=position;')
+    s.fragmentShader='varying vec3 positionWS; uniform float dusk;\n'+s.fragmentShader.replace('#include <opaque_fragment>',[
+      lite?'':'float pane=1.-step(.25,vMapUv.y);\n'+glazing,
+      'outgoingLight+=diffuseColor.rgb*dusk*(vMapUv.y<.25?2.25:1.37);',
+      '#include <opaque_fragment>'
+    ].join('\n'))
   }
   return distanceFade(mat,lite?178:330,lite?300:485)
 }
@@ -158,7 +218,7 @@ export function building(g,p,{m,u,w,d,n,seed,type,season,lite,depth,angle}){
   const base=(x,y,z,W,h,D,c)=>cube(g.base,p,x,y,W,h,D,c,z)
   const add=(x,y,z,W,h,D,c)=>cube(g.detail,p,x,y,W,h,D,c,z)
   const panel=(face,span,y,h,rows,t,color)=>{
-    const columns=Math.ceil(span/([3.7,3.3,4.5,3.1,3.9,3.4,3.6,3.4,3.1][t]))
+    const columns=Math.ceil(span/baySize[t])
     const u0=t%3/3,v0=(2-Math.floor(t/3))/3
     for(let i=0;i<columns;i+=8)for(let j=0;j<rows;j+=8){
       const bays=Math.min(8,columns-i),floors=Math.min(8,rows-j)
@@ -208,10 +268,36 @@ export function building(g,p,{m,u,w,d,n,seed,type,season,lite,depth,angle}){
       for(const k of [-1,1]){
         const z=Z+k*(D*.5-.85)
         base(lip,join,z,.84,hh+.05,1.1,band)
-          if(close){
-            base(X,join,Z+k*D*.5,W*.21,hh+.06,.31,band)
-            panel((a,h)=>vertex(p,X-k*a,h,Z+k*(D*.5+.19)),W*.14,join+.26,hh-.33,n-skirt-cut,2,tint)
+        if(close){
+          // Recess the end glazing into a full-height stair bay. The
+          // projecting sides catch the low sun from either driving view.
+          const width=Math.min(4.6,W*.26),depth=office?.36:.75
+          const end=Z+k*D*.5
+          base(X,join,end,width,hh+.06,depth*2,band)
+          panel((a,h)=>vertex(p,X-k*a,h,end+k*(depth+.042)),width*.72,join+.26,hh-.33,n-skirt-cut,2,tint)
+          for(const side of [-1,1])add(X+side*width*.44,join,end+k*depth,.22,hh,.46,pearl)
+          if(!office){
+            // Wrap balcony slabs from the street elevation around both
+            // outside corners. Keep the rail inside the property line.
+            const span=Math.min(4.9,W*.31),run=Math.min(5.6,D*.24)
+            const v=(x,z,h)=>vertex(p,lip-s*x,h,end+k*z)
+            const rim=[[.86,-run],[.86,.18],[.18,.86],[-span,.86]]
+            const spacing=hh/(n-skirt-cut)
+            for(let j=0;j<Math.min(10,n-skirt-cut);j++){
+              if(stagger===1&&j%3===2)continue
+              const h=join+.38+spacing*j
+              for(let i=0;i<3;i++){
+                const [x1,z1]=rim[i],[x2,z2]=rim[i+1]
+                const edge=(a,b,c)=>g.detail.quad(v(x1,z1,h+a),v(x2,z2,h+a),v(x2,z2,h+b),v(x1,z1,h+b),c)
+                const inner=(x,z)=>v(Math.min(x,0),Math.min(z,0),h)
+                g.detail.quad(v(x1,z1,h),v(x2,z2,h),inner(x2,z2),inner(x1,z1),slate)
+                edge(0,.19,pearl)
+                edge(.19,.94,j%3?glass:jade)
+                edge(.94,1.03,stone)
+              }
+            }
           }
+        }
       }
       if(office){
         if(close)for(let j=-2;j<=2;j++)
@@ -242,6 +328,10 @@ export function building(g,p,{m,u,w,d,n,seed,type,season,lite,depth,angle}){
       panel((a,h)=>vertex(p,front-s*1.94,h,z+a),4.8,.38,H+.39,n,2,tint)
       if(close)for(const k of [-1,1])base(front-s*2,.38,z+2.6*k,.67,H+.79,.44,pearl)
       if(!retail)base(front-s*1.7,3.51,z,4.3,.36,9.21,pearl)
+      if(close){
+        if(!retail)for(const k of [-1,1])add(front-s*3.26,0,z+k*4,.37,3.54,.37,stone)
+        for(let i=1;i<n;i++)add(front-s*.27,.36+(H-.35)*i/n,0,.83,.23,d+.13,pearl)
+      }
     }
   }else{
     const pitched=!old||seed%4!==1
@@ -269,6 +359,23 @@ export function building(g,p,{m,u,w,d,n,seed,type,season,lite,depth,angle}){
         panel((a,b)=>vertex(p,front-s*1.09,b,z+a),width,bottom+.06,H-bottom-.18,n-(retail?1:0),old?3:6,tint)
       }
       if(close){
+        // Casement shades follow the same bay spacing as the end walls.
+        // Limit these small projections to the lower, visible storeys.
+        const spanStyle=seed%2===0?(old?8:1):style
+        const columns=Math.ceil(w/baySize[spanStyle]),pitch=w/columns
+        for(const k of [-1,1]){
+          const end=k*d/2
+          for(let j=0;j<Math.min(n,4);j++){
+            const y=.35+(H-.35)*(j+.86)/n
+            const depth=seed%2?.38:.57,v=(x,h,z)=>vertex(p,x,h,end+k*z)
+            for(let i=0;i<columns;i++){
+              const x=pitch*(i+.5)-w/2,a=x-pitch*.39,b=x+pitch*.39
+              g.detail.quad(v(a,y,0),v(a,y-.09,depth),v(b,y-.09,depth),v(b,y,0),accent)
+              g.detail.quad(v(a,y-.09,depth),v(b,y-.09,depth),v(b,y-.2,depth),v(a,y-.2,depth),pearl)
+            }
+          }
+          if(old)add(front+s*.29,.33,end+k*.15,.14,H-.12,.15,stone)
+        }
         if(estate||seed%2===0)for(let j=1;j<n;j++){
           const y=1.08+j*3.12
           add(front-s*.78,y,0,1.76,.19,d+.23,pearl)
@@ -297,6 +404,14 @@ export function building(g,p,{m,u,w,d,n,seed,type,season,lite,depth,angle}){
         const c=sign%3===0?clay:sign%3===1?jade:ochre
         add(front-s*.77,.31,z-span/2,.36,2.54,.34,stone)
         add(front-s*.68,.12,z,2.67,.22,span-.04,stone)
+        if(!campus){
+          const a=span*.122
+          for(const side of [-1,1]){
+            add(front-s*.72,.36,z+side*a,.16,2.25,.095,slate)
+            add(front-s*.79,1.25,z+side*.14,.07,.46,.056,pearl)
+          }
+          add(front-s*.72,2.53,z,.17,.1,2*a,slate)
+        }
         if(sign%3!==1){
           const v=(k,x,y)=>vertex(p,front-s*x,y,z+k*(span/2-.16))
           const stripes=sign%2&&span<18?13:1

@@ -1,43 +1,155 @@
-import {cube,col,vertex,roundedBlock} from './geometry.js'
+import {cube,col,vertex} from './geometry.js'
 
 const coal=col(0x212931),glass=col(0x304759),steel=col(0xb5c2c8),white=col(0xfffae6)
+export const parkedGlass=glass
 const red=col(0xd13525),jade=col(0x068477),yellow=col(0xe2b14a),wood=col(0x986244)
-const paint=[0xeeeae1,0x516a80,0xbbc1bc,0x304e54,0x924537,0xf6f5f0,0x777d81,0x2f3642].map(col)
+const TAU=Math.PI*2
+const paint=[0xeeeae1,0x516a80,0xbbc1bc,0x304e54,0x924537,0xf6f5f0,0x777d81,0x2f3642,
+  0x3e576b,0xd4c8af,0x734249,0xe4e7e9,0x376867,0x4f515a,0xcfcfc3,0x364861].map(col)
 
 // Parked traffic lives in the site's static mesh. Forward is positive along
 // the stall, with the wheel contact plane at the supplied surface height.
 export function parked(b,p,x,y,z,angle,id,lite){
   const [X,Y,Z]=vertex(p,x,y,z),yaw=Math.atan2(p.s,p.c)+angle
   const q={x:X,y:Y,z:Z,c:Math.cos(yaw),s:Math.sin(yaw),bank:0}
-  const van=id%5===0,suv=id%3===0,h=van?1.96:suv?1.72:1.48
-  const body=paint[id%paint.length],nose=van?1.48:1.17,rear=van?-2.08:suv?-1.87:-1.49
-  const box=(u,a,d,w,v,l,c)=>cube(b,q,u,a,w,v,l,c,d)
-  box(0,.006,0,1.84,.009,4.18,coal)
-  box(0,.2,0,1.8,.24,4.28,coal)
-  roundedBlock(b,q,0,.34,0,1.86,.62,4.4,body,.21,true)
-  const V=(s,t,f)=>vertex(q,s*(t?.744:.89),t?h-.07:.94,
-    f>0?nose-(t?(van?.33:.68):0):rear+(t?(suv||van?.19:.64):0))
-  for(const k of [-1,1]){
-    b.quad(V(k,0,k),V(-k,0,k),V(-k,1,k),V(k,1,k),glass)
-    b.quad(V(k,0,-k),V(k,0,k),V(k,1,k),V(k,1,-k),glass)
-    const pillar=(z,t)=>vertex(q,k*(t?.763:.91),t?h:.93,z)
-    b.quad(pillar(-.39,0),pillar(-.24,0),pillar(-.24,1),pillar(-.39,1),coal)
-    box(k*.942,.98,.85,.21,.105,.22,body)
-    box(k*.59,.67,2.19,.46,.14,.04,white)
-    box(k*.59,.69,-2.19,.49,.18,.04,red)
-    box(0,.47,k*2.208,.46,.14,.024,col(id%2?0x285286:0x6caa87))
-    for(const axle of [-1.43,1.43]){
-      box(k*.825,.022,axle,.23,.55,.57,coal)
-      const rim=(i,r,offset)=>vertex(q,k*offset,.332+r*Math.sin(i*Math.PI/4),axle+r*Math.cos(i*Math.PI/4))
-      for(let i=0;i<8;i+=2){
-        b.quad(rim(i,.337,.952),rim(i+1,.337,.952),rim(i+2,.337,.952),rim(0,0,.952),coal)
-        if(!lite)b.quad(rim(i,.19,.96),rim(i+1,.19,.96),rim(i+2,.19,.96),rim(0,0,.96),steel)
+  // Hatchback, two sedans, crossover and MPV. The wheelbase, belt line,
+  // roof crown and overhangs vary independently with the silhouette.
+  const style=[0,1,2,3,1,4,2,0,3,2,4,1,2,3,0,4][id&15]
+  const [rear,end,back,front,C,A,belt,height,axle,width]=[
+    [-2.19,2.21,-1.96,1.24,-1.71,.51,1.01,1.87,1.42,.914],
+    [-2.18,2.2,-1.58,1.14,-.91,.35,.91,1.47,1.39,.886],
+    [-2.04,2.06,-1.81,1.15,-1.44,.42,.94,1.53,1.31,.861],
+    [-2.14,2.18,-1.92,1.2,-1.57,.46,1.02,1.71,1.38,.919],
+    [-2.21,2.19,-1.74,1.07,-.82,.27,.89,1.4,1.42,.893]
+  ][style]
+  const body=paint[id&15],high=style===0||style===3
+  const plate=id%4===1?col(0x6cc8a8):col(0x3767a4)
+  const V=(u,h,d)=>vertex(q,u,h,d)
+  const panel=(a,c,d,e,tint)=>b.quad(V(...a),V(...c),V(...d),V(...e),tint)
+  const sides=[-1,1]
+  const rect=(w,h,d,v,color)=>panel([-w,h,d],[w,h,d],[w,h,v],[-w,h,v],color)
+  // The lower edge tucks in under the doors. The shoulder tapers at both
+  // ends and descends toward the grille without a flat horizontal shelf.
+  function ring(y,w,inset,slope){
+    const out=[]
+    for(const s of sides){
+      const stations=[[back,0,w],[rear+.143+inset,.018,w-.068],
+        [rear+inset,.069,w-.228],[end-inset,.139,w-.233],
+        [end-.24-inset,.072,w-.058],[front,0,w]]
+      const row=stations.map(([d,drop,u])=>[s*u,y-drop*slope,d])
+      out.push(s<0?row:row.reverse())
+    }
+    return out.flat()
+  }
+  const rim=ring(.224,width-.079,.062,0)
+  const deck=ring(belt,width-.032,.059,1)
+  const profiles=[rim,ring(.41,width,0,0)]
+  if(!lite)profiles.push(ring(belt-.176,width+.007,.009,.46))
+  profiles.push(deck)
+  const perimeter=[0,1,2,9,10,11,6,7,8,3,4,5]
+  for(let j=1;j<profiles.length;j++){
+    const a=profiles[j-1],e=profiles[j]
+    for(let k=0;k<12;k++){
+      const i=perimeter[k],n=perimeter[(k+1)%12]
+      panel(a[i],a[n],e[n],e[i],j===1?coal:body)
+    }
+  }
+  rect(width-.124,.221,rear+.182,end-.21,coal)
+  rect(width-.08,.008,rear+.19,end-.18,coal)
+  for(const [a,i,k,d,v,w] of [[0,1,2,9,10,11],[5,4,3,8,7,6]]){
+    panel(deck[a],deck[i],deck[k],deck[d],body)
+    panel(deck[a],deck[d],deck[v],deck[w],body)
+  }
+  const roofWidth=width-(high?.149:.183)
+  const T=(side,z)=>[side*roofWidth,height-.083,z+(z===C?-.084:.083)]
+  for(const s of sides){
+    const point=(t,upper)=>upper?[s*roofWidth,height-.083,C-.084+(A-C+.167)*t]:[s*(width-.032),belt,back+(front-back)*t]
+    // Separate windscreen, rear screen and pillars meet at the same
+    // corners. No coplanar panels on the windows in moving views.
+    let last=0
+    for(const [u,c] of [[style===2?.17:.105,body],[.48,glass],[.532,coal],[.953,glass],[1,body]]){
+      panel(point(last,0),point(u,0),point(u,1),point(last,1),c)
+      last=u
+    }
+    const left=s<0?0:5,right=s<0?11:6,r=s<0?C:A
+    const crownEnd=k=>[k*(roofWidth-.115),height,r]
+    panel(T(-1,r),T(1,r),crownEnd(1),crownEnd(-1),body)
+    if(lite)panel(deck[left],deck[right],T(1,r),T(-1,r),glass)
+    else{
+      const L=deck[left],R=deck[right],l=T(-1,r),u=T(1,r)
+      const inset=p=>[p[0]*.87,p[1],p[2]]
+      panel(L,inset(L),inset(l),l,body)
+      panel(inset(R),R,u,inset(u),body)
+      panel(inset(L),inset(R),inset(u),inset(l),glass)
+    }
+    const crown=z=>[s*(roofWidth-.115),height,z]
+    panel(T(s,C),T(s,A),crown(A),crown(C),body)
+    const z0=front-.307
+    const mirror=(x,h,d)=>[s*x,belt+h,z0+d]
+    panel(mirror(.8,.042,0),mirror(.973,.057,0),mirror(.952,.147,.032),mirror(.824,.152,.032),body)
+    if(!lite){
+      panel(mirror(.973,.057,0),mirror(.952,.147,.032),mirror(.94,.12,.148),mirror(.946,.057,.134),body)
+      panel(mirror(.8,.042,0),mirror(.973,.057,0),mirror(.946,.057,.134),mirror(.816,.078,.127),coal)
+      for(const d of [back+.33,-.021]){
+        const handle=(u,t)=>[s*(width+.012),belt-.163+t,d+u]
+        panel(handle(0,0),handle(.154,0),handle(.151,.038),handle(.01,.038),steel)
+      }
+      const trim=(d,t)=>[s*(width+.009),.413+t,d]
+      panel(trim(-1.04,0),trim(1.04,0),trim(1.02,.034),trim(-1.02,.034),high?coal:steel)
+      if(high){
+        const post=(d,t)=>[s*(roofWidth-.114),height+t,d]
+        panel(post(C+.082,0),post(A-.06,0),post(A-.172,.054),post(C+.2,.054),steel)
+      }
+    }
+    // Rounded bumper fascias, contrasting intakes and wraparound lights.
+    const nose=s>0,edge=nose?end:rear
+    const F=(x,y,d=0)=>[x,y,edge+s*d]
+    for(const k of sides){
+      const y=belt-(nose?.30:.256)
+      const l=k*(nose?.32:.27),u=k*(width-.228)
+      panel(F(l,y),F(u,y+.031),F(u-k*.02,y+.135,-.021),F(l,y+.106,-.014),nose?white:red)
+      if(!lite){
+        const corner=(x,t,d)=>F(k*x,y+t,d)
+        panel(F(u,y+.031),corner(width-.049,.077,nose?-.237:-.141),
+          corner(width-.063,.17,nose?-.255:-.16),F(u-k*.02,y+.135,-.021),nose?white:red)
+        panel(corner(.359,.127,-.022),corner(.604,.15,-.022),corner(.593,.169,-.023),corner(.38,.153,-.024),nose?steel:yellow)
+      }
+    }
+    if(nose)panel(F(-.43,.36,.01),F(.43,.36,.01),F(.314,belt-.2,.005),F(-.314,belt-.2,.005),coal)
+    panel(F(-.21,.462,.017),F(.21,.462,.017),F(.21,.596,.017),F(-.21,.596,.017),plate)
+    if(!lite){
+      panel(F(-.079,.623,.018),F(.079,.623,.018),F(.058,.663,.016),F(-.058,.663,.016),steel)
+      panel(F(-.653,.328,-.009),F(.653,.328,-.009),F(.619,.357,-.009),F(-.619,.357,-.009),steel)
+    }
+    for(const d of [-axle,axle]){
+      const radius=high?.348:.314,N=lite?8:10
+      const wheel=(i,r,x)=>[s*x,radius-r*Math.cos(i*TAU/N),d+r*Math.sin(i*TAU/N)]
+      const outside=width+.018
+      if(lite){
+        const cap=i=>wheel(i,radius*.625,outside+.006)
+        panel(cap(0),cap(1),cap(2),cap(3),steel)
+        panel(cap(0),cap(3),cap(4),cap(7),steel)
+        panel(cap(4),cap(5),cap(6),cap(7),steel)
+      }else for(let t=-2;t<2;t++){
+        const lip=(i,r,x)=>wheel(i+N/2,r,x)
+        panel(lip(t,radius,outside-.006),lip(t+1,radius,outside-.006),
+          lip(t+1,radius+.048,width-.021),lip(t,radius+.048,width-.021),high?coal:body)
+      }
+      for(let j=-N/2;j<N/2;j++){
+        if(Math.abs(j+.5)<N*.31)
+          panel(wheel(j,radius,outside),wheel(j+1,radius,outside),
+            wheel(j+1,radius,width-.192),wheel(j,radius,width-.192),coal)
+      }
+      for(let j=0;j<N;j+=2){
+        const disc=(r,x,c)=>panel(wheel(j,r,x),wheel(j+1,r,x),wheel(j+2,r,x),wheel(0,0,x),c)
+        disc(radius,outside,coal)
+        if(!lite)disc(radius*.625,outside+.006,steel)
+        if(!lite)panel(wheel(j,.078,outside+.009),wheel(j,.158,outside+.009),
+          wheel(j+1,.158,outside+.009),wheel(j+1,.078,outside+.009),coal)
       }
     }
   }
-  box(0,h-.09,(nose+rear+(van?-.14:suv?-.49:-.04))*.5,1.54,.105,
-    nose-rear-(van?.42:suv?.81:1.26),body)
-  box(0,.52,2.203,.63,.23,.032,coal)
+  rect(roofWidth-.115,height,C,A,body)
 }
 
 // The Beikuanping stop serves the greenway. Wheels and frame share the

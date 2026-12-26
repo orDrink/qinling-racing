@@ -4,6 +4,8 @@ import * as T from 'three'
 import {at,widthAt,offset,current} from './track.js'
 import {Batch,vertex,cube,col,vc} from './geometry.js'
 import {parked} from './parking.js'
+import {resident,pavement} from './residents.js'
+import {reserved} from './streets.js'
 
 // Visual survey of the Shangzhou valley. Coordinates are metres along the
 // alignment and signed metres across it. Each row has its own bearing and
@@ -97,7 +99,7 @@ export function districts(scene,space,materials,season,shopMap){
       }
       space.clear(p,0,w+5,d+4)
       const levels=floors+(type===shops||type===village?id%3-1:type===tower?i%3*2-2:0)
-      lots.push({m,s,p,w,d,levels,id,type})
+      lots.push({m,s,p,w,d,levels,id,type,actor:2200000+lots.length*8})
     }
   }
   if(ring)space.blocks.push(...lots)
@@ -141,16 +143,31 @@ export function districts(scene,space,materials,season,shopMap){
           building(g,lot,depth,space,season)
           // A paved apron, planted edge and entrance steps distinguish the
           // foot of each apartment row from the surrounding hillside.
-          const u=-lot.s*(w/2+1.22)
+          const u=-lot.s*(w/2+1.22),sid=lot.actor
+          const clear=!reserved(m,lot.s)
           cube(g.base,p,0,-.4,w+1.53,.41,d+1.41,stone)
           cube(g.base,p,u,-.45,2.64,.52,d+.85,path)
           for(const k of [-1,1]){
             const l=d*.3,z=k*d*.315
+            // Exchange just one planter on wide aprons for a parallel
+            // bay. Neither the entrance steps nor another lot may overlap.
+            const lane=u-lot.s*.82
+            if(clear&&k===-1&&l>6.4&&type!==hall&&
+              resident(space,sid,'car',p,lane,z,.07,lot.id%2*Math.PI,0,space.blocks)){
+              cube(g.base,p,lane,-.55,3.1,.62,6.21,path,z)
+              for(const a of [-1,1])cube(g.base,p,lane,.07,2.94,.013,.095,pale,z+a*2.93)
+              space.clear(p,lane,4,d+1)
+              continue
+            }
             cube(g.base,p,u,.07,1.28,.33,l,stone,z)
             cube(g.base,p,u,.4,1.17,.38,l-.18,season===3?snow:garden,z)
             if(d>14)space.canopy.push(vertex(p,u,.62,z))
           }
           for(let j=0;j<3;j++)cube(g.base,p,u-lot.s*(1.5+j*.32),-.79,.36,.79-j*.13,3.86,stone)
+          if(clear&&type!==hall){
+            if(lot.id%4!==0)resident(space,sid+1,'person',p,u,.165*d-.77,.07,lot.s*1.22)
+            if(d>18&&lot.id%3!==0)resident(space,sid+2,'cycleRack',p,u,-.165*d+1.22,.07)
+          }
         }
         continue
       }
@@ -168,7 +185,7 @@ export function districts(scene,space,materials,season,shopMap){
       if(type===court)sports(g,p,w,d,h)
       else building(g,lot,depth,space,season)
     }
-    for(const [m,line] of lanes)street(group(m).base,line,h,space)
+    for(const [i,[m,line]] of lanes.entries())street(group(m).base,line,h,space,lots,2250000+i*100)
     const signs=shopMap&&new T.MeshLambertMaterial({map:shopMap,side:T.DoubleSide})
     for(const {base,signs:panels,walls,sites} of parts.values()){
       const mesh=base.draw(scene,mat,true)
@@ -181,13 +198,15 @@ export function districts(scene,space,materials,season,shopMap){
 }
 
 // Subdivide along and across the slope so the outer curb follows the ground.
-function street(b,line,h,space){
+function street(b,line,h,space,lots,sid){
   const v=(p,u,y)=>vertex(p,u,h(p,u,0)-p.y+y,0)
+  const roadBed=pavement()
   for(let i=1;i<line.length;i++){
     const p=line[i-1],q=line[i]
     const strip=(u,a,y,color)=>b.quad(v(p,u,y),v(q,u,y),v(q,a,y),v(p,a,y),color)
     for(const k of [-1,1]){
       strip(0,3.1*k,.12,road)
+      roadBed.add(v(p,0,.12),v(q,0,.12),v(q,3.1*k,.12),v(p,3.1*k,.12))
       strip(3.1*k,3.31*k,.22,pale)
       strip(3.31*k,4.18*k,.22,i%3?path:plaster[1])
       strip(2.9*k,2.99*k,.157,cream)
@@ -198,6 +217,14 @@ function street(b,line,h,space){
       if(i%5===(k>0?1:3))space.canopy.push(v(p,k*4.8,0))
     }
     if(i%2===0)strip(-.064,.064,.159,cream)
+  }
+  // Local side streets only. Avoid the transverse crossing at station
+  // 207 and fit both ends of a turnaround to the real triangulated bed.
+  for(let i=4;i<line.length-3;i+=15){
+    const p=line[i],k=i%2?1:-1
+    if(Math.hypot(p.x-at(207).x,p.z-at(207).z)<58)continue
+    resident(space,sid+i,(sid+i)%7<3?'scooter':'bike',p,k*1.55,0,roadBed.height,
+      k>0?0:Math.PI,15,lots)
   }
 }
 
@@ -223,7 +250,7 @@ function sports({base:b},p,w,d,h){
   }
 }
 
-function building(g,{p,w,d,m,s,levels,id,type},depth,space,season){
+function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
   const {base:b,walls,signs}=g,W=w/2,D=d/2,shop=type===shops,shed=type===hall
   const high=type===tower,short=type===village,accent=trim[id%4],cap=season===3?snow:slate
   const H=levels*3.12,wall=plaster[id%plaster.length]
@@ -328,10 +355,12 @@ function building(g,{p,w,d,m,s,levels,id,type},depth,space,season){
   for(let i=-4;i<=4;i++)box(face-s*1.62,2.14,i*bay*.228,.065,.19,bay*.227,i%2||slot%3===1?accent:pale)
   const porch=(z,drop)=>V(face+s*.18,.094-drop,z)
   const link=(z,drop)=>offset(at(m+z),s*(widthAt(m+z)+5.04),.15-drop)
+  const floor=pavement()
   for(let i=0;i<8;i++){
     const a=i*d/8-D,c=a+d/8
     const tile=i%2?path:plaster[1]
     b.fade(link(a,0),link(c,0),porch(c,0),porch(a,0),tile,tile.clone().multiplyScalar(.45))
+    floor.add(link(a,0),link(c,0),porch(c,0),porch(a,0))
   }
   for(const z of [-D,D])b.quad(link(z,0),porch(z,0),porch(z,4),link(z,4),stone)
   g.sites.push({p,w,d})
@@ -342,7 +371,17 @@ function building(g,{p,w,d,m,s,levels,id,type},depth,space,season){
     cube(b,q,0,.39,1.34,.37,3.73,season===3?snow:garden)
     space.canopy.push(vertex(q,0,.38,0))
   }
-  if(id%3===0)parked(b,p,face-s*1.79,.11,D-3.1,id%2*Math.PI,id,space.lite)
+  const clear=!reserved(m,s)
+  if(clear){
+    const walk=D>8&&id%2
+    resident(space,actor+1,walk?'walk':'person',p,face-s*(walk?2.42:1.37),walk?-D*.55:-3.2,
+      floor.height,walk?0:s*1.36,walk?4.12:0)
+    if(D>8)resident(space,actor+2,'cycleRack',p,face-s*1.14,-D+1.39,floor.height)
+  }
+  if(id%3===0&&clear){
+    if(!space.activity)parked(b,p,face-s*1.79,.11,D-3.1,id%2*Math.PI,id,space.lite)
+    else resident(space,actor,'car',p,face-s*1.98,D-3.22,floor.height,id%2*Math.PI)
+  }
   else{
     box(face-s*1.18,.1,D-2,.97,.39,3,stone)
     box(face-s*1.18,.49,D-2,1,.67,2.87,season===3?snow:garden)
