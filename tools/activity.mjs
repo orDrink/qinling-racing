@@ -31,6 +31,8 @@ for(const stage of stages){
   let records,terrain
   const settings={quality:1,season:1,inspectActivity:(a,h)=>{records=a;terrain=h}}
   for(const progress of worldSteps(new T.Scene(),settings,stage))if(records)break
+  // Signal-controlled crossing paths are checked against moving vehicles in traffic.mjs.
+  records=records.filter(a=>!a.crossing)
   const ids=new Set(),boxes=[],counts={}
   for(const a of records){
     const {kind,id,x,y,z,yaw,length=0,grade=0,bank=0}=a

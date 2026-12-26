@@ -87,13 +87,16 @@ function drawProfile(stage){
   return {heights,high}
 }
 export const weatherOf=o=>({season:o.season,hour:o.hour,weather:o.weather})
+export const trafficLevels=['关闭','稀疏','标准','密集']
 export function selector(options,apply,render,desktop){
   let first
-  const rivals=$('#opponents'),skill=$('#skill')
+  const rivals=$('#opponents'),skill=$('#skill'),traffic=$('#traffic')
   for(let i=0;i<=maxOpponents;i++)rivals.add(new Option(i?i+' 辆':'关闭',i))
   difficulties.forEach((s,i)=>skill.add(new Option(s,i)))
+  trafficLevels.forEach((s,i)=>traffic.add(new Option(s,i)))
   rivals.onchange=()=>{skill.disabled=!Number(rivals.value)}
-  const fieldLabel=()=>!roomMode&&+rivals.value?'　·　AI '+rivals.value+' 辆 · '+difficulties[skill.value]:''
+  const fieldLabel=()=>roomMode?'':(+rivals.value?'　·　AI '+rivals.value+' 辆 · '+difficulties[skill.value]:'')+
+    (+traffic.value?'　·　车流 '+trafficLevels[traffic.value]:'')
   let index,reverse,draft,drafts,leg,level,roomMode
   const garage=showroom(options,render)
   const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1,1,2,3,1]
@@ -214,7 +217,7 @@ export function selector(options,apply,render,desktop){
   function commit(race){
     options.byStage[index]={...draft}
     if(!index)options.byStage[1]={...draft}
-    if(race){options.opponents=+rivals.value;options.skill=+skill.value}
+    if(race){options.opponents=+rivals.value;options.skill=+skill.value;options.traffic=+traffic.value}
     if(first)Object.assign(options,first,{second:garage.choice()})
     else garage.commit()
     apply(selection(),race,!!first)
@@ -227,6 +230,7 @@ export function selector(options,apply,render,desktop){
       leg=sections[index].indexOf(stage.id-(stage.dir<0?1:0));reverse=stage.dir<0;level=0;roomMode=room;drafts={}
       $('#fieldSetup').hidden=roomMode
       rivals.value=options.opponents;skill.value=options.skill;rivals.onchange()
+      traffic.value=options.traffic??0
       first=null;garage.begin()
       explore(true)
     },

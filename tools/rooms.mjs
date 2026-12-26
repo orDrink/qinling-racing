@@ -73,6 +73,8 @@ try{
    await g.click('#join')
    await g.waitForSelector('#ready',{timeout:16000})
    if(withBots){
+     await a.selectOption('#roomTraffic','3')
+     await g.waitForFunction(()=>document.querySelector('#guestField').textContent.includes('密集'))
      await a.selectOption('#roomCount','6')
      await g.waitForFunction(()=>document.querySelector('#guestField').textContent.includes('6 辆'))
      assert(await g.isHidden('#roomField'))

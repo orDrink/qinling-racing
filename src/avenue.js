@@ -3,6 +3,7 @@ import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {at,current,offset,mix,clamp} from './track.js'
 import {facades,shops,banner,building,footway} from './avenueFronts.js'
 import {streetLife,shelters,kerb as edge} from './avenueLife.js'
+import {junctionActivity,mouth} from './signals.js'
 import {distanceFade} from './transition.js'
 import data from './avenueData.json'
 
@@ -210,11 +211,14 @@ export function avenue(scene,space,season){
     if(m%19===0&&m<3500&&Math.abs(m-1489)>15&&Math.abs(m-2593)>7)trees(p,-far-8,-.15)
   }
   const streets=intersections.map(o=>sideRoad(o,space))
+  const closures=new Batch()
   space.clear(at(830),76,116,176)
   space.clear(at(4220),-70,84,108)
   // Keep the paved central avenue out of procedural settlement placement.
   return ground=>{
-    for(const road of streets)street(group(road.entry.m),road,ground,lite)
+    for(const road of streets)street(group(road.entry.m),road,ground,lite,closures)
+    space.closures=closures.draw(scene,detail,true)
+    junctionActivity(space,streets)
     for(const chunk of riverChunks)show(chunk,ripple,false,'Danjiang water')
     for(const batch of walks)show(batch,pavers,false,'Avenue paving')
     bridges(group,space,lite)
@@ -242,6 +246,19 @@ function sideRoad(entry,space){
     const p=shift(at(j),u,0)
     if(Math.hypot(p.x-coords.at(-1).x,p.z-coords.at(-1).z)>4)coords.push(p)
   }
+  // Two diagonal connections turn sharply at the first mapped vertex.
+  // Round the lead-in while retaining the surveyed alignment.
+  if(m===84||m===2457){
+    const next=coords[m===84?2:3],from=coords[m===84?1:2]
+    const L=Math.hypot(next.x-from.x,next.z-from.z)
+    const reach=m===84?46:31,handle=shift(a,e+s*(6+reach*.43),0),join=coords[1],points=[]
+    for(let i=1;i<=10;i++){
+      const t=i/10
+      const axis=k=>mix(mix(join[k],handle[k],t),mix(handle[k],mix(from[k],next[k],reach/L),t),t)
+      points.push({x:axis('x'),z:axis('z')})
+    }
+    coords.splice(2,m===84?0:1,...points)
+  }
   // The rest of OSM 290528487 turns northeast behind the riverside blocks.
   if(m===1489&&s<0)for(const [j,u] of [[1488.26,-222.58],[1487.78,-469.44],[1586.63,-584.92],[1767.95,-751.66]])
     coords.push(shift(at(j),u,0))
@@ -250,6 +267,7 @@ function sideRoad(entry,space){
   const positions=[]
   for(let i=0;i<=count;i++){
     const d=length*i/count,t=d/L
+    if(!entry.ramp&&d<7.6)continue
     const p=curve.getPointAt(t),v=curve.getTangentAt(t)
     const w=width/2+4*(1-clamp(d/6,0,1))**2
     const pose={x:p.x,z:p.z,y:start.y,c:-v.z,s:v.x,bank:0,w,d}
@@ -257,13 +275,22 @@ function sideRoad(entry,space){
     else space.clear(pose,0,w*2+4,8)
     positions.push(pose)
   }
+  if(!entry.ramp){
+    const shoulders=[0,3,6].map(d=>{
+      const w=width/2+(mouth(entry)-width/2)*(1-d/6)**2
+      const pose={...shift(a,e+s*d,0),c:-a.s*s,s:a.c*s,w,d}
+      space.block({...pose,y:start.y-1},w*2+3,8)
+      return pose
+    })
+    positions.unshift(...shoulders)
+  }
   if(m===1489&&s<0){
     const p=shift(at(1488.26),-218,0)
     for(let d=-190;d<=190;d+=10)space.clear(shift(p,0,0,d),0,32,16)
   }
   return {entry,positions,start,length}
 }
-function street(g,road,ground,lite){
+function street(g,road,ground,lite,closures){
   const {entry,positions:line,start,length}=road,{m,side:s,ramp}=entry,b=g.base
   const bridge=m===1489&&s<0
   let prev=start.y
@@ -281,11 +308,21 @@ function street(g,road,ground,lite){
     const h=Math.max(...approach.map(p=>p.y))
     for(const p of line)p.y=mix(h,p.y,clamp((Math.abs(p.d-195.3)-13)/15,0,1))
   }
-  const V=(p,k,h=0,pad=0)=>p.d===0?offset(at(m-k*s*(p.w+pad)),edge(s),h):offset(p,k*(p.w+pad),h)
+  const V=(p,k,h=0,pad=0)=>p.d===0||!ramp&&p.d<=6?
+    offset(at(m-k*s*(p.w+pad)),edge(s)+s*p.d,h):offset(p,k*(p.w+pad),h)
   for(let j=1;j<line.length;j++){
     const a=line[j-1],p=line[j]
     const strip=(k,x,y,w,h,c)=>b.quad(V(a,k,y,x),V(p,k,y,x),V(p,k,h,w),V(a,k,h,w),c)
     b.quad(V(a,-1),V(a,1),V(p,1),V(p,-1),asphalt)
+    // Kerb returns taper to the flared mouth. The walkable corners meet
+    // both adjacent sidewalk edges at their lowered crossing height.
+    if(!ramp&&p.d<=6){
+      for(const k of [-1,1]){
+        const corner=r=>V(r,k,.047,mouth(entry)-r.w)
+        b.quad(V(a,k),V(p,k),corner(p),corner(a),stone)
+      }
+      continue
+    }
     const crossing=bridge&&Math.abs((a.d+p.d)*.5-195.3)<9
     const elevated=ramp||bridge&&p.d<136
     if(crossing)continue
@@ -309,7 +346,7 @@ function street(g,road,ground,lite){
     }
   }
   if(bridge)jiangbin(b,line,ground)
-  const f=g.detail
+  const f=ramp?g.detail:closures
   for(const k of [-1,1]){
     const p=line[2],u=k*(p.w-.33)
     cube(f,p,u,0,.105,2.86,.105,metal)

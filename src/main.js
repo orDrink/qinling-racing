@@ -1,12 +1,13 @@
 import {controllers,controls as mergeControls,raceHUD,secondKeys} from './drivers.js'
 import {resolvePair,gridOffset} from './contact.js'
+import {trafficFlow} from './traffic.js'
 import {difficulties,maxOpponents,startField,standings} from './field.js'
 import {selector,weatherOf} from './selector.js'
 import {loadMap} from './maps.js'
 import {loadingScreen,paint,loadError} from './loading.js'
 import {conditions,skies,times} from './weather.js'
 import {encode,decode,sample,referenceClock} from './ghost.js'
-import {stages,peak,at,clamp,activate,wrap as yawDelta} from './track.js'
+import {stages,peak,at,widthAt,clamp,activate,wrap as yawDelta} from './track.js'
 import {steering,models,seasons} from './models.js'
 import {plan} from './guide.js'
 import {cameraNames} from './cockpit.js'
@@ -27,6 +28,7 @@ const storage={
 const mobile=platform==='Android'||matchMedia('(pointer:coarse)').matches
 const options={weather:0,hour:0,ghost:true,paints:{},camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,opponents:0,skill:1,...storage.get('options')}
 if(!Number.isInteger(options.opponents)||options.opponents<0||options.opponents>maxOpponents)options.opponents=0
+if(![0,1,2,3].includes(options.traffic))options.traffic=0
 if(!Number.isInteger(options.skill)||!difficulties[options.skill])options.skill=1
 let field
 function setGraphics(config){
@@ -80,7 +82,8 @@ function best(){
 }
 function recordKey(){
   const revision='v8'
-  return revision+(rooms?.active?'.room9.'+rooms.spawn+'.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')
+  const flow=rooms?.active?rooms.traffic:options.traffic
+  return revision+(rooms?.active?'.room9.'+rooms.spawn+'.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')+(flow?'.traffic'+flow:'')
 }
 let loading
 function choose(s,local=true){
@@ -136,6 +139,12 @@ function home(){
   open();best()
 }
 let lastStage,lastPlan
+function soloLane(m){
+  const c=stage.course
+  if(!options.traffic||c.key==='ring'||c.urban||c.motorway)return 0
+  const w=widthAt(m,c)
+  return stage.dir*Math.max(0,Math.min(1.86,w*.5,w-models[options.model].size[1]*.5-.18))
+}
 function setupRace(){
   duo=duo&&!rooms.active
   const count=rooms.active?0:options.opponents
@@ -143,7 +152,7 @@ function setupRace(){
   $('#timer .pb').hidden=!!count
   $('#position').hidden=!count
   keys2={}
-  car=new Car(stage,rooms.active?rooms.spawn:stage.from,rooms.active?rooms.grid:duo?gridOffset(stage,0):0,options)
+  car=new Car(stage,rooms.active?rooms.spawn:stage.from,rooms.active?rooms.grid:duo?gridOffset(stage,0):soloLane(stage.from),options)
   car.guide=plan(stage,car.model,car.weather.traction,lastStage===stage?lastPlan:null)
   lastStage=stage;lastPlan=car.guide
   car.frames=[]
@@ -214,6 +223,11 @@ async function present(s,race=false,local=false){
       if(loading!==job)return
       last=performance.now()
     }
+    if(race&&!rooms.active&&options.traffic){
+      car.traffic=trafficFlow(stage,options.traffic,field?.cars??(duo?[car,second]:[car]),car.streetNetwork)
+      if(duo)second.traffic=car.traffic
+      if(field)field.traffic=car.traffic
+    }
     progress(94)
     await paint()
     if(loading!==job)return
@@ -270,7 +284,7 @@ function flash(s,seconds=2){
 }
 function recover(a){
   const m=clamp(a.m,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to))
-  a.reset(m,duo?gridOffset(stage,a===car?0:1):rooms.active?rooms.grid:0)
+  a.reset(m,duo?gridOffset(stage,a===car?0:1):rooms.active?rooms.grid:soloLane(m))
   a.cameraReset=true;a.recoveries++
 }
 function reset(seat=0){
@@ -383,6 +397,7 @@ function localStep(){
   }
   if(field)field.step(dt,elapsed)
   else if(!car.done&&!second.done)resolvePair(car,second,pair)
+  car.traffic?.step(dt,elapsed)
   if(elapsed>.8&&elapsed<=.8+dt)announce('')
   if(notice>0&&(notice-=dt)<=0)$('#split').textContent=''
   if(!car.done||duo&&!second.done)return
@@ -428,6 +443,7 @@ function step(){
   if(duo||field)return localStep()
   const previous=car.progress
   car.step(inputs[0],dt);elapsed=rooms.active?Math.max(0,rooms.phase())+penalty:elapsed+dt
+  if(!rooms.active)car.traffic?.step(dt,elapsed-penalty)
   if(car.needsReset)reset()
   car.time=elapsed
   if(!rooms.active)sample(car.frames,car,elapsed)

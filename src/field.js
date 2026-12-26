@@ -175,6 +175,10 @@ export function startField(players,count,level,{firstRow,onContact}={}){
   }
   // Human cars have already advanced by the same fixed 1/120 s tick.
   function step(dt,elapsed,weather=first.weather){
+    // The pilot sees road vehicles, but only the entrants appear in the
+    // standings and the racing contact solver. Traffic owns its own impacts.
+    const nearby=ticks%4===0&&bots.length&&api.traffic?
+      cars.concat(api.traffic.cars.filter(b=>b.alpha>.55&&Math.abs(b.offset)<6&&!b.turning)):cars
     for(const a of bots){
       if(a.done)continue
       a.surface=first.surface
@@ -182,7 +186,7 @@ export function startField(players,count,level,{firstRow,onContact}={}){
       const prev=a.progress,ai=a.ai
       if(!a.flight&&ticks%4===0){
         a.guide=profile(a.model,weather.traction)
-        pilot(a,cars)
+        pilot(a,nearby)
       }
       a.step(ai.key,dt)
       a.time=elapsed+a.penalty
@@ -208,5 +212,6 @@ export function startField(players,count,level,{firstRow,onContact}={}){
     }
     ticks++
   }
-  return {cars,bots,step,protect}
+  const api={cars,bots,step,protect}
+  return api
 }

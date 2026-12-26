@@ -4,12 +4,10 @@ import {Batch,cube,vertex,vc,col,roundedBlock} from './geometry.js'
 import {intersections} from './avenue.js'
 import {canvasMap} from './car.js'
 import {distanceFade} from './transition.js'
+import {junctions as nodes,signalAt,stopLine,kerb,mouth,walkLine,bikeLine} from './signals.js'
 
 const white=col(0xf5f4eb),gold=col(0xd6ac4a),stone=col(0xb5b2a9),dark=col(0x26313b),silver=col(0x9da6aa)
-const green=col(0x118561),grass=[0x738849,0x51743a,0x827448,0xc3c9b9].map(col)
-const nodes=[...new Set(intersections.filter(o=>!o.ramp).map(o=>o.m))].map(m=>({
-  m,half:Math.ceil(Math.max(...intersections.filter(o=>o.m===m).map(o=>o.width))/2)+4
-}))
+const grass=[0x738849,0x51743a,0x827448,0xc3c9b9].map(col)
 const curbed=(b,ribbon,x,w,h,c)=>{
   ribbon(b,x,x,-.04,h,stone)
   ribbon(b,x,x+w,h,h,c)
@@ -40,17 +38,74 @@ function crossing(b,p,side){
     b.quad(v(x,-1.8),v(x+.35,-1.8),v(x+.35,1.8),v(x,1.8),white)
   }
 }
-function signal(b,p,s){
-  const post=s>0?8.43:-22.43,x=post-7.66*s
-  cube(b,p,post,0,.19,6.44,.19,silver)
-  cube(b,p,post-4*s,6.04,8,.145,.18,silver)
-  cube(b,p,x,5.62,1.89,.69,.32,dark)
-  cube(b,p,x,6.29,2.01,.058,.49,dark)
-  for(let i=0;i<3;i++){
-    const v=a=>vertex(p,x+s*((i-1)*.56+Math.cos(a)*.207),5.952+Math.sin(a)*.207,-s*.171)
-    const tint=i===2?green.clone().multiplyScalar(5):col(i?0x57452b:0x642725)
-    for(let j=0;j<5;j++)b.quad(v(j*1.257),v((j+.5)*1.257),v((j+1)*1.257),vertex(p,x+s*(i-1)*.56,5.952,-s*.171),tint)
+// These two small batches are independent of the streamed road sections.
+// Only the lamp colours change, once at each phase transition.
+function controlledLights(scene,space){
+  const frames=new Batch(),lamps=new Batch(),crossings=new Batch(),heads=[]
+  const colors=[0xff2920,0xffba13,0x13f383].map(col),inactive=col(0x34383c)
+  const grid=canvasMap(128,128,c=>{
+    c.clearRect(0,0,128,128)
+    c.fillStyle='#d9d9d9'
+    c.beginPath();c.arc(64,64,60,0,Math.PI*2);c.fill()
+    c.fillStyle='#fff'
+    for(let x=-54;x<=54;x+=9)for(let y=-54;y<=54;y+=9)
+      if(x*x+y*y<3025)c.fillRect(61+x,61+y,6,6)
+  })
+  for(const n of nodes)for(const s of [1,-1]){
+    const dir=s*(space.orientation||1),p=at(n.m+dir*(n.half+3))
+    const post=kerb(s)+.32*s,x=post-8.21*s
+    cube(frames,p,post,0,.19,6.52,.19,silver)
+    cube(frames,p,post,.08,.32,1.21,.32,dark)
+    cube(frames,p,post,1.25,.36,.12,.36,gold)
+    cube(frames,p,post-4.14*s,6.04,8.5,.145,.18,silver)
+    cube(frames,p,x,5.48,2.41,.96,.34,silver)
+    cube(frames,p,x,5.52,2.34,.88,.41,dark)
+    cube(frames,p,x,6.4,2.47,.06,.71,dark)
+    const index=lamps.color.length/3
+    for(let i=0;i<3;i++){
+      const u=x+(i-1)*.74*dir
+      cube(frames,p,u,6.26,.68,.055,.37,dark,-dir*.31)
+      const v=(k,y)=>vertex(p,u+k*dir*.319,5.924+y*.319,-dir*.221)
+      lamps.quad(v(-1,-1),v(1,-1),v(1,1),v(-1,1),inactive)
+    }
+    heads.push({index,n,last:-1})
+    const road=intersections.find(r=>!r.ramp&&r.m===n.m&&r.side===s)
+    if(!road)continue
+    const half=mouth(road)
+    const patch=(a,b,x,w,h,c)=>{
+      const point=(d,u)=>offset(at(n.m+d),kerb(s)+u*s,h)
+      crossings.quad(point(a,x),point(b,x),point(b,x+w),point(a,x+w),c)
+    }
+    for(let j=-half;j<half;j++){
+      patch(j+.24,j+.76,walkLine-1.19,2.38,.035,white)
+      if((j+half)%2===0)for(const x of [-1.21,1.09])patch(j,j+1.18,x-bikeLine,.11,.023,white)
+    }
   }
+  frames.draw(scene,distanceFade(vc(),260,375),true).name='Traffic signal posts'
+  const marked=crossings.draw(scene,distanceFade(vc(),225,320))
+  const lit=lamps.draw(scene,distanceFade(new T.MeshBasicMaterial({
+    side:T.DoubleSide,vertexColors:true,map:grid,alphaTest:.31,toneMapped:false
+  }),250,360))
+  lit.name='Traffic signals'
+  const colorsAt=lit.geometry.attributes.color
+  colorsAt.setUsage(T.DynamicDrawUsage)
+  space.signals=(t,enabled)=>{
+    if(space.closures)space.closures.visible=!enabled
+    marked.visible=Boolean(enabled)
+    let changed=false
+    for(const head of heads){
+      const phase=enabled?signalAt(head.n,t):2
+      if(phase===head.last)continue
+      head.last=phase
+      for(let i=0;i<3;i++){
+        const c=i===phase?colors[i]:inactive
+        for(let k=0;k<4;k++)colorsAt.setXYZ(head.index+4*i+k,c.r,c.g,c.b)
+      }
+      changed=true
+    }
+    if(changed)colorsAt.needsUpdate=true
+  }
+  space.signals(0,false)
 }
 // A common root mass, irregular shoulders and individual flowering shoots.
 // Keep each section on the same grade as the adjoining median.
@@ -103,6 +158,7 @@ export function urbanSection(i,p,q,ribbon,road,marks,rail,space,season,stencil){
   }
   for(const s of [1,-1]){
     const center=s===1?0:-14,edge=center+5.25*s,outer=center+8.7*s
+    const dir=s*(space.orientation||1)
     const close=intersections.some(a=>a.side===s&&Math.abs(m-a.m)<a.width/2+4)
     if(close||junction)ribbon(road,edge,outer,0,0,neutral)
     else {
@@ -122,10 +178,10 @@ export function urbanSection(i,p,q,ribbon,road,marks,rail,space,season,stencil){
     if(i%16===0&&space.lampAt.has(i*2))lamp(rail,p,s)
     for(const n of nodes){
       const paint=(station)=>i===Math.round(station/2)
-      if(paint(n.m-s*(n.half-1)))crossing(marks,p,s)
-      if(paint(n.m-s*(n.half+2)))cube(marks,p,center,.022,10.25,.009,.36,white)
-      if(paint(n.m-s*(n.half+14)))for(const k of [-1,0,1])arrow(marks,p,center+3.5*k*s,s,k)
-      if(paint(n.m+s*(n.half+3)))signal(rail,p,s)
+      if(paint(n.m-dir*(n.half-1)))crossing(marks,p,s)
+      if(i*2===stopLine(n,dir))cube(marks,p,center,.022,10.25,.009,.36,white)
+      if(paint(n.m-dir*(n.half+14)))for(const k of [-1,0,1])
+        arrow(marks,p,center+3.5*k*dir,dir,n.sides.includes(k*dir)?k:0)
     }
   }
 }
@@ -161,6 +217,7 @@ export function avenueEnds(scene,space){
   extend(scene,space,-1);extend(scene,space,1)
 }
 export function boulevard(scene,space,season,lamps){
+  controlledLights(scene,space)
   space.lampAt=new Set()
   for(let m=0;m<current.length;m+=32){
     if(Math.abs(m-3737)<22||intersections.some(a=>Math.abs(m-a.m)<a.width/2+5))continue

@@ -1,5 +1,6 @@
 import {reflectedView} from './reflections.js'
 import {streetLife} from './activity.js'
+import {trafficView} from './trafficView.js'
 import {varietySurvey,varietySection,varietySites} from './variety.js'
 import {avenue} from './avenue.js'
 import {avenueEnds,boulevard,urbanSection} from './boulevard.js'
@@ -1074,6 +1075,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   const space=clearings()
   const activity=[]
   space.activity=actor=>activity.push(actor)
+  space.orientation=stage.dir
   const probe=level>=2&&!mobile?reflectedView(scene,level):null
   space.environment=probe?.uniforms
   space.lite=level===0;space.tier=level
@@ -1144,6 +1146,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   }
   yield 89
   const life=streetLife(scene,activity,lite||mobile,space.environment)
+  let moving
   const signs=current.urban||current.motorway||current.loose?[]:details(scene,signRange)
   if(probe)tiles.asphalt.addEventListener('dispose',probe.dispose)
   const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt,probe?.uniforms)
@@ -1170,7 +1173,11 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     }
     for(const update of streams)update(cam,rear)
     space.avenueView?.(cam,rear)
-    life?.(cam,t,car.weather?.daylight??1)
+    const flow=car.traffic,day=car.weather?.daylight??1
+    space.signals?.(flow?.time??0,!!flow?.enabled)
+    life?.(cam,flow?.time??t,day,!!flow?.enabled)
+    if(flow?.enabled&&!moving)moving=trafficView(scene,mobile,lite,space.environment)
+    moving?.(flow?.cars??[],cam,day)
     woods(cam,rear?seat+2:car.other?seat:null)
     farms?.(cam,rear)
     water?.draw(gl,cam,car,t,!rear&&effects.reflections?Math.max(1,quality):0,seat)
@@ -1195,6 +1202,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     probe?.draw(gl,cam,car,t,!rear&&effects.reflections)
   }
   draw.probe=probe
+  draw.streetNetwork=space.trafficRoads??[]
   draw.surface={railAt:tiles.railAt,ground:groundAt}
   draw.prepare=car=>tiles.prepare(car,range)
   return draw

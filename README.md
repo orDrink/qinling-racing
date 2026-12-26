@@ -1,5 +1,15 @@
 # Qinling Racing
 
+## v2.3.0 · Road traffic
+
+| Shangyang Avenue at dusk | Turning into a side street |
+| --- | --- |
+| ![Cars stopped at a signal on wet pavement](screenshots/glow-230.jpg) | ![A vehicle turning after the crossing clears](screenshots/exit-230.jpg) |
+
+Choose **车流** in race setup. The four choices are Off, Light, Normal and Heavy. Off is the default. Traffic is independent of AI rivals and does not appear in the standings. Solo best times and ghosts are kept separately for each density. In a LAN room, the host chooses the density and resolves collisions for all drivers.
+
+On Shangyang Avenue, cars queue at [red lights](screenshots/light-230.jpg), follow the vehicle ahead and [yield to people and bicycles](screenshots/rush-230.jpg) before turning off the avenue. On two-way mountain roads, watch for [oncoming cars](screenshots/pass-230.jpg). North Ring and Danning Expressway use both carriageways. Traffic lights govern ordinary vehicles only. There is no red-light penalty for racers.
+
 ## v2.2.0 · Street life and reflections
 
 | Shangyang Avenue | Shop windows and wet pavement |

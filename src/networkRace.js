@@ -4,10 +4,44 @@ import {opponentGrid,startField} from './field.js'
 import {gridOffset,contactLot,locateCar,applyImpulse,proxy,raceFrame} from './contact.js'
 import {conditions} from './weather.js'
 import {widthAt,at,current,clamp} from './track.js'
+import {trafficFlow,trafficSnapshot,readTraffic} from './traffic.js'
 
 export const interval=50
 const round=x=>Math.round(x*1000)/1000
 export const snapshot=(car,time,done)=>raceFrame(car,time,done).map(round)
+
+// link.js allows 3,000 plaintext bytes. Keep contact acknowledgements on
+// the original fast channel, with bounded, independently sequenced traffic
+// fragments immediately after that frame. Sixteen rows of thirteen signed
+// integer fields fit even at the maximum permitted decimal width.
+const rowsPerPart=16,maxParts=3
+const validRow=row=>Array.isArray(row)&&row.length===13&&row.every(x=>Number.isInteger(x)&&Math.abs(x)<=0xffffffff)
+export function roadPackets(flow,seq,at){
+  const data=trafficSnapshot(flow)
+  if(data.length>rowsPerPart*maxParts||!data.every(validRow))return []
+  const parts=Math.max(1,Math.ceil(data.length/rowsPerPart))
+  return Array.from({length:parts},(_,part)=>({t:'traffic',seq,at,part,parts,
+    rows:data.slice(part*rowsPerPart,(part+1)*rowsPerPart)}))
+}
+
+export function roadReceiver(flow){
+  let frame=0,expected=0,total=0,rows=[],last=-Infinity
+  return ({seq,part,parts,rows:chunk},stamp)=>{
+    if(!Number.isSafeInteger(seq)||seq<1||!Number.isInteger(parts)||parts<1||parts>maxParts||
+      !Number.isInteger(part)||part<0||part>=parts||!Array.isArray(chunk)||!Number.isFinite(stamp)||
+      chunk.length>rowsPerPart||part+1<parts&&chunk.length!==rowsPerPart||
+      parts>1&&!chunk.length||!chunk.every(validRow))return false
+    if(seq>frame&&part===0){frame=seq;expected=0;total=parts;rows=[]}
+    if(seq!==frame||parts!==total||part!==expected)return false
+    rows.push(...chunk)
+    if(++expected<parts)return false
+    // Never publish a partial set, or interpolate backwards on a late frame.
+    stamp=Math.max(stamp,last+1)
+    if(!readTraffic(rows,flow,stamp))return false
+    last=stamp
+    return true
+  }
+}
 
 function validOffset(f,stage){
   if(Math.abs(f[1])<9)return true
@@ -58,7 +92,7 @@ function extrapolate(a,dt){
 
 // Only the host runs bots and the contact solver. A guest owns its input and
 // driving physics. Its host-side body is dead-reckoned between input samples.
-export function authority(car,grid,skill,onBreach){
+export function authority(car,grid,skill,onBreach,density=0){
   const {stage}=car
   const others=grid.humans.slice(1)
   const bodies=others.map(p=>{
@@ -88,8 +122,15 @@ export function authority(car,grid,skill,onBreach){
     locateCar(b)
     if(b.flight)b.flight={age:f[10]-.001,lift:f[11],roll:f[12],pitch:f[13]}
   }
+  // Authority exists before the scene has baked its side streets. Bind the
+  // shared human/AI bodies at load completion, with a late-network fallback.
+  function prepareTraffic(){
+    if(density&&!field.traffic&&car.streetNetwork)
+      car.traffic=field.traffic=trafficFlow(stage,density,field.cars,car.streetNetwork,onContact)
+  }
   function step(delta,time,stamp,finished){
     if(time<=0)return
+    prepareTraffic()
     car.done=finished
     for(const p of others){
       p.body.done=!!(p.left||p.done||stamp-p.stamp>350)
@@ -110,6 +151,7 @@ export function authority(car,grid,skill,onBreach){
         if(!b.done&&!b.flight&&stamp-p.stamp<125)extrapolate(b,dt)
       }
       field.step(dt,clock,weather)
+      field.traffic?.step(dt,clock)
     }
     for(const a of field.bots)if(a.breach){onBreach(a.breach);a.breach=0}
   }
@@ -131,5 +173,5 @@ export function authority(car,grid,skill,onBreach){
       p.pending=null;p.sent=stamp
     }
   }
-  return {ingest,step,collect,field}
+  return {ingest,step,collect,field,prepareTraffic}
 }

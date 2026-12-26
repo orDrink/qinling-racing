@@ -29,6 +29,16 @@ try{
       const name=await p.innerText('#stageTitle')
       assert(name.includes(caption),name+' / '+caption)
       await p.waitForFunction(()=>document.querySelector('#cover').naturalWidth>0)
+      if(group===21){
+        assert.equal(await p.inputValue('#traffic'),'0')
+        await p.selectOption('#traffic','3')
+        await p.selectOption('#opponents','2')
+      }
+      if(group===22){
+        assert.equal(await p.inputValue('#traffic'),'3')
+        await p.selectOption('#opponents','0')
+      }
+      if(group===12)await p.selectOption('#traffic','0')
       if(group===24){await p.selectOption('#leg','3');await p.click('#inward')}
       await p.click('#confirmStage')
       await p.waitForSelector('#cars')

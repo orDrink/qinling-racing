@@ -1,8 +1,9 @@
 import {at,offset,current} from './track.js'
 import {col,vertex,cube} from './geometry.js'
+import {kerb} from './signals.js'
+export {kerb}
 
 export const shelters=[232,840,1240,2280,2712,3160,4536,5128,5336]
-export const kerb=s=>s===1?8.7:-22.7
 const hash=i=>Math.abs(Math.sin(i*746.88+.245)*3758)%1
 const white=col(0xe6e3d8),asphalt=col(0x666b6c),concrete=col(0xb2b4b2),slate=col(0x50595e)
 const busy=m=>m<1560||m>2150&&m<3370||m>4270

@@ -11,6 +11,7 @@ const seed=id=>(Math.imul(id,0x9e3779b1)>>>0)/4294967296
 // Both legs use the same time integral. Walkers stop to turn while riders
 // ease down into a semicircle at each end of the surveyed clear strip.
 export function actorPose(a,t,out,i=0){
+  if(a.pose)return a.pose(t,out,i)
   const {kind,id,length=0,grade=0,bank=0}=a
   const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
   let along=0,across=0,angle=0,phase=0,effort=0
@@ -151,7 +152,7 @@ export function streetLife(scene,records,lite,environment){
   if(!records.length)return
   const cache=new Map(),cells=[],grid=new Map(),range=lite?134:222,sun={value:1}
   for(const a of records){
-    const key=Math.floor(a.x/132)+':'+Math.floor(a.z/132)
+    const key=(a.crossing?'cross':'')+Math.floor(a.x/132)+':'+Math.floor(a.z/132)
     let cell=grid.get(key)
     if(!cell||cell.list.length===slots){
       cell={list:[],box:new T.Box3()}
@@ -164,9 +165,13 @@ export function streetLife(scene,records,lite,environment){
     cell.box.expandByPoint(new T.Vector3(a.x-dx,a.y-dy,a.z-dz))
     cell.box.expandByPoint(new T.Vector3(a.x+dx,a.y+dy,a.z+dz))
   }
-  return (cam,t,day)=>{
+  return (cam,t,day,traffic=false)=>{
     sun.value=day
     for(const cell of cells){
+      if(cell.list[0].crossing&&!traffic){
+        if(cell.mesh)cell.mesh.visible=false
+        continue
+      }
       const d=cell.box.distanceToPoint(cam.position)
       if(d>range+8){
         if(!cell.mesh)continue

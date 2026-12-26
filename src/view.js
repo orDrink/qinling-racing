@@ -119,7 +119,7 @@ export function createView(canvas,settings,mobile=false){
     group.removeFromParent()
   }
   function keyFor({course,dir}){
-    return course.key+settings.season+":"+(settings.graphics?.preset??settings.quality)+":"+(course.key==='ring'?dir:0)
+    return course.key+settings.season+":"+(settings.graphics?.preset??settings.quality)+":"+(course.key==='ring'||course.urban?dir:0)
   }
   function* prepare(a){
     const course=a.stage.course,key=keyFor(a.stage)
@@ -137,6 +137,7 @@ export function createView(canvas,settings,mobile=false){
       finish=null;guides=[makeGuide(scene)];fx=particles(scene)
       layout=key;car=null
     }else yield* drawWorld.prepare(a)
+    a.streetNetwork=drawWorld.streetNetwork
     if(!car||vehicle!==settings.model){
       if(car)release(car.root)
       vehicle=settings.model;car=makeCar(vehicle,settings.season,false,drawWorld.probe?.uniforms);scene.add(car.root)
