@@ -145,6 +145,12 @@ function minimap(a,next){
     c.save();c.translate((p.x-a.x)*scale,(p.z-a.z)*scale);c.rotate(a.yaw)
     finishMarker(c,0,0,9);c.restore()
   }
+  for(const rival of a.bots||[]){
+    if(rival.done||Math.abs(rival.m-a.m)>380)continue
+    c.beginPath();c.arc((rival.x-a.x)*scale,(rival.z-a.z)*scale,8,0,2*Math.PI)
+    c.fillStyle='#'+rival.paint.toString(16).padStart(6,'0');c.fill()
+    c.lineWidth=3;c.strokeStyle='#061523';c.stroke()
+  }
   c.restore();c.save();c.translate(245,272)
   c.beginPath();c.moveTo(0,-27);c.lineTo(20,22);c.lineTo(0,12);c.lineTo(-20,22);c.closePath()
   c.lineWidth=5;c.strokeStyle='#161d23';c.stroke();c.fillStyle='#ffcc22';c.fill();c.restore()

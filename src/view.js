@@ -10,7 +10,7 @@ import {widthAt,at,locate,clamp,wrap,mix,offset} from './track.js'
 import {makeCar,canvasMap} from './car.js'
 import {worldSteps,rnd} from './world.js'
 import {makeGuide} from './guide.js'
-import {opponents} from './rivals.js'
+import {opponents,localOpponents} from './rivals.js'
 
 function particles(scene){
   const texture=canvasMap(64,64,c=>{
@@ -83,7 +83,7 @@ export function createView(canvas,settings,mobile=false){
   gl.info.autoReset=false
   gl.shadowMap.type=T.PCFSoftShadowMap
   const cam=new T.PerspectiveCamera(45,1,.55,8300)
-  let ghost,scene,drawWorld,car,finish,fx,guide,layout,vehicle,drawPeers
+  let ghost,scene,drawWorld,car,finish,fx,guides,layout,vehicle,drawPeers,drawField
   const retired=new Set()
   const parallel=gl.extensions.has('KHR_parallel_shader_compile')
   let cold=true
@@ -118,8 +118,9 @@ export function createView(canvas,settings,mobile=false){
       scene=new T.Scene()
       ghost=ghostView(scene,release)
       drawPeers=opponents(scene,settings,release)
+      drawField=localOpponents(scene,settings,release)
       drawWorld=yield* worldSteps(scene,settings,a.stage,a,shadowLimit)
-      finish=null;guide=makeGuide(scene);fx=particles(scene)
+      finish=null;guides=[makeGuide(scene)];fx=particles(scene)
       layout=key;car=null
     }else yield* drawWorld.prepare(a)
     if(!car||vehicle!==settings.model){
@@ -145,7 +146,7 @@ export function createView(canvas,settings,mobile=false){
       rearCamera.rotation.set(-pitch-(truck?.24:.055),Math.PI-a.yaw,0,'YXZ')
       // Render the real road and approaching vehicles at a low refresh rate.
       // Reuse the main shadow map and never recurse into reservoir reflections.
-      drawWorld(a,rearCamera,clock,settings.quality,gl,true)
+      drawWorld(a,rearCamera,clock,settings.quality,gl,true,seat)
       gl.setRenderTarget(eye.mirror)
       const update=gl.shadowMap.autoUpdate
       gl.shadowMap.autoUpdate=false
@@ -196,6 +197,7 @@ export function createView(canvas,settings,mobile=false){
     clock+=dt
     ghost(a,!menu&&!a.other&&settings.ghost)
     drawPeers(a,peers,dt)
+    drawField(a,dt)
     const split=!menu&&!!a.other
     if(!split&&second){
       chase[1].old=null
@@ -215,6 +217,7 @@ export function createView(canvas,settings,mobile=false){
       second.id=a.other.settings.model;scene.add(second.root)
     }
     secondFx??=particles(scene)
+    guides[1]??=makeGuide(scene)
     pose(second,a.other,dt,false,0)
     const w=canvas.width,h=canvas.height,mid=Math.floor(w/2)
     gl.setScissorTest(true)
@@ -258,7 +261,8 @@ export function createView(canvas,settings,mobile=false){
     const p=a.road,rel=wrap(a.yaw-p.yaw),t=Math.cos(rel),b=Math.sin(rel)
     const pitch=p.grade*t+p.bank*b,roll=p.bank*t-p.grade*b,y=p.y+p.bank*a.offset+.003
     let {dir,lean,old}=chase[seat]
-    guide(a,!menu&&!a.flight&&settings.guide&&!!a.guide)
+    guides[1-seat]?.(a,false)
+    guides[seat](a,!menu&&!a.flight&&settings.guide&&!!a.guide)
     if(!menu&&finish?.stage!==a.stage){
       if(finish)release(finish.group)
       finish=raceGates(scene,a.stage)
@@ -336,7 +340,7 @@ export function createView(canvas,settings,mobile=false){
     }
     cam.updateProjectionMatrix()
     glass=driver?rearView(a,seat,pitch):null
-    drawWorld(a,cam,clock,settings.quality,gl)
+    drawWorld(a,cam,clock,settings.quality,gl,false,seat)
     chase[seat].dir=dir;chase[seat].lean=lean;chase[seat].old=a
     // At this point the active lights, forest instances and guide are known.
     // Keep the loading overlay live while the driver compiles new programs.
@@ -346,7 +350,13 @@ export function createView(canvas,settings,mobile=false){
         if(scene===target)render()
       })
     }
-    render()
+    // Nearby chase cameras can sample one directional shadow map. A large
+    // gap or a hidden onboard car requires independent caster sets.
+    const share=seat===1&&!onboard&&![2,3].includes(a.other.settings.camera)&&
+      (a.x-a.other.x)**2+(a.z-a.other.z)**2<14**2
+    const update=gl.shadowMap.autoUpdate
+    if(share)gl.shadowMap.autoUpdate=false
+    try{render()}finally{gl.shadowMap.autoUpdate=update}
   }
   function render(){
     gl.render(scene,cam)

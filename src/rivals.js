@@ -2,6 +2,43 @@ import {trailerPose} from './trailer.js'
 import * as T from 'three'
 import {at,offset,mix,clamp,wrap} from './track.js'
 import {canvasMap,makeCar} from './car.js'
+// Local opponents are already at the current physics tick. Use their true
+// poses, without network interpolation, and animate just once for both seats.
+export function localOpponents(scene,settings,release){
+  const pool=[]
+  return (a,dt)=>{
+    const bots=a.bots||[]
+    while(pool.length>bots.length)release(pool.pop().root)
+    for(let i=0;i<bots.length;i++){
+      const b=bots[i]
+      if(!pool[i]){
+        const car=makeCar(b.settings.model,settings.season,true)
+        car.paint.color.set(b.paint)
+        scene.add(car.root);pool.push(car)
+      }
+      const car=pool[i],f=b.flight
+      // Let a finisher roll through the gate without becoming a stationary
+      // obstacle. The timing and contact state stay frozen on the finish tick.
+      car.runOut=b.done?(car.runOut||0)+dt:0
+      const visible=v=>(v.x-b.x)**2+(v.z-b.z)**2<(settings.quality?240:155)**2
+      car.root.visible=car.runOut<1.65&&(visible(a)||!!a.other&&visible(a.other))
+      if(!car.root.visible)continue
+      const roll=car.runOut/1.65,distance=Math.min(20,b.speed*.98)*roll*(2-roll)
+      const p=b.done?at(b.m+b.stage.dir*distance):b.road
+      const yaw=b.yaw+wrap(p.yaw-b.road.yaw)
+      const rel=yaw-p.yaw,c=Math.cos(rel),s=Math.sin(rel)
+      if(b.done)car.root.position.set(...offset(p,b.offset,.003))
+      else car.root.position.set(b.x,f?f.y:p.y+p.bank*b.offset+.003,b.z)
+      car.root.rotation.set(p.grade*c+p.bank*s+(f?.pitch||0),-yaw,p.bank*c-p.grade*s+(f?.roll||0),'YXZ')
+      car.body.rotation.z=clamp(b.ay*.006,-.06,.06)
+      car.body.rotation.x=b.ax*.004
+      car.light(b.weather,b.stage.course,b.m)
+      car.animate(b.speed,b.done||b.brake>.1,b.u<-.3,dt,p,b.m,b.stage.course)
+      for(const hub of car.uprights)hub.rotation.y=hub.position.z<0?-b.steer:0
+      for(const wheel of car.wheels)wheel.rotation.x=-(b.wheelSpin*.327+distance)/car.radius
+    }
+  }
+}
 export function opponents(scene,settings,release){
   const rivals=new Map()
   return (a,peers,dt)=>{

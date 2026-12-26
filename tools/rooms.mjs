@@ -4,6 +4,8 @@ import {spawn,execFileSync} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+const [major,minor]=JSON.parse(fs.readFileSync('package.json','utf8')).version.split('.')
+const nextTag='v'+major+'.'+(Number(minor)+1)+'.0'
 fs.mkdirSync('.build/test',{recursive:true})
 execFileSync('javac',['-d','.build/test','native/android/Room.java','tools/Peer.java'])
 execFileSync(process.env.WINDIR+'/Microsoft.NET/Framework64/v4.0.30319/csc.exe',['/nologo','/out:.build\\test\\Peer.exe','native\\win\\Room.cs','tools\\Peer.cs'])
@@ -12,7 +14,7 @@ const errors=[],processes=[]
 async function client(mobile){
  const p=await b.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile})
  p.on('pageerror',e=>{errors.push(e);console.error(e)})
- await p.route('https://api.github.com/**',route=>route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{tag_name:'v1.6.0',assets:['Qinling-Android.apk','Qinling-Windows-x64.zip'].map(name=>({name,browser_download_url:'https://github.com/orDrink/qinling-racing/releases/download/v1.6.0/'+name,digest:'sha256:'+'a'.repeat(64)}))}}))
+ await p.route('https://api.github.com/**',route=>route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{tag_name:nextTag,assets:['Qinling-Android.apk','Qinling-Windows-x64.zip'].map(name=>({name,browser_download_url:'https://github.com/orDrink/qinling-racing/releases/download/'+nextTag+'/'+name,digest:'sha256:'+'a'.repeat(64)}))}}))
  let peer
  await p.exposeBinding('native',(_,text)=>{
     const {op,ip,id,data,gen}=JSON.parse(text)
@@ -45,6 +47,7 @@ async function client(mobile){
  else await p.click('#route')
  await p.click('#directory')
  await p.click(mobile?'#courseList button:nth-child(20)':'#courseList button:nth-child(14)')
+ assert.equal(await p.isHidden('#fieldSetup'),mobile)
  await p.click('#confirmStage')
  if(mobile)await p.click('#models button:nth-child(8)')
  await p.click('#saveStage')
@@ -87,7 +90,7 @@ try{
  }
  await android.click('#close');await android.click('#updates')
  await android.waitForSelector('#fetchUpdate')
- assert.match(await android.innerText('#fetchUpdate'),/v1\.6\.0/)
+ assert((await android.innerText('#fetchUpdate')).includes(nextTag))
  console.log('Release selection OK')
  assert.equal(errors.length,0)
 }finally{for(const p of processes)p.stdin.end('stop 0 -\n');await b.close()}

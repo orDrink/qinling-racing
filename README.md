@@ -4,6 +4,18 @@ Climb from Huangsha Bridge to the mountain pass, then chase your best time down 
 
 [Windows x64](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Windows-x64.zip) · [Android](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-Android.apk) · [macOS and browsers (HTML)](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) · [Release notes](https://github.com/orDrink/qinling-racing/releases/latest) · [中文说明](README.zh-CN.md)
 
+## v1.6.0 · Race against AI drivers
+
+| Set the grid and difficulty | Two players and six opponents |
+| --- | --- |
+| ![Opponent settings](screenshots/setup-160.jpg) | ![Eight-car start](screenshots/field-160.jpg) |
+
+Choose a route, then set **AI 对手** to 1–6 cars and choose **难度** (Beginner, Normal, Advanced or Expert). Start a local race or choose split screen on desktop. The grid starts ahead of the players. Opponents use the timed racing line, with individual braking and acceleration profiles. They look for space on either side, leave room for overlapping cars and brake behind traffic when the road narrows.
+
+Everyone uses the same contact physics and shares broken barriers. Recoveries add three seconds. Positions update during the race. Results use corrected finish times, with distance remaining for cars still on course when the players finish and their penalties expire. AI races leave time-trial records and ghosts untouched. Turn AI off for time trials or a two-player duel. LAN rooms remain human-only.
+
+Split screen now keeps separate vegetation, guide and reflection data for each view. Nearby chase cameras reuse a shadow map. The forest switches to simpler crowns earlier while retaining the distant tree line.
+
 ## v1.5.0 · Side-by-side racing
 
 | Driver's seat | Two players on one computer |
@@ -219,7 +231,7 @@ The game interface is in Simplified Chinese. Both native versions support offlin
 
 - **Windows** — Extract the entire ZIP and run `Qinling.exe`. The game uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 - **Android 10 or later** — Install the APK and play in landscape with touch controls.
-- **macOS and browsers** — Extract `Qinling-HTML.zip` and open `index.html` locally in a current version of Chrome, Safari or Edge with WebGL 2 enabled. All assets are embedded. This edition supports solo play and links to new releases. Private rooms and in-app installation require a native build.
+- **macOS and browsers** — Extract `Qinling-HTML.zip` and open `index.html` locally in a current version of Chrome, Safari or Edge with WebGL 2 enabled. All assets are embedded. This edition supports time trials, local AI races and desktop split screen. Private rooms and in-app installation require a native build.
 
 Drive with the arrow keys or WASD. Tap **Space** while turning to start a handbrake drift, then countersteer. Press **R** to recover with a three-second penalty, **C** to switch between the five camera views, **L** to toggle the racing line and **Esc** to pause. Blue suggests accelerating, green means hold your speed and red warns you to brake.
 

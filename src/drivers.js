@@ -46,19 +46,21 @@ export const secondKeys={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRig
 export function raceHUD(node){
   const seats=[1,2].map(n=>{
     const row=document.createElement('div')
-    row.innerHTML='<header><b>'+n+'P</b><time></time><small></small></header><div><strong></strong><span></span><i></i></div><em></em>'
+    row.innerHTML='<header><b>'+n+'P</b><time></time><span hidden></span><small></small></header><div><strong></strong><span></span><i></i></div><em></em>'
     node.append(row)
-    return row
+    return ['time','small','strong',':scope > div > span','i','em','header span'].map(s=>row.querySelector(s))
   })
+  function set(el,value){if(el.textContent!==value)el.textContent=value}
   return (a,i)=>{
-    const row=seats[i],{speed,action}=guideHint(a)
-    row.querySelector('time').textContent=format(a.time)
-    row.querySelector('small').textContent=a.done?'已冲线':Math.max(0,(a.stage.len-a.progress)/1000).toFixed(2)+' km'
-    row.querySelector('strong').textContent=Math.round(a.speed*3.6)
-    row.querySelector('span').textContent='km/h　'+(a.gear<0?'R':a.model.ev?'D':a.gear)
-    const hint=row.querySelector('i')
+    const [time,left,kph,gear,hint,message,rank]=seats[i],{speed,action}=guideHint(a)
+    set(time,format(a.time))
+    set(left,a.done?'已冲线':Math.max(0,(a.stage.len-a.progress)/1000).toFixed(2)+' km')
+    set(kph,String(Math.round(a.speed*3.6)))
+    set(gear,'km/h　'+(a.gear<0?'R':a.model.ev?'D':a.gear))
+    if(rank.hidden===!!a.position)rank.hidden=!a.position
+    set(rank,a.position||'')
     hint.style.color=['#6adcff','#8ff8bb','#ff9788'][action]
-    hint.textContent=a.settings.guide&&!a.done?['加速','保持','减速'][action]+' '+Math.round(speed*3.6):''
-    row.querySelector('em').textContent=a.done?'完赛  '+format(a.time):a.flight?'冲出赛道':a.flashUntil>a.time?'车辆复位  +3 s':''
+    set(hint,a.settings.guide&&!a.done?['加速','保持','减速'][action]+' '+Math.round(speed*3.6):'')
+    set(message,a.done?'完赛  '+format(a.time):a.flight?'冲出赛道':a.flashUntil>a.time?'车辆复位  +3 s':'')
   }
 }

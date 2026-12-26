@@ -1181,7 +1181,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
   tiles.scenery.add(tiles.asphalt)
   if(tiles.cement)tiles.scenery.add(tiles.cement)
   for(const mat of tiles.scenery)distanceFade(mat,range-210,range-114)
-  function draw(car,cam,t,quality,gl,rear=false){
+  function draw(car,cam,t,quality,gl,rear=false,seat=0){
     sky.position.copy(cam.position);sky.material.uniforms.time.value=t
     const effects=effectsFor(settings)
     sun.castShadow=effects.shadows
@@ -1193,9 +1193,9 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096){
       mesh.visible=dx*dx+dz*dz<squared
     }
     for(const update of streams)update(cam)
-    woods(cam)
+    woods(cam,car.other?seat:null)
     farms?.(cam)
-    water?.draw(gl,cam,car,t,!rear&&effects.reflections?Math.max(1,quality):0)
+    water?.draw(gl,cam,car,t,!rear&&effects.reflections?Math.max(1,quality):0,seat)
     const {x,z}=car,y=car.road.y
     tiles.signTex.repeat.x=car.stage.dir
     tiles.signTex.offset.x=car.stage.dir<0?1:0

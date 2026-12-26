@@ -13,7 +13,12 @@ node tools/selection.mjs
 npm run test:cars
 npm run test:weather
 npm run test:clearance
+npm run test:field
+npm run test:opponents
+npm run test:duo
 ```
+
+Use `node tools/field.mjs --all` for six-car dry and snow simulations across all 110 timed directions. The shorter test includes passing on both sides, blocked lanes, contact, recovery protection and changing grip. On Windows with Edge, `npm run bench:split` reports frame submission plus a one-pixel GPU readback at fixed 1120 × 630 resolution, with zero and six opponents. It measures rendering at prescribed positions, excluding gameplay simulation and input latency.
 
 The clearance check samples the generated road deck at five offsets per metre and checks village plots against the terrain. It shares the full pass geometry with the north stage and tests the mirrored ring road separately. It cannot detect every intersection. On Windows with Edge, `npm run test:mobile` reports draw calls and triangles at 22 fixed viewpoints in Smooth mode. Measure frame rate separately on a physical device.
 

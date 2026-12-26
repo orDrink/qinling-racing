@@ -91,7 +91,7 @@ export function reservoirSurface(land,season,level=-40.65){
     basin.setIndex(ids)
   }
   include(basin||land)
-  let last=-Infinity,lastLevel
+  const views=[{target,last:-Infinity,matrix:new T.Matrix4()}]
   const uniforms={brightness:{value:1},rain:{value:0},mirrorVP:{value:new T.Matrix4()},time:{value:0},level:plane,hasMirror:{value:false},reflection:{value:null},
     deep:{value:col(season===3?0x598492:nan?0x22605c:0x166666)}}
   const material=new T.ShaderMaterial({
@@ -132,8 +132,8 @@ export function reservoirSurface(land,season,level=-40.65){
         #include <colorspace_fragment>
       }`
   })
-  material.addEventListener('dispose',()=>{target.dispose();basin?.dispose();reflected.dispose()})
-  return {material,include,draw(gl,cam,car,t,quality){
+  material.addEventListener('dispose',()=>{for(const v of views)v.target.dispose();basin?.dispose();reflected.dispose()})
+  return {material,include,draw(gl,cam,car,t,quality,seat=0){
     uniforms.time.value=t
     uniforms.rain.value=car.weather?.rain||0
     uniforms.brightness.value=.094+.906*(car.weather?.daylight??1)
@@ -142,14 +142,17 @@ export function reservoirSurface(land,season,level=-40.65){
     if(!uniforms.hasMirror.value)return
     plane.value=car.z>1336&&car.stage.course.key==='xiane'?-78.6:level
     const width=quality>=3?960:quality>=2?640:nan?288:384
-    if(target.width!==width)target.setSize(width,width*9/16)
-    if(!car.other&&t-last<(quality>=3?1/48:quality>=2?1/32:nan?1/16:1/24)&&lastLevel===plane.value)return
-    last=t;lastLevel=plane.value
+    const view=views[seat]??={target:new T.WebGLRenderTarget(width,width*9/16),last:-Infinity,matrix:new T.Matrix4()}
+    uniforms.mirrorVP.value=view.matrix
+    uniforms.reflection.value=view.target.texture
+    const period=quality>=3?1/48:quality>=2?1/32:nan?1/16:1/24
+    if(view.car===car&&view.camera===car.settings.camera&&view.target.width===width&&t-view.last<period&&view.level===plane.value)return
+    view.target.setSize(width,width*9/16)
+    view.car=car;view.camera=car.settings.camera;view.last=t;view.level=plane.value
     cam.updateMatrixWorld()
     uniforms.mirrorVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
-    gl.setRenderTarget(target)
+    gl.setRenderTarget(view.target)
     gl.render(mirror,cam)
     gl.setRenderTarget(null)
-    uniforms.reflection.value=target.texture
   }}
 }

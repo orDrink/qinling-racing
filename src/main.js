@@ -1,5 +1,6 @@
 import {controllers,controls as mergeControls,raceHUD,secondKeys} from './drivers.js'
 import {resolvePair,gridOffset} from './contact.js'
+import {difficulties,maxOpponents,startField,standings} from './field.js'
 import {selector,weatherOf} from './selector.js'
 import {loadMap} from './maps.js'
 import {loadingScreen,paint,loadError} from './loading.js'
@@ -24,7 +25,10 @@ const storage={
   save(key,v){try{localStorage.setItem('qinling.v1.'+key,JSON.stringify(v))}catch{}}
 }
 const mobile=platform==='Android'||matchMedia('(pointer:coarse)').matches
-const options={weather:0,hour:0,ghost:true,paints:{},camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,...storage.get('options')}
+const options={weather:0,hour:0,ghost:true,paints:{},camera:0,music:1,sound:true,stage:0,model:0,season:2,steering:0,guide:true,opponents:0,skill:1,...storage.get('options')}
+if(!Number.isInteger(options.opponents)||options.opponents<0||options.opponents>maxOpponents)options.opponents=0
+if(!Number.isInteger(options.skill)||!difficulties[options.skill])options.skill=1
+let field
 function setGraphics(config){
   options.graphics=config
   options.quality=profiles[config.preset].tier
@@ -126,7 +130,7 @@ function home(){
   clearFlag()
   rooms?.stop()
   $('#updateSettings').hidden=false
-  mode='home';dirty=true;keys={};keys2={};duo=false;second=null;car=null
+  mode='home';dirty=true;keys={};keys2={};duo=false;second=null;car=null;field=null
   $('#duoHUD').hidden=true;$('#hud').classList.remove('dual')
   $('#home').hidden=false;$('#hud').hidden=true
   open();best()
@@ -134,6 +138,10 @@ function home(){
 let lastStage,lastPlan
 function setupRace(){
   duo=duo&&!rooms.active
+  const count=rooms.active?0:options.opponents
+  field=null
+  $('#timer .pb').hidden=!!count
+  $('#position').hidden=!count
   keys2={}
   car=new Car(stage,stage.from,rooms.active?rooms.grid:duo?gridOffset(stage,0):0,options)
   car.guide=plan(stage,car.model,car.weather.traction,lastStage===stage?lastPlan:null)
@@ -145,10 +153,17 @@ function setupRace(){
     second.guide=second.model===car.model?car.guide:plan(stage,second.model,car.weather.traction)
     car.other=second;second.other=car;second.damage=car.damage
     pair={};car.penalty=second.penalty=0
-  }else if(!rooms.active){
+  }else if(!rooms.active&&!count){
     car.ghost=decode(record?.ghost)
     car.reference=referenceClock(car.ghost,stage,record?.time)
     sample(car.frames,car,0)
+  }
+  if(count){
+    car.penalty=0;car.name=duo?'1P':'你'
+    if(duo)second.name='2P'
+    field=startField(duo?[car,second]:[car],count,options.skill)
+    car.bots=field.bots
+    showPositions()
   }
   elapsed=0;acc=0;maximum=0;penalty=0;splits=[];notice=0
   $('#split').textContent=''
@@ -258,10 +273,11 @@ function recover(a){
 }
 function reset(seat=0){
   if(mode!=='race')return
-  if(duo){
+  if(duo||field){
     const a=seat?second:car
     if(a.done)return
-    recover(a);pair={};a.time+=3;a.penalty+=3;a.flashUntil=a.time+1.6
+    recover(a);pair={};field?.protect(a);a.time+=3;a.penalty+=3;a.flashUntil=a.time+1.6
+    if(!duo)flash('车辆复位  +3.000 s')
     return
   }
   if(!rooms.active)sample(car.frames,car,elapsed+2.99)
@@ -282,7 +298,7 @@ function finish(){
   $('#record').textContent=pb?(storage.get(recordKey())?.time===elapsed?'新的个人最佳':'个人最佳未保存 · 空间不足'):'个人最佳  '+format(record.time)
   $('#resultTime').textContent=format(elapsed)
   $('#summary').textContent=stage.course.name+' · '+stage.name+'　'+km(stage)+' km　最高 '+Math.round(maximum*3.6)+' km/h'+(penalty?'　已加时 '+penalty+' 秒':'')
-  $('#sectors').classList.remove('twoTimes')
+  $('#sectors').className=''
   sectorResults([...splits,elapsed],record)
   // Save and notify the room on the finish tick. Only the camera car coasts.
   $('#hud').hidden=true
@@ -323,22 +339,61 @@ function updateGrip(a){
   a.weather=conditions(options,elapsed)
   if(Math.abs(a.weather.traction-a.guide.traction)>.045)a.guide=plan(stage,a.model,a.weather.traction,a.guide)
 }
-function dualStep(){
+function showPositions(){
+  const ordered=standings(field.cars)
+  for(const [i,a] of ordered.entries())a.position=(i+1)+' / '+ordered.length
+  if(!duo){
+    const title='名次　'+car.position
+    if($('#position').textContent!==title)$('#position').textContent=title
+  }
+}
+function fieldResults(){
+  const order=standings(field.cars),winner=order[0]
+  mode='results';keys={};keys2={};$('#hud').hidden=true
+  $('#record').textContent=duo?winner.name+' 获胜':'第 '+(order.indexOf(car)+1)+' 名　/　'+order.length
+  $('#resultTime').textContent=format(duo?winner.time:car.time)
+  $('#summary').textContent=stage.course.name+' · '+stage.name+'　AI '+field.bots.length+' 辆 · '+difficulties[options.skill]
+  $('#sectors').className='classification'
+  $('#sectors').replaceChildren(...order.map((a,i)=>{
+    const row=document.createElement('div')
+    if(!a.ai)row.className='player'
+    const rank=document.createElement('b'),name=document.createElement('span'),score=document.createElement('small')
+    rank.textContent=i+1;name.textContent=a.name+'　'+a.model.name
+    score.textContent=a.done?(a.penalty?'含 +'+a.penalty+'s　':'')+format(a.time):'余 '+Math.ceil(stage.len-a.progress)+' m'
+    row.append(rank,name,score)
+    return row
+  }))
+  if(options.sound)audio.score?.finish(!winner.ai)
+  open('results')
+}
+function localStep(){
   elapsed+=dt
-  for(let i=0;i<2;i++){
+  for(let i=0;i<(duo?2:1);i++){
     const a=i?second:car
-    if(a.done)continue
+    if(a.done){if(!i&&field)updateGrip(a);continue}
     const prev=a.progress
     updateGrip(a);a.step(inputs[i],dt);a.time=elapsed+a.penalty
     if(a.needsReset)reset(i)
     if(a.progress>=stage.len&&!a.flight){
-      a.time-=dt*(a.progress-stage.len)/Math.max(.001,a.progress-prev)
+      a.time-=dt*clamp((a.progress-stage.len)/Math.max(.001,a.progress-prev),0,1)
       a.done=true;a.u=a.v=a.r=a.throttle=0
     }
   }
-  if(!car.done&&!second.done)resolvePair(car,second,pair)
-  if(elapsed>.8&&$('#message').textContent)announce('')
-  if(!car.done||!second.done)return
+  if(field)field.step(dt,elapsed)
+  else if(!car.done&&!second.done)resolvePair(car,second,pair)
+  if(elapsed>.8&&elapsed<=.8+dt)announce('')
+  if(notice>0&&(notice-=dt)<=0)$('#split').textContent=''
+  if(!car.done||duo&&!second.done)return
+  if(field){
+    // Allow an opponent to beat a penalised human on corrected time.
+    const cutoff=Math.max(car.time,duo?second.time:0)
+    if(field.bots.some(a=>!a.done&&elapsed+a.penalty<cutoff)){
+      const label='加时结算　'+Math.ceil(cutoff-elapsed)+' s'
+      if($('#message').textContent!==label)announce(label)
+      return
+    }
+    return fieldResults()
+  }
   mode='results';keys={};keys2={};$('#hud').hidden=true
   $('#record').textContent=Math.abs(car.time-second.time)<.0005?'双人平局':(car.time<second.time?'1P':'2P')+' 获胜'
   $('#resultTime').textContent=format(Math.min(car.time,second.time))
@@ -366,7 +421,7 @@ function step(){
     return
   }
   if(mode!=='race')return
-  if(duo)return dualStep()
+  if(duo||field)return localStep()
   const previous=car.progress
   car.step(inputs[0],dt);elapsed=rooms.active?Math.max(0,rooms.phase())+penalty:elapsed+dt
   if(car.needsReset)reset()
@@ -542,7 +597,8 @@ function frame(now){
     acc+=delta
     while(acc>=dt){step();acc-=dt}
     if(!roll)audio.update(car,options.sound&&mode!=='results')
-    if(duo){duoHUD(car,0);duoHUD(second,1)}else hud(car,elapsed)
+    if(field)showPositions()
+    if(duo){duoHUD(car,0);duoHUD(second,1)}else hud(car,field?car.time:elapsed)
   }
   if(rooms.active){
     if(mode==='pause')elapsed=Math.max(0,rooms.phase())+penalty

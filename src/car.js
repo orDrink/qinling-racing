@@ -49,9 +49,9 @@ function lacquer(color,strength,shininess,environment){
 }
 // Share one lighting state across the body, glazing and printed vinyl.
 // Headlights, brake lamps and electronic destination boards stay self-lit.
-export function makeCar(model=0,season=2){
+export function makeCar(model=0,season=2,compact=false){
   const skyLight={value:new T.Vector3(1,1,1)},tone={value:new T.Vector3(1,1,1)}
-  const car=buildCar(model,season,skyLight),seen=new Set()
+  const car=buildCar(model,season,skyLight,compact),seen=new Set()
   car.root.traverse(part=>{
     const mat=part.material
     if(!mat||seen.has(mat)||mat.transparent||mat.userData.luminous||mat.isMeshBasicMaterial&&!mat.map)return
@@ -76,7 +76,7 @@ export function makeCar(model=0,season=2){
   }
   return car
 }
-function buildCar(model,season,skyLight){
+function buildCar(model,season,skyLight,compact){
   const spec=models[model]
   if(spec.fleet)return fleet(spec,canvasMap)
   const root=new T.Group(), body=new T.Group()
@@ -167,6 +167,9 @@ function buildCar(model,season,skyLight){
     }else g.computeVertexNormals()
   }
   const wheels=[],uprights=[]
+  // A compact wheel has a single material and carries its trim colours
+  // on the vertices. Keep it separate from the hub so steering still works.
+  const rubber=compact?new T.MeshPhongMaterial({vertexColors:true,shininess:12,side:T.DoubleSide}):null
   const caliper=mat([0xcf2a0f,0xe6a727,0xdc2416,0x225cf1,0xb91b0c,0x47484c][model])
   for(const side of [-1,1])for(const z of axles){
     const pivot=new T.Group(),w=new T.Group()
@@ -175,6 +178,21 @@ function buildCar(model,season,skyLight){
     // Keep the caliper fixed to the upright as the disc and wheel turn.
     w.scale.set(1,radius/.344,radius/.344)
     wheels.push(w);uprights.push(pivot)
+    // Race opponents retain the full body and moving lamps.
+    if(compact){
+      cyl(tire,0,0,0,.344,.22,'x',w,18)
+      cyl(grey,side*.111,0,0,.251,.012,'x',w,16)
+      for(let i=0;i<5;i++)box(alloy,side*.13,0,0,.024,.462,.035,0,w).rotation.x=Math.PI*i/5
+      cyl(alloy,side*.14,0,0,.077,.023,'x',w,8)
+      for(const obj of w.children){
+        const colors=new T.BufferAttribute(new Float32Array(obj.geometry.attributes.position.count*3),3)
+        for(let i=0;i<colors.count;i++)obj.material.color.toArray(colors.array,i*3)
+        obj.geometry.setAttribute('color',colors)
+        obj.material=rubber
+      }
+      merge(w)
+      continue
+    }
     const ring=(m,x,r,tube)=>mesh(new T.TorusGeometry(r,tube,6,32),m,side*x,0,0,w).rotation.y=Math.PI/2
     // Revolve a rounded sidewall, shoulder and three recessed rain channels.
     const tread=[[.251,-.109],[.307,-.113],[.334,-.102],[.344,-.082]]
@@ -243,7 +261,12 @@ function buildCar(model,season,skyLight){
       wing.rotation.x=-.045-lift*(brake?.27:.145)
     }
   }
-  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
+  root.traverse(o=>{if(o.isMesh){
+    // Detail inside the wheel or on the body is already covered by the
+    // silhouette of the shell, glass and tyres in the depth pass.
+    o.castShadow=o.material===paint||o.material===glass||o.material===tire||o.material===rubber
+    o.receiveShadow=true
+  }})
   const shade=canvasMap(128,256,(ctx,w,h)=>{
     ctx.filter='blur(8px)';ctx.fillStyle='#000';ctx.fillRect(18,22,w-36,h-44)
   })

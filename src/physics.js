@@ -8,6 +8,10 @@ import {models,steering} from './models.js'
 // from grid north. The front and rear axles saturate independently.
 const g=9.81
 const approach=(v,target,speed)=>v+clamp(target-v,-speed,speed)
+export function steeringLimit(spec,speed,tune){
+  const raw=clamp(Math.atan(31/(speed*speed+48))+.018,.052,.55)
+  return Math.min(.58,raw*spec.steer*spec.base/2.61*(1+(tune.turn-1)*clamp(1.45-speed/43,.32,1)))
+}
 export class Car {
   constructor(stage,m=stage.from,lateral=0,settings={}){
     activate(stage.course)
@@ -46,8 +50,7 @@ export class Car {
     this.brake=approach(this.brake,brake,dt*10)
     this.hand=approach(this.hand,key.hand?1:0,dt*(key.hand?13:3.3))
     const input=key.axis??(Number(!!key.right)-Number(!!key.left))
-    const raw=clamp(Math.atan(31/(speed*speed+48))+.018,.052,.55)
-    const limit=Math.min(.58,raw*spec.steer*wheelbase/2.61*(1+(tune.turn-1)*clamp(1.45-speed/43,.32,1)))
+    const limit=steeringLimit(spec,speed,tune)
     const phase=input&&this.steer*input>=0?tune.time:tune.return
     this.steer=approach(this.steer,input*limit,dt*limit/phase)
     const slip=Math.atan2(this.v,Math.max(speed,3))

@@ -6,6 +6,7 @@ import {skies,times} from './weather.js'
 import {$,overview,km} from './ui.js'
 import covers from './data/covers.json'
 import {showroom} from './showroom.js'
+import {maxOpponents,difficulties} from './field.js'
 
 // One location per timed pair. Regional coordinates follow the road's own
 // projection. Draw course geometry separately so short runs stay legible.
@@ -83,6 +84,11 @@ function drawProfile(stage){
 export const weatherOf=o=>({season:o.season,hour:o.hour,weather:o.weather})
 export function selector(options,apply,render,desktop){
   let first
+  const rivals=$('#opponents'),skill=$('#skill')
+  for(let i=0;i<=maxOpponents;i++)rivals.add(new Option(i?i+' 辆':'关闭',i))
+  difficulties.forEach((s,i)=>skill.add(new Option(s,i)))
+  rivals.onchange=()=>{skill.disabled=!Number(rivals.value)}
+  const fieldLabel=()=>!roomMode&&+rivals.value?'　·　AI '+rivals.value+' 辆 · '+difficulties[skill.value]:''
   let index,reverse,draft,drafts,leg,level,roomMode
   const garage=showroom(options,render)
   const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1]
@@ -175,8 +181,8 @@ export function selector(options,apply,render,desktop){
     const s=selection()
     step(true)
     set('#recap strong',cards[index][0]+' · '+(leg?'第 '+leg+' 段':'全程')+' · '+(reverse?'反向':'正向')+'　'+km(s)+' km')
-    set('#recap small',[skies[draft.weather],times[draft.hour],seasons[draft.season]].join('　·　'))
-    $('#saveStage').hidden=false
+    set('#recap small',[skies[draft.weather],times[draft.hour],seasons[draft.season]].join('　·　')+fieldLabel())
+    $('#saveStage').hidden=!!fieldLabel()
     $('#saveStage').textContent=roomMode?'返回房间':'好友房间'
     $('#saveStage').classList.toggle('primary',roomMode)
     $('#start').hidden=roomMode
@@ -195,10 +201,11 @@ export function selector(options,apply,render,desktop){
     $('#cars .stepBar b').textContent='03　2P 选车'
     $('#backSetup').textContent='‹　1P 选车'
     set('#recap strong','1P  '+models[first.model].name+'　·　请选择 2P 车辆')
-    set('#recap small','1P  WASD / 空格　　2P  方向键 / 右 Shift　　支持双手柄')
+    set('#recap small','1P  WASD / 空格　　2P  方向键 / 右 Shift'+(fieldLabel()||'　　支持双手柄'))
   }
   function commit(race){
     options.byStage[index]={...draft}
+    if(race){options.opponents=+rivals.value;options.skill=+skill.value}
     if(first)Object.assign(options,first,{second:garage.choice()})
     else garage.commit()
     apply(selection(),race,!!first)
@@ -208,6 +215,8 @@ export function selector(options,apply,render,desktop){
   return {
     begin(stage,room=false){
       index=stage.group;leg=stage.leg;reverse=stage.dir<0;level=0;roomMode=room;drafts={}
+      $('#fieldSetup').hidden=roomMode
+      rivals.value=options.opponents;skill.value=options.skill;rivals.onchange()
       first=null;garage.begin()
       explore(true)
     },

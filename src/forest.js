@@ -60,6 +60,27 @@ export function visibleForest(scene,sections,size,near,far,material,lite,{detail
   for(const cell of sections.values()){
     cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i):null)
   }
+  // Share the packed tree data, but keep each camera's instance buffers
+  // and culling hysteresis. Switching seats no longer triggers two full
+  // repacks per frame. At half screen width, transition to distant crowns
+  // earlier, retaining tree positions and the same distant tree line.
+  const groups=[]
+  let active
+  return (cam,seat)=>{
+    const id=seat==null?0:seat+1
+    if(!groups[id]){
+      const group=new T.Group(),mat=material.clone()
+      mat.onBeforeCompile=material.onBeforeCompile
+      const distance=id?Math.max(45,Math.round(detail*.68)):detail
+      group.updateForest=forestStream(group,sections,size,near,far,mat,lite,distance,radius,id>0)
+      scene.add(group);groups[id]=group
+    }
+    if(active)active.visible=false
+    active=groups[id];active.visible=true
+    active.updateForest(cam)
+  }
+}
+function forestStream(scene,sections,size,near,far,material,lite,detail,radius,split){
   // Leave only the maximum camera travel between culling updates outside
   // each fade. Fully invisible instances still cost vertex processing.
   const pad=lite?5:6
@@ -91,7 +112,7 @@ export function visibleForest(scene,sections,size,near,far,material,lite,{detail
             // Keep both levels resident until the camera has crossed the fade.
             const close=r<(detail+6+pad)**2
             if(small&&!close)continue
-            if(lite||r>75**2){
+            if(lite||r>(split?53:75)**2){
               sphere.center.set(data[i],data[i+1]+.46*h,data[i+2])
               sphere.radius=h*1.1+6
               if(!frustum.intersectsSphere(sphere))continue

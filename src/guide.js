@@ -78,6 +78,10 @@ export function plan(stage,spec,traction=1,previous){
   best.baseline=baseline
   return best
 }
+// The field shares a chosen route, with its own speed profile per car type.
+export function pacePlan(route,spec,traction){
+  return timeProfile(route.stage,spec,traction,route.line,route.margin,route)
+}
 function timeProfile(stage,spec,traction,line,margin,previous){
   const {points:p,n}=stage.course,dir=stage.dir,start=stage.from/2,end=stage.to/2
   const path=previous?.path||p.map((q,i)=>offset(q,line[i],.047))

@@ -46,7 +46,7 @@
 <section id="hud" hidden>
   <section id="duoHUD" hidden></section>
   <div id="order" hidden></div>
-  <div id="timer"><label><i data-i="timer"></i><span>赛段用时</span><b id="frameMeter"></b></label><div id="elapsed">00:00.000</div><div class="pb">个人最佳 <b class="best"></b></div><div id="delta" hidden></div></div>
+  <div id="timer"><label><i data-i="timer"></i><span>赛段用时</span><b id="frameMeter"></b></label><div id="elapsed">00:00.000</div><div class="pb">个人最佳 <b class="best"></b></div><div id="position" hidden></div><div id="delta" hidden></div></div>
   <div id="progress"><span><b id="routename"></b></span><span id="distance"></span><div><i></i></div><small id="sector"></small></div>
   <nav><button id="switchView" aria-label="切换视角" data-i="view"></button><button class="sound" aria-label="声音"></button><button id="pause" title="暂停 (Esc)" aria-label="暂停" data-i="pause"></button></nav>
   <div id="cue"><b id="arrow"></b><span id="turn"></span></div>
@@ -153,6 +153,10 @@
             <div class="picks" id="localHour" role="group" aria-label="时段"><span>时段</span></div>
             <div class="picks" id="localSeason" role="group" aria-label="季节"><span>季节</span></div>
             <div class="stageDirection"><select id="leg" aria-label="比赛分段"></select><button id="outward">正向</button><button id="inward">反向</button></div>
+            <div id="fieldSetup" title="单人和同屏双人可用，关闭后恢复计时赛">
+              <label for="opponents">AI 对手</label><select id="opponents"></select>
+              <label for="skill">难度</label><select id="skill"></select>
+            </div>
           </div>
         </div>
         <div class="stepFoot"><div id="description"></div><button id="confirmStage" class="primary">选择车辆 <span data-i="go"></span></button></div>
