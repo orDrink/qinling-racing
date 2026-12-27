@@ -104,6 +104,7 @@ export function avenue(scene,space,season){
   const trees=(p,u,y)=>canopy.push(offset(p,u,y))
   const end=current.length
   const streets=intersections.map(o=>sideRoad(o,space)),widths=walkWidths(streets)
+  const closures=new Batch()
   // Use the same sampled road edge as the carriageway. Flatten the outer
   // walking surface and drop the kerb on both sides of each opening.
   for(let m=0;m<end;m+=2){
@@ -112,7 +113,7 @@ export function avenue(scene,space,season){
     for(const s of [1,-1]){
       const e=edge(s),gap=closeToJunction(m+1,s)
       const slip=approachAt(m+1,s)
-      if(slip)streetTaper(b,f,slip,p,q,m+1,lite)
+      if(slip)streetTaper(b,closures,slip,p,q,m+1,lite)
       const point=(road,x,h)=>offset(road,e+s*x,h-road.bank*s*x)
       const strip=(g,x,y,w,h,c)=>g.quad(point(p,x,y),point(q,x,y),point(q,w,h),point(p,w,h),c)
       if(m%10===0){
@@ -196,7 +197,6 @@ export function avenue(scene,space,season){
     band(far,-.18,far+16,-.25,f2,f2+16,grass)
     if(m%19===0&&m<3500&&Math.abs(m-1489)>15&&Math.abs(m-2593)>7)trees(p,-far-8,-.15)
   }
-  const closures=new Batch()
   space.clear(at(830),76,116,176)
   space.clear(at(4220),-70,84,108)
   // Keep the paved central avenue out of procedural settlement placement.
@@ -512,6 +512,8 @@ function bridges(group,space,lite,ground,streets){
       line.push(p)
     }
     if(!pedestrian){
+      // Share the graded upper deck with the vehicles on its ramps.
+      space.trafficRoads.flyover=line
       for(let j=1;j<line.length;j++)if(line[j].u>144)
         line[j].y=Math.min(line[j].y,line[j-1].y+.28)
       for(let j=0;j<line.length-1;j++)if(line[j].u< -352)

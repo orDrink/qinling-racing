@@ -93,13 +93,13 @@ function lacquer(color,strength,shininess,environment){
 }
 // Share one lighting state across the body, glazing and printed vinyl.
 // Headlights, brake lamps and electronic destination boards stay self-lit.
-export function makeCar(model=0,season=2,compact=false,probe){
+export function makeCar(model=0,season=2,compact=false,probe,detail=1){
   const skyLight={value:new T.Vector3(1,1,1)},tone={value:new T.Vector3(1,1,1)}
   const environment={skyLight,centreline:{value:new T.Vector4()},forwardXZ:{value:new T.Vector2()},ceiling:{value:new T.Vector4(0,0,0,0)},
     vegetation:{value:new T.Color([0x344328,0x243522,0x472e1c,0x787f88][season])}}
   const finishState=environment.finishState={value:new T.Vector4(0,0,0,0)}
   if(probe)Object.assign(environment,probe)
-  const car=buildCar(model,season,environment,compact),seen=new Set()
+  const car=buildCar(model,season,environment,compact,detail),seen=new Set()
   car.root.userData.skipReflection=!compact
   const animate=car.animate
   car.animate=(speed,brake,back,dt,road,m=0,course)=>{
@@ -137,9 +137,10 @@ export function makeCar(model=0,season=2,compact=false,probe){
   }
   return car
 }
-function buildCar(model,season,environment,compact){
+function buildCar(model,season,environment,compact,detail){
+  const fine=detail===2&&!compact,portable=detail===0&&!compact
   const spec=models[model]
-  if(spec.fleet)return fleet(spec,canvasMap,(color,amount,gloss)=>lacquer(color,amount,gloss,environment))
+  if(spec.fleet)return fleet(spec,canvasMap,(color,amount,gloss)=>lacquer(color,amount,gloss,environment),fine)
   const root=new T.Group(), body=new T.Group()
   root.add(body)
   const shape=profiles[model]
@@ -180,7 +181,7 @@ function buildCar(model,season,environment,compact){
     const d=axis.map(v=>v*width/2)
     return strip(m,points.map(p=>[p.map((v,i)=>v-d[i]),p.map((v,i)=>v+d[i])]))
   }
-  const surface={strip,line,box,cyl,mesh,paint,trim,black,glass,grey,alloy,red,lamp,white,model,shape,body,axles,sx,sy,sz,radius}
+  const surface={fine,strip,line,box,cyl,mesh,paint,trim,black,glass,grey,alloy,red,lamp,white,model,shape,body,axles,sx,sy,sz,radius}
   const stop=coachwork(surface)
   const {reverse,wing}=fascias(surface,canvasMap)
   function merge(group){
@@ -228,7 +229,7 @@ function buildCar(model,season,environment,compact){
   const wheels=[],uprights=[]
   // A compact wheel has a single material and carries its trim colours
   // on the vertices. Keep it separate from the hub so steering still works.
-  const rubber=compact?new T.MeshPhongMaterial({vertexColors:true,shininess:12,side:T.DoubleSide}):null
+  const rubber=compact||portable?new T.MeshPhongMaterial({vertexColors:true,shininess:12,side:T.DoubleSide}):null
   const caliper=mat([0xcf2a0f,0xe6a727,0xdc2416,0x225cf1,0xb91b0c,0x47484c][model])
   for(const side of [-1,1])for(const z of axles){
     const pivot=new T.Group(),w=new T.Group()
@@ -238,11 +239,28 @@ function buildCar(model,season,environment,compact){
     w.scale.set(1,radius/.344,radius/.344)
     wheels.push(w);uprights.push(pivot)
     // Race opponents retain the full body and moving lamps.
-    if(compact){
+    if(portable){
+      // The rotating tyre, rim, disc and model-specific spokes share one
+      // mobile draw. Keep a bevel on the tyre silhouette seen edge-on.
+      const profile=[[.232,-.108],[.323,-.108],[.344,-.079],[.344,.079],[.323,.108],[.232,.108]]
+      mesh(new T.LatheGeometry(profile.map(([a,b])=>new T.Vector2(a,b)),24).rotateZ(Math.PI*.5),tire,0,0,0,w)
+      cyl(black,0,0,0,.245,.213,'x',w,20)
+      cyl(grey,side*.111,0,0,.181,.012,'x',w,18)
+      mesh(new T.TorusGeometry(.24,.01,3,20),model===0?grey:alloy,side*.122,0,0,w).rotation.y=Math.PI/2
+      const count=[6,5,7,5,10,6][model]
+      for(let i=0;i<count;i++){
+        const a=2*Math.PI*i/count
+        box(model?alloy:grey,side*.136,.141*Math.cos(a),.141*Math.sin(a),.022,.204,model===3?.081:.041,0,w).rotation.x=a-.09
+      }
+      cyl(trim,side*.147,0,0,.073,.022,'x',w,12)
+      cyl(model===0?red:alloy,side*.162,0,0,.035,.012,'x',w,8)
+    }else if(compact){
       cyl(tire,0,0,0,.344,.22,'x',w,18)
       cyl(grey,side*.111,0,0,.251,.012,'x',w,16)
       for(let i=0;i<5;i++)box(alloy,side*.13,0,0,.024,.462,.035,0,w).rotation.x=Math.PI*i/5
       cyl(alloy,side*.14,0,0,.077,.023,'x',w,8)
+    }
+    if(compact||portable){
       for(const obj of w.children){
         const colors=new T.BufferAttribute(new Float32Array(obj.geometry.attributes.position.count*3),3)
         for(let i=0;i<colors.count;i++)obj.material.color.toArray(colors.array,i*3)
@@ -252,12 +270,12 @@ function buildCar(model,season,environment,compact){
       merge(w)
       continue
     }
-    const ring=(m,x,r,tube)=>mesh(new T.TorusGeometry(r,tube,6,32),m,side*x,0,0,w).rotation.y=Math.PI/2
+    const ring=(m,x,r,tube)=>mesh(new T.TorusGeometry(r,tube,6,fine?48:32),m,side*x,0,0,w).rotation.y=Math.PI/2
     // Revolve a rounded sidewall, shoulder and three recessed rain channels.
     const tread=[[.251,-.109],[.307,-.113],[.334,-.102],[.344,-.082]]
     for(const x of [-.047,0,.047])tread.push([.344,x-.006],[.337,x-.003],[.337,x+.003],[.344,x+.006])
     tread.push([.344,.082],[.334,.102],[.307,.113],[.251,.109])
-    const tyre=new T.LatheGeometry(tread.map(([r,x])=>new T.Vector2(r,x)),36)
+    const tyre=new T.LatheGeometry(tread.map(([r,x])=>new T.Vector2(r,x)),fine?60:36)
     mesh(tyre.rotateZ(Math.PI*.5),tire,0,0,0,w)
     ring(tire,.111,.308,.0025)
     ring(trim,.109,.286,.004)
@@ -271,6 +289,15 @@ function buildCar(model,season,environment,compact){
       cyl(black,side*.122,.165*Math.cos(a),.165*Math.sin(a),.006,.002,'x',w,6)
     }
     ring(model===0?grey:alloy,.129,.248,.012)
+    if(fine){
+      ring(alloy,.134,.254,.0032)
+      ring(alloy,.12,.208,.0024)
+      ring(trim,.12,.132,.0034)
+      for(let j=0;j<28;j++){
+        const a=j*Math.PI/14
+        cyl(black,side*.122,.145*Math.cos(a),.145*Math.sin(a),.0045,.002,'x',w,5)
+      }
+    }
     box(caliper,side*.126,.01,z<0?.153:-.153,.018,.154,.061,.009,pivot)
     const n=[6,5,7,5,10,6][model]
     for(let i=0;i<n;i++){
@@ -278,6 +305,7 @@ function buildCar(model,season,environment,compact){
       function spoke(m,offset,twist,width,x=.146,r=.149,length=.207){
         const angle=a+offset
         box(m,side*x,Math.cos(angle)*r,Math.sin(angle)*r,.019,length,width,0,w).rotation.x=angle+twist
+        if(fine&&length>.16)box(alloy,side*(x+.0102),Math.cos(angle)*r,Math.sin(angle)*r,.002,length*.94,.006,0,w).rotation.x=angle+twist
       }
       if(!model)spoke(grey,0,-.065,.055)
       if(model===1||model===2||model===5){
@@ -303,6 +331,7 @@ function buildCar(model,season,environment,compact){
   let lift=0,extended=false
   function animate(speed,brake,back,dt){
     lamp.color.set(brake?0xffac86:0xff2d19)
+    if(fine)lamp.color.multiplyScalar(brake?3.2:1.49)
     red.emissive.set(brake?0xf21908:0x470109)
     reverse.visible=back;stop.visible=brake
     if(wing){

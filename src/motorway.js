@@ -91,6 +91,8 @@ export function motorwayPlans(lite){
 
 export function planMotorway(space){
   const plans=motorwayPlans(space.lite),cells=new Map(),open=space.motorwayOpen=new Map()
+  space.trafficRoads=[]
+  space.trafficRoads.interchanges=plans
   const key=(x,z)=>Math.floor(x/16)+Math.floor(z/16)*4096
   const clear=(p,w)=>{
     space.clear(p,0,w*2+10,14)
@@ -157,7 +159,16 @@ export function planMotorway(space){
     }
   }
   space.buildRoads=(scene,ground)=>{
+    const barriers=[]
     for(const {paths,trunk,cross} of plans){
+      // Keep these outside the streamed road tiles. A change of traffic
+      // settings must also affect tiles built after the race has started.
+      const closure=new Batch()
+      for(const {m,side,dir} of paths)for(let d=space.lite?8:6;d<125;d+=space.lite?8:6)
+        cone(closure,at(m-dir*d),side>0?5.94:-19.94,space.lite)
+      const cones=closure.draw(scene,distanceFade(vc(),155,210))
+      cones.name='G4015 race closure'
+      barriers.push(cones)
       const road=new Batch(),trim=new Batch()
       for(const arm of paths)drawLane(road,trim,arm.line,ground,supports,space.lite,false)
       drawLane(road,trim,trunk,ground,supports,space.lite,true)
@@ -169,6 +180,7 @@ export function planMotorway(space){
       const rail=trim.draw(scene,distanceFade(vc(),space.lite?295:500,space.lite?405:680))
       rail.name=mesh.name='G4015 interchange'
     }
+    space.signals=(_,enabled)=>{for(const group of barriers)group.visible=!enabled}
   }
 }
 
@@ -253,7 +265,6 @@ export function motorwayMouth(arm,m,p,q,road,marks,rail,bridge,lite,ground){
         offset(Q,x(outer.inside-.18),.024),offset(Q,x(Math.max(4.21,inner.inside-.47)),.024),white)
     }
   }else if(m%6<4&&a.line>4)paint(3.64,3.64)
-  if(m%(lite?8:6)===0&&a.d>-125&&a.d<0)cone(rail,p,x(5.94),lite)
   if(a.d===0||b.d===0){
     const n=a.d===0?p:q
     cube(rail,n,x(6.5),.015,.73,.82,.94,gold)

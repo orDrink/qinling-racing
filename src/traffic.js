@@ -7,6 +7,7 @@ import {models} from './models.js'
 import {profiles} from './coachwork.js'
 import {busStops,bayWidth} from './bus.js'
 import {tunnels} from './tunnels.js'
+import {rampRoutes,approachRamp,rampPlan,nearMouth} from './rampTraffic.js'
 
 const limit=48,pi=Math.PI,tau=2*pi
 const fraction=n=>(Math.imul(n,0x9e3779b1)>>>0)/4294967296
@@ -121,7 +122,7 @@ function turnPose(a){
   a.r=yawDelta*a.u;a.yaw=p.yaw
   a.grade=p.grade??0;a.bank=p.bank??0
   a.lastTravel=a.travel
-  a.road=locate(a.x,a.z,a.m);a.m=a.road.m;a.offset=a.road.offset
+  a.road=a.path.ramp?p:locate(a.x,a.z,a.m);a.m=a.road.m;a.offset=a.road.offset
 }
 
 // Predict the crossing from the very same articulated poses as the renderer.
@@ -178,10 +179,14 @@ function approach(a,time){
   }
 }
 function follow(a,b,racer){
-  if(a===b||b.flight||b.done||Math.abs(b.m-a.m)>105)return
+  if(a===b||b.flight||b.done)return
+  const joining=!a.turning&&b.entering&&b.path?.ramp&&b.committed&&b.dir===a.dir
+  if(Math.abs(b.m-a.m)>(joining?175:105))return
   const length=b.model.size[0]*.5
   let distance,relative
-  if(b.turning||a.turning||b.skid){
+  const same=a.turning&&b.turning&&a.path===b.path
+  if(same||b.turning&&!nearMouth(b)||a.turning&&!nearMouth(a)||b.skid){
+    if(a.turning&&b.y!=null&&Math.abs(a.y-b.y)>3)return
     if(a.turning&&b.turning&&a.path===b.path){
       distance=b.travel-a.travel;relative=0
     }else{
@@ -191,6 +196,9 @@ function follow(a,b,racer){
     }
   }else{
     distance=(b.m-a.m)*a.dir;relative=b.offset-a.offset
+    // Account for a committed car before it occupies the through lane,
+    // especially if it had to stop at the yield point and is still slow.
+    if(joining&&Math.abs(b.path.lane-a.offset)<Math.abs(relative))relative=b.path.lane-a.offset
   }
   if(distance<=0)return
   const clearance=Math.abs(relative)-halfWidth(a)-halfWidth(b)
@@ -280,7 +288,7 @@ function join(a,time,cars,drivers){
 // Only use the next lane. On undivided roads the entire manoeuvre needs
 // a straight, wide, clear sight line in both directions and a safe return.
 function passing(a,cars,drivers,time){
-  if(a.bay!=null||a.path||a.model.fleet||a.stage.course.loose)return
+  if(a.bay!=null||a.path||a.model.fleet||a.stage.course.loose||a.pass?.permanent)return
   const c=a.stage.course,divided=c.motorway||c.key==='ring'||c.urban
   const gap=b=>(b.m-a.m)*a.dir
   if(a.pass){
@@ -293,7 +301,8 @@ function passing(a,cars,drivers,time){
        drivers.some(o=>!o.flight&&!o.done&&o.stage.dir!==a.dir&&gap(o)>0&&gap(o)<Math.max(95,4*o.u))))
     const home=lane(a.stage,a.m,a.dir,a.lane)
     if((behind||abort||!cars.includes(b))&&clearLane(a,a.m,home,cars,drivers,.5,1)){
-      p.rate=-p.speed
+      if(a.routes&&p.t<.97)p.reversing=true
+      else p.rate=-p.speed
     }else if(abort&&!behind)a.goal=Math.min(a.goal,Math.max(0,b.u-2))
     else if(p.t===1)p.rate=0
     return
@@ -336,11 +345,16 @@ function passing(a,cars,drivers,time){
 function plan(a,cars,drivers,time){
   a.stop=Infinity;a.reason='';a.urgent=0
   a.grip=clamp(drivers[0].weather?.traction??1,.45,1)
-  if(a.entering)join(a,time,cars,drivers)
+  if(a.turning&&a.path.ramp)rampPlan(a,cars,drivers)
+  else if(a.entering)join(a,time,cars,drivers)
   else if(a.turning)a.goal=Math.min(8.7,3.9+Math.max(0,a.travel-a.path.conflict-3)*.36)
   else{
     a.goal=cruise(a)
-    if(a.stage.course.urban)approach(a,time)
+    if(a.routes)approachRamp(a,a.routes,cars,drivers,time,fraction)
+    if(a.path?.ramp){
+      const d=(a.path.start-a.m)*a.dir
+      a.goal=Math.min(a.goal,Math.sqrt(a.path.approach**2+4.4*Math.max(0,d-5)))
+    }else if(a.stage.course.urban)approach(a,time)
     if(a.bay!=null)serve(a,time,cars,drivers)
     passing(a,cars,drivers,time)
   }
@@ -369,8 +383,10 @@ function drive(a,dt){
   a.spin=(a.spin+step/a.radius)%tau
   a.stop-=step;a.step=step
   if(a.pass){
+    if(a.pass.reversing)a.pass.rate=Math.max(-a.pass.speed,a.pass.rate-dt*1.5)
     a.pass.t=clamp(a.pass.t+a.pass.rate*dt*Math.min(1,a.u*.2),0,1)
-    if(a.pass.t===0&&a.pass.rate<0)a.pass=null
+    if(a.pass.t===1&&a.pass.permanent){a.lane=a.pass.target;a.pass=null}
+    else if(a.pass.t===0&&a.pass.rate<0)a.pass=null
   }
   if(!a.turning){
     const p=a.road
@@ -382,11 +398,19 @@ function drive(a,dt){
     }else roadPose(a,dt)
   }else a.travel+=step
   if(a.turning){
+    // A pair of inner slips is one continuous trip over G242.
+    if(a.path.next&&a.travel>=a.path.length){
+      a.travel-=a.path.length;a.lastTravel=0
+      a.path=a.path.next;a.dir=a.path.dir;a.center=a.path.center
+      a.entering=true;a.committed=false
+    }
     if(a.travel>=a.path.length){
       if(!a.entering)return false
       a.m=a.path.start+(a.travel-a.path.length)*a.dir
       a.turning=a.entering=false
-      roadPose(a);selectJunction(a,a.network)
+      a.path=null;a.committed=false;a.adjust=a.drift=a.aim=a.slip=0
+      roadPose(a)
+      if(a.stage.course.urban)selectJunction(a,a.network)
     }else turnPose(a)
   }
   return a.m>1&&a.m<a.stage.course.length-1
@@ -467,17 +491,18 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
   const spacing=city?[0,144,83,49]:divided?[0,204,122,72]:[0,320,204,123]
   const interval=spacing[density]*(c.loose||c.halfWidth<2.6?1.55:1)
   const cars=[],protection=new Map(),zones=[]
+  const routes=enabled?rampRoutes(network,dir):[]
   const flow={enabled,cars,time:0,step}
   let id=0,tick=0
   const arrivals=new Map()
-  function spawn(m,side,initial,bay=null,entry=null){
+  function spawn(m,side,initial,bay=null,entry=null,travel=0){
     if(m<7||m>c.length-7||cars.length>=limit)return
     if(!entry){
       if(city&&junctions.some(n=>Math.abs(m-n.m)<n.half+11))return
       for(const p of drivers)if(Math.abs(p.m-m)<(initial?26:bay!=null?145:195))return
       const gap=bay!=null?24:interval*(divided||side!==dir?.72:1.16)
       for(const b of cars){
-        if(b.dir===side&&!b.turning&&Math.abs(b.m-m)<gap)return
+        if(b.dir===side&&(!b.turning||nearMouth(b))&&Math.abs(b.m-m)<gap)return
         if(!divided&&b.pass&&(m-b.m)*b.dir>0&&(b.pass.clearTo-m)*b.dir>0)return
       }
     }
@@ -490,8 +515,13 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
     const a={id:k,stage,m,dir:side,lane:laneID,variant,modelIndex,model,front:model.size[0]*.5,radius,network,bay,
       u:0,v:0,r:0,spin:0,brake:0,steer:0,pace:(.83+.31*fraction(k*53))*(model.fleet?.76:1),alpha:initial&&!entry?1:0,
       center:!divided||side===dir?0:c.key==='ring'?-8.53*dir:-14,skid:0,
-      style:style(k,stage,model.fleet),accel:0,wait:0,drift:0,aim:0,adjust:0,slip:0}
-    if(entry){
+      style:style(k,stage,model.fleet),accel:0,wait:0,drift:0,aim:0,adjust:0,slip:0,
+      routes:routes.length?routes:null,checkSlip:0}
+    if(entry?.ramp){
+      a.turning=true;a.entering=entry.entering;a.path=entry
+      a.travel=a.lastTravel=travel;a.yaw=entry.at(travel).yaw
+      turnPose(a)
+    }else if(entry){
       a.turning=a.entering=true;a.node=entry;a.path=enterPath(entry,side,network,dir)
       a.travel=a.lastTravel=0;a.yaw=a.path.at(0).yaw
       turnPose(a)
@@ -516,6 +546,16 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
           arrivals.set(station,flow.time+85-10*density);break
         }
       }
+    }
+    for(const route of routes){
+      if(Math.abs(m-route.ramp.m)>421||(arrivals.get(route)||0)>flow.time)continue
+      // Seed the portions already visible at race start. Subsequent exits
+      // originate on the through lane and incoming cars on the feeder.
+      if(!route.entering&&!initial)continue
+      const travel=route.entering?Math.max(0,route.tip-(initial?69:191)):route.tip+24
+      if(cars.some(a=>a.path===route&&a.travel<travel+65))continue
+      if(spawn(route.start,route.dir,initial,null,route,travel))
+        arrivals.set(route,flow.time+[0,48,28,18][density])
     }
     if(!city)return
     for(const n of junctions){
@@ -565,11 +605,13 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
       // network snapshots and the local view, even at a full stop.
       const bay=a.bay!=null&&(a.bay-a.m)*a.dir<55
       const left=a.pass?.rate>0
-      const signal=turning?(dir===1?1:2):bay?(a.departing?2:1):
+      const ramp=a.path?.ramp
+      const change=ramp&&(a.entering?a.travel>a.path.tip-19:(a.turning?a.travel<a.path.tip-4:(a.path.start-a.m)*a.dir<a.u*3+8))
+      const signal=ramp?(change?((dir>0)!==!!a.entering?1:2):0):turning?(dir===1?1:2):bay?(a.departing?2:1):
         a.pass?.rate?(left===(dir>0||c.key==='ring'||!divided)?2:1):0
       a.blink=(time+.13*a.id)%.78<.39?(a.skid?3:signal):0
       a.alpha=clamp(Math.min(a.alpha+dt*1.7,a.m/22,(c.length-a.m)/22,
-        a.entering?a.travel/16:a.turning?(a.path.length-a.travel)/19:1,a.skid?5.8-a.skid:1),0,1)
+        ramp&&(a.path.next||a.entering)?1:a.entering?a.travel/16:a.turning?(a.path.length-a.travel)/19:1,a.skid?5.8-a.skid:1),0,1)
       for(const p of drivers)if(time>=protection.get(p).until)impact(a,p,true,onContact)
     }
     for(let i=0;i<cars.length;i++){

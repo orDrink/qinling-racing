@@ -60,8 +60,8 @@ function stream(scene,geo,material,shadow,canopy){
   }
 }
 
-export function visibleForest(scene,sections,size,near,material,lite,{detail,radius,tier},season,cachedMap){
-  const far=woodland(near,material,tier,season,cachedMap)
+export function visibleForest(scene,sections,size,near,material,lite,{detail,radius,tier},season,cachedMap,rich=false){
+  const far=woodland(near,material,tier,season,cachedMap,rich)
   for(const cell of sections.values()){
     cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i):null)
     // One conservative test rejects entire cells outside the camera.

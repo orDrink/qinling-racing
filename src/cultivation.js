@@ -28,20 +28,23 @@ export function crops(material,season,fine){
       float bank=1.-step(.5,kind);
       float yard=step(3.5,kind);
       float edge=mix(0.,1.-smoothstep(.282,.332,phase),band);
-      vec2 zones=coord*vec2(.064,.033)+vec2(.075,.019)*green;
-      vec2 across=abs(fract(zones)-.5);
-      vec2 fw=fwidth(zones);
-      vec2 berm=(1.-smoothstep(vec2(.003),vec2(.012,.007)+fw*.27,across))
-        *(1.-smoothstep(vec2(.017),vec2(.095),fw));
-      float border=mix(max(berm.x,berm.y),edge,band);
-      float seed=fract(dot(floor(zones+.5),vec2(.3421,.7283)))-.5;
+      float zones=coord.x*.064+.075*green;
+      float fw=fwidth(zones);
+      float berm=(1.-smoothstep(.003,.012+fw*.27,abs(fract(zones)-.5)))
+        *(1.-smoothstep(.017,.095,fw));
+      float reach=max(fw,fwidth(coord.y)*.033);
+      // Keep narrow irrigation berms on level ground. On the slopes
+      // follow the mapped terrace contour, never a rectangular lattice.
+      float level=1.-slope;
+      float border=mix(berm*level,edge,band);
+      float seed=clamp(green+.42*speck,-.5,.5);
       // Crossfade two independently filtered row patterns on the move
       // into a terrace. Never stretch a cycle across the whole hillside.
       vec2 lines=vec2(coord.x*1.91,phase*13.)+speck*.18;
       vec2 aa=fwidth(lines);
       vec2 furrow=(1.-smoothstep(vec2(.035),vec2(.21)+aa*.45,abs(fract(lines)-.5)))
         *(1.-smoothstep(vec2(.19),vec2(.82),aa));
-      float groove=mix(furrow.x,furrow.y,band);
+      float groove=mix(furrow.x*level,furrow.y,band);
       vec3 albedo=diffuseColor.rgb;
       float variety=seed*(1.-band);
       albedo*=1.+vec3(.37,.24,.19)*variety+.42*speck+.42*green;
@@ -73,7 +76,7 @@ export function crops(material,season,fine){
         if(kind>2.5){
           vec2 orchard=abs(fract(coord*.24)-.5);
           float tree=1.-smoothstep(.18,.34,length(orchard)+speck*.12);
-          albedo*=1.-.51*tree*(1.-smoothstep(.08,.18,max(fw.x,fw.y)));
+          albedo*=1.-.51*tree*level*(1.-smoothstep(.08,.18,reach));
         }
         albedo*=1.-.29*border;
       }

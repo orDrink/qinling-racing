@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {endZ} from './coachwork.js'
 
-export function fascias({strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red,lamp,white,model,shape,body},canvasMap){
+export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red,lamp,white,model,shape,body},canvasMap){
   const {nose,tail}=shape
   const reverse=new T.Group()
   reverse.visible=false;body.add(reverse)
@@ -16,7 +16,7 @@ export function fascias({strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red
       const band=[]
       for(let i=0;i<rows.length;i++){
         const [x,b,t]=rows[i],a=rows[i-1]??rows[i]
-        const steps=Math.max(1,Math.ceil((x-a[0])/.091))
+        const steps=Math.max(1,Math.ceil((x-a[0])/(fine?.044:.091)))
         for(let j=1;j<=steps;j++){
           const u=j/steps,w=a[0]+(x-a[0])*u,y=a[1]+(b-a[1])*u,h=a[2]+(t-a[2])*u
           const z=endZ(dir,w)+dir*depth
@@ -76,12 +76,25 @@ export function fascias({strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red
         const z=endZ(1,x)+.028
         cyl(black,s*x,.664,z,.111,.049,'z')
         cyl(red,s*x,.664,z+.024,.096,.009,'z')
-        mesh(new T.TorusGeometry(.074,.013,6,28),lamp,s*x,.664,z+.035)
+        mesh(new T.TorusGeometry(.074,.013,fine?9:6,fine?48:28),lamp,s*x,.664,z+.035)
         cyl(trim,s*x,.664,z+.035,.044,.016,'z')
+        if(fine){
+          mesh(new T.TorusGeometry(.094,.003,4,44),grey,s*x,.664,z+.034)
+          mesh(new T.TorusGeometry(.051,.003,4,40),red,s*x,.664,z+.044)
+          for(let j=0;j<20;j++){
+            const a=Math.PI*j/10
+            cyl(red,s*x+.074*Math.cos(a),.664+.074*Math.sin(a),z+.048,.004,.003,'z',body,5)
+          }
+        }
         if(x<.5)cyl(white,s*x,.664,z+.044,.033,.009,'z',reverse)
       }
       cyl(alloy,s*.692,.237,2.219,.086,.176,'z')
       cyl(black,s*.692,.237,2.309,.071,.008,'z')
+      if(fine){
+        mesh(new T.TorusGeometry(.079,.006,6,40),alloy,s*.692,.237,2.311)
+        mesh(new T.TorusGeometry(.062,.003,4,34),grey,s*.692,.237,2.314)
+        for(const y of [.173,.205,.237])box(grey,s*.321,y,2.258,.38,.006,.033)
+      }
       box(trim,s*.604,1,1.916,.045,.263,.148).rotation.x=.33
       box(trim,s*.957,1.123,1.99,.03,.142,.329,.012).rotation.x=.12
       front(black,.013,[[0,.253,.489],[.422,.253,.482],[.52,.269,.316]])

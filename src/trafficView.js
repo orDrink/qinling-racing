@@ -309,11 +309,33 @@ function createFleet(scene,lite,environment){
   }}
 }
 
+// A stopped racer can have a bus right behind it. Fade that vehicle only
+// where it intersects the chase camera boom. Work in the other car's
+// yaw frame, respecting vertical separation on interchange decks.
+function boomVisibility(eye,focus,car,index){
+  if(!focus||focus.settings?.camera>=2)return 1
+  const [length,width,height]=vehicles[index].size
+  const c=Math.cos(car.yaw),s=Math.sin(car.yaw)
+  const dx=focus.x-eye.x,dz=focus.z-eye.z
+  const x=eye.x-car.x,z=eye.z-car.z
+  const y=eye.y-car.y,dy=focus.road.y+focus.offset*focus.road.bank+focus.model.size[2]*.58-eye.y
+  let clearance=1.15
+  for(let i=0;i<=4;i++){
+    const u=i*.18,a=x+dx*u,b=z+dz*u
+    const forward=a*s-b*c,side=a*c+b*s
+    const above=y+dy*u-(car.grade||0)*forward-(car.bank||0)*side
+    const gap=Math.max(Math.abs(side)-width*.5,Math.abs(forward)-length*.5,above-height,-above)
+    clearance=Math.min(clearance,gap)
+  }
+  const t=Math.max(0,clearance/1.15)
+  return t*t*(3-2*t)
+}
+
 export function trafficView(scene,mobile,lite,environment){
   const small=mobile||lite,range=small?150:235,fade=small?38:58
   const frustum=new T.Frustum(),projection=new T.Matrix4(),sphere=new T.Sphere()
   let fleet
-  return (cars,cam,daylight=1)=>{
+  return (cars,cam,daylight=1,focus)=>{
     if(!fleet){
       if(!cars?.length)return
       fleet=createFleet(scene,small,small?null:environment)
@@ -330,8 +352,10 @@ export function trafficView(scene,mobile,lite,environment){
         sphere.radius=bounds[index]+(1-daylight)*6.8
         const d=cam.position.distanceToSquared(sphere.center)
         if(d>=range*range||!frustum.intersectsSphere(sphere))continue
+        const visibility=d<30*30?boomVisibility(cam.position,focus,car,index):1
+        if(!visibility)continue
         const distance=Math.sqrt(d),t=Math.min(1,(range-distance)/fade)
-        fleet.write(car,alpha*t*t*(3-2*t),index,distance)
+        fleet.write(car,alpha*visibility*t*t*(3-2*t),index,distance)
       }
     }
     fleet.flush()

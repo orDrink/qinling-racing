@@ -2,7 +2,8 @@ import {profiles,resolutions,graphicsOptions} from './graphics.js'
 
 const toggles={
   shadows:'动态阴影',reflections:'环境反射',lighting:'增强灯光',weather:'雨雪粒子',
-  smoke:'轮胎烟雾',spray:'车轮水雾',marks:'刹车胎印',motion:'镜头晃动'
+  smoke:'轮胎烟雾',spray:'车轮水雾',marks:'刹车胎印',motion:'镜头晃动',
+  occlusion:'环境光遮蔽',atmosphere:'辉光与光束'
 }
 const customized=g=>Object.keys(toggles).some(key=>g.effects[key]!==profiles[g.preset].effects[key])
 export function graphicsLabel(g){
@@ -30,7 +31,13 @@ export function graphicsPanel($,options,mobile,measure,apply,close){
     }
     switches.push(()=>b.setAttribute('aria-checked',fx?draft.effects[key]:draft[key]))
   }
-  for(const [key,title] of Object.entries(toggles))toggle(button(effects,title),key,true)
+  for(const [key,title] of Object.entries(toggles)){
+    const desktop=key==='occlusion'||key==='atmosphere'
+    if(mobile&&desktop)continue
+    const b=button(effects,title)
+    if(desktop)b.title='仅在电脑端单屏驾驶时生效'
+    toggle(b,key,true)
+  }
   toggle($('#dynamic'),'dynamic')
   toggle($('#monitor'),'monitor')
   for(const [value,name] of Object.entries(resolutions)){

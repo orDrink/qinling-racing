@@ -4,7 +4,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 // Local +Z is aft. Keep the trailer, hubs and illuminated lamps independent,
 // then batch all the rigid panels on each frame by material.
-export function fleet(spec,canvasMap,finish){
+export function fleet(spec,canvasMap,finish,fine=false){
   const [length,width,H]=spec.size,F=-length/2,R=-F,W=width/2
   const rig=spec.trailer,van=spec.fleet==='van',coach=spec.fleet==='coach',bus=coach||spec.fleet==='bus'
   const radius=rig?.494:van?.37:coach?.464:.42
@@ -58,7 +58,15 @@ export function fleet(spec,canvasMap,finish){
       function cyl(m,x,r,d,n=18){
         add(wheel,m,new T.CylinderGeometry(r,r,d,n),x*s,0,0,0,0,Math.PI/2)
       }
-      cyl(rubber,0,radius,.32)
+      if(fine){
+        const profile=[[.58,-.145],[.9,-.16],[.982,-.135],[1,-.099],[1,.099],[.982,.135],[.9,.16],[.58,.145]]
+        add(wheel,rubber,new T.LatheGeometry(profile.map(([v,x])=>new T.Vector2(v*radius,x)),36),0,0,0,0,0,Math.PI/2)
+        add(wheel,steel,new T.TorusGeometry(radius*.61,.013,5,36),s*.167,0,0,0,Math.PI/2)
+        for(let j=0;j<10;j++){
+          const a=j*Math.PI/5
+          add(wheel,rubber,new T.CylinderGeometry(.022,.022,.004,8),s*.172,radius*.538*Math.cos(a),radius*.538*Math.sin(a),0,0,Math.PI/2)
+        }
+      }else cyl(rubber,0,radius,.32)
       cyl(steel,.154,radius*.62,.033);cyl(dark,.177,radius*.48,.018)
       cyl(steel,.193,radius*.285,.04,10)
       for(let j=0;j<6;j++){

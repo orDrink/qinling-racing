@@ -1,5 +1,6 @@
 import {cycleRoom} from './cycleways.js'
 import {turnout,pavement,insideLot} from './turnouts.js'
+import {desktopOptics} from './optics.js'
 import {effectsFor,graphicsOptions,renderSize} from './graphics.js'
 import {cabin,driverEye} from './cockpit.js'
 import {bayWidth} from './bus.js'
@@ -141,7 +142,7 @@ export function createView(canvas,settings,mobile=false){
     a.streetNetwork=drawWorld.streetNetwork
     if(!car||vehicle!==settings.model){
       if(car)release(car.root)
-      vehicle=settings.model;car=makeCar(vehicle,settings.season,false,drawWorld.probe?.uniforms);scene.add(car.root)
+      vehicle=settings.model;car=makeCar(vehicle,settings.season,false,drawWorld.probe?.uniforms,mobile?0:drawWorld.probe?2:1);scene.add(car.root)
     }
   }
   let drawCabin,driver,second,secondFx,glass
@@ -178,7 +179,7 @@ export function createView(canvas,settings,mobile=false){
     }
     return eye.mirror.texture
   }
-  let clock=0
+  let optics,clock=0
   const chase=[{dir:0,lean:0},{dir:0,lean:0}]
   let scale=1,seconds=0,samples=0,late=0,smooth=0
   function buffer(){
@@ -235,7 +236,7 @@ export function createView(canvas,settings,mobile=false){
     // culling, lights and the view-dependent guide separately for each eye.
     if(second?.id!==a.other.settings.model){
       if(second)release(second.root)
-      second=makeCar(a.other.settings.model,settings.season)
+      second=makeCar(a.other.settings.model,settings.season,false,null,mobile?0:1)
       second.id=a.other.settings.model;scene.add(second.root)
     }
     secondFx??=particles(scene)
@@ -384,7 +385,7 @@ export function createView(canvas,settings,mobile=false){
     if(warm&&cold&&parallel){
       const target=scene
       return gl.compileAsync(target,cam).then(()=>{
-        if(scene===target)render()
+        if(scene===target)render(a)
       })
     }
     // Nearby chase cameras can sample one directional shadow map. A large
@@ -393,10 +394,15 @@ export function createView(canvas,settings,mobile=false){
       (a.x-a.other.x)**2+(a.z-a.other.z)**2<14**2
     const update=gl.shadowMap.autoUpdate
     if(share)gl.shadowMap.autoUpdate=false
-    try{render()}finally{gl.shadowMap.autoUpdate=update}
+    try{render(a)}finally{gl.shadowMap.autoUpdate=update}
   }
-  function render(){
-    gl.render(scene,cam)
+  function render(a){
+    const effects=effectsFor(settings)
+    const enabled=!mobile&&!a.other&&(effects.occlusion||effects.atmosphere)
+    if(enabled&&optics===undefined)optics=desktopOptics(gl)
+    if(!enabled&&optics){optics.dispose();optics=undefined}
+    if(enabled&&optics)optics.draw(scene,cam,drawWorld.solar,a.weather,effects)
+    else gl.render(scene,cam)
     if(driver){drawCabin??=cabin();drawCabin(gl,driver,cam.aspect,glass,clock)}
     cold=false
     if(retired.size){

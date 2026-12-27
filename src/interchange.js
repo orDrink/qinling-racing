@@ -231,8 +231,7 @@ function apron(b,p,q,d0,d1,side,upper){
   if(d<parallel||d<46&&Math.floor(d/4)%2===0)band(0,0,.13,.13,.024,white)
 }
 
-// A short diagonal cone taper closes only the unplayable slip, leaving
-// both through lanes and the cycle crossing readable from either direction.
+// A separate batch closes the slip only for races without road traffic.
 function delineate(b,r,lite){
   const count=lite?4:6
   for(let j=0;j<=count;j++){

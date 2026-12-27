@@ -26,25 +26,52 @@ function sample(list,z){
   const a=list[i-1],b=list[i]
   return a.map((v,j)=>mix(v,b[j],(z-a[0])/(b[0]-a[0])))
 }
-export function coachwork({strip,line,box,paint,trim,black,glass,grey,alloy,model,shape,axles,sy,sz,radius}){
+// Shape-preserving Hermite interpolation keeps the design stations and
+// horizontal tangents at arches and roof peaks, with no panel overshoot.
+function loft(rows){
+  const result=[]
+  for(let i=0;i<rows.length-1;i++){
+    const a=rows[i],b=rows[i+1],dz=b[0]-a[0]
+    const count=Math.max(2,Math.ceil(dz/.145))
+    result.push(a)
+    for(let k=1;k<count;k++){
+      const t=k/count,w=t*t*(3-2*t)
+      result.push(a.map((v,j)=>{
+        if(!j)return v+dz*t
+        const slope=(l,r)=>(r[j]-l[j])/(r[0]-l[0])
+        const tangent=(u,v)=>u*v>0?2*u*v/(u+v):0
+        const m=slope(a,b)
+        const left=i?tangent(slope(rows[i-1],a),m):m
+        const right=rows[i+2]?tangent(m,slope(b,rows[i+2])):m
+        return mix(v,b[j],w)+dz*t*(1-t)*((1-t)*left-t*right)
+      }))
+    }
+  }
+  result.push(rows.at(-1))
+  return result
+}
+export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy,model,shape,axles,sy,sz,radius}){
   const {nose,tail,waist,haunch,roof,pillar}=shape
   const [front,rear]=axles
   const coupe=model===0,limo=model===4,sharp=model===2
   const edge=sharp||limo?alloy:trim
   // Station layout: z, half-width, upper edge of the door, height at the fender.
-  const section=[
+  const design=[
     [-2.15,.92,nose,nose-.057],[-1.84,.949,nose+.064,.761],
     [front,.969,waist-.022,sharp?.839:.802],[-.88,.94,waist,waist-.069],
     [-.51,.926,waist+.003,waist-.08],[.22,limo?.942:.92,waist+.019,waist-.064],
     [.78,.947,waist+.042,waist-.027],[rear,haunch,tail-.028,tail-.068],
     [1.788,.971,tail-(model===3?.033:.012),tail-.063],[2.15,.92,tail,tail-.052]]
+  const section=fine?loft(design):design
   const at=z=>sample(section,z)
   const deck=z=>at(z)[2]
-  const cabin=roof.map(([z,w,y])=>[z,w,y||deck(z)+.005])
+  const frame=roof.map(([z,w,y])=>[z,w,y||deck(z)+.005])
+  const cabin=fine?loft(frame):frame
   const baseWidth=.808
   const yc=radius/sy,rx=(radius+.032)/sz,ry=(radius+.032)/sy
   const stations=section.map(([z])=>z)
-  for(const z of axles)for(let i=0;i<=16;i++)stations.push(z-rx*Math.cos(i*Math.PI/16))
+  const intervals=fine?30:16
+  for(const z of axles)for(let i=0;i<=intervals;i++)stations.push(z-rx*Math.cos(i*Math.PI/intervals))
   const cuts=[...new Set(stations)].sort((a,b)=>a-b)
   const archAt=z=>{
     const d=Math.min(...axles.map(v=>Math.abs(z-v)))
@@ -118,19 +145,20 @@ export function coachwork({strip,line,box,paint,trim,black,glass,grey,alloy,mode
 
     // Crown, panoramic roof and the two windscreens share their edge vertices.
     const lid=([z,w,y])=>mirror(s,[[0,y+.025,z],[w-.085,y+.017,z],[w,y,z]])
-    strip(glass,cabin.slice(0,3).map(lid))
-    strip(model===1||model===3?glass:paint,cabin.slice(2,6).map(lid))
-    strip(glass,cabin.slice(5).map(lid))
+    const windscreen=cabin.indexOf(frame[2]),hatch=cabin.indexOf(frame[5])
+    strip(glass,cabin.slice(0,windscreen+1).map(lid))
+    strip(model===1||model===3?glass:paint,cabin.slice(windscreen,hatch+1).map(lid))
+    strip(glass,cabin.slice(hatch).map(lid))
     strip(paint,cabin.map(([z,w,y])=>mirror(s,[[w-.063,y+.022,z],[w+.01,y+.007,z],[w+.024,y-.013,z]])))
     // Split the side windows at the B-pillar and the painted rear sail.
-    const end=mix(cabin[5][0],cabin[6][0],sharp?.68:coupe?.59:.876)
+    const end=mix(frame[5][0],frame[6][0],sharp?.68:coupe?.59:.876)
     const pane=z=>{
       const [,w,y]=sample(cabin,z),h=deck(z)
       return mirror(s,[[baseWidth,h-.01,z],[w+.018,y,z]])
     }
     const mid=.037
     for(const [a,b,material] of [[roof[0][0],roof[0][0]+.068,paint],[roof[0][0]+.068,pillar-mid,glass],[pillar-mid,pillar+mid,trim],[pillar+mid,end,glass],[end,roof[7][0],paint]]){
-      const rows=[a,...roof.map(r=>r[0]).filter(z=>a<z&&z<b),b].map(pane)
+      const rows=[a,...cabin.map(r=>r[0]).filter(z=>a<z&&z<b),b].map(pane)
       strip(material,rows)
       if(material===paint)continue
       line(edge,rows.map(([[x,y,z]])=>[x+s*.005,y+.019,z]),limo?.022:.014)
@@ -162,7 +190,7 @@ export function coachwork({strip,line,box,paint,trim,black,glass,grey,alloy,mode
   }
   box(black,0,.171,0,1.44,.042,4.26)
   // Rear screen heater and centre brake lamp track this car's glass slope.
-  const screen=t=>sample(cabin,mix(cabin[5][0],cabin[7][0],t))
+  const screen=t=>sample(cabin,mix(frame[5][0],frame[7][0],t))
   for(let i=1;i<9;i++){
     const [z,w,y]=screen(i/9)
     line(grey,[[-w+.083,y+.02,z],[0,y+.029,z],[w-.083,y+.02,z]],.003,[0,1,1])
@@ -172,7 +200,7 @@ export function coachwork({strip,line,box,paint,trim,black,glass,grey,alloy,mode
   const stop=box(new T.MeshBasicMaterial({color:0xff4838}),0,y+.037,z+.025,.438,.018,.015)
   stop.visible=false
   if(model!==1){
-    const [z,,h]=cabin[4]
+    const [z,,h]=frame[4]
     box(paint,0,h+.043,z-.053,.05,.071,.128,.019).rotation.x=.34
   }
   return stop

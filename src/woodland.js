@@ -4,7 +4,7 @@ import * as T from 'three'
 // own stems, lit leaf tips and shaded undergrowth. Far trees use the same
 // shapes at a different scale, so their outlines survive the LOD blend.
 const tau=2*Math.PI
-function foliage(c,w){
+function foliage(c,w,rich){
   const side=w/4
   let state=6743
   const random=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
@@ -19,7 +19,7 @@ function foliage(c,w){
     c.save();c.translate(k%4*side,Math.floor(k/4)*side);c.scale(side/256,side/256)
     c.beginPath();c.rect(7,7,242,242);c.clip()
     if(k===7){
-      // The central texel remains white for stone, bamboo and bare twigs.
+      // The central texel remains white for bamboo and bare twigs.
       // Leave a generous gutter for their lower mip levels as well.
       c.fillStyle='#fff';c.fillRect(0,0,256,256)
       c.fillStyle='#d4d2cf';c.fillRect(0,0,102,256)
@@ -28,6 +28,27 @@ function foliage(c,w){
         const x=3+93*random(),y=random()*254
         c.strokeStyle=ink(Math.floor(113+random()*132))
         stroke(x,y,x+random()*7-3,y+3+random()*44,.6+random()*2)
+      }
+      // The spare edge of the trunk tile holds mottled stone. Share it
+      // across all scree instances without a new sampler or draw call.
+      if(rich){
+        const field=c.createImageData(98,240)
+        for(let y=0,i=0;y<240;y++)for(let x=0;x<98;x++,i+=4){
+          const h=y*.24+x*.19+1.35*Math.sin(x*.13-y*.07)
+          const shade=219+17*Math.sin(h)+10*Math.cos(y*.52-x*.34)+54*(random()-.5)
+          field.data[i]=field.data[i+1]=field.data[i+2]=shade
+          field.data[i+3]=255
+        }
+        c.putImageData(field,3*side+150,side+8)
+      }
+      if(rich)for(let i=0;i<44;i++){
+        const x=6+((i*59)%87),y=(i*79)%256
+        c.lineWidth=1.4
+        c.strokeStyle='#6e6a65'
+        c.beginPath();c.moveTo(x,y)
+        c.quadraticCurveTo(x-8,y+7,x-3,y+18);c.lineTo(x-6,y+39);c.stroke()
+        c.strokeStyle='#edeae4'
+        stroke(x-2,y+12,x-2,y+25,.95)
       }
     }
     else if(k===3){
@@ -99,6 +120,11 @@ function foliage(c,w){
           if(!far){
             c.fillStyle=ink(Math.min(255,brightness+36))
             leaf(u+2,v-4,2.6+random()*3.7,a*.77)
+            if(rich&&j%2===0){
+              // Break up the outside silhouette with a lit final leaflet.
+              c.fillStyle=ink(Math.min(255,brightness+54))
+              leaf(u+8*Math.sin(a),v-4+6*Math.cos(a),3.4,a*1.37)
+            }
           }
         }
       }
@@ -109,7 +135,7 @@ function foliage(c,w){
 
 // Geometry is normalised to tree height. Trunk and crown occupy a single
 // indexed stream. Bark and cutouts occupy different parts of one atlas.
-function tree(type,tier,winter,far=false){
+function tree(type,tier,winter,far=false,richBark=false){
   const lite=tier===0,rich=tier>=2
   const xyz=[],rgb=[],uv=[],normals=[],indices=[]
   function point(x,y,z,nx,ny,nz,u,v,tile,tint){
@@ -134,7 +160,8 @@ function tree(type,tier,winter,far=false){
         point(q.x,q.y,q.z,v.x,v.y,v.z,textured?.03+.29*(i%2):.5,textured?p===a?.05:.95:.5,7,bark(tone))
       }
       const k=start+i*2,j=start+(i+1)%n*2
-      indices.push(k,k+1,j,j,k+1,j+1)
+      indices.push(k,k+1,j)
+      if(t>0)indices.push(j,k+1,j+1)
     }
   }
   function spray(p,w,h,angle,tilt,tile,tone=1){
@@ -154,7 +181,7 @@ function tree(type,tier,winter,far=false){
   const V=(x,y,z)=>new T.Vector3(x,y,z)
   const root=V(0,-.095,0),top=V(.012,.79,-.021)
   function trunk(base,tip,r,thin,n){
-    if(lite||type!==6){limb(base,tip,r,thin,n);return}
+    if(lite||type!==6&&!richBark){limb(base,tip,r,thin,n);return}
     const collar=V(.002,.063,.003)
     limb(base,collar,r*1.42,r*.86,n)
     limb(collar,tip,r*.86,thin,n)
@@ -167,7 +194,9 @@ function tree(type,tier,winter,far=false){
     }
   }else if(far){
     const pine=type===1
-    if(!pine)limb(root,V(0,.59,0),.022,.009)
+    // Taper the distant trunk to a point inside the crown. A single
+    // side triangle suffices at this distance, even for bare trees.
+    if(!pine)limb(root,V(0,.73,0),.025,0)
     const count=lite?2:3
     for(let i=0;i<count;i++){
       const angle=i*Math.PI/count
@@ -186,7 +215,7 @@ function tree(type,tier,winter,far=false){
         const r=(.125-.082*f)*(1+.25*Math.sin(a*4.63))
         const p=V(r*Math.cos(a),y+.036*Math.sin(a*3),r*Math.sin(a))
         spray(p,.429-.249*f,.376-.092*f,a+Math.PI/2,.87-.75*f,2,.87+.35*f)
-        if(rich&&k%2===0)limb(V(0,y+.04,0),p,.006,.002)
+        if(rich&&k%2===0)limb(V(0,y+.04,0),p,.006,0)
       }
     }
     for(const a of [0,1.57])spray(V(0,.818,0),.226,.49,a,0,5)
@@ -207,16 +236,22 @@ function tree(type,tier,winter,far=false){
       if(lite)limb(base,tip,.012,.004)
       else{
         limb(base,mid,.013-.005*t,.009)
-        limb(mid,tip,.01,.003)
+        limb(mid,tip,.01,richBark&&!winter?0:.003)
       }
       if(!lite&&(rich||winter)){
         const fork=V(tip.x+.096*Math.sin(a),tip.y+.035,tip.z-.096*Math.cos(a))
-        limb(mid,fork,.006,.002)
+        limb(mid,fork,.006,0)
         spray(fork,w*.67,h*.76,a-.86,.51,winter?6:j%2,.88)
       }
       if(winter){
         // Place the foot of the twig fan at the end of the limb.
         tip.y+=h*.41
+      }
+      if(richBark&&!winter){
+        // Outer side shoots have their own branch angle and elevation.
+        const spur=V(tip.x-.059*Math.sin(a),tip.y+.089,tip.z+.059*Math.cos(a))
+        limb(tip,spur,.004,0)
+        spray(spur,w*.52,h*.55,a+1.18,.43,j%2,.95+.22*t)
       }
       spray(tip,w,h,a,.32,winter?6:j%2,.79+.32*t)
       spray(tip,w*.91,h,a+1.6,-.41,winter?6:(j+1)%2,.89+.22*t)
@@ -231,18 +266,25 @@ function tree(type,tier,winter,far=false){
   return g
 }
 
-export function woodland(near,material,tier,season,cachedMap){
+export function woodland(near,material,tier,season,cachedMap,rich){
   const winter=season===3
   for(let k=0;k<near.length;k++){
-    if(!near[k])near[k]=tree(k,tier,winter)
+    if(!near[k])near[k]=tree(k,tier,winter,false,rich)
     else{
       const uv=new Float32Array(near[k].attributes.position.count*2)
-      for(let j=0;j<uv.length;j+=2){uv[j]=.875;uv[j+1]=.25}
+      const p=near[k].attributes.position
+      for(let j=0;j<uv.length;j+=2){
+        if(k===4&&rich){
+          const x=p.getX(j/2),y=p.getY(j/2),z=p.getZ(j/2)
+          uv[j]=.944+.033*x+.024*z
+          uv[j+1]=.25+.228*y-.12*z
+        }else{uv[j]=.875;uv[j+1]=.25}
+      }
       near[k].setAttribute('uv',new T.BufferAttribute(uv,2))
     }
   }
-  material.map=cachedMap('tree foliage',1024,512,foliage)
-  material.map.anisotropy=1
+  material.map=cachedMap(rich?'tree crown':'tree foliage',1024,512,(c,w)=>foliage(c,w,rich))
+  material.map.anisotropy=rich?2:1
   material.alphaTest=.32
   material.defines={...material.defines,...tier>0&&{LEAF_TRANSMISSION:1},...winter&&{FROSTED_BOUGHS:1}}
   material.onBeforeCompile=s=>{

@@ -1,6 +1,6 @@
 // Keep the original geometry tiers for old saves, the scene tools and rivals.
 // Each new preset also controls independent streaming and shading budgets.
-const base={shadows:false,reflections:false,lighting:false,weather:true,smoke:true,spray:false,marks:true,motion:true}
+const base={shadows:false,reflections:false,lighting:false,weather:true,smoke:true,spray:false,marks:true,motion:true,occlusion:false,atmosphere:false}
 const high={...base,shadows:true,reflections:true,lighting:true}
 export const profiles=[
   {name:'省电',tier:0,pixels:430000,density:.85,floor:.85,shadow:512,range:336,signRange:263,detail:49,radius:390,
@@ -9,8 +9,8 @@ export const profiles=[
   {name:'均衡',tier:1,pixels:1500000,density:1.25,floor:1,shadow:1024,range:449,signRange:377,detail:95,radius:670,
     effects:{...base,shadows:true}},
   {name:'高画质',tier:1,pixels:2650000,density:1.5,floor:1,shadow:2048,range:510,signRange:430,detail:133,radius:862,effects:high},
-  {name:'精细',tier:2,pixels:4608000,density:1.8,floor:1.14,shadow:3072,range:610,signRange:510,detail:151,radius:980,effects:{...high,spray:true}},
-  {name:'超清',tier:3,pixels:8294400,density:2.25,floor:1.4,shadow:4096,range:710,signRange:610,detail:173,radius:1120,effects:{...high,spray:true}}
+  {name:'精细',tier:2,pixels:4608000,density:1.8,floor:1.14,shadow:3072,range:610,signRange:510,detail:151,radius:980,effects:{...high,spray:true,occlusion:true,atmosphere:true}},
+  {name:'超清',tier:3,pixels:8294400,density:2.25,floor:1.4,shadow:4096,range:710,signRange:610,detail:173,radius:1120,effects:{...high,spray:true,occlusion:true,atmosphere:true}}
 ]
 export const resolutions={auto:'跟随画质',half:'原生 · 50%',threeQuarter:'原生 · 75%',native:'原生 · 100%',supersample:'原生 · 125%',
   p540:'540p',p720:'720p',p900:'900p',p1080:'1080p',p1440:'1440p',p2160:'2160p'}

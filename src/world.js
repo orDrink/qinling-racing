@@ -25,7 +25,7 @@ import {tunnelSlopes} from './tunnelSlopes.js'
 import {tunnels,exposure} from './tunnels.js'
 import {distanceFade} from './transition.js'
 import {region,relief,lithology,localSites} from './provinces.js'
-import {visibleRelief,viewWindow} from './mobile.js'
+import {mobileStreets,visibleRelief,viewWindow} from './mobile.js'
 import {inBore,onSpan,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
 import {junction,mainRoadPaint} from './junction.js'
 import {districts} from './districts.js'
@@ -293,6 +293,7 @@ function roads(scene,space,groundAt){
   const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt
   if(current.urban)boulevard(scene,space,season,tiles.lamps)
   varietySites(scene,space,season,tiles.lamps)
+  const streetView=space.mobile&&(current.urban||current.motorway||ring||onHuangsha())?mobileStreets(scene,space):null
   const pavedMap=current.key==='taer'?asphaltTexture:
     current.pavedLink||current.key==='song'||current.key==='xiong'?cementTexture:null
   const cement=pavedMap?new T.MeshLambertMaterial({map:pavedMap(cachedMap,compact),vertexColors:true,side:T.DoubleSide}):null
@@ -707,6 +708,7 @@ function roads(scene,space,groundAt){
     }
     if(!tile.work.next().done)return false
     tile.group.add(tile.deck)
+    streetView?.prepare(tile.deck)
     tile.box=new T.Box3().setFromObject(tile.group).expandByScalar(12)
     tile.work=null
     return true
@@ -720,7 +722,8 @@ function roads(scene,space,groundAt){
       while(!advance(tile))yield 68
     }
   }
-  tiles.update=(a,range,view,quality)=>{
+  tiles.update=(a,range,view,quality,cam,rear,shadows)=>{
+    streetView?.begin(cam,rear,shadows)
     let next,nearest=(range+340)**2
     for(const tile of tiles){
       const d=distance(tile,a)
@@ -729,6 +732,7 @@ function roads(scene,space,groundAt){
         if(!tile.box)complete(tile)
         tile.deck.userData.updateDamage?.(a.damage)
         if(view)tile.group.visible=quality&&d<160**2||view.intersectsBox(tile.box)
+        if(tile.group.visible)streetView?.draw(tile.deck)
       }else{
         if(view)tile.group.visible=false
         if(!tile.box&&d<nearest){nearest=d;next=tile}
@@ -769,7 +773,20 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   const data=new Int16Array(trees.buffer,trees.byteOffset,trees.length/2)
   // Keep the six brush samples in the seeded sequence for stable tree anchors.
   for(let j=0;j<6;j++)rnd()
-  const stone=model([[new T.DodecahedronGeometry(1),0,.03,0,.77,.61,.74,col(0xf1ece8),.24]])
+  const rich=space.tier>=2&&!space.mobile
+  let stone
+  if(rich){
+    // Clip the shared hull on tilted fracture planes. The skirt
+    // remains buried, so a bank rock cannot float above a graded slope.
+    const hull=new T.DodecahedronGeometry(1),p=hull.attributes.position
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const slab=Math.min(y,.64+.24*x-.11*z,.78-.61*x+.19*z)
+      p.setXYZ(i,x-.16*slab,slab,z+.14*slab)
+    }
+    stone=model([[hull,0,.02,0,.78,.72,.73,col(0xfffbef).multiplyScalar(1.27),.1]])
+    hull.dispose()
+  }else stone=model([[new T.DodecahedronGeometry(1),0,.03,0,.77,.61,.74,col(0xf1ece8),.24]])
   // Riverbank bamboo shares the columnar tree stream on the Danjiang.
   const bamboo=[]
   if(current.key==='dan')for(let i=0;i<3;i++){
@@ -858,7 +875,13 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   for(const [x,y,z,k,h] of space.banks||[]){
     if(space.nearLane(x,y,z))continue
     const scale=.52+Math.abs(Math.sin(7*x+z))*.77
-    section(x,z).buckets[k].push([x,y-.1,z,h??scale,z, k===4?col(0x817a69):k===5?col(season===3?0x99a684:0x709246):colors[3+Math.floor(scale*3)]])
+    if(k===4){
+      // Variations in scree size and burial depth leave some of the
+      // exposed bedrock visible even in the densest mapped debris fields.
+      const d=h?h*(.39+.42*scale):scale
+      const tint=col(0x817a69).lerp(col(0x777c79),.42+.39*Math.sin(x+z*19))
+      section(x,z).buckets[k].push([x,y-.1-.11*d,z,d,z,tint])
+    }else section(x,z).buckets[k].push([x,y-.1,z,h??scale,z,k===5?col(season===3?0x99a684:0x709246):colors[3+Math.floor(scale*3)]])
   }
   for(const [x,y,z,placement] of space.canopy||[]){
     const t=section(x,z)
@@ -909,7 +932,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   }
   if(inspectRoot)for(const tile of sections.values())for(const list of tile.buckets)
     for(const [x,y,z] of list)inspectRoot(x,y,z)
-  return visibleForest(scene,sections,size,near,mat,lite,profile,season,cachedMap)
+  return visibleForest(scene,sections,size,near,mat,lite,profile,season,cachedMap,rich)
 }
 
 // Reservoir viewed from the lower switchbacks and then from beside the crest.
@@ -1092,7 +1115,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   const streams=settings.inspectRoot?[]:[visibleRelief(ground)]
   for(const o of scene.children){
     if(!settings.inspectRoot&&['mapped river','riverbank','shoreline','graded slopes','tunnel hillside','G4015 interchange'].includes(o.name)&&o.geometry.index?.count>12000)
-      streams.push(visibleRelief(o.geometry,96))
+      streams.push(visibleRelief(o.geometry,96,mobile?o.material.userData.fadeEnd:undefined))
   }
   // Beyond the end of a GPU fade the mesh contributes no samples.
   // The axis-aligned bounds also cover switchbacks and both river banks.
@@ -1140,7 +1163,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     space.signals?.(flow?.time??0,!!flow?.enabled)
     life?.(cam,flow?.time??t,day,!!flow?.enabled)
     if(flow?.enabled&&!moving)moving=trafficView(scene,mobile,lite,space.environment)
-    moving?.(flow?.cars??[],cam,day)
+    moving?.(flow?.cars??[],cam,day,rear?null:car)
     woods(cam,rear?seat+2:car.other?seat:null)
     farms?.(cam,rear)
     const {x,z}=car,y=car.road.y
@@ -1166,9 +1189,10 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     }
     sun.target.position.copy(follow);sun.position.copy(follow).add(aim)
     for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<signRange**2
-    tiles.update(car,range,roadView(cam),quality)
+    tiles.update(car,range,roadView(cam),quality,cam,rear,effects.shadows)
     probe?.draw(gl,cam,car,t,!rear&&effects.reflections)
   }
+  draw.solar=solar.value
   draw.probe=probe
   draw.streetNetwork=space.trafficRoads??[]
   draw.surface={railAt:tiles.railAt,ground:groundAt}
