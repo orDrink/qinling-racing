@@ -2,16 +2,15 @@
 
 [简体中文](README.zh-CN.md) · [Downloads](https://github.com/orDrink/qinling-racing/releases/latest)
 
-Qinling Racing is an offline 3D driving game set in the Qinling Mountains of Shaanxi, China. Follow the reservoir bends at Nanqin Lake, climb the wooded passes above Shangluo, or drive through the signalized intersections of Shangyang Avenue. Road alignments and elevations come from map and terrain data. Buildings, vegetation, water and traffic are reconstructed for the game.
+Race along Nanqin Lake, climb the Qinling mountain passes or weave through Shangluo on Shangyang Avenue. This offline 3D game uses real road alignments and elevation data from Shaanxi, China, with reconstructed scenery and simulated traffic. The interface is in Simplified Chinese.
 
 ## Racing
 
-- Select a road on the 3D map, choose a section and direction, set the season, weather and time of day, then pick a vehicle.
-- Run a time trial or race up to six AI drivers. Set traffic density separately. Watch for buses pulling out of stops and vehicles entering from side streets.
-- Play split screen on a desktop or join a private LAN race with two to four players on Windows and Android. The host can add AI opponents.
-- Adjust resolution, shadows, reflections and other effects to suit your device. The interface is in Simplified Chinese.
+- Pick a route, section and direction on the 3D map. Set the season, weather, time and traffic density, then choose a vehicle.
+- Race the clock or up to six AI drivers. Desktop supports two-player split screen. Windows and Android support LAN races for two to four players, with optional AI opponents.
+- Adjust resolution, vegetation detail, shadows, reflections, contrast and saturation in graphics settings.
 
-## Play offline
+## Download and play
 
 | Platform | Getting started |
 | --- | --- |
@@ -20,17 +19,13 @@ Qinling Racing is an offline 3D driving game set in the Qinling Mountains of Sha
 | [Apple silicon Mac](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-macOS-Universal.pkg) | Install on macOS 13 or later. The app is ad hoc signed and the package is not notarized by Apple. |
 | [Browser](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-HTML.zip) | Extract and open `index.html` locally in a WebGL 2 browser. |
 
-Use **WASD** or the **arrow keys** to drive, **Space** for the handbrake, **R** to recover, **C** to change cameras, **L** for the racing line and **Esc** to pause. Touch controls and gamepads are also supported.
+Drive with **WASD**, **arrow keys**, touch controls or a gamepad. Use **Space** for the handbrake, **R** to recover, **C** to switch cameras, **L** for the racing line and **Esc** to pause.
 
-### Mac updates
-
-Open **版本更新 → 保存并检查更新** and choose **增量更新** when a compatible signed patch is available. Otherwise, use the full installer above.
-
-If you have v2.4.0, v2.5.0, v2.6.0 or v2.6.1, you can use the smaller [Mac upgrade ZIP](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-macOS-Upgrade.zip) once. Keep the old app, extract the ZIP into a different folder and launch the new app. Select the old app if prompted. Replace it only after the new game loads successfully.
+In the native apps, open **版本更新** and choose **增量更新** when a signed patch is available. For an older Mac app without this option, extract the [Mac upgrade ZIP](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-macOS-Upgrade.zip) separately and keep the original app until the new one runs. [Mac upgrade instructions](PUBLISH.md#apple-silicon-mac-builds)
 
 ## Build
 
-Run `npm ci` and `npm run build` to generate the self-contained `index.html`. Run `npm test` to check the driving simulation. See the [packaging guide](PUBLISH.md) for native builds.
+With Node.js 24, run `npm ci`, then `npm run build` to generate `index.html`. Run `npm test` to check the simulation. See the [build and packaging guide](PUBLISH.md).
 
 ## Credits
 

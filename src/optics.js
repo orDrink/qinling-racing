@@ -30,6 +30,12 @@ const gather=common+`
   float pair(vec2 d,float z,float radius){
     return max(0.,slope(tex+d,z,radius)+slope(tex-d,z,radius)-.09);
   }
+  vec3 highlights(vec2 uv){
+    vec3 c=texture2D(picture,uv).rgb;
+    float peak=max(c.r,max(c.g,c.b));
+    float threshold=mix(.39,.84,weather.x);
+    return min(c,vec3(4.))*smoothstep(threshold*.75,threshold*1.45,peak);
+  }
   void main(){
     float occlusion=0.;
     if(contact){
@@ -45,10 +51,15 @@ const gather=common+`
     }
     vec3 bright=vec3(0.);
     if(scatter){
-      vec3 c=texture2D(picture,tex).rgb;
-      float peak=max(c.r,max(c.g,c.b));
-      float threshold=mix(.39,.84,weather.x);
-      bright=min(c,vec3(4.))*smoothstep(threshold*.75,threshold*1.45,peak);
+      #ifdef COMPACT_OPTICS
+        // A single centre tap at 3:1 would skip narrow headlamps and
+        // flicker at rooflines. Four bilinear taps span the full footprint.
+        vec2 d=pixel*(2./3.);
+        bright=.25*(highlights(tex+d)+highlights(tex-d)
+          +highlights(tex+vec2(d.x,-d.y))+highlights(tex+vec2(-d.x,d.y)));
+      #else
+        bright=highlights(tex);
+      #endif
       // A distant clear patch close to the projected sun contributes
       // forward scattering. Foreground ridges and buildings occlude it.
       if(sun.z>.001){
@@ -61,6 +72,11 @@ const gather=common+`
             vec2 v=tex+stepUV*(.5+float(i));
             trans+=smoothstep(1400.,4100.,eyeZ(v));
           }
+          #ifdef COMPACT_OPTICS
+            // Keep the eight horizon tests. Also reject a bright shaft
+            // whose coarse centre lands on the car or a nearby wall.
+            trans*=smoothstep(30.,340.,eyeZ(tex));
+          #endif
           bright+=vec3(1.,.79,.5)*sun.z*(.28*exp(-4.2*angle)*trans+2.*exp(-45.*angle)*step(5.,trans));
         }
       }
@@ -69,7 +85,12 @@ const gather=common+`
   }`
 const diffuse=common+`
   void main(){
-    vec2 h=pixel*3.;
+    // In compact mode finish the broad blur here, at low resolution.
+    #ifdef COMPACT_OPTICS
+      vec2 h=pixel*6.;
+    #else
+      vec2 h=pixel*3.;
+    #endif
     vec3 b=texture2D(mask,tex).rgb*4.;
     b+=2.*(texture2D(mask,tex+vec2(h.x,0.)).rgb+texture2D(mask,tex-vec2(h.x,0.)).rgb
           +texture2D(mask,tex+vec2(0.,h.y)).rgb+texture2D(mask,tex-vec2(0.,h.y)).rgb);
@@ -81,16 +102,25 @@ const composite=common+`
   void main(){
     vec3 c=texture2D(picture,tex).rgb;
     if(contact){
+      #ifdef COMPACT_OPTICS
+      float a=texture2D(mask,tex).a;
+      #else
       vec2 delta=pixel*1.6;
       vec4 shade=vec4(texture2D(mask,tex+delta).a,texture2D(mask,tex-delta).a,
         texture2D(mask,tex+vec2(delta.x,-delta.y)).a,texture2D(mask,tex+vec2(-delta.x,delta.y)).a);
       float a=.47*texture2D(mask,tex).a+.1325*dot(shade,vec4(1.));
+      #endif
       c*=1.-a*vec3(1.,.96,.89)/(1.+c*.92);
     }
     if(scatter){
+      #ifdef COMPACT_OPTICS
+      // Match the total weight of the five original bloom taps.
+      vec3 bloom=texture2D(glare,tex).rgb*8.;
+      #else
       vec2 r=pixel*6.;
       vec3 bloom=texture2D(glare,tex).rgb*4.+texture2D(glare,tex+r).rgb+texture2D(glare,tex-r).rgb
           +texture2D(glare,tex+vec2(-r.x,r.y)).rgb+texture2D(glare,tex+vec2(r.x,-r.y)).rgb;
+      #endif
       c+=bloom*(.101-.054*weather.x+.022*weather.z);
       // Gentle contrast in linear light. Keep dark asphalt readable at
       // night and roll bright clouds and lamp filaments into display white.
@@ -104,7 +134,7 @@ const composite=common+`
     #include <colorspace_fragment>
   }`
 
-export function desktopOptics(gl){
+export function desktopOptics(gl,compact=false){
   const ctx=gl.getContext()
   // Keep multisample coverage for foliage, glass, traffic and streaming
   // transitions. A context without multisampled targets uses direct draw.
@@ -123,14 +153,16 @@ export function desktopOptics(gl){
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3))
   const programs=[gather,diffuse,composite].map(fragmentShader=>new T.ShaderMaterial({
+    defines:compact?{COMPACT_OPTICS:1}:{},
     uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,blending:T.NoBlending
   }))
   const quad=new T.Mesh(geo,programs[0])
   quad.frustumCulled=false;screen.add(quad)
-  let frame,half,quarter
+  const divisor=compact?3:2
+  let frame,mask,glare
   function clear(){
-    frame?.dispose();half?.dispose();quarter?.dispose()
-    frame=half=quarter=null
+    frame?.dispose();mask?.dispose();glare?.dispose()
+    frame=mask=glare=null
     uniforms.picture.value=uniforms.mask.value=uniforms.glare.value=uniforms.zBuffer.value=null
   }
   function resize(w,h){
@@ -143,8 +175,8 @@ export function desktopOptics(gl){
       depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType),
       samples:Math.min(...(hdr?floats:formats))
     })
-    half=new T.WebGLRenderTarget(Math.ceil(w/2),Math.ceil(h/2),{depthBuffer:false})
-    quarter=new T.WebGLRenderTarget(Math.ceil(w/4),Math.ceil(h/4),{depthBuffer:false})
+    mask=new T.WebGLRenderTarget(Math.ceil(w/divisor),Math.ceil(h/divisor),{depthBuffer:false})
+    glare=new T.WebGLRenderTarget(Math.ceil(mask.width/2),Math.ceil(mask.height/2),{depthBuffer:false})
     uniforms.pixel.value.set(1/w,1/h)
     uniforms.picture.value=frame.texture
     uniforms.zBuffer.value=frame.depthTexture
@@ -172,11 +204,11 @@ export function desktopOptics(gl){
       const power=daylight*(.44+.56*dusk)*(1.-.94*Math.max(rain,snow))
       uniforms.sun.value.set(.5+fx*light.x/front,.5+fy*light.y/front,front>.41?power:0,0)
       uniforms.mask.value=uniforms.glare.value=null
-      pass(0,half)
-      uniforms.mask.value=half.texture
+      pass(0,mask)
+      uniforms.mask.value=mask.texture
       if(effects.atmosphere){
-        pass(1,quarter)
-        uniforms.glare.value=quarter.texture
+        pass(1,glare)
+        uniforms.glare.value=glare.texture
       }
       pass(2,old)
     }finally{gl.setRenderTarget(old)}

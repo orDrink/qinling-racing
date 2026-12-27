@@ -17,7 +17,7 @@ import {stitchTerrain} from './terrainEdges.js'
 import {valleyShade,hillsideMaterial,cuttingMaterial} from './hillside.js'
 import {ridgelines,fitContinuations} from './continuations.js'
 import {roadSteps} from './alignment.js'
-import {profileFor,effectsFor} from './graphics.js'
+import {profileFor,effectsFor,modelsFor,vegetationFor} from './graphics.js'
 import {visibleForest} from './forest.js'
 import {groundSampler} from './ground.js'
 import {fitSlopes} from './embankments.js'
@@ -25,7 +25,7 @@ import {tunnelSlopes} from './tunnelSlopes.js'
 import {tunnels,exposure} from './tunnels.js'
 import {distanceFade} from './transition.js'
 import {region,relief,lithology,localSites} from './provinces.js'
-import {mobileStreets,visibleRelief,viewWindow} from './mobile.js'
+import {mobileStreets,woodlandBudget,visibleRelief,viewWindow} from './mobile.js'
 import {inBore,onSpan,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
 import {junction,mainRoadPaint} from './junction.js'
 import {districts} from './districts.js'
@@ -154,14 +154,19 @@ export function atmosphere(scene){
 const patch=(x,z)=>Math.sin(x*.017+z*.009)+Math.sin(z*.031+x*.021)+Math.sin(x*.046-z*.025)*.58+Math.sin(z*.121+x*.083)*.35
 function* terrain(scene,grade,space,lite){
   const [land,tri]=current.terrain??fields[current.key]
-  const palette=plants[season].slice(2).map(col)
+  // Ground behind the crowns is shaded by the canopy. Use a separate
+  // summer palette so flowers, deciduous autumn colour and snow stay intact.
+  const palette=season===1
+    ?[0x7e963c,0x6d913c,0x537d34,0x416e34,0x345e30,0x2d5029,0x29452b,0x1c3c2d].map(col)
+    :plants[season].slice(2).map(col)
+  if(season===0)for(const c of palette)c.multiplyScalar(.84)
   const axis=current.wideTerrain
     ?v=>Math.abs(v)>31000?Math.sign(v)*(7750+(Math.abs(v)-31000)*4):v*.25
     :v=>v*.25
   const a=new Int16Array(land.buffer,land.byteOffset,land.length/2)
   const count=a.length/4
   const g=new T.BufferGeometry(),pos=new Float32Array(count*3),colors=new Float32Array(count*3),uv=new Float32Array(count*2)
-  const earth=col(0x41533e),snow=col(0xe4edf4),sand=col(0x947960),grass=col([0x7a8836,0x586436,0x907443,0xd9e2e9][season])
+  const earth=col(season===1?0x304736:0x41533e),snow=col(0xe4edf4),sand=col(0x947960),grass=col([0x71813a,0x425634,0x907443,0xd9e2e9][season])
   const scratch=new T.Color(),shape=relief(space.region)
   for(let i=0;i<a.length;i+=4){
     if(i%32768===0)yield 19+Math.floor(14*i/a.length)
@@ -265,7 +270,7 @@ function cachedMap(key,w,h,paint){
   if(!surfaces.has(key))surfaces.set(key,canvasMap(w,h,paint))
   return surfaces.get(key).clone()
 }
-function roads(scene,space,groundAt){
+function roads(scene,space,groundAt,stream){
   const compact=space.mobile||space.lite
   const base=current.loose?gravelTexture:xiane?cementTexture:asphaltTexture
   const asphalt=new T.MeshLambertMaterial({map:base(cachedMap,compact),vertexColors:true,side:T.DoubleSide})
@@ -293,7 +298,7 @@ function roads(scene,space,groundAt){
   const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt
   if(current.urban)boulevard(scene,space,season,tiles.lamps)
   varietySites(scene,space,season,tiles.lamps)
-  const streetView=space.mobile&&(current.urban||current.motorway||ring||onHuangsha())?mobileStreets(scene,space):null
+  const streetView=stream&&!current.loose?mobileStreets(scene,space):null
   const pavedMap=current.key==='taer'?asphaltTexture:
     current.pavedLink||current.key==='song'||current.key==='xiong'?cementTexture:null
   const cement=pavedMap?new T.MeshLambertMaterial({map:pavedMap(cachedMap,compact),vertexColors:true,side:T.DoubleSide}):null
@@ -773,7 +778,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   const data=new Int16Array(trees.buffer,trees.byteOffset,trees.length/2)
   // Keep the six brush samples in the seeded sequence for stable tree anchors.
   for(let j=0;j<6;j++)rnd()
-  const rich=space.tier>=2&&!space.mobile
+  const rich=profile.tier>=2&&!space.mobile
   let stone
   if(rich){
     // Clip the shared hull on tilted fracture planes. The skirt
@@ -930,6 +935,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
       tile.buckets=tile.buckets.map(list=>list.filter(([x,y,z])=>!(roof(x,z)>y+.8)))
     }
   }
+  profile=woodlandBudget(sections,profile,space.mobile)
   if(inspectRoot)for(const tile of sections.values())for(const list of tile.buckets)
     for(const [x,y,z] of list)inspectRoot(x,y,z)
   return visibleForest(scene,sections,size,near,mat,lite,profile,season,cachedMap,rich)
@@ -979,13 +985,13 @@ function dam(scene,water){
 function homes(scene,space){
   if(xiane)return
   if(!ring&&!onHuangsha())return
-  const materials=apartmentMaterials(cachedMap,space.lite)
+  const materials=apartmentMaterials(cachedMap,space.modelLite)
   if(ring){
     space.blocks=[]
     const blocks=streetBlocks(scene,space,materials),city=districts(scene,space,materials,season)
     return ground=>{blocks(ground);city(ground)}
   }
-  return districts(scene,space,materials,season,shopfronts(cachedMap,space.lite))
+  return districts(scene,space,materials,season,shopfronts(cachedMap,space.modelLite))
 }
 function details(scene,range){
   const mat=vc(),posts=new Batch()
@@ -1046,6 +1052,10 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   seed=83294;season=settings.season??2;ring=current.key==='ring';xiane=current.key==='xiane';driving=stage.dir
   const {sun,sky}=atmosphere(scene)
   const profile=profileFor(settings),{tier:level,range,signRange}=profile
+  // Geometry overrides never change road sampling or the lighting preset.
+  // Retain the two lower presets' shorter ranges when following their tier.
+  const vegetation=vegetationFor(settings)
+  const forestProfile=vegetation===level?profile:profileFor({quality:vegetation})
   // Project the moving shadow camera onto a fixed world-space texel grid.
   // Snapping X/Z alone still crawls on gradients and diagonal sections.
   const pixels=Math.min(profile.shadow,shadowLimit)
@@ -1061,6 +1071,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   const probe=level>=2&&!mobile?reflectedView(scene,level):null
   space.environment=probe?.uniforms
   space.lite=level===0;space.tier=level;space.mobile=mobile
+  space.models=modelsFor(settings);space.modelLite=space.models===0
   const waterLight=waterFrame(scene,level,mobile,solar)
   space.region=region()
   yield 11
@@ -1098,7 +1109,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   yield 47
   const farms=yield* parcelsAlongRoad(scene,space,season,ground,lite)
   yield 64
-  const tiles=roads(scene,space,groundAt)
+  const tiles=roads(scene,space,groundAt,!settings.inspectRoot)
   for(const {deck,village} of space.linkDecks||[])deck.map=village&&!current.loose?cementTexture(cachedMap,lite||space.mobile):tiles.asphalt.map
   space.linkGrid=space.linkDecks=space.sourceFaces=null
   if(level>=2&&!space.mobile){
@@ -1107,28 +1118,29 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   }
   yield* tiles.prepare(focus,range)
   if(lite){tiles.asphalt.map.anisotropy=2;if(tiles.cement)tiles.cement.map.anisotropy=1}
-  const woods=yield* forest(scene,space,groundAt,lite,settings.inspectRoot,profile)
+  const woods=yield* forest(scene,space,groundAt,vegetation===0,settings.inspectRoot,forestProfile)
   space.banks=space.canopy=space.nearLane=null
   yield 85
   // Resolve all terrain anchors before streaming the visible triangle index.
   // Offline clearance tests sample the entire course before the first draw.
-  const streams=settings.inspectRoot?[]:[visibleRelief(ground)]
+  const streams=settings.inspectRoot?[]:[visibleRelief(ground,mobile?92:128)]
   for(const o of scene.children){
     if(!settings.inspectRoot&&['mapped river','riverbank','shoreline','graded slopes','tunnel hillside','G4015 interchange'].includes(o.name)&&o.geometry.index?.count>12000)
-      streams.push(visibleRelief(o.geometry,96,mobile?o.material.userData.fadeEnd:undefined))
+      streams.push(visibleRelief(o.geometry,96,o.material.userData.fadeEnd,
+        ['mapped river','riverbank','shoreline','graded slopes'].includes(o.name)?scene.fog:null))
   }
   // Beyond the end of a GPU fade the mesh contributes no samples.
   // The axis-aligned bounds also cover switchbacks and both river banks.
   const distant=[]
   for(const mesh of scene.children){
     const end=mesh.material?.userData?.fadeEnd
-    if(!end||!mesh.geometry||!['Motorway crossing','G4015 interchange','Street below ring','Side junction','road continuation','Huiyu greenway','Beikuanping footbridge','Danning guide boards','Trail farmhouse','Trail gardens','Avenue continuation'].includes(mesh.name))continue
+    if(!end||!mesh.geometry||!['Motorway crossing','G4015 interchange','Street below ring','Side junction','road continuation','Huiyu greenway','Beikuanping footbridge','Danning guide boards','Trail farmhouse','Trail gardens','Avenue continuation','Facade details'].includes(mesh.name))continue
     mesh.geometry.computeBoundingBox()
     const {min,max}=mesh.geometry.boundingBox
     distant.push({mesh,min,max,squared:(end+5)**2})
   }
   yield 89
-  const life=streetLife(scene,activity,lite||mobile,space.environment)
+  const life=streetLife(scene,activity,space.modelLite||mobile,space.environment)
   let moving
   const signs=current.urban||current.motorway||current.loose?[]:details(scene,signRange)
   if(probe)tiles.asphalt.addEventListener('dispose',probe.dispose)
@@ -1162,7 +1174,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     const flow=car.traffic,day=car.weather?.daylight??1
     space.signals?.(flow?.time??0,!!flow?.enabled)
     life?.(cam,flow?.time??t,day,!!flow?.enabled)
-    if(flow?.enabled&&!moving)moving=trafficView(scene,mobile,lite,space.environment)
+    if(flow?.enabled&&!moving)moving=trafficView(scene,mobile,space.modelLite,space.environment)
     moving?.(flow?.cars??[],cam,day,rear?null:car)
     woods(cam,rear?seat+2:car.other?seat:null)
     farms?.(cam,rear)

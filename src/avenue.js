@@ -2,6 +2,7 @@ import * as T from 'three'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {at,current,offset,mix,clamp,locate} from './track.js'
 import {facades,shops,banner,building,footway} from './avenueFronts.js'
+import {facadeDetails} from './closeFacades.js'
 import {streetLife,shelters,kerb as edge} from './avenueLife.js'
 import {junctionActivity,mouth} from './signals.js'
 import {walkwayAnchors,linkPremises} from './accessPaths.js'
@@ -23,7 +24,7 @@ function river(m){
 }
 const ice=col(0xe3e6eb),ivory=col(0xf3f0db),slate=col(0x4b5660),sand=col(0xc2b8a6)
 const stone=col(0xb0aea9),concrete=col(0x9b9d9f),cream=col(0xe3daca),glass=col(0x456979)
-const asphalt=col(0x535860),metal=col(0x637584),amber=col(0xdfac5d),jade=col(0x286b6b)
+const asphalt=col(0x42474b),metal=col(0x637584),amber=col(0xdfac5d),jade=col(0x286b6b)
 const paving=[0xb4b2a9,0xafaba5,0xb0aea8,0xaba9a2].map(col)
 const shift=(p,u,y,d=0)=>{
   const [x,h,z]=vertex(p,u,y,d)
@@ -70,19 +71,25 @@ function streetFurniture(g,p,m,s,lite){
 
 export function avenue(scene,space,season){
   if(current.key!=='shang')return
-  const lite=space.lite
+  const lite=space.lite,compact=space.modelLite
   const grass=col([0x859d55,0x6c8645,0x9b914d,0xc4d1cc][season])
   const hedge=col([0x648249,0x486735,0x82703d,0xadbbb3][season])
   const canopy=space.canopy??=[],night=space.paneLight??={value:0}
-  const parts=new Map(),visible=[]
+  const parts=new Map(),visible=[],furniture=space.mobile?new Map():null
   function group(m){
     const k=Math.floor(m/260)
-    if(!parts.has(k))parts.set(k,{base:new Batch(),detail:new Batch(),housing:new Batch(),front:new Batch()})
+    if(!parts.has(k)){
+      // On phones mobileStreets clips the individual spans inside each
+      // mesh. Three adjacent blocks can share their furniture draw.
+      const key=Math.floor(k/3)
+      if(furniture&&!furniture.has(key))furniture.set(key,new Batch())
+      parts.set(k,{base:new Batch(),detail:furniture?.get(key)??new Batch(),housing:new Batch(),front:new Batch()})
+    }
     return parts.get(k)
   }
   const main=distanceFade(vc(),lite?335:640,lite?480:830)
   const detail=distanceFade(vc(),lite?134:265,lite?210:364)
-  const walls=facades(night,lite,space.environment,space.mobile),retail=shops(night,lite,space.environment,space.mobile)
+  const walls=facades(night,compact,space.environment,space.mobile),retail=shops(night,compact,space.environment,space.mobile)
   const walks=[],pavers=lite?null:footway()
   const riverChunks=[],ripple=distanceFade(riverMaterial(scene),lite?335:640,lite?480:830)
   const shallow=col(0x718f6f),deep=col(0x2b6959),lawn=grass.clone().lerp(hedge,.62)
@@ -124,7 +131,7 @@ export function avenue(scene,space,season){
         const h=closeToJunction(m+1,s,2)?.047:.157
         const w=widths.get(m*s)??6.04,v=widths.get((m+2)*s)??6.04
         const clear=w===6.04&&v===6.04
-        if(clear&&m%16===8&&!closeToJunction(m,s,6))streetFurniture(group(m),p,m,s,lite)
+        if(clear&&m%16===8&&!closeToJunction(m,s,6))streetFurniture(group(m),p,m,s,compact)
         strip(b,0,-.06,0,h,stone)
         strip(b,0,h,.23,h+.008,cream)
         const walk=lite?b:(walks[Math.floor(m/520)]??=new Batch())
@@ -136,7 +143,7 @@ export function avenue(scene,space,season){
           cube(f,planter,0,0,1.72,.19,3.54,cream)
           cube(f,planter,0,.19,1.51,.23,3.32,hedge)
           canopy.push([...offset(p,e+s*1.44,.25),'street'])
-          if(!lite&&m%80===16){
+          if(!compact&&m%80===16){
             for(const d of [-.87,.87])cube(f,planter,s*1.33,0,.46,.45,.14,slate,d)
             for(const u of [1.14,1.31,1.48])cube(f,planter,s*u,.45,.143,.062,2.12,col(0x956c49))
           }
@@ -201,26 +208,27 @@ export function avenue(scene,space,season){
   space.clear(at(4220),-70,84,108)
   // Keep the paved central avenue out of procedural settlement placement.
   return ground=>{
-    for(const road of streets)street(group(road.entry.m),road,ground,lite,closures,streets,space.orientation||1)
+    for(const road of streets)street(group(road.entry.m),road,ground,lite,closures,streets,space)
     space.closures=closures.draw(scene,detail,true)
     junctionActivity(space,streets)
     for(const chunk of riverChunks)show(chunk,ripple,false,'Danjiang water')
     for(const batch of walks)show(batch,pavers,false,'Avenue paving')
     bridges(group,space,lite,ground,streets)
-    const lots=homes(group,space,ground,season,streets)
+    const lots=homes(group,space,ground,season,streets,facadeDetails(scene,space))
     for(const r of streets)if(!r.entry.ramp)
       walkwayAnchors(space,r.positions.slice(6),r.entry.width/2+1.18,.18)
     linkPremises(space,lots,ground,lot=>group(lot.m).base)
     streetLife(space,group,lots,intersections)
-    stadium(group(840),season,lite,canopy,hedge)
-    fountain(group(4220),season,lite,canopy,hedge)
+    stadium(group(840),season,compact,canopy,hedge)
+    fountain(group(4220),season,compact,canopy,hedge)
     for(const {base,detail:f,housing,front} of parts.values()){
       show(base,main,true,'Avenue streets')
-      show(f,detail,true,'Avenue details')
+      if(!furniture)show(f,detail,true,'Avenue details')
       show(housing,walls,true,'Shangyang buildings')
       show(front,retail,false,'Shangyang shops')
     }
-    parts.clear()
+    if(furniture)for(const f of furniture.values())show(f,detail,true,'Avenue details')
+    parts.clear();furniture?.clear()
   }
 }
 
@@ -278,8 +286,11 @@ function sideRoad(entry,space){
   }
   return {entry,positions,start,length}
 }
-function street(g,road,ground,lite,closures,streets,orientation){
+function street(g,road,ground,lite,closures,streets,space){
   const {entry,positions:line,start,length}=road,{m,side:s,ramp}=entry,b=g.base
+  // Keep the parapet in the bridge silhouette. On mobile its narrow
+  // handrail and fasteners use the existing street-furniture fade.
+  const trim=space.mobile?g.detail:b,orientation=space.orientation||1
   const bridge=m===1489&&s<0
   let prev=start.y
   if(!ramp)for(const p of line){
@@ -333,7 +344,7 @@ function street(g,road,ground,lite,closures,streets,orientation){
   let lastPier=8
   for(let j=1;j<line.length;j++){
     const a=line[j-1],p=line[j]
-    const strip=(k,x,y,w,h,c)=>b.quad(V(a,k,y,x),V(p,k,y,x),V(p,k,h,w),V(a,k,h,w),c)
+    const strip=(k,x,y,w,h,c,batch=b)=>batch.quad(V(a,k,y,x),V(p,k,y,x),V(p,k,h,w),V(a,k,h,w),c)
     b.quad(V(a,-1),V(a,1),V(p,1),V(p,-1),asphalt)
     // Kerb returns taper to the flared mouth. The walkable corners meet
     // both adjacent sidewalk edges at their lowered crossing height.
@@ -356,8 +367,8 @@ function street(g,road,ground,lite,closures,streets,orientation){
       if(elevated){
         strip(k,.13,.16,.13,.75,concrete)
         strip(k,-.02,.75,.23,.75,ivory)
-        strip(k,.13,.91,.13,1.02,metal)
-        if(j%2===0)cube(b,p,k*(p.w+.13),.75,.09,.21,.09,metal)
+        strip(k,.13,.91,.13,1.02,metal,trim)
+        if(j%2===0)cube(trim,p,k*(p.w+.13),.75,.09,.21,.09,metal)
       }else{
         strip(k,.22,.18,1.91,.18,sand)
         strip(k,1.91,.18,1.91,-2.5,stone)
@@ -366,7 +377,7 @@ function street(g,road,ground,lite,closures,streets,orientation){
     if(elevated){
       // Close the underside and taper the box girder below the main slab.
       b.quad(V(a,-1,-1.05),V(p,-1,-1.05),V(p,1,-1.05),V(a,1,-1.05),slate)
-      if(!lite)for(const k of [-1,1])strip(k,0,-.33,0,-.22,jade)
+      if(!lite)for(const k of [-1,1])strip(k,0,-.33,0,-.22,jade,trim)
     }
     if(!ramp&&(j%2===0||p.d<32))b.quad(offset(a,-.065,.02),offset(p,-.065,.02),offset(p,.065,.02),offset(a,.065,.02),amber)
     if(!ramp&&a.d===6){
@@ -484,6 +495,7 @@ function bridges(group,space,lite,ground,streets){
   for(const pedestrian of [false,true]){
     const m=pedestrian?2600:3737,w=pedestrian?2.1:flyWidth
     const {base:b,detail:f}=group(m),origin=at(m)
+    const trim=space.mobile?f:b
     const line=[]
     const stop=pedestrian?-riverRoadU(m)-9:480
     const far=river(m)[1]
@@ -522,7 +534,7 @@ function bridges(group,space,lite,ground,streets){
     for(let j=1;j<line.length;j++){
       const a=line[j-1],p=line[j],mid=(p.u+a.u)/2
       const V=(q,d,h)=>vertex(q,0,h,d)
-      const strip=(v,h,d,k,c)=>b.quad(V(a,v,h),V(p,v,h),V(p,d,k),V(a,d,k),c)
+      const strip=(v,h,d,k,c,batch=b)=>batch.quad(V(a,v,h),V(p,v,h),V(p,d,k),V(a,d,k),c)
       const crossing=!pedestrian&&Math.abs(mid+322)<12
       const elevated=pedestrian?p.u>47&&p.u<far+13:mid> -289&&mid<132
       strip(-w,0,w,0,pedestrian?col(0xb47048):asphalt)
@@ -537,15 +549,15 @@ function bridges(group,space,lite,ground,streets){
         if(elevated){
           const x=pedestrian?u:u+k*.13
           if(!pedestrian)strip(u,top,u+k*.23,top,ivory)
-          strip(x,.91,x,1.02,metal)
-          if(j%2||pedestrian)cube(b,p,0,top,.115,1.02-top,.13,metal,x)
-          if(!pedestrian)strip(u,-.27,u,-.12,jade)
+          strip(x,.91,x,1.02,metal,trim)
+          if(j%2||pedestrian)cube(trim,p,0,top,.115,1.02-top,.13,metal,x)
+          if(!pedestrian)strip(u,-.27,u,-.12,jade,trim)
         }
         if(!pedestrian){
           strip(k*(w-.41),.019,k*(w-.26),.019,ivory)
           if(j%6===2){
             cube(b,p,0,0,.14,7,.14,metal,u)
-            cube(b,p,0,6.89,.37,.2,2.3,ivory,u-k)
+            cube(trim,p,0,6.89,.37,.2,2.3,ivory,u-k)
           }
         }
       }
@@ -568,8 +580,8 @@ function bridges(group,space,lite,ground,streets){
   }
 }
 
-function homes(group,space,ground,season,streets){
-  const lots=[],lite=space.lite
+function homes(group,space,ground,season,streets,details){
+  const lots=[],lite=space.modelLite
   function add(m,u,w,d,angle,floors,type,id=0){
     const near=river(m),s=Math.sign(u),q=at(m)
     const p=shift(q,u,0),yaw=q.yaw+angle
@@ -620,7 +632,7 @@ function homes(group,space,ground,season,streets){
       const a=d*.49
       group(m).base.fade(point(-a),point(a),v(a),v(-a),paving[seed%4],sand)
     }
-    building(group(m),p,{m,u,w,d,n:floors||6,seed,type,season,lite,depth,angle})
+    building(group(m),p,{m,u,w,d,n:floors||6,seed,type,season,lite,depth,angle},details)
   }
   for(const [m,u,w,d,a,n,id] of data.footprints)add(m,u,w,d,a,n||5+id%3,m>4300?'estate':'college',id)
   function row(start,end,s,u,step,w,d,floors,type,angle=0){
@@ -653,6 +665,7 @@ function homes(group,space,ground,season,streets){
   row(4730,5440,1,97,59,24,41,25,'tower',.23)
   row(4830,5480,-1,58,64,24,45,18,'tower')
   row(4890,5470,-1,147,75,26,48,24,'tower',-.17)
+  details?.flush()
   return lots
 }
 

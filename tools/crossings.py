@@ -56,12 +56,17 @@ def bake(ways):
         if tags.get('highway')!='motorway' or len(ll)<2: continue
         for index in (0,-1): ends.setdefault(tuple(ll[index]),[]).append(wid)
     joined = set()
+    # The default 1.1 km approach ends over exposed road on G70 and
+    # G40. Follow both mapped directions into the next hillside.
+    # Distances are measured from the last bridge tag, in way order.
+    approaches_m = {299674768: (2550,1100), 299674751: (1100,2550),
+                    377943032: (2300,1100), 377943034: (1100,2300)}
     def approaches(wid):
         ll = list(ways[wid][1])
-        for _ in range(2):
+        for reach in reversed(approaches_m.get(wid,(1100,1100))):
             seen = {wid}
             dist = 0
-            while dist<1100:
+            while dist<reach:
                 candidates = [n for n in ends.get(tuple(ll[-1]),[]) if n not in seen]
                 if len(candidates)!=1: break
                 n = candidates[0]
@@ -73,7 +78,7 @@ def bake(ways):
                 if ll[-1]!=way[0]: way = way[::-1]
                 part = np.array(way)
                 lengths = np.r_[0,np.linalg.norm(np.diff(part,axis=0)*[92484,110921],axis=1).cumsum()]
-                take = lengths[-1] if n in wanted else min(1100-dist,lengths[-1])
+                take = lengths[-1] if n in wanted else min(reach-dist,lengths[-1])
                 if take<1: break
                 ll.extend(p for p,d in zip(way[1:],lengths[1:]) if d<take)
                 if take<lengths[-1]:

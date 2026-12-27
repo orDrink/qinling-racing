@@ -8,6 +8,8 @@ import {resident,pavement} from './residents.js'
 import {reserved} from './streets.js'
 import {walkwayAnchors,linkPremises} from './accessPaths.js'
 import {roofCore,shadeWall} from './buildingDetails.js'
+import {facadeDetails} from './closeFacades.js'
+import {townStreets,townMouth,townAsphalt as road} from './huangshaStreets.js'
 
 // Visual survey of the Shangzhou valley. Coordinates are metres along the
 // alignment and signed metres across it. Each row has its own bearing and
@@ -59,7 +61,7 @@ const northRing=[
   [6735,-80,4,24,22,17,3,.18,village]
 ]
 const stone=col(0x968d81),pale=col(0xe6e1d4),glass=col(0x3a515e),slate=col(0x525963)
-const cream=col(0xfaf2db),path=col(0xc2bcb0),road=col(0x64676b)
+const cream=col(0xfaf2db),path=col(0xc2bcb0)
 const garden=col(0x587251),blue=col(0x50779a),snow=col(0xe4e8e9)
 const plaster=[0xf8f1e3,0xded9cd,0xefe4d2,0xf5efe6,0xe4e4db,0xe1d5c5].map(col)
 const trim=[0x86553e,0x52666f,0x997452,0x586877].map(col)
@@ -79,7 +81,8 @@ function overlaps({p,w,d},{p:q,w:a,d:b}){
 // Only grade walkable foregrounds. More distant foundations are fitted to
 // the final triangulated terrain instead of flattening a whole hillside.
 export function districts(scene,space,materials,season,shopMap){
-  const ring=current.key==='ring',lots=[],lanes=[],parts=new Map(),mat=vc()
+  const details=facadeDetails(scene,space)
+  const ring=current.key==='ring',lots=[],parts=new Map(),mat=vc()
   space.canopy??=[]
   const group=m=>{
     const key=Math.floor(m/610)
@@ -106,26 +109,7 @@ export function districts(scene,space,materials,season,shopMap){
     }
   }
   if(ring)space.blocks.push(...lots)
-  const streets=ring?[]:
-    [[74,293,42],[80,192,-37],[303,541,15],[574,653,59],[685,915,11]]
-  for(const [from,to,u] of streets){
-    const line=[]
-    for(let m=from;m<to;m+=4){
-      const r=at(m),[x,,z]=offset(r,u)
-      space.clear(r,u,11,6)
-      line.push({...r,x,z,bank:0})
-    }
-    lanes.push([from,line])
-  }
-  if(!ring)for(const s of [-1,1]){
-    const line=[],p=at(207)
-    for(let i=12;i<=109;i+=3){
-      const [x,,z]=offset(p,s*i),q={x,z,y:p.y,c:p.s,s:-p.c,bank:0}
-      space.clear(q,0,14,5)
-      line.push(q)
-    }
-    lanes.push([207,line])
-  }
+  const lanes=ring?[]:townStreets(space)
   return ground=>{
     const h=(p,u,d)=>{
       const [x,,z]=vertex(p,u,0,d)
@@ -143,7 +127,7 @@ export function districts(scene,space,materials,season,shopMap){
           cube(g.base,p,0,-depth,w,depth,d,stone)
           sports(g,p,w,d,()=>p.y)
         }else{
-          building(g,lot,depth,space,season)
+          building(g,lot,depth,space,season,details)
           // A paved apron, planted edge and entrance steps distinguish the
           // foot of each apartment row from the surrounding hillside.
           const u=-lot.s*(w/2+1.22),sid=lot.actor
@@ -186,11 +170,11 @@ export function districts(scene,space,materials,season,shopMap){
       const depth=Math.max(2,p.y-levels[0]+1.6)
       const g=group(m)
       if(type===court)sports(g,p,w,d,h)
-      else building(g,lot,depth,space,season)
+      else building(g,lot,depth,space,season,details)
     }
     for(const [i,[m,line]] of lanes.entries()){
       street(group(m).base,line,h,space,lots,2250000+i*100)
-      walkwayAnchors(space,line,3.83,.22,ground)
+      walkwayAnchors(space,line.filter(p=>!p.join),3.83,.1)
     }
     for(const lot of lots)lot.street=lot.type===shops||lot.type===court
     // On the bend a pavement on the opposite bank may be closer than
@@ -207,6 +191,7 @@ export function districts(scene,space,materials,season,shopMap){
       }
       return false
     })
+    details?.flush()
     const signs=shopMap&&new T.MeshLambertMaterial({map:shopMap,side:T.DoubleSide})
     for(const {base,signs:panels,walls,sites} of parts.values()){
       const mesh=base.draw(scene,mat,true)
@@ -218,26 +203,38 @@ export function districts(scene,space,materials,season,shopMap){
   }
 }
 
-// Subdivide along and across the slope so the outer curb follows the ground.
+// Pavement and actors share the graded road. Only the toe of the outer
+// retaining wall and planting beds follow the triangulated terrain.
 function street(b,line,h,space,lots,sid){
-  const v=(p,u,y)=>vertex(p,u,h(p,u,0)-p.y+y,0)
+  const v=(p,u,y)=>vertex(p,u,y-.12)
+  const foot=(p,u)=>vertex(p,u,Math.min(-.31,h(p,u,0)-p.y-.27))
   const roadBed=pavement()
+  if(line[0].side)townMouth(b,line[0],space.lite)
   for(let i=1;i<line.length;i++){
     const p=line[i-1],q=line[i]
+    const junction=p.join&&q.join
+    if(junction&&!p.side)continue
     const strip=(u,a,y,color)=>b.quad(v(p,u,y),v(q,u,y),v(q,a,y),v(p,a,y),color)
     for(const k of [-1,1]){
       strip(0,3.1*k,.12,road)
       roadBed.add(v(p,0,.12),v(q,0,.12),v(q,3.1*k,.12),v(p,3.1*k,.12))
+      if(junction&&(p.side>0||k<0)&&p.throat&&q.throat){
+        strip(3.1*k,4.18*k,.12,road)
+        const r=i>1&&line[i-2].throat?q:p
+        b.quad(v(r,3.1*k,.12),v(r,4.18*k,.12),v(r,4.18*k,.22),v(r,3.1*k,.22),stone)
+        continue
+      }
       strip(3.1*k,3.31*k,.22,pale)
       strip(3.31*k,4.18*k,.22,i%3?path:plaster[1])
-      strip(2.9*k,2.99*k,.157,cream)
+      if(!junction)strip(2.9*k,2.99*k,.157,cream)
       for(const x of [3.1,4.18]){
         const u=x*k
-        b.quad(v(p,u,.22),v(q,u,.22),v(q,u,-.68),v(p,u,-.68),stone)
+        b.quad(v(p,u,.22),v(q,u,.22),foot(q,u),foot(p,u),stone)
       }
-      if(i%5===(k>0?1:3))space.canopy.push(v(p,k*4.8,0))
+      if(!p.join&&!q.join&&(!p.near||k>0)&&i%5===(k>0?1:3))
+        space.canopy.push([...vertex(p,k*4.8,h(p,k*4.8,0)-p.y),'street'])
     }
-    if(i%2===0)strip(-.064,.064,.159,cream)
+    if(!junction&&i%2===0)strip(-.064,.064,.159,cream)
   }
   // Local side streets only. Avoid the transverse crossing at station
   // 207 and fit both ends of a turnaround to the real triangulated bed.
@@ -271,7 +268,7 @@ function sports({base:b},p,w,d,h){
   }
 }
 
-function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
+function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season,details){
   const {base:b,walls,signs}=g,W=w/2,D=d/2,shop=type===shops,shed=type===hall
   const high=type===tower,short=type===village,accent=trim[id%4],cap=season===3?snow:slate
   const H=levels*3.12,wall=plaster[id%plaster.length]
@@ -280,7 +277,7 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
   const batch=walls[high&&id%3!==0?2:shed?0:short?(id%2?0:1):[0,1,3,0][id%4]]
   const basement=shop?0:Math.max(0,Math.floor((depth-1.3)/3.12)*3.12)
   box(0,-depth,0,w+.34,depth+.43-basement,d+.34,stone)
-  if(!shed&&!high&&!space.lite&&d>=14&&(shop||short||id%3!==1)){
+  if(!shed&&!high&&!space.modelLite&&d>=14&&(shop||short||id%3!==1)){
     // Recess the balcony on one side, keeping the other half open above
     // the doorway. Its front guard, side cheeks and soffit share the wall
     // batch. Leave shop awnings and the pitched end walls unobstructed.
@@ -341,14 +338,14 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
   }
   box(0,H-.14,0,w+.83,.48,d+.8,pale)
   box(0,H+.34,0,w-.56,.19,d-.55,cap)
-  roofCore(b,p,0,H+.53,0,w,d,id,stone,pale,space.lite||space.mobile,high)
-  if(!space.lite&&high){
+  roofCore(b,p,0,H+.53,0,w,d,id,stone,pale,space.modelLite||space.mobile,high)
+  if(!space.modelLite&&high){
     for(const k of [-1,1]){
       box(k*(W+.29),H+.74,0,.37,.22,d*.29,pale)
       box(k*W,.09,D*.53,.49,H+.12,1.32,stone)
     }
   }
-  if(!space.lite&&w>32&&season!==3){
+  if(!space.modelLite&&w>32&&season!==3){
     for(let i=-1;i<=1;i++)for(const k of [-1,1]){
       const x=k*(W-4.33)+i*2.49,z=(id%3-1)*D*.36
       box(x,H+.55,z,2.27,.24,2.81,slate)
@@ -365,7 +362,7 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
         box(x,.68,k*(D+.84),1.48,H-.95,.07,glass)
       }
     }
-    const stride=space.lite?3:high||type===housing&&id%3===0?2:1
+    const stride=space.modelLite?3:high||type===housing&&id%3===0?2:1
     for(let j=1;j<levels;j+=stride){
       for(const k of [-1,1]){
         if(w>d)box(0,3.12*j-.2,k*D,w+.14,.22,1.13,pale)
@@ -374,6 +371,8 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
     }
   }
   const face=-s*W
+  if(details&&!shed&&d>=12)
+    details.apartments(m,p,s,face,0,d,Math.round(d/3.28),0,3.12,levels,id)
   if(!shop){
     if(!short){
       box(face,0,0,.38,3,4.06,glass)
@@ -384,13 +383,14 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
   const slot=(Math.floor(m/18)+(s>0?3:0))%8
   box(face,0,0,.48,3.09,d-.48,glass)
   const bay=Math.min(4.9,d*.39)
+  details?.shop(m,p,s,face,0,bay*2,.32,.16,2.24,id)
   for(const k of [-1,1]){
     const z=k*(bay+D-.45)*.5,l=D-bay-.58
     box(face-s*.25,.04,k*bay,.3,3.16,.19,pale)
     box(face-s*.25,.04,k*(D-.39),.3,3.16,.24,stone)
     box(face-s*.24,.05,z,.12,2.95,l,slate)
     box(face-s*.32,2.56,z,.38,.42,l+.12,accent)
-    if(!space.lite){
+    if(!space.modelLite){
       // A shutter lies against the wall. Only its folded front and bottom
       // bar are visible. Use the saved faces for the exposed shop fittings.
       const tint=id%2?col(0x88918f):col(0x918d84)
@@ -414,7 +414,7 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
     const h=2.115+(slot%3===1?0:.035*Math.abs(i%2))
     b.quad(valance(i-.5,h),valance(i+.5,h),valance(i+.5,2.38),valance(i-.5,2.38),i%2||slot%3===1?accent:pale)
   }
-  if(!space.lite){
+  if(!space.modelLite){
     for(const k of [-1,1]){
       box(face-s*.42,.14,k*bay*.165,.135,2.13,.082,slate)
       box(face-s*.5,.99,k*.16,.08,.46,.053,pale)
@@ -457,7 +457,7 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season){
     if(D>8)resident(space,actor+2,'cycleRack',p,face-s*1.14,-D+1.39,floor.height)
   }
   if(id%3===0&&clear){
-    if(!space.activity)parked(b,p,face-s*1.79,.11,D-3.1,id%2*Math.PI,id,space.lite)
+    if(!space.activity)parked(b,p,face-s*1.79,.11,D-3.1,id%2*Math.PI,id,space.modelLite)
     else resident(space,actor,'car',p,face-s*1.98,D-3.22,floor.height,id%2*Math.PI)
   }
   else{

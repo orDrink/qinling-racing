@@ -50,6 +50,9 @@ for(const course of courses){
   const counts=[0,0,0,0]
   for(let i=0;i<n;i++){
     const p=points[i]
+    if(i&&(key==='man'||key==='tian')){
+      assert.ok(Math.abs(p.bank-points[i-1].bank)<(key==='man'?.003:.0052),key+' abrupt crossfall at '+i*2)
+    }
     drift=Math.max(drift,Math.hypot(p.x-old[i].x,p.z-old[i].z))
     assert.ok(Math.abs(p.c*p.c+p.s*p.s-1)<1e-10)
     if(i<10||i>=n-11)continue

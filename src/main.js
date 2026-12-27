@@ -12,7 +12,7 @@ import {steering,models,seasons} from './models.js'
 import {plan} from './guide.js'
 import {cameraNames} from './cockpit.js'
 import {graphicsOptions,profiles} from './graphics.js'
-import {graphicsPanel,graphicsLabel,frameMeter} from './graphicsPanel.js'
+import {graphicsPanel,graphicsLabel,frameMeter,captureTone} from './graphicsPanel.js'
 import {createView} from './view.js'
 import {Car} from './physics.js'
 import {Sound} from './sound.js'
@@ -42,7 +42,7 @@ for(const {group} of stages)options.byStage[group]??={...baseWeather}
 let backToRoom=false
 let picker,showGraphics,meter,duo=false,second,pair,pollPads,duoHUD,keys2={},inputs=[{},{}]
 const audio=new Sound()
-let poster,rooms
+let poster,rooms,tonePending=false
 let showAngle=0,showTime=0,locationIndex=0
 function nextBackdrop(){
   const {from,to,course}=stage
@@ -211,7 +211,7 @@ async function present(s,race=false,local=false){
     if(local||stage!==s||!poster)choose(s,local)
     else {poster.weather=conditions(options);best()}
     progress(9)
-    view??=createView($('#screen'),options,mobile)
+    view??=createView($('#screen'),options,mobile,platform==='macOS'||(!mobile&&navigator.platform?.startsWith('Mac')))
     if(race)setupRace()
     const menu=!race&&mode!=='pause'
     const a=menu?poster:car
@@ -513,8 +513,9 @@ function bind(){
     setGraphics(config)
     preferences()
     view.resize()
+    dirty=true
     close()
-  },close)
+  },close,()=>{tonePending=dirty=true})
   const showroom=$('#home')
   let drag
   showroom.onpointerdown=e=>{
@@ -611,7 +612,7 @@ function frame(now){
   prev=now
   const active=mode==='count'||mode==='race'
   if(active){
-    if(mode==='race')view.pace(delta)
+    if(mode==='race'||countdown<1.6)view.pace(delta)
     if(options.graphics.monitor)meter(now)
     inputs[0]=mergeControls(pads[0],keys)
     if(duo)inputs[1]=mergeControls(pads[1],keys2)
@@ -634,6 +635,10 @@ function frame(now){
   ticker+=delta
   if(preview||active||dirty||mode==='home'&&!panel&&!document.hidden&&ticker>.12){
     view.draw(mode==='home'?poster:preview||car,Math.min(.08,ticker),mode==='home',rooms.opponents,showAngle);dirty=false;ticker=0
+    if(tonePending){
+      if(panel==='graphics')captureTone($('#screen'),$('#toneImage'))
+      tonePending=false
+    }
   }
   requestAnimationFrame(frame)
 }

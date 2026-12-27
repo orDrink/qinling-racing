@@ -163,10 +163,13 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
     // Warm direct light, cool skylight and subdued earth bounce. When
     // overcast the sky supplies more of the exposure and shadows soften.
     sun.color.copy(baseSun).lerp(colour.set(0xffa05b),dusk).lerp(colour.set(0x819dcc),night)
-    sun.intensity=(season===3?1.92:2.72)*(.062+.938*day)*(1-storm*.87)
-    sun.shadow.intensity=(.81-.55*storm)*(.51+.49*day)
+    // Shift clear-sky light from diffuse fill to the sun. Preserve the
+    // exposure of level pavement and leave snow, tunnels and rain alone.
+    const clear=season===3?0:day*(1-storm)*(1-inside)
+    sun.intensity=(season===3?1.92:2.72)*(.062+.938*day)*(1-storm*.87)+.32*clear
+    sun.shadow.intensity=(.81-.55*storm)*(.51+.49*day)+.052*clear
     hemi.groundColor.set(season===3?0xc2ccdc:0xb4aa94).lerp(colour.set(0xc99a82),dusk).lerp(colour.set(0x667692),night)
-    hemi.intensity=mix(.19+day*(1.27+.58*storm),1.03,inside)
+    hemi.intensity=mix(.19+day*(1.27+.58*storm),1.03,inside)-.245*clear
     hemi.color.set(0xe4efff).lerp(colour.set(0xffebe0),dusk*.55).lerp(colour.set(0x8fa5ce),night)
     scene.fog.color.copy(fog).lerp(colour.set(0xecac84),dusk).lerp(colour.set(0xa2b1b9),storm*.79).lerp(colour.set(0x19263c),night)
     scene.fog.density=density+storm*.00205+night*.001

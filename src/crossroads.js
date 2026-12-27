@@ -5,9 +5,10 @@ import {closure} from './markers.js'
 import {reserved} from './streets.js'
 import {distanceFade} from './transition.js'
 import {walkwayAnchors} from './accessPaths.js'
+import {alignDecks,gradeDecks} from './viaductProfile.js'
 import data from './data/crossings.json'
 
-const asphalt=col(0x666769),paint=col(0xf3eee1),ochre=col(0xeab456),stone=col(0xbfc2bd)
+const asphalt=col(0x45484b),paint=col(0xf3eee1),ochre=col(0xeab456),stone=col(0xbfc2bd)
 const shadow=col(0x868d91),iron=col(0x637480),soil=col(0x93836c),grass=col(0x637448)
 const ease=t=>t*t*(3-2*t),limit=x=>clamp(x,0,1)
 const cell=(x,z)=>Math.floor(x/24)+Math.floor(z/24)*4096
@@ -91,6 +92,7 @@ export function surveyCrossings(space,driving){
     }
     roads.push({id,line,w,m,s,mouth,ring,driving})
   }
+  const decks=[]
   for(const [id,w,coords] of source.decks){
     if(id===463855379){
       // Wenwei Road's western link goes under the bridge, curves around
@@ -107,8 +109,14 @@ export function surveyCrossings(space,driving){
       continue
     }
     const line=sample(coords.map(([x,z])=>dir(x,z)),ring?4:10)
-    line.forEach(near)
-    roads.push({id,line,w,under:ring,over:!ring})
+    const road={id,line,w,under:ring,over:!ring}
+    if(ring)line.forEach(near)
+    else decks.push(road)
+    roads.push(road)
+  }
+  for(let i=0;i<decks.length;i+=2){
+    alignDecks(decks[i],decks[i+1])
+    decks[i].line.forEach(near);decks[i+1].line.forEach(near)
   }
   const index=new Map(),refine=new Set()
   for(const road of roads){
@@ -149,33 +157,10 @@ export function surveyCrossings(space,driving){
     return false
   }
   space.gradeRoads=(ground,cut)=>{
-    for(const [index,road] of roads.entries()){
+    for(let i=0;i<decks.length;i+=2)gradeDecks(decks[i],decks[i+1],ground)
+    for(const road of roads){
       const {line,w,over,under,m,s}=road
       if(over){
-        // Adjacent motorway carriageways face opposite directions. Fit
-        // both to the same crossing heights. Propagate the required clear
-        // span at a bounded grade instead of holding a kilometre-long slab
-        // at the elevation of the highest pass.
-        const mate=roads[index+((roads.length-index)%2?-1:1)].line
-        const levels=line.map((p,i)=>{
-          const q=mate[Math.round((1-i/(line.length-1))*(mate.length-1))]
-          return Math.max(p.clearance<28?p.roadY+13:-Infinity,q.clearance<28?q.roadY+13:-Infinity)
-        })
-        const cap=line[1].d*.047
-        for(let i=1;i<line.length;i++)levels[i]=Math.max(levels[i],levels[i-1]-cap)
-        for(let i=line.length-2;i>=0;i--)levels[i]=Math.max(levels[i],levels[i+1]-cap)
-        for(const [i,p] of line.entries()){
-          const h=ground(p.x,p.z)??0
-          // Blend the distant approaches back into their hillside.
-          p.y=Math.max(levels[i],Math.min(h-3,levels[i]+9))
-          if(!isFinite(p.y))p.y=h+10
-        }
-        for(let k=0;k<9;k++){
-          const heights=line.map(p=>p.y)
-          for(let i=1;i<line.length-1;i++)line[i].y=(heights[i-1]+2*heights[i]+heights[i+1])*.25
-        }
-        for(let i=1;i<line.length;i++)line[i].y=Math.max(line[i].y,line[i-1].y-cap)
-        for(let i=line.length-2;i>=0;i--)line[i].y=Math.max(line[i].y,line[i+1].y-cap)
         for(const p of line)if(p.y>(ground(p.x,p.z)??0)-11)space.clear(p,0,w*2+8,21)
         continue
       }
@@ -247,8 +232,19 @@ export function surveyCrossings(space,driving){
         }
       }
       if(!over)draw(scene,ground,road,mats[0],space.lite)
-      else for(let i=0;i<line.length-1;i+=46){
-        draw(scene,ground,{...road,line:line.slice(i,i+47)},mats[1],space.lite)
+      else{
+        // Locate portals along the whole alignment before splitting it.
+        for(const p of line){
+          p.tint=grass.clone()
+          p.drop=p.y-(ground(p.x,p.z,p.tint)??p.y)
+          p.covered=p.clearance>19&&p.drop<-.2
+        }
+        for(let i=1;i<line.length-1;i++){
+          if(line[i].clearance>19&&line[i-1].covered&&line[i+1].covered)line[i].covered=true
+        }
+        for(let i=0;i<line.length-1;i+=46){
+          draw(scene,ground,{...road,line:line.slice(i,i+47)},mats[1],space.lite)
+        }
       }
     }
   }
@@ -265,6 +261,7 @@ function draw(scene,ground,road,mat,lite){
     p.width=w+flare
     p.ends=over||road.id===756753535?0:ease(limit(1-(!m?tip:length-p.d)/25))
     const pavement=p.width+2.55
+    if(over)continue
     p.drop=p.y-(ground(p.x,p.z)??p.y)
     p.verge=[-1,1].map(k=>{
       const [x,,z]=offset(p,k*pavement)
@@ -332,6 +329,7 @@ function draw(scene,ground,road,mat,lite){
       }
     }
     if(over){
+      if(p.covered||q.covered)gallery(b,p,q,w,lite,ground)
       ribbon(1.1-w,w-1.1,-1.93,-1.93,shadow)
       if(p.d>pier&&p.clearance>19){
         const h=p.y-(ground(p.x,p.z)??p.y)
@@ -360,29 +358,62 @@ function draw(scene,ground,road,mat,lite){
     b.quad(vertex(r,-w+.25,.05),vertex(r,w-.25,.05),vertex(r,w-.25,.05,.3),vertex(r,-w+.25,.05,.3),paint)
     closure(b,r,w,lite)
   }
-  if(over)for(let i=1;i+1<line.length;i++){
-    const p=line[i]
-    for(const side of [-1,1]){
-      const rise=line[i+side].drop
-      if(p.drop<-.25||rise>-.25||p.clearance<19||p.drop<.4&&rise>-.9)continue
-      // Rising cuts hide the transition from viaduct to covered roadway.
-      // Recess the lining inside the hill, with a dark opening facing the valley.
-      if(line[Math.max(0,Math.min(line.length-1,i+2*side))].drop> -5)continue
-      const v=(u,y,d)=>vertex(p,u,y,d*side)
-      const arch=(j,r,d)=>v(Math.cos(j*Math.PI/16)*r,2.65+Math.sin(j*Math.PI/16)*r,d)
-      for(let j=0;j<16;j++){
-        b.quad(arch(j,w+1,-4),arch(j+1,w+1,-4),arch(j+1,w,-4),arch(j,w,-4),stone)
-        b.quad(arch(j,w,-4),arch(j+1,w,-4),arch(j+1,w,11),arch(j,w,11),iron)
-        b.quad(arch(j,w+1,-4),arch(j+1,w+1,-4),arch(j+1,w+1,13),arch(j,w+1,13),shadow)
-        b.quad(arch(j,w,1),arch(j+1,w,1),v(0,0,1),v(0,0,1),col(0x202936))
-      }
-      for(const k of [-1,1]){
-        cube(b,p,(w+.5)*k,-1,1,3.67,16,stone,4*side)
-        b.quad(v(0,0,1),v(w*k,0,1),v(w*k,2.66,1),v(0,0,1),col(0x202936))
-      }
-    }
-  }
   const mesh=b.draw(scene,mat,true)
   mesh.name=over?'Motorway crossing':under?'Street below ring':'Side junction'
   mesh.userData.crossing=road
+}
+
+// Carry the lining over shallow saddles too. A single continuous canopy
+// follows the deck between the two openings, even across render cells.
+function gallery(b,p,q,w,lite,ground){
+  if(p.drop< -16&&q.drop< -16)return
+  const outside=w+.46,inside=w-.25,n=lite?8:14
+  const end=p.covered===q.covered?null:p.covered?q:p
+  const direction=end===p?1:-1
+  const arch=(a,i,r,d=0)=>vertex(a,Math.cos(i*Math.PI/n)*r,2.6+Math.sin(i*Math.PI/n)*r*.79,d)
+  const shade=col(0x393d3d),black=col(0x171d22),cladding=col(0x878984)
+  const A=(k,r,z=0)=>arch(end,k,r,z*direction)
+  const V=(x,y,z=0)=>vertex(end,x,y,z*direction)
+  // Backfill the exposed crown. Taper the fill down each side into the
+  // sampled hillside and leave a short concrete collar at each opening.
+  function shoulder(a,s){
+    const j=a===end?direction:0
+    const bulge=.65*Math.sin(a.x*.113+a.z*.072)
+    const toe=vertex(a,s*(outside+7.8+bulge),0,2*j)
+    toe[1]=(ground(toe[0],toe[2])??a.y)-3
+    return [vertex(a,0,9.65+bulge,4.2*j),
+      vertex(a,s*4.3,8.2+bulge,3.4*j),
+      vertex(a,s*(outside+1.1),4.35,2.6*j),toe]
+  }
+  for(const s of [-1,1]){
+    const x=shoulder(p,s),y=shoulder(q,s)
+    const crest=a=>a.tint.clone().multiplyScalar(1.1+.19*Math.cos(a.z*.137))
+    const cp=crest(p),cq=crest(q)
+    b.fade(x[0],x[1],y[1],y[0],cp,cq,p.tint,q.tint)
+    b.fade(x[1],x[2],y[2],y[1],p.tint,q.tint)
+    b.fade(x[2],x[3],y[3],y[2],p.tint,q.tint,cp,cq)
+    if(end){
+      const edge=end===p?x:y,k=s>0?0:n
+      const mid=Math.round(k*.5+n*.25)
+      b.fade(edge[0],edge[1],A(mid,outside-.1,1.1),A(n/2,outside-.1,1.1),end.tint,cladding)
+      b.fade(edge[1],edge[2],A(k,outside-.1,.85),A(mid,outside-.1,1.1),end.tint,cladding)
+      b.fade(edge[2],edge[3],V(s*outside,-1,.85),A(k,outside-.1,.85),end.tint,shadow)
+    }
+  }
+  for(let i=0;i<n;i++){
+    const roof=i>n*.18&&i<n*.82?cladding:shadow
+    b.quad(arch(p,i,outside),arch(q,i,outside),arch(q,i+1,outside),arch(p,i+1,outside),roof)
+    if(!end)continue
+    b.quad(A(i,outside),A(i+1,outside),A(i+1,inside),A(i,inside),stone)
+    b.quad(A(i,inside),A(i+1,inside),A(i+1,inside,2),A(i,inside,2),shade)
+    b.quad(A(i,inside,2),A(i+1,inside,2),V(0,0,2),V(0,0,2),black)
+  }
+  for(const s of [-1,1]){
+    const u=s*outside,r=s*inside
+    b.quad(vertex(p,u,-1),vertex(p,u,2.6),vertex(q,u,2.6),vertex(q,u,-1),shadow)
+    if(!end)continue
+    b.quad(V(u,-1),V(u,2.6),V(r,2.6),V(r,-1),stone)
+    b.quad(V(r,-1),V(r,2.6),V(r,2.6,2),V(r,-1,2),shade)
+    b.quad(V(0,0,2),V(r,0,2),V(r,2.6,2),V(0,0,2),black)
+  }
 }

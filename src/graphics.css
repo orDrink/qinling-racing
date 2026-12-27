@@ -21,7 +21,7 @@ article.displaySettings{
 #graphics h3{border-left:3px solid var(--gold);padding-left:.6em}
 #graphics p{line-height:1.55;margin:.75em 0 1.18em}
 #graphics #resolutionHint{margin-bottom:0}
-#graphics button,#resolution{margin:0;height:var(--row);font-size:1em;line-height:1.2;border-radius:.42em;outline-offset:-2px}
+#graphics button,#graphics select{margin:0;height:var(--row);font-size:1em;line-height:1.2;border-radius:.42em;outline-offset:-2px}
 #presets,#effects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.46em}
 #graphics button[aria-pressed=true]{background:#ffcb2818;color:var(--gold);border-color:var(--gold);box-shadow:inset 0 -2px var(--gold)}
 #effects{grid-template-columns:1fr 1fr}
@@ -33,7 +33,29 @@ article.displaySettings{
 #graphics [aria-checked=true]:after{background:radial-gradient(circle at calc(100% - .635em) center,#14202d .414em,transparent .46em),var(--gold)}
 .resolutionRow{padding-right:0;margin-bottom:.46em}
 .resolutionRow label{margin:0;font-size:1em;font-weight:500}
-#resolution{cursor:pointer;font:inherit;color:#ffdc78;background:#263440;border:1px solid #ffffff38;padding:0 .68em;width:55%;color-scheme:dark}
+#graphics select{cursor:pointer;font-family:inherit;color:#ffdc78;background:#263440;border:1px solid #ffffff38;padding:0 .68em;width:55%;color-scheme:dark}
+.graphicsTabs{display:flex;flex:none;gap:.46em;padding:1em var(--gutter) 0}
+#graphics .graphicsTabs button{height:2.42em;font-size:.95em;letter-spacing:.06em}
+#graphics #toneBody{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--gutter)*1.45);padding:var(--gutter);overflow:auto;overscroll-behavior:contain}
+#graphics #toneBody>div{min-width:0}
+#graphics #toneBody h3{min-height:1.6em}
+#graphics #toneBody h3 span,#graphics #resetTone{color:#adc0cf;font-size:.84em;letter-spacing:0;font-weight:400}
+#graphics #resetTone{width:auto;height:1.9em;border:none;background:none;color:var(--gold)}
+#graphics #tonePreview{height:auto;padding:0;overflow:hidden;display:block;touch-action:none;cursor:zoom-in}
+#toneImage{width:100%;display:block;aspect-ratio:16/9}
+#tonePreview:active #toneImage,body:has(#stagePanel:not([hidden])) #screen{filter:none!important}
+#graphics #tonePreview:active{filter:none}
+#looks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.35em}
+#graphics #looks button{height:2.6em;font-size:.91em;padding:0}
+#toneSliders{margin-top:1em}
+#toneSliders label{display:grid;grid-template-columns:3.6em 1fr 3.3em;min-height:var(--row);font-size:.96em;letter-spacing:0;gap:.55em;margin:0}
+#toneSliders input{width:100%;min-width:0;accent-color:var(--gold);cursor:pointer;margin:0;height:1.8em;touch-action:pan-y}
+#toneSliders output{text-align:right;color:#ffdc78;font:1.15em Cond}
+#graphics #toneBody p{margin-bottom:0}
+@media(max-width:699px) and (min-height:491px),(max-width:569px){
+  #graphics #toneBody{grid-template-columns:1fr;gap:1.15em}
+  #graphics #tonePreview{max-width:44vh;margin:auto}
+}
 .graphicsButtons{border-top:1px solid #ffffff1c;padding:.92em var(--gutter);gap:.55em;background:#060e1733}
 #graphics .graphicsButtons button{width:8em}
 #graphics #recommend{background:none;border:0;justify-content:start;color:#d2deeb;margin-right:auto}
@@ -50,6 +72,7 @@ article.displaySettings{
   #graphics [role=switch]{padding:0 .54em;font-size:13px}
 }
 @media(max-height:490px){
+  .graphicsTabs{padding-top:.5em}
   article.displaySettings{--bar:45px;--gutter:12px;--row:34px;width:96vw}
   .graphicsButtons{padding:.48em var(--gutter)}
   #graphics p{margin:.5em 0 .75em;line-height:1.4}

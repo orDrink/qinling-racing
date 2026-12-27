@@ -191,7 +191,7 @@ function layby(scene,space,signs,m){
   terrace(space,p,13,27,4,-s,23,1.28)
   box(0,-8,0,13,8,27,wall)
   box(0,0,0,13,.07,27,base)
-  for(const {u,d,angle,id} of lot.cars)parked(b,p,s*u,.098,d,angle,id,space.lite)
+  for(const {u,d,angle,id} of lot.cars)parked(b,p,s*u,.098,d,angle,id,space.modelLite)
   const fuel=kind==='fuel',service=kind==='service',camp=kind==='camp'
   const type=fuel?1:service?2:camp?3:0
   const trim=col([0x21537b,0xb33229,0x146357,0x764e34][type])
@@ -240,12 +240,12 @@ function layby(scene,space,signs,m){
       box(pillar,.08,d,.61,1.05,.66,dark)
       box(pillar,3.7,d,.63,.52,.69,trim)
       for(const a of [-1,1]){
-        if(fuel)dispenser(b,p,s,.66,d+a*1.45,true,space.lite)
+        if(fuel)dispenser(b,p,s,.66,d+a*1.45,true,space.modelLite)
         box(.63,.08,d+a*2.75,1.28,.15,.21,gold)
         box(.6,5.06,d+a*1.54,5.91,.14,.38,white)
       }
       if(service){
-        dispenser(b,p,s,5.02,d,false,space.lite)
+        dispenser(b,p,s,5.02,d,false,space.modelLite)
         for(const x of [-1,1])box(2.56,.079,d+x*1.85,5.34,.016,.11,white)
       }
     }
@@ -265,13 +265,13 @@ function layby(scene,space,signs,m){
       box(3.11,2.09,a*1.93,.12,.094,2.22,gold)
     }
     panel(3.21,2.84,0,4.85,.62,type+4)
-    if(!space.lite)for(let j=0;j<7;j++)box(-.93,.079,(j-3)*.44,1.97,.019,.22,white)
+    if(!space.modelLite)for(let j=0;j<7;j++)box(-.93,.079,(j-3)*.44,1.97,.019,.22,white)
   }else{
-    shelter(b,p,s,2.54,7.89,5.78,space.lite)
+    shelter(b,p,s,2.54,7.89,5.78,space.modelLite)
     box(2.94,.074,8.22,5.49,.007,5.43,col(0x337868))
     box(-.27,3.25,7.89,.1,.73,4.64,trim)
     panel(-.34,3.32,7.89,4.56,.62,4)
-    dispenser(b,p,s,5.21,8.21,false,space.lite)
+    dispenser(b,p,s,5.21,8.21,false,space.modelLite)
     for(let i=-4;i<=4;i++)box(2.96,.083,i*2.74,5.5,.014,.115,white)
     for(let i=-4;i<4;i++){
       const d=(i+.5)*2.74

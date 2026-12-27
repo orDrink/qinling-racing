@@ -182,7 +182,24 @@ for(const course of courses){
     if(onHuangsha(course))pin(fork-60,fork+68)
     // The short blends in bake.py leave the largest jumps in curvature.
     // Use a shorter correction where the source already has long easements.
-    fairLine(points,fixed,onHuangsha(course)||key==='jin'||key==='xiong'?14:8)
+    const valley=key==='man'||key==='tian'
+    fairLine(points,fixed,onHuangsha(course)||key==='jin'||key==='xiong'?14:valley?11:8)
+    if(valley){
+      // Ease the run-in and run-out of the bank on both sides of a
+      // hairpin. Keep the river alignment, heights and gate frames fixed.
+      // The cosine window covers 60 m and preserves constant crossfall.
+      const bank=Float64Array.from(points,p=>p.bank)
+      const weights=Float64Array.from({length:31},(_,j)=>(1-Math.cos(j*Math.PI/15))/30)
+      for(let i=15;i<n-15;i++){
+        if(fixed[i])continue
+        let sum=0,fade=1
+        for(let j=-15;j<=15;j++){
+          sum+=weights[j+15]*bank[i+j]
+          if(fixed[i+j])fade=Math.min(fade,Math.abs(j)/15)
+        }
+        points[i].bank=mix(bank[i],sum,fade*fade*(3-2*fade))
+      }
+    }
   }
   tangents(points)
   for(let i=1;i<n-1;i++){

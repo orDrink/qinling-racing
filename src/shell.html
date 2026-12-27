@@ -183,14 +183,20 @@
     </div>
     <div id="graphics" hidden>
       <div class="graphicsTitle">
-        <h2>画质与特效</h2>
+        <h2>画面设置</h2>
         <div aria-live="polite"><span id="pixelMode"></span><b id="pixelSize"></b></div>
+      </div>
+      <div class="graphicsTabs" role="group" aria-label="画面设置分类">
+        <button id="qualityTab" aria-controls="graphicsBody">画质与性能</button>
+        <button id="toneTab" aria-controls="toneBody">色彩风格</button>
       </div>
       <div id="graphicsBody">
         <div>
           <h3>画质预设</h3>
           <div id="presets" role="group" aria-label="画质预设"></div>
-          <p>切换预设会重置特效，保留分辨率选择。</p>
+          <p>切换预设会重置特效，保留分辨率和手动精度。</p>
+          <div class="resolutionRow"><label for="modelsLevel">模型精度</label><select id="modelsLevel"></select></div>
+          <div class="resolutionRow"><label for="vegetationLevel">植被密度</label><select id="vegetationLevel"></select></div>
           <div class="resolutionRow">
             <label for="resolution">渲染分辨率</label>
             <select id="resolution"></select>
@@ -203,6 +209,18 @@
           <div id="effects"></div>
           <p>关闭增强灯光仍有基础照明。雨雪粒子不影响抓地力。</p>
           <button id="monitor">比赛中显示帧率与分辨率</button>
+        </div>
+      </div>
+      <div id="toneBody" hidden>
+        <div>
+          <h3>实景预览<span>按住查看原色</span></h3>
+          <button id="tonePreview" aria-label="按住对比原色"><canvas id="toneImage" width="640" height="360"></canvas></button>
+        </div>
+        <div>
+          <h3>色彩风格<button id="resetTone">还原色彩</button></h3>
+          <div id="looks" role="group" aria-label="色彩预设"></div>
+          <div id="toneSliders"></div>
+          <p>只调整 3D 画面，仪表和按钮保持原色。</p>
         </div>
       </div>
       <div class="graphicsButtons">

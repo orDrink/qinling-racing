@@ -183,19 +183,27 @@ function inspect(stage,season=2,quality=1){
       for(let i=0;i<=16;i++)addProbe(p.map((v,k)=>v+(q[k]-v)*i/16),m,'village turnoff')
     }
   }
-  const junctions=new Set(),overpasses=new Set()
+  const junctions=new Set(),overpasses=new Map()
   for(const mesh of scene.children){
     const road=mesh.userData.crossing
     if(!road)continue
     const {line,over,under,id,w}=road
-    if(over)overpasses.add(id)
+    if(over){
+      // Rejoin the actual culling cells. A crease at their boundary is
+      // invisible to a per-cell grade limit.
+      const deck=overpasses.get(id)
+      if(deck){
+        if(deck.line.at(-1)!==line[0])hit('deck seam',id,1)
+        deck.line.push(...line.slice(1))
+      }else overpasses.set(id,{line:line.slice(),w,id})
+    }
     else junctions.add(road.m?road.m*road.s:id)
     for(let j=1;j<line.length;j++){
       const a=line[j-1],b=line[j]
       const grade=Math.abs(a.y-b.y)/(b.d-a.d)
-      if(!Number.isFinite(grade)||grade>(over?.049:course.key==='ring'?.082:.1))hit('side road grade',id,grade)
+      if(!Number.isFinite(grade)||grade>(over?.039:course.key==='ring'?.082:.1))hit('side road grade',id,grade)
       if(over){
-        if(a.clearance<15&&a.y-a.roadY<8)hit('motorway headroom',id,a.y-a.roadY)
+        if(a.clearance<22&&a.y-a.roadY<11.49)hit('motorway headroom',id,a.y-a.roadY)
         continue
       }
       if(road.m&&a.d<6)continue
@@ -203,6 +211,29 @@ function inspect(stage,season=2,quality=1){
         const p=offset(a,w*k),q=offset(b,w*k)
         addProbe(p,id,'side street')
         addProbe(p.map((v,i)=>(v+q[i])*.5),id,'side street')
+      }
+    }
+  }
+  const decks=[...overpasses.values()]
+  for(const [i,{id,w,line}] of decks.entries()){
+    const mate=decks[i^1]
+    if(!mate)throw Error('Unpaired motorway '+id)
+    for(const p of [line[0],line.at(-1)])if(p.drop>0)hit('exposed deck end',id,p.drop)
+    for(let j=1;j<line.length-1;j++){
+      const a=line[j-1],p=line[j],b=line[j+1]
+      const kink=Math.abs((b.y-p.y)/(b.d-p.d)-(p.y-a.y)/(p.d-a.d))
+      if(!(kink<.004))hit('motorway vertical bend',id,kink)
+      // Project onto segments, not the closest sample across the median.
+      for(let k=1;k<mate.line.length;k++){
+        const q=mate.line[k-1],r=mate.line[k]
+        const x=p.x-q.x,z=p.z-q.z
+        if(Math.abs(x)>32||Math.abs(z)>32)continue
+        const dx=r.x-q.x,dz=r.z-q.z,t=(x*dx+z*dz)/(dx*dx+dz*dz)
+        if(t<0||t>1)continue
+        const gap=Math.hypot(x-dx*t,z-dz*t)
+        if(gap<w+mate.w+1)hit('motorway separation',id,gap)
+        const delta=Math.abs(p.y-q.y-t*(r.y-q.y))
+        if(gap<20&&delta>.5)hit('carriageway height mismatch',id,delta)
       }
     }
   }

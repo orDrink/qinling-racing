@@ -1,16 +1,16 @@
-import {profiles,resolutions,graphicsOptions} from './graphics.js'
+import {profiles,resolutions,graphicsOptions,toneRanges,toneFilter} from './graphics.js'
 
 const toggles={
   shadows:'动态阴影',reflections:'环境反射',lighting:'增强灯光',weather:'雨雪粒子',
   smoke:'轮胎烟雾',spray:'车轮水雾',marks:'刹车胎印',motion:'镜头晃动',
   occlusion:'环境光遮蔽',atmosphere:'辉光与光束'
 }
-const customized=g=>Object.keys(toggles).some(key=>g.effects[key]!==profiles[g.preset].effects[key])
+const customized=g=>g.models>=0||g.vegetation>=0||Object.keys(toggles).some(key=>g.effects[key]!==profiles[g.preset].effects[key])
 export function graphicsLabel(g){
   return profiles[g.preset].name+(customized(g)?' · 自定义':'')+'  ›'
 }
 
-export function graphicsPanel($,options,mobile,measure,apply,close){
+export function graphicsPanel($,options,mobile,measure,apply,close,redraw){
   const presets=$('#presets'),resolution=$('#resolution'),effects=$('#effects')
   let draft
   // Build once so adjusting a switch never moves focus or the scroll position.
@@ -22,6 +22,49 @@ export function graphicsPanel($,options,mobile,measure,apply,close){
   const choices=profiles.map(({name,effects},preset)=>button(presets,name,()=>{
     draft.preset=preset;draft.effects={...effects};refresh()
   }))
+  for(const key of ['models','vegetation']){
+    const picker=$('#'+key+'Level')
+    ;['跟随画质','精简','标准','精细','超清'].forEach((title,i)=>picker.add(new Option(title,i-1)))
+    picker.onchange=()=>{draft[key]=Number(picker.value);refresh()}
+  }
+  const looks=[
+    ['原色',100,100,100],['清透',106,106,94],['浓郁',99,113,119],['柔和',105,91,87],['黑白',102,112,0]
+  ]
+  const sliders=Object.entries(toneRanges).map(([key,[min,max]],i)=>{
+    const label=document.createElement('label'),out=document.createElement('output')
+    const field=document.createElement('input')
+    field.type='range';field.id=key;field.min=min;field.max=max
+    field.oninput=()=>{draft[key]=field.valueAsNumber;updateTone()}
+    label.append(['亮度','对比度','饱和度'][i],field,out)
+    $('#toneSliders').append(label)
+    return {field,out,key}
+  })
+  const swatches=looks.map(([name,...values])=>button($('#looks'),name,()=>{
+    sliders.forEach(({key},i)=>draft[key]=values[i])
+    updateTone()
+  }))
+  function updateTone(){
+    for(const {field,out,key} of sliders){
+      field.value=draft[key];out.value=draft[key]+'%'
+    }
+    swatches.forEach((b,i)=>b.setAttribute('aria-pressed',sliders.every(({key},j)=>draft[key]===looks[i][j+1])))
+    $('#toneImage').style.filter=toneFilter(draft)
+  }
+  function page(tone){
+    $('#qualityTab').setAttribute('aria-pressed',!tone)
+    $('#toneTab').setAttribute('aria-pressed',tone)
+    $('#graphicsBody').hidden=tone
+    $('#toneBody').hidden=!tone
+    if(tone){
+      updateTone()
+      // Copy one fresh frame before the WebGL drawing buffer is cleared.
+      // Subsequent edits use the captured pixels without rendering the world.
+      redraw()
+    }
+  }
+  $('#qualityTab').onclick=()=>page(false)
+  $('#toneTab').onclick=()=>page(true)
+  $('#resetTone').onclick=()=>swatches[0].click()
   const switches=[]
   function toggle(b,key,fx=false){
     b.setAttribute('role','switch')
@@ -52,7 +95,10 @@ export function graphicsPanel($,options,mobile,measure,apply,close){
     choices.forEach((b,i)=>b.setAttribute('aria-pressed',i===draft.preset))
     for(const update of switches)update()
     resolution.value=draft.resolution
-    $('#presetState').textContent=customized(draft)?'自定义特效':'预设特效'
+    $('#modelsLevel').value=draft.models
+    $('#vegetationLevel').value=draft.vegetation
+    $('#presetState').textContent=customized(draft)?'自定义':'预设'
+    updateTone()
     const {width,height,limited}=measure(draft)
     $('#pixelSize').textContent=width+' × '+height
     $('#pixelMode').textContent=limited?'受限':draft.dynamic?'动态上限':'固定'
@@ -65,9 +111,19 @@ export function graphicsPanel($,options,mobile,measure,apply,close){
   $('#applyGraphics').onclick=()=>apply(draft)
   return ()=>{
     draft=graphicsOptions(options,mobile)
+    page(false)
     $('#graphicsBody').scrollTop=0
+    $('#toneBody').scrollTop=0
     refresh()
   }
+}
+
+export function captureTone(canvas,image){
+  const {width:w,height:h}=canvas
+  if(!w||!h)return
+  const ratio=Math.min(w/image.width,h/image.height)
+  const x=ratio*image.width,y=ratio*image.height
+  image.getContext('2d').drawImage(canvas,(w-x)/2,(h-y)/2,x,y,0,0,image.width,image.height)
 }
 
 // Count displayed race frames, excluding menu and loading time.

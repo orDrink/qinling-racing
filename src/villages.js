@@ -12,6 +12,7 @@ import {finish,houseMaterial,wallUV} from './houseMaterials.js'
 import {paintShopfronts} from './frontages.js'
 import {resident} from './residents.js'
 import {roofCore,shadeWall,planter} from './buildingDetails.js'
+import {facadeDetails} from './closeFacades.js'
 import shoreLand from './data/xiane/land.bin'
 import structures from './data/structures.json'
 
@@ -134,6 +135,7 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
   if(hamlet)wall.set(rand()<.5?0xc49768:0xe9d2a5)
   const roof=col(winter?0xdce4e9:oldTown?0x34383b:hamlet?0x654435:industrial&&rand()<.4?0x356c92:tiles)
   const face=u-s*w/2
+  if(plot?.details)plot.details.house(plot.m,p,s,face,d,h,id,shop,timber,flat,hip,gable,stepped)
   const box=(x,y,a,width,height,depth,c)=>{
     const start=b.pos.length
     cube(b,p,x,y,width,height,depth,c,a)
@@ -527,6 +529,7 @@ export function villages(scene,season,space){
   }
   const settlements=sites[key]??current.villages
   if(!settlements)return
+  const details=facadeDetails(scene,space)
   let seed=8461
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
   const groups=Array.from({length:Math.ceil(points.length/80)},()=>new Hamlet()),front=new Batch(),plots=[]
@@ -586,6 +589,7 @@ export function villages(scene,season,space){
       Math.abs(p.grade)<.055&&Math.abs(u)>hw+9.3&&!reserved(m+8,s)&&
       !space.roadConflict?.({...p,x,z},14,21)&&!space.nearRiver({...p,x,z},7.6,10.5)
     const plot={space,parking,id:2100000+plots.length*4}
+    if(details){plot.details=details;plot.m=m}
     const yard=farmhouse(b,front,base,s,u,shop||rand()>.53?2:1,rand,season===3,shop,false,space.lite,plot)
     if(parking&&yard.d<11.4){
       const [xx,,zz]=vertex(base,u-s*1.45,0,yard.d*.5+1.58)
@@ -619,6 +623,7 @@ export function villages(scene,season,space){
   }
   if(key==='arrow')valley(groups[Math.floor(9490/160)],front,space,season,farmhouse,rand)
   for(const span of lines[key]??settlements.filter(([a,b])=>b-a>265).map(([a,b])=>[a,b,1]))powerLine(groups,...span,space)
+  details?.flush()
   const mat=houseMaterial(space)
   space.houses=(i,g)=>groups[i].attach(g,mat,space.lite||space.mobile)
   if(front.pos.length){
@@ -630,6 +635,7 @@ export function villages(scene,season,space){
   }
 }
 export function streetBlocks(scene,space,material){
+  const details=facadeDetails(scene,space)
   const walls=material.map(()=>new Batch()),caps=new Batch(),lots=[],sites=[]
   for(const [x,z,y,w,d,yaw] of structures.blocks){
     const p={x,y,z,c:Math.cos(yaw),s:Math.sin(yaw),bank:0}
@@ -649,6 +655,7 @@ export function streetBlocks(scene,space,material){
     const id=Math.abs(Math.round(x+z)),b=walls[id%4]
     cube(caps,p,0,-depth,w+.86,depth,d+.86,mortar)
     const h=(2+Math.floor(Math.abs(Math.sin(x*4+z))*3))*3.15
+    details?.mapped(p,w,d,Math.round(h/3.15),id,points)
     const wall=col([0xf1ede1,0xd5c2af,0xd0d3cb][Math.abs(Math.floor(x))%3])
     for(const s of [-1,1]){
       const W=w/2*s,D=d/2*s,V=(a,g,k)=>vertex(p,a,g,k)
@@ -668,6 +675,7 @@ export function streetBlocks(scene,space,material){
     roofCore(caps,p,0,h+.09,0,w,d,id,mortar,trim,space.lite||space.mobile)
   }
   linkPremises(space,lots,ground,()=>caps)
+  details?.flush()
   walls.forEach((b,i)=>b.draw(scene,material[i],true))
   const mesh=caps.draw(scene,vc(),true)
   if(mesh){mesh.name="North Ring foundations";mesh.userData.sites=sites}

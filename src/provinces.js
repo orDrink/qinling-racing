@@ -133,7 +133,7 @@ function access(b,space,m,side,extent,target){
 function parking(b,space){
   const m=5912,lot=turnout(m),p=plot(m,40,at(m).bank*widthAt(m)-.08)
   foundation(b,space,p,39,63,col(0x676b6b))
-  for(const {u,d,angle,id} of lot.cars)parked(b,p,u+lot.centre-40,.104,d,angle,id,space.lite)
+  for(const {u,d,angle,id} of lot.cars)parked(b,p,u+lot.centre-40,.104,d,angle,id,space.modelLite)
   for(const k of [-1,1]){
     cube(b,p,-19.37,.08,.26,.28,18,stone,k*22.5)
     cube(b,p,0,.08,39,.28,.3,stone,k*31.35)
@@ -155,7 +155,7 @@ function parking(b,space){
   }
   const awning={...p,c:p.s,s:-p.c}
   for(const z of [-12,12]){
-    shelter(b,awning,Math.sign(z),z,8.63,8.08,space.lite)
+    shelter(b,awning,Math.sign(z),z,8.63,8.08,space.modelLite)
     seating(b,p,1,17,z)
   }
   for(const z of [-23,23]){

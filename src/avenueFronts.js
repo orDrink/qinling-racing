@@ -307,7 +307,7 @@ export function banner(batch,p,s,u,y,d,length,h,i){
 
 // Geometry stays in the existing terrain tile batches. Most of the visible
 // variation is a different distribution of the same wall and cornice quads.
-export function building(g,p,{m,u,w,d,n,seed,type,season,lite,depth,angle}){
+export function building(g,p,{m,u,w,d,n,seed,type,season,lite,depth,angle},details){
   const s=Math.sign(u),front=-s*w*.5,H=n*3.12+1.1
   const tower=n>10,old=type==='old',campus=type==='college',estate=type==='estate'
   const near=Math.abs(u)<82,close=near&&!lite
@@ -360,6 +360,10 @@ export function building(g,p,{m,u,w,d,n,seed,type,season,lite,depth,angle}){
   const cut=stagger===1?3:stagger===2?5:0
   const eaves=H-cut*3.12
   wing(X,Z,W,D,join,eaves,n-skirt-cut,style)
+  if(details&&near&&!campus&&Math.abs(u)-w*.5<43){
+    const rows=n-skirt-cut
+    details.apartments(m,p,s,lip,Z,D,Math.ceil(D/baySize[style]),join,(eaves-join)/rows,rows,seed,office)
+  }
   const setback=cut?(stagger===1?.86:.67):1
   const roofWidth=cut?W*(office?.9:.83):W
   const roofZ=Z+(D-D*setback)*(seed%2?.44:-.44)
@@ -526,6 +530,7 @@ export function building(g,p,{m,u,w,d,n,seed,type,season,lite,depth,angle}){
       const brand=(Math.floor(random(seed)*20)+i*7)%20
       const sign=campus?8:brand<8?brand:brand+4
       banner(g.front,p,s,front-s*1.48,3.02,z,Math.min(17.5,span-.24),1.29,sign)
+      if(!campus)details?.shop(m,p,s,front,z,span-.16,.65,.36,2.47,sign)
       const bays=campus?4:1
       const cafe=/茶|饭|面馆|咖啡|小炒|早餐|人家|面包|西点/.test(labels[sign])
       for(let j=0;j<bays;j++)

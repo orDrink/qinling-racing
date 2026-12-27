@@ -108,7 +108,7 @@ function foliage(c,w,rich){
       }
       for(const [x,y,size] of bunch){
         const shade=99+(1-y/256)*68+random()*42
-        const width=(far?21:26)*size
+        const width=(far?21:rich?23:26)*size
         c.fillStyle=ink(Math.floor(shade*.81))
         leaf(x,y,width*.89,random()*.8)
         for(let j=0;j<(far?30:42);j++){
@@ -116,10 +116,10 @@ function foliage(c,w,rich){
           const brightness=Math.min(255,Math.floor(shade-1.85*h+random()*70))
           c.fillStyle=ink(brightness)
           const u=x+Math.sin(a)*d,v=y+h
-          leaf(u,v,(far?3:4)+random()*(far?4:5),a+.7)
+          leaf(u,v,(far||rich?3:4)+random()*(far?4:5),a+.7)
           if(!far){
             c.fillStyle=ink(Math.min(255,brightness+36))
-            leaf(u+2,v-4,2.6+random()*3.7,a*.77)
+            leaf(u+2,v-4,(rich?1.8:2.6)+random()*3.7,a*.77)
             if(rich&&j%2===0){
               // Break up the outside silhouette with a lit final leaflet.
               c.fillStyle=ink(Math.min(255,brightness+54))
@@ -135,9 +135,10 @@ function foliage(c,w,rich){
 
 // Geometry is normalised to tree height. Trunk and crown occupy a single
 // indexed stream. Bark and cutouts occupy different parts of one atlas.
-function tree(type,tier,winter,far=false,richBark=false){
+function tree(type,tier,winter,far=false,richBark=false,details=null){
   const lite=tier===0,rich=tier>=2
-  const xyz=[],rgb=[],uv=[],normals=[],indices=[]
+  const xyz=[],rgb=[],uv=[],normals=[],body=[],fine=details?[]:null
+  let indices=body
   function point(x,y,z,nx,ny,nz,u,v,tile,tint){
     xyz.push(x,y,z)
     const mag=Math.hypot(nx,ny,nz)||1
@@ -165,26 +166,78 @@ function tree(type,tier,winter,far=false,richBark=false){
     }
   }
   function spray(p,w,h,angle,tilt,tile,tone=1){
+    // Twist each spray around its stem and fold its outer corners.
+    // Reuse the two triangles so medium-distance stands stay cheap.
+    const bend=richBark&&tile<3?.21*Math.sin(angle*3.3+p.y*21):0
+    tilt+=bend
     const sx=Math.sin(angle),cx=Math.cos(angle),slope=Math.sin(tilt),rise=Math.cos(tilt)
     const k=xyz.length/3
     for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
-      const a=(u-.5)*w,b=(v-.5)*h
-      const x=p.x+a*cx-b*sx*slope,z=p.z+a*sx+b*cx*slope,y=p.y+b*rise
+      const a=(u-.5)*w,b=(v-.5)*h+a*bend
+      const fold=u===v?0:w*bend*.72
+      const q=b*slope+fold*rise
+      const x=p.x+a*cx-q*sx,z=p.z+a*sx+q*cx,y=p.y+b*rise-fold*slope
       // Shade the inner crown and lower leaf faces, retaining a cool
       // ambient component. Normals belong to the crown, not the cards.
-      const light=tone*(v?1.49:.74)*(far?1:.83+.24*p.y)
-      const color=tile===6?bark(.88):[light*(v?1.055:.89),light,light*(v?.82:1.08)]
+      const light=tone*(v?1.52:.57)*(far?1:.79+.28*p.y)
+      const color=tile===6?bark(.88):[light*(v?1.035:.81),light,light*(v?.84:1.23)]
       point(x,y,z,x+.16*a*cx,(far?.18:.086)+v*.31,z+.16*a*sx,u,v,tile,color)
     }
-    indices.push(k,k+1,k+2,k,k+2,k+3)
+    if(indices===fine){
+      // Curve the outer sprays around a raised, sunlit centre. Seen
+      // edge-on from the road they keep a little depth and silhouette.
+      const r=w*.22,x=p.x+r*sx*rise,z=p.z-r*cx*rise
+      point(x,p.y+r*slope,z,x,.4,z,.5,.5,tile,[tone*1.17,tone*1.19,tone*1.09])
+      for(let i=0;i<4;i++)indices.push(k+i,k+(i+1)%4,k+4)
+    }else indices.push(k,k+1,k+2,k,k+2,k+3)
   }
   const V=(x,y,z)=>new T.Vector3(x,y,z)
   const root=V(0,-.095,0),top=V(.012,.79,-.021)
+  // Each pair grows from opposite sides of the same stem. Fold the
+  // blade around its midrib so the sun lights the two halves separately.
+  function leaflet(p,angle,length,rise,tone){
+    const k=xyz.length/3,dx=Math.cos(angle),dz=Math.sin(angle)
+    for(const [along,across] of [[0,0],[.43,-.26],[1,0],[.54,.24]]){
+      const light=tone*(.74+.48*along+.25*across)
+      const x=p.x+length*(along*dx-across*dz)
+      const z=p.z+length*(along*dz+across*dx)
+      const y=p.y+length*(along*rise+.42*Math.abs(across))
+      point(x,y,z,-rise*dx+1.6*across*dz,1,-rise*dz-1.6*across*dx,.5,.5,7,
+        [light*(.85+.17*along),light,light*.91])
+    }
+    indices.push(k,k+2,k+1,k,k+3,k+2)
+  }
+  function shoot(p,a,size){
+    const tip=V(p.x+Math.cos(a)*size,p.y+.047+.06*Math.sin(2.3*a),p.z+Math.sin(a)*size)
+    limb(p,tip,.0038,winter?0:.0013)
+    if(winter){
+      const twig=V(tip.x-.044*Math.sin(a),tip.y+.028,tip.z+.044*Math.cos(a))
+      limb(p.clone().lerp(tip,.61),twig,.0019,0)
+      return
+    }
+    const n=tier>2?5:3
+    for(let k=1;k<=n;k++){
+      const f=k/n,base=p.clone().lerp(tip,f)
+      for(const side of [-1,1]){
+        const tilt=Math.sin(k*3.9+a+side)
+        leaflet(base,a+side*(1.02-.5*f),.027+.005*tilt-.005*f,.17+.42*tilt,.94+.32*f)
+      }
+    }
+  }
   function trunk(base,tip,r,thin,n){
     if(lite||type!==6&&!richBark){limb(base,tip,r,thin,n);return}
     const collar=V(.002,.063,.003)
     limb(base,collar,r*1.42,r*.86,n)
     limb(collar,tip,r*.86,thin,n)
+    if(fine){
+      indices=fine
+      for(let i=0;i<5;i++){
+        const a=i*2.4,radius=r*(2.1+.72*Math.sin(i*7))
+        const toe=V(radius*Math.cos(a),-.085,radius*Math.sin(a))
+        limb(collar,toe,r*.81,r*.23,4)
+      }
+      indices=body
+    }
   }
   if(type===2||type===3){
     const shrub=type===3
@@ -215,7 +268,16 @@ function tree(type,tier,winter,far=false,richBark=false){
         const r=(.125-.082*f)*(1+.25*Math.sin(a*4.63))
         const p=V(r*Math.cos(a),y+.036*Math.sin(a*3),r*Math.sin(a))
         spray(p,.429-.249*f,.376-.092*f,a+Math.PI/2,.87-.75*f,2,.87+.35*f)
-        if(rich&&k%2===0)limb(V(0,y+.04,0),p,.006,0)
+        if(rich&&k%2===0){
+          if(fine)indices=fine
+          limb(V(0,y+.04,0),p,.006,0)
+          if(fine){
+            const end=V(p.x+.127*(1-f)*Math.cos(a),p.y-.043,p.z+.127*(1-f)*Math.sin(a))
+            limb(p,end,.004,0)
+            spray(end,.22-.14*f,.18,a+.96,1.21,2,.81+.22*f)
+            indices=body
+          }
+        }
       }
     }
     for(const a of [0,1.57])spray(V(0,.818,0),.226,.49,a,0,5)
@@ -243,6 +305,12 @@ function tree(type,tier,winter,far=false,richBark=false){
         limb(mid,fork,.006,0)
         spray(fork,w*.67,h*.76,a-.86,.51,winter?6:j%2,.88)
       }
+      if(fine){
+        indices=fine
+        shoot(tip,a+.51,(winter?.34:.53)*w)
+        if(!winter&&j%2===0)shoot(tip,a-.59,.46*w)
+        indices=body
+      }
       if(winter){
         // Place the foot of the twig fan at the end of the limb.
         tip.y+=h*.41
@@ -250,26 +318,38 @@ function tree(type,tier,winter,far=false,richBark=false){
       if(richBark&&!winter){
         // Outer side shoots have their own branch angle and elevation.
         const spur=V(tip.x-.059*Math.sin(a),tip.y+.089,tip.z+.059*Math.cos(a))
+        if(fine)indices=fine
         limb(tip,spur,.004,0)
         spray(spur,w*.52,h*.55,a+1.18,.43,j%2,.95+.22*t)
+        if(fine){
+          const p=V(tip.x+.083*Math.cos(a),tip.y+.033,tip.z+.083*Math.sin(a))
+          spray(p,w*.73,h*.83,a+2.16,1.18,1,.89+.25*t)
+        }
+        indices=body
       }
       spray(tip,w,h,a,.32,winter?6:j%2,.79+.32*t)
       spray(tip,w*.91,h,a+1.6,-.41,winter?6:(j+1)%2,.89+.22*t)
-      if(!winter&&!lite)spray(tip,w,h*1.09,a+2.16,1.18,1,.89+.25*t)
+      if(!winter&&!lite&&!fine)spray(tip,w,h*1.09,a+2.16,1.18,1,.89+.25*t)
     }
     for(const a of [0,1.57])spray(V(0,.86,0),tall?.23:.354,.34,a,.24,winter?6:0)
   }
   const g=new T.BufferGeometry()
   for(const [name,array,n] of [['position',xyz,3],['normal',normals,3],['color',rgb,3],['uv',uv,2]])
     g.setAttribute(name,new T.Float32BufferAttribute(array,n))
-  g.setIndex(indices)
+  g.setIndex(body)
+  if(fine?.length){
+    const tips=new T.BufferGeometry()
+    for(const name in g.attributes)tips.setAttribute(name,g.attributes[name])
+    tips.setIndex(fine)
+    details[type]=tips
+  }
   return g
 }
 
-export function woodland(near,material,tier,season,cachedMap,rich){
+export function woodland(near,material,tier,season,cachedMap,rich,details){
   const winter=season===3
   for(let k=0;k<near.length;k++){
-    if(!near[k])near[k]=tree(k,tier,winter,false,rich)
+    if(!near[k])near[k]=tree(k,tier,winter,false,rich,details)
     else{
       const uv=new Float32Array(near[k].attributes.position.count*2)
       const p=near[k].attributes.position

@@ -116,7 +116,7 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
       g.setAttribute(name,new T.Float32BufferAttribute(data,n))
     g.setIndex(indices)
     g.computeVertexNormals()
-    if(indices.length>9000)cull=visibleRelief(g,64)
+    if(indices.length>9000)cull=visibleRelief(g,64,Infinity,scene.fog)
     const material=vc()
     g.setAttribute('cultivation',new T.BufferAttribute(new Uint8Array(cultivation),3))
     crops(material,season,!space.mobile&&space.tier>=2)

@@ -1,7 +1,7 @@
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
-import {profiles,graphicsOptions,renderSize} from '../src/graphics.js'
+import {profiles,graphicsOptions,renderSize,toneFilter,modelsFor,vegetationFor} from '../src/graphics.js'
 
 for(const [quality,preset] of [1,3,4,5].entries()){
   const g=graphicsOptions({quality},true)
@@ -11,6 +11,16 @@ for(const [quality,preset] of [1,3,4,5].entries()){
   assert.equal(g.effects.spray,quality>=2)
 }
 const phone=graphicsOptions({},true)
+const fine=graphicsOptions({},false)
+const retina=renderSize(fine,1470,956,2,false,8192,1,true)
+assert(retina.width*retina.height<=2500000&&retina.width>1800)
+assert.deepEqual(renderSize({...fine,resolution:'native'},1470,956,2,false,8192,1,true),
+  {width:2940,height:1912,limited:false})
+assert.equal(toneFilter(fine),'none')
+const tuned=graphicsOptions({graphics:{...fine,models:1,vegetation:0,contrast:600,saturation:0}},false)
+assert.equal(modelsFor({graphics:tuned}),1)
+assert.equal(vegetationFor({graphics:tuned}),0)
+assert.equal(toneFilter(tuned),'contrast(135%) saturate(0%)')
 assert.equal(phone.preset,1)
 assert.equal(graphicsOptions({},false).preset,4)
 assert.deepEqual(graphicsOptions({graphics:{preset:-1,resolution:'x'}},true),phone)
@@ -73,11 +83,19 @@ async function run(mobile){
     }
   }
   await click('presets button:first-child')
+  await p.selectOption('#modelsLevel','1')
+  await p.selectOption('#vegetationLevel','0')
   await p.selectOption('#resolution','p720')
   assert.equal(await p.getAttribute('#dynamic','aria-checked'),'false')
   assert.equal(await p.innerText('#pixelSize'),mobile?'1558 × 720':'1280 × 720')
   await click('effects button:first-child')
   await click('monitor')
+  await click('toneTab')
+  await p.waitForFunction(()=>document.querySelector('#toneImage').getContext('2d').getImageData(320,180,1,1).data[3]===255)
+  await click('looks button:nth-child(3)')
+  await p.locator('#contrast').fill('110')
+  assert.match(await p.locator('#toneImage').evaluate(e=>e.style.filter),/contrast\(110%\)/)
+  assert.equal(await p.locator('#screen').evaluate(e=>e.style.filter),'none')
   await click('applyGraphics')
   await p.waitForTimeout(200);await ready()
   const saved=await read()
@@ -85,11 +103,16 @@ async function run(mobile){
   assert.equal(saved.effects.shadows,true)
   assert.equal(saved.effects.weather,false)
   assert.equal(saved.monitor,true)
+  assert.equal(saved.models,1)
+  assert.equal(saved.vegetation,0)
+  assert.equal(saved.contrast,110)
+  assert.equal(saved.saturation,119)
   assert.deepEqual(await size(),mobile?[1558,720]:[1280,720])
   await p.reload()
   await p.waitForSelector('#home')
   await ready()
   assert.deepEqual(await read(),saved)
+  assert.equal(await p.locator('#screen').evaluate(e=>e.style.filter),toneFilter(saved))
   assert.deepEqual(await size(),mobile?[1558,720]:[1280,720])
   if(!mobile){
     await click('settings');await click('quality')

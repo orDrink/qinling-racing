@@ -15,7 +15,7 @@
 
 - `npm run test:traffic` 检查信号灯、汇入和驶出、行人与非机动车、港湾进出、超车和联机状态。
 - `node tools/tunnel-relief.mjs <HGT目录>` 读取与区域地图相同的离线高程瓦片，生成隧道横断面。发布包只携带压缩前约 12 KB 的高度表。
-- `node tools/clearance.mjs --courses` 检查主路、院落、步道、隧道净空、植被和洞顶断面。详见[画质与性能方案](VISUAL-PLAN.zh-CN.md)。
+- `node tools/clearance.mjs --courses` 检查主路、院落、步道、隧道净空、植被和洞顶断面。其他检查命令见[构建与测试说明](PUBLISH.md#browser-game)。
 
 ## v2.3.0 道路车流
 

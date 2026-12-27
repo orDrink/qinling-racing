@@ -5,7 +5,7 @@ import {kerb} from './signals.js'
 import {cone} from './markers.js'
 import data from './avenueData.json'
 
-const white=col(0xf1eee2),asphalt=col(0x535860),stone=col(0xb0aea9),metal=col(0x637584)
+const white=col(0xf1eee2),asphalt=col(0x42474b),stone=col(0xb0aea9),metal=col(0x637584)
 const ochre=col(0xffb216),black=col(0x282d2b)
 export const flyWidth=12.6
 const width=4.16,parallel=8,runout=52

@@ -1,9 +1,52 @@
 import * as T from 'three'
 
+// Keep the roadside avenue and planted rows intact. Thin only competing
+// crowns and ground clutter sharing a small footprint at a similar height.
+// This pass runs once, after all tree positions have been seeded. Camera
+// motion, weather and quality changes do not move the retained trees.
+export function woodlandBudget(sections,profile,mobile){
+  const {detail,radius,tier}=profile
+  if(!mobile&&tier===3)return profile
+  const sparse=tier===0
+  const spacing=mobile?(sparse?6:4.8):[5.4,4.5,3.6][tier]
+  const occupied=new Map()
+  for(const {buckets} of sections.values()){
+    for(const kind of [0,1,2,4]){
+      const list=buckets[kind]
+      if(list.length<4)continue
+      const trees=kind<2,step=trees?spacing:(kind===2?2.8:2)*(mobile?1:spacing/5.4)
+      occupied.clear()
+      let n=0
+      for(const item of list){
+        const [x,y,z,h]=item,key=Math.floor(x/step)+Math.floor(z/step)*16384
+        const i=occupied.get(key)
+        if(i!=null){
+          const old=list[i],high=Math.max(h,old[3])
+          const reach=trees?.33*high:step
+          if(Math.abs(old[1]-y)<(trees?high*.29:.74)&&
+              (old[0]-x)**2+(old[2]-z)**2<reach*reach){
+            if(h>old[3])list[i]=item
+            continue
+          }
+        }
+        occupied.set(key,n)
+        list[n++]=item
+      }
+      list.length=n
+    }
+  }
+  // Reuse the existing cross-fade between crown meshes and distant
+  // impostors. Shrub and scree distances follow the same fading window.
+  if(!mobile)return {...profile,detail:Math.min(detail,[62,103,124][tier]),
+    radius:Math.min(radius,[475,692,842][tier])}
+  return {...profile,detail:Math.max(44,Math.round(detail*(sparse?.86:.8))),
+    radius:Math.round(radius*(sparse?.86:.83))}
+}
+
 // Keep vertex positions and normals shared. Once the parcel anchors have been
 // resolved, stream just the visible blocks of the original triangle index.
 // The padding covers camera motion between tests, including fast steering.
-export function visibleRelief(geometry,size=128,fade=Infinity){
+export function visibleRelief(geometry,size=128,fade=Infinity,fog=null){
   // The archive is reused when changing seasons. Keep its triangle IDs immutable.
   const input=geometry.index.array,src=new input.constructor(input.length*2)
   const index=new T.BufferAttribute(src,1),pos=geometry.attributes.position.array
@@ -59,13 +102,18 @@ export function visibleRelief(geometry,size=128,fade=Infinity){
   return (cam,rear=false)=>{
     const id=rear?1:0,base=id*half
     geometry.setDrawRange(base,counts[id])
-    const frustum=update[id](cam)
+    // Only ground overlays use a fog bound. Three's exponential fog uses
+    // camera-space depth, not radial distance. At 2.5 optical depths less
+    // than half a colour step remains. Round outwards and invalidate the
+    // cached frustum when fog clears, including while the car is stopped.
+    const depth=fog?Math.min(cam.far,Math.ceil(2.5/(fog.density*64))*64):cam.far
+    const frustum=update[id](cam,depth)
     if(!frustum)return
     // Between culls the optical axis may rotate by almost two degrees.
     // The widened side planes alone cannot protect a ridge at a far
     // corner, where that rotation can shift the far plane by hundreds
     // of metres. Keep the swept depth for this cached frustum only.
-    padDepth(frustum,cam)
+    padDepth(frustum,cam,depth)
     let n=base,lo=src.length,hi=0
     const previous=offsets[id]
     for(let j=0;j<list.length;j++){
@@ -87,9 +135,9 @@ export function visibleRelief(geometry,size=128,fade=Infinity){
   }
 }
 
-function padDepth(frustum,cam){
+function padDepth(frustum,cam,depth=cam.far){
   const e=cam.projectionMatrix.elements
-  frustum.planes[4].constant+=cam.far*.04*Math.hypot((1+Math.abs(e[8]))/e[0],(1+Math.abs(e[9]))/e[5])
+  frustum.planes[4].constant+=depth-cam.far+depth*.04*Math.hypot((1+Math.abs(e[8]))/e[0],(1+Math.abs(e[9]))/e[5])
 }
 
 function upload(index,lo,hi){
@@ -115,7 +163,7 @@ function streetIndex(mesh){
   const ranges=[]
   for(let i=0;i<src.length;){
     const start=i,box=new T.Box3(),{min,max}=box
-    while(i<src.length&&i-start<288){
+    while(i<src.length&&i-start<192){
       // Batch stores each quad as two triangles (a,b,c,a,c,d).
       // Include the entire deck width when a long span crosses a cell.
       for(let j=0;j<4;j++){
@@ -124,17 +172,17 @@ function streetIndex(mesh){
         max.x=Math.max(max.x,x);max.y=Math.max(max.y,y);max.z=Math.max(max.z,z)
       }
       i+=6
-      if(max.x-min.x>34||max.z-min.z>34)break
+      if(max.x-min.x>22||max.z-min.z>22)break
     }
     ranges.push({box:box.expandByScalar(9),ids:src.subarray(start,i),at:[-1,-1]})
   }
   g.setIndex(index.setUsage(T.DynamicDrawUsage))
   const epochs=[-1,-1],counts=[0,0]
-  return ({eye,stamp,frustum,position,shadow})=>{
+  return ({eye,stamp,frustum,position,shadow,reflection})=>{
     const base=eye*src.length
     if(epochs[eye]===stamp){g.setDrawRange(base,counts[eye]);return counts[eye]>0}
     epochs[eye]=stamp
-    const end=mesh.material.userData.fadeEnd,keep=mesh.castShadow&&shadow
+    const end=mesh.material.userData.fadeEnd,keep=mesh.castShadow&&shadow||reflection
     let n=base,lo=dst.length,hi=0
     for(const r of ranges){
       if((!frustum.intersectsBox(r.box)||end&&outside(r.box,position,end))&&
@@ -156,10 +204,14 @@ function streetIndex(mesh){
 }
 
 // The two camera histories are independent. Only the front view renders
-// shadows, so keep nearby casters just outside the view in that pass.
+// shadows and desktop reflections. Retain nearby objects in all directions
+// for that pass, including those behind the player reflected in the car.
 export function mobileStreets(scene,space){
-  const layers=new Set(['Avenue streets','Avenue details','Avenue paving','Danjiang water',
+  const layers=new Set(['Avenue streets','Avenue details','Avenue paving','Danjiang water','roadside parking','Facade details',
     'Traffic signal posts','Traffic signals','Shangyang buildings','Shangyang shops','Shangzhou district'])
+  // The Nanqin dam shares its index with the water reflection pass,
+  // which needs geometry above and behind the main view.
+  if(space.region?.key!=='nan')layers.add('local scenery')
   const city=[],cameras=[0,1].map(eye=>({eye,stamp:0,window:viewWindow(5),position:new T.Vector3()}))
   for(const mesh of scene.children){
     const closure=mesh===space.closures||mesh.name==='G4015 race closure'
@@ -179,6 +231,7 @@ export function mobileStreets(scene,space){
     },
     begin(cam,rear,shadows){
       view=cameras[+rear]
+      view.reflection=!!space.environment&&!rear
       const frustum=view.window(cam),shadow=shadows&&!rear
       if(frustum||shadow!==view.shadow)view.stamp++
       if(frustum){
@@ -191,7 +244,7 @@ export function mobileStreets(scene,space){
         // limit the submitted indices, even while traffic hides them.
         if(closure){update?.(view);continue}
         const end=mesh.material.userData.fadeEnd
-        const keep=shadow&&mesh.castShadow&&!outside(box,view.position,132)
+        const keep=(shadow&&mesh.castShadow||view.reflection)&&!outside(box,view.position,132)
         mesh.visible=keep||((!end||!outside(box,view.position,end))&&view.frustum.intersectsBox(box))
         if(mesh.visible&&update)mesh.visible=update(view)
       }
@@ -205,13 +258,13 @@ export function mobileStreets(scene,space){
 export function viewWindow(step){
   const frustum=new T.Frustum(),mat=new T.Matrix4(),proj=new T.Matrix4()
   const last=new T.Vector3(Infinity,0,0),angle=new T.Quaternion()
-  let fov=0,aspect=0,shiftX,shiftY
-  return cam=>{
+  let fov=0,aspect=0,shiftX,shiftY,far
+  return (cam,depth=cam.far)=>{
     const e=cam.projectionMatrix.elements
     if(last.distanceToSquared(cam.position)<step*step&&Math.abs(cam.quaternion.dot(angle))>.99985&&
-       Math.abs(cam.fov-fov)<1.5&&cam.aspect===aspect&&shiftX===e[8]&&shiftY===e[9])return
+       Math.abs(cam.fov-fov)<1.5&&cam.aspect===aspect&&shiftX===e[8]&&shiftY===e[9]&&far===depth)return
     last.copy(cam.position);angle.copy(cam.quaternion);fov=cam.fov;aspect=cam.aspect
-    shiftX=e[8];shiftY=e[9]
+    shiftX=e[8];shiftY=e[9];far=depth
     cam.updateMatrixWorld()
     proj.copy(cam.projectionMatrix)
     // Reserve at least four degrees on narrow portrait displays too.

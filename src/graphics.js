@@ -18,6 +18,19 @@ const ratios={native:1,half:.5,threeQuarter:.75,supersample:1.25}
 const legacy=[1,3,4,5]
 export const profileFor=settings=>profiles[settings.graphics?.preset??legacy[settings.quality]??3]
 export const effectsFor=settings=>settings.graphics?.effects??profileFor(settings).effects
+const level=v=>Number.isInteger(v)&&v>=0&&v<=3?v:-1
+const tier=(settings,key)=>{
+  const manual=level(settings.graphics?.[key])
+  return manual===-1?profileFor(settings).tier:manual
+}
+export const modelsFor=settings=>tier(settings,'models')
+export const vegetationFor=settings=>tier(settings,'vegetation')
+export const macFine=config=>config?.preset===4&&config.resolution==='auto'&&config.dynamic
+export const toneRanges={brightness:[80,120],contrast:[75,135],saturation:[0,160]}
+export function toneFilter(config){
+  return Object.keys(toneRanges).filter(key=>Number.isFinite(config?.[key])&&config[key]!==100)
+    .map(key=>(key==='saturation'?'saturate':key)+'('+config[key]+'%)').join(' ')||'none'
+}
 
 export function graphicsOptions(options,mobile){
   const raw=options.graphics
@@ -29,16 +42,25 @@ export function graphicsOptions(options,mobile){
     if(valid&&typeof raw.effects?.[key]==='boolean')effects[key]=raw.effects[key]
   }
   const resolution=valid&&typeof raw.resolution==='string'&&Object.hasOwn(resolutions,raw.resolution)&&(!mobile||raw.resolution!=='p2160')?raw.resolution:'auto'
-  return {preset,resolution,effects,dynamic:valid&&typeof raw.dynamic==='boolean'?raw.dynamic:resolution==='auto',monitor:valid&&raw.monitor===true}
+  const config={preset,resolution,effects,dynamic:valid&&typeof raw.dynamic==='boolean'?raw.dynamic:resolution==='auto',monitor:valid&&raw.monitor===true,
+    models:level(raw?.models),vegetation:level(raw?.vegetation)}
+  for(const [key,[lo,hi]] of Object.entries(toneRanges)){
+    const value=raw?.[key]
+    config[key]=Number.isFinite(value)?Math.min(hi,Math.max(lo,Math.round(value))):100
+  }
+  return config
 }
 
 // 'p' modes target the short edge so the same setting works after rotation.
 // The preview and the WebGL buffer must use exactly the same limits.
-export function renderSize(config,width,height,dpr,mobile,limit,scale=1){
+export function renderSize(config,width,height,dpr,mobile,limit,scale=1,mac=false){
   const {resolution,preset}=config,profile=profiles[preset]
   const area=width*height
+  // Retina CSS dimensions are much smaller than the physical buffer.
+  // Only the automatic Fine mode opts in. Fixed targets remain literal.
+  const retina=mac&&!mobile&&macFine(config)
   const target=resolution==='auto'
-    ?Math.min(profile.density,Math.max(dpr,profile.floor),Math.sqrt(profile.pixels/area))
+    ?Math.min(retina?1.38:profile.density,Math.max(dpr,profile.floor),Math.sqrt((retina?2500000:profile.pixels)/area))
     :resolution.startsWith('p')?Number(resolution.slice(1))/Math.min(width,height):dpr*ratios[resolution]
   const ceiling=Math.min(Math.sqrt((mobile?4608000:8294400)/area),limit/Math.max(width,height))
   const ratio=Math.min(target,ceiling)*(config.dynamic?scale:1)

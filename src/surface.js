@@ -73,8 +73,10 @@ function pavement(cached,kind,compact,lanes){
           r=f+5;g=f+3;b=f-3-5*edge
           rough=212+grain*35+road*.83-15*tread
         }else{
-          const f=100+road+grain*33+(fleck>.983?38:fleck<.026?-23:0)-tread*9+edge*8
-          r=f-4+edge*6;g=f-2+edge*2;b=f-edge*4
+          // Keep bright aggregate and a dusty shoulder over a dark binder.
+          // This is sRGB albedo. Slabs and the dirt tracks use their own scale.
+          const f=80+road*.91+grain*30+(fleck>.982?49:fleck<.026?-20:0)-tread*7+edge*10
+          r=f-4+edge*6;g=f-1+edge*2;b=f+1-edge*4
           rough=208+grain*44+road*1.9-19*tread+edge*15
         }
         rgba[k]=r;rgba[k+1]=g;rgba[k+2]=b;rgba[k+3]=rough
@@ -166,7 +168,8 @@ export const pavementGLSL=`
       const float lanes=2.;
     #endif
     float rut=abs(fract(laneUV.x*lanes)-.5);
-    float delta=sampledDiffuseColor.g-.116;
+    // Centre the grain and snow masks on the linear equivalent of sRGB 79.
+    float delta=sampledDiffuseColor.g-.078;
     float track=smoothstep(.03,.19,abs(rut-.23));
   #endif
   float grain=.12+clamp(delta,-.089,.14);

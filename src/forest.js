@@ -7,8 +7,9 @@ import {woodland} from './woodland.js'
 // entire forest as CPU-side cells, without a pair of GPU meshes per cell.
 // The two rotation coefficients already include the crown width.
 const stride=9
-function pack(list,type){
+function pack(list,type,season){
   const data=new Float32Array(list.length*stride)
+  const green=type!==4&&(season===1?1:season===0?.56:season===2?.22:0)
   let j=0
   for(const [x,y,z,h,a,color] of list){
     // A stand mixes different ages, columnar and spreading crowns. Keep
@@ -16,12 +17,22 @@ function pack(list,type){
     const w=type<2?h*(1.11+.237*Math.cos(5*a)):type===6?h*(1.01+.098*Math.cos(a*4)):h
     data[j++]=x;data[j++]=y;data[j++]=z;data[j++]=h
     data[j++]=Math.cos(a)*w;data[j++]=Math.sin(a)*w
-    data[j++]=color.r;data[j++]=color.g;data[j++]=color.b
+    // Apply the same summer palette once to both tree LODs, including
+    // the roadside understory. Leave blossoms and autumn reds intact.
+    if(green&&color.g>color.r&&color.g>color.b){
+      const light=Math.min(1,color.g*2.7)
+      const shade=green*(.052+.184*light)
+      data[j++]=color.r*(1-shade-.144*green)
+      data[j++]=color.g*(1-shade)
+      data[j++]=color.b+green*(.047*color.g-.07*color.b)
+    }else{
+      data[j++]=color.r;data[j++]=color.g;data[j++]=color.b
+    }
   }
   return data
 }
 
-function stream(scene,geo,material,shadow,canopy){
+function stream(scene,geo,material,shadow,canopy,receive=shadow){
   let mesh,capacity=0,count=0
   function grow(){
     const old=mesh
@@ -31,7 +42,7 @@ function stream(scene,geo,material,shadow,canopy){
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage)
     mesh.frustumCulled=false
-    mesh.castShadow=mesh.receiveShadow=shadow
+    mesh.castShadow=shadow;mesh.receiveShadow=receive
     if(old){
       mesh.instanceMatrix.array.set(old.instanceMatrix.array)
       mesh.instanceColor.array.set(old.instanceColor.array)
@@ -61,9 +72,10 @@ function stream(scene,geo,material,shadow,canopy){
 }
 
 export function visibleForest(scene,sections,size,near,material,lite,{detail,radius,tier},season,cachedMap,rich=false){
-  const far=woodland(near,material,tier,season,cachedMap,rich)
+  const details=rich?[]:null
+  const far=woodland(near,material,tier,season,cachedMap,rich,details)
   for(const cell of sections.values()){
-    cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i):null)
+    cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i,season):null)
     // One conservative test rejects entire cells outside the camera.
     // Include each tree's height and the culling hysteresis pad.
     let lo=Infinity,hi=-Infinity
@@ -88,7 +100,8 @@ export function visibleForest(scene,sections,size,near,material,lite,{detail,rad
       mat.onBeforeCompile=material.onBeforeCompile
       const rear=id>=3
       const distance=rear?32:id?Math.max(45,Math.round(detail*.68)):detail
-      group.updateForest=forestStream(group,sections,size,near,far,mat,lite||rear,distance,rear?Math.min(345,radius):radius,id>0)
+      group.updateForest=forestStream(group,sections,size,near,far,mat,lite||rear,distance,rear?Math.min(345,radius):radius,id>0,
+        id===0?details:null,tier===3?45:34)
       scene.add(group);groups[id]=group
     }
     if(active)active.visible=false
@@ -96,12 +109,23 @@ export function visibleForest(scene,sections,size,near,material,lite,{detail,rad
     active.updateForest(cam)
   }
 }
-function forestStream(scene,sections,size,near,far,material,lite,detail,radius,split){
+function forestStream(scene,sections,size,near,far,material,lite,detail,radius,split,details,leafRange){
   // Leave only the maximum camera travel between culling updates outside
   // each fade. Fully invisible instances still cost vertex processing.
   const pad=lite?5:6
   const farMaterial=material.clone()
   farMaterial.onBeforeCompile=material.onBeforeCompile
+  // Only the main full-screen PC view needs individual leaf blades.
+  // The complete canopy supplies the shadow map at every distance.
+  let twigs
+  if(details){
+    const leaves=material.clone()
+    leaves.onBeforeCompile=material.onBeforeCompile
+    distanceFade(leaves,leafRange-14,leafRange,true)
+    // The matching crown already represents this tree in reflections.
+    // Individual shoots receive light but never emit a second proxy.
+    twigs=details.map(g=>stream(scene,g,leaves,false,false,true))
+  }
   distanceFade(material,detail-14,detail+6,true)
   distanceFade(farMaterial,radius-(lite?100:170),radius,true,detail-27)
   const models=near.map((g,j)=>stream(scene,g,material,!lite,j<2||j>4))
@@ -125,6 +149,7 @@ function forestStream(scene,sections,size,near,far,material,lite,detail,radius,s
         for(let j=0;j<models.length;j++){
           const data=cell.buckets[j],small=j>=2&&j<=4
           if(!data||small&&d>(detail+size*.75+6+pad)**2)continue
+          const extra=twigs?.[j]
           for(let i=0;i<data.length;i+=stride){
             const dx=data[i]-x,dz=data[i+2]-z,r=dx*dx+dz*dz
             if(r>(radius+pad)**2)continue
@@ -138,12 +163,19 @@ function forestStream(scene,sections,size,near,far,material,lite,detail,radius,s
               if(!frustum.intersectsSphere(sphere))continue
             }
             if(close)models[j].push(data,i)
+            if(extra&&r<(leafRange+pad)**2){
+              // Unlike the main silhouette, these shoots cast no shadow.
+              sphere.center.set(data[i],data[i+1]+.55*h,data[i+2])
+              sphere.radius=h+pad
+              if(frustum.intersectsSphere(sphere))extra.push(data,i)
+            }
             if(!small&&r>(detail-27-pad)**2)distant[+(j===1)].push(data,i,j===5?.58:1)
           }
         }
       }
     }
     for(const s of models)s.flush()
+    if(twigs)for(const s of twigs)s?.flush()
     for(const s of distant)s.flush()
   }
 }

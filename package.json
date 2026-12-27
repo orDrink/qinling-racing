@@ -1,6 +1,6 @@
 {
   "name": "qinling-racing",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
@@ -16,7 +16,7 @@
     "test:junctions": "node tools/junctions.mjs && node tools/motorway.mjs",
     "test:clearance": "node tools/clearance.mjs",
     "test:weather": "node tools/conditions.mjs",
-    "test:mobile": "node tools/mobile-streets.mjs && node build.mjs --test && node tools/performance.mjs",
+    "test:mobile": "node tools/mobile-streets.mjs && node tools/mobile-scenery.mjs && node build.mjs --test && node tools/performance.mjs",
     "test:driving": "node tools/driving.mjs",
     "test:impacts": "node tools/impacts.mjs",
     "test:rough": "node tools/rough.mjs && node tools/suspension.mjs",
