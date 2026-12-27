@@ -8,8 +8,10 @@ for(const [quality,preset] of [1,3,4,5].entries()){
   assert.equal(g.preset,preset)
   assert.equal(profiles[g.preset].tier,quality)
   assert.equal(g.effects.shadows,quality>0)
-  assert.equal(g.effects.spray,quality>=2)
+  assert.equal(g.effects.spray,true)
 }
+assert.equal(profiles[0].effects.spray,false)
+assert.equal(graphicsOptions({graphics:{preset:4,effects:{spray:false}}},false).effects.spray,false)
 const phone=graphicsOptions({},true)
 const fine=graphicsOptions({},false)
 const retina=renderSize(fine,1470,956,2,false,8192,1,true)

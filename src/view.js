@@ -15,6 +15,7 @@ import {makeCar,canvasMap} from './car.js'
 import {worldSteps,rnd} from './world.js'
 import {makeGuide} from './guide.js'
 import {opponents,localOpponents} from './rivals.js'
+import {wheelSpray} from './wheelSpray.js'
 
 // The directional map covers a moving 78 m square. Feather receivers in
 // light space, before the PCF kernel reaches a clamped texel. This applies
@@ -27,7 +28,8 @@ T.ShaderChunk.shadowmap_pars_fragment=T.ShaderChunk.shadowmap_pars_fragment.repl
   float depthWeight=smoothstep(0.,.08,min(shadowCoord.z,1.-shadowCoord.z));
   return mix(1.0,shadow,shadowIntensity*weight.x*weight.y*depthWeight);`)
 
-function particles(scene){
+function particles(scene,mobile){
+  const spray=wheelSpray(scene,mobile)
   const texture=canvasMap(64,64,c=>{
     const g=c.createRadialGradient(32,32,0,32,32,32)
     g.addColorStop(0,'rgba(220,215,205,0.5)');g.addColorStop(.5,'rgba(220,215,205,0.23)');g.addColorStop(1,'rgba(170,160,145,0)')
@@ -43,22 +45,23 @@ function particles(scene){
   const lines=new T.Mesh(marks,new T.MeshBasicMaterial({color:0x231c19,transparent:true,opacity:.38,side:T.DoubleSide,depthWrite:false}))
   lines.frustumCulled=false;scene.add(lines)
   let k=0,j=0,last=null,lastTrack=false
-  return (a,car,dt,running,effects)=>{
+  return (a,vehicle,dt,running,effects)=>{
+    const car=vehicle.root
+    const wet=spray(a,vehicle,dt,running,effects)
     if(lastTrack&&(!running||!effects.marks)){
       v.fill(0);tracks.clearUpdateRanges();tracks.needsUpdate=true;k=0;lastTrack=false
     }
     lines.visible=lastTrack
     for(const o of smoke){
-      o.life=running&&(o.spray?effects.spray:effects.smoke)?o.life-dt:0;o.visible=o.life>0
+      o.life=running&&effects.smoke?o.life-dt:0;o.visible=o.life>0
       if(o.visible){
         o.material.opacity=o.life*.8;o.position.y+=dt*.61;o.scale.setScalar(2.3-o.life*1.7)
       }
     }
-    const drifting=a.slide>=.34
-    const dust=onLoose(a.stage.course,a.m)&&a.speed>4&&a.weather.rain<.25&&a.weather.snow<.25
-    const spray=effects.spray&&!drifting&&a.weather.rain>.22&&a.speed>9
+    const drifting=a.slide>=.34&&!wet
+    const dust=!wet&&onLoose(a.stage.course,a.m)&&a.speed>4
     const mark=effects.marks&&drifting
-    const emit=spray||effects.smoke&&(drifting||dust)
+    const emit=effects.smoke&&(drifting||dust)
     if(!running||!mark&&!emit){last=null;return}
     const axle=a.model.trailer?2:a.model.base*(1-a.model.front),tread=a.model.size[1]*.44
     const next=mark?[]:null
@@ -66,8 +69,8 @@ function particles(scene){
       if(emit){
         const o=smoke[j++%smoke.length]
         o.position.set(s*tread,.135,axle).applyQuaternion(car.quaternion).add(car.position)
-        o.spray=spray;o.life=spray?.33+rnd()*.19:dust?.23+Math.min(.25,a.speed*.012)+rnd()*.1:.72+rnd()*.26
-        o.material.color.set(spray?0xc9e0ec:dust?0xc3a47a:0xffffff)
+        o.life=dust?.23+Math.min(.25,a.speed*.012)+rnd()*.1:.72+rnd()*.26
+        o.material.color.set(dust?0xc3a47a:0xffffff)
       }
       if(!mark)continue
       for(const x of [-.087,.087]){
@@ -138,7 +141,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
       drawField=localOpponents(scene,settings,release)
       const shadowLimit=Math.min(mobile||compactMac()?2048:4096,limit)
       drawWorld=yield* worldSteps(scene,settings,a.stage,a,shadowLimit,mobile)
-      finish=null;guides=[makeGuide(scene)];fx=particles(scene)
+      finish=null;guides=[makeGuide(scene)];fx=particles(scene,mobile)
       layout=key;car=null
     }else yield* drawWorld.prepare(a)
     a.streetNetwork=drawWorld.streetNetwork
@@ -231,7 +234,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
       chase[1].old=null
       release(second.root);second=null
     }
-    if(!split&&secondFx)secondFx(a,car.root,dt,false,effectsFor(settings))
+    if(!split&&secondFx)secondFx(a,car,dt,false,effectsFor(settings))
     pose(car,a,dt,menu,showAngle)
     if(!split){
       cam.aspect=innerWidth/innerHeight
@@ -244,7 +247,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
       second=makeCar(a.other.settings.model,settings.season,false,null,mobile?0:1)
       second.id=a.other.settings.model;scene.add(second.root)
     }
-    secondFx??=particles(scene)
+    secondFx??=particles(scene,mobile)
     guides[1]??=makeGuide(scene)
     pose(second,a.other,dt,false,0)
     const w=canvas.width,h=canvas.height,mid=Math.floor(w/2)
@@ -279,7 +282,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
       wheel.rotation.x=-a.wheelSpin*.327/car.radius
     }
     const particlesForCar=car===second?secondFx:fx
-    particlesForCar(a,root,dt,!menu&&!a.flight,effectsFor(settings))
+    particlesForCar(a,car,dt,!menu&&!a.flight,effectsFor(settings))
   }
   function drawOne(a,car,dt,menu,warm,seat){
     const {root}=car,{fleet,size,trailer}=a.model

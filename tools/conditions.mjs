@@ -5,11 +5,50 @@ import {stages,at} from './src/track.js'
 import {Car} from './src/physics.js'
 import {plan} from './src/guide.js'
 import {conditions} from './src/weather.js'
+import {wheelSpray} from './src/wheelSpray.js'
+import {precipitation} from './src/precipitation.js'
+import {Scene,Group,Vector3} from 'three'
 import {tunnels,tunnelDepth,exposure} from './src/tunnels.js'
 import {sample,encode,decode,pose,referenceClock} from './src/ghost.js'
 import {groundSampler} from './src/ground.js'
 import {elevation} from './src/selector.js'
 export function test(assert){
+  // Only moving tyres leave a trail. Rain fills it sooner than snow.
+  for(const mobile of [false,true])for(const weather of [1,2]){
+    const scene=new Scene()
+    const spill=wheelSpray(scene,mobile)
+    const air=precipitation(scene,2,mobile,[])
+    const [drops,tracks,sky]=scene.children
+    const car={root:new Group(),radius:.31,uprights:[-1,1].flatMap(x=>
+      [-1,1].map(z=>({position:new Vector3(.73*x,.31,z)})))}
+    const state=conditions({weather})
+    const a={x:0,z:0,m:0,u:22,v:0,speed:22,model:{},weather:state,road:{s:0,c:1},
+      stage:{course:{key:'test',tunnel:[[80,320]]}}}
+    const effects={marks:true,spray:true}
+    const move=(frames)=>{
+      for(let i=0;i<frames;i++){
+        a.m+=a.u/60
+        car.root.position.z=a.z=-a.m
+        spill(a,car,1/60,true,effects)
+      }
+    }
+    move(12)
+    assert(drops.visible&&tracks.visible)
+    assert(drops.geometry.instanceCount<=(mobile?88:248))
+    a.u=a.speed=0
+    move(60)
+    assert(!drops.visible)
+    assert.equal(tracks.visible,weather===2)
+    a.m=152
+    a.u=a.speed=22
+    move(12)
+    assert(!drops.visible&&!tracks.visible)
+    for(const [depth,enabled,expected] of [[-70,true,true],[72,true,false],[-70,false,false]]){
+      air(a,1,enabled,depth,state.rain,state.snow,1,1,0)
+      assert.equal(sky.visible,expected)
+    }
+  }
+  console.log('Moving and stopped tyres, independent snow tracks and tunnel cover OK')
   for(const [id,count] of [[0,0],[26,2],[27,2],[6,1],[7,1]]){
     const bores=tunnels(stages[id].course)
     assert.equal(bores.length,count)

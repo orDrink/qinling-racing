@@ -1,10 +1,10 @@
 // Keep the original geometry tiers for old saves, the scene tools and rivals.
 // Each new preset also controls independent streaming and shading budgets.
-const base={shadows:false,reflections:false,lighting:false,weather:true,smoke:true,spray:false,marks:true,motion:true,occlusion:false,atmosphere:false}
+const base={shadows:false,reflections:false,lighting:false,weather:true,smoke:true,spray:true,marks:true,motion:true,occlusion:false,atmosphere:false}
 const high={...base,shadows:true,reflections:true,lighting:true}
 export const profiles=[
   {name:'省电',tier:0,pixels:430000,density:.85,floor:.85,shadow:512,range:336,signRange:263,detail:49,radius:390,
-    effects:{...base,weather:false,smoke:false,marks:false,motion:false}},
+    effects:{...base,weather:false,smoke:false,spray:false,marks:false,motion:false}},
   {name:'流畅',tier:0,pixels:720000,density:1,floor:1,shadow:1024,range:390,signRange:315,detail:62,radius:475,effects:base},
   {name:'均衡',tier:1,pixels:1500000,density:1.25,floor:1,shadow:1024,range:449,signRange:377,detail:95,radius:670,
     effects:{...base,shadows:true}},

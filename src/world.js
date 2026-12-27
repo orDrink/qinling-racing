@@ -295,7 +295,7 @@ function roads(scene,space,groundAt,stream){
   const chevrons=new T.MeshLambertMaterial({map:signTex,side:T.DoubleSide})
   const paint=vc()
   paint.polygonOffset=true;paint.polygonOffsetFactor=-1;paint.polygonOffsetUnits=-1
-  const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt
+  const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt;tiles.paint=paint
   if(current.urban)boulevard(scene,space,season,tiles.lamps)
   varietySites(scene,space,season,tiles.lamps)
   const streetView=stream&&!current.loose?mobileStreets(scene,space):null
@@ -689,7 +689,13 @@ function roads(scene,space,groundAt,stream){
       marks.quad([x-c*.7,y,z-s*.7],[x+s,y+.011,z-c],[x+c*.59,y,z+s*.59],[x-s,y+.004,z+c],pick(leaves))
     }
     seed=saved
-    marks.draw(group,paint)
+    const stripes=marks.draw(group,paint)
+    if(bores.length&&stripes){
+      // Ribbon UVs already encode station. The paint batch normally drops
+      // them, so retain just one byte per vertex on routes with tunnels.
+      const stations={count:marks.pos.length/3,getY:j=>marks.uv[j*2+1]??0}
+      stripes.geometry.setAttribute('exposure',new T.BufferAttribute(exposure(stations,bores),1,true))
+    }
   }
   for(let start=0;start<n-1;start+=80){
     const group=new T.Group()
@@ -1144,7 +1150,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   let moving
   const signs=current.urban||current.motorway||current.loose?[]:details(scene,signRange)
   if(probe)tiles.asphalt.addEventListener('dispose',probe.dispose)
-  const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt,probe?.uniforms)
+  const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt,probe?.uniforms,tiles.paint)
   const roadView=viewWindow(4)
   if(tiles.cement){
     tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile

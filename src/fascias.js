@@ -1,8 +1,30 @@
 import * as T from 'three'
 import {endZ} from './coachwork.js'
+import {identity} from './fasciaDetails.js'
 
-export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red,lamp,white,model,shape,body},canvasMap){
+export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red,lamp,white,model,shape,body,sx,sy},canvasMap){
   const {nose,tail}=shape
+  const frontY=[.359,.39,.426,.386,.386,.412][model]
+  const plateY=[.395,.422,.514,.454,.458,.48][model]
+  // The bumper rolls into a recessed number plate surround and a raised
+  // shoulder above it. Both the inlays and the shell follow this section.
+  const stations=[.174,.215,.296,.369,.51,.62]
+  const noseFold=[-.033,.014,-.012,-.006,.016,0]
+  const tailFold=[-.037,-.009,.003,.014,-.011,.005]
+  function face(dir,x,y,d=0){
+    const points=dir<0?noseFold:tailFold
+    const z=endZ(dir,x)
+    const falloff=Math.min(1,Math.max(0,(.92-Math.abs(x))/.12))
+    let k=0
+    while(k<stations.length-1&&y>stations[k+1])k++
+    const hi=stations[k+1]??(dir<0?nose:tail)
+    const t=Math.min(1,Math.max(0,(y-stations[k])/(hi-stations[k])))
+    // Keep the mounting recess within the original bumper envelope. Fade
+    // it out before the shoulder, the side return and the lower splitter.
+    const h=dir<0?nose:tail
+    const tuck=Math.max(0,Math.min(1,(y-.174)/.122,(h-y)/(h-.605)))*Math.max(0,1-(x/.74)**2)
+    return z+dir*(d+falloff*(points[k]*(1-t)+(points[k+1]??0)*t)-.049*tuck)
+  }
   const reverse=new T.Group()
   reverse.visible=false;body.add(reverse)
   let wing
@@ -11,16 +33,14 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
     // The lower lip and the rim of the hood change slope. Put vertices at
     // those changes so that tall air intakes follow the painted surface.
     function patch(dir,m,depth,rows){
-      const bend=dir<0?.51:.62
-      const hinges=[.369,bend].filter(v=>rows.some(r=>r[1]<v)&&rows.some(r=>r[2]>v))
+      const hinges=stations.filter(v=>rows.some(r=>r[1]<v)&&rows.some(r=>r[2]>v))
       const band=[]
       for(let i=0;i<rows.length;i++){
         const [x,b,t]=rows[i],a=rows[i-1]??rows[i]
         const steps=Math.max(1,Math.ceil((x-a[0])/(fine?.044:.091)))
         for(let j=1;j<=steps;j++){
           const u=j/steps,w=a[0]+(x-a[0])*u,y=a[1]+(b-a[1])*u,h=a[2]+(t-a[2])*u
-          const z=endZ(dir,w)+dir*depth
-          band.push([y,...hinges.map(v=>Math.max(y,Math.min(v,h))),h].map(v=>[s*w,v,z]))
+          band.push([y,...hinges.map(v=>Math.max(y,Math.min(v,h))),h].map(v=>[s*w,v,face(dir,w,v,depth)]))
         }
       }
       strip(m,band)
@@ -29,16 +49,41 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
     function stroke(dir,m,d,width,xy){
       // Use a mitred joint at direction changes, with a limit on pointed corners.
       const angles=xy.slice(1).map(([x,y],i)=>Math.atan2(y-xy[i][1],x-xy[i][0]))
-      strip(m,xy.map(([x,y],i)=>{
+      const joints=xy.map(([x,y],i)=>{
         const a=angles[i-1]??angles[0],b=angles[i]??a
         const u=Math.cos(a)+Math.cos(b),v=Math.sin(a)+Math.sin(b)
         const k=width/Math.max(.9,u*u+v*v)
-        return [-1,1].map(q=>[s*(x-q*v*k),y+q*u*k,endZ(dir,x-q*v*k)+dir*d])
-      }))
+        return [-1,1].map(q=>[x-q*v*k,y+q*u*k])
+      })
+      const rows=[]
+      for(let i=0;i<joints.length;i++){
+        const p=joints[i-1]??joints[i],r=joints[i]
+        const n=Math.ceil(Math.max(1,Math.abs(r[0][0]-p[0][0])/.085,Math.abs(r[0][1]-p[0][1])/.057))
+        for(let j=1;j<=n;j++)rows.push(r.map(([x,y],q)=>{
+          const u=p[q][0]+(x-p[q][0])*j/n,v=p[q][1]+(y-p[q][1])*j/n
+          return [s*u,v,face(dir,u,v,d)]
+        }))
+      }
+      strip(m,rows)
     }
-    const led=(width,xy)=>stroke(1,lamp,.027,width,xy)
-    const drl=(width,xy)=>stroke(-1,white,.028,width,xy)
+    const led=(width,xy)=>stroke(1,lamp,.029,width,xy)
+    const drl=(width,xy)=>stroke(-1,white,.032,width,xy)
     const tailBand=(m,d,width,xy)=>stroke(1,m,d,width,xy)
+    const edge=(m,width,xy,d=.026)=>stroke(-1,m,d,width,xy)
+    // Stepped chrome reflector, dark baffle and a recessed projector.
+    function beam(x,y,r){
+      const z=face(-1,x,y)
+      const rim=(m,size,off)=>{
+        const o=cyl(m,s*x,y,z-off,r*size,.007,'z',body,fine?20:10)
+        o.rotation.order='YXZ'
+        o.rotation.y=-s*.4*(x/.92)**3
+        o.rotation.x=Math.PI/2
+      }
+      rim(alloy,1,.024)
+      rim(black,.82,.031)
+      if(fine)rim(grey,.67,.038)
+      rim(white,.51,.045)
+    }
     const xs=[0,.32,.558,.68,.762,.808,.855,.882,.92]
     for(const sign of [-1,1]){
       const h=sign===1?tail:nose
@@ -46,8 +91,7 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       strip(paint,xs.map(x=>{
         const offset=x<=.558?.016-.004*x/.558:x<=.808?.012*(.808-x)/.25:
           x<=.882?(.047-lip)*(x-.808)/.074:.047-lip-.047*(x-.882)/.038
-        const z=endZ(sign,x)
-        return [[s*x,h+offset,z],[s*x,sign<0?.51:.62,z],[s*x,.369,z],[s*x,.215,z],[s*x,.174,z-sign*.039]]
+        return [[s*x,h+offset,endZ(sign,x)],...stations.map(y=>[s*x,y,face(sign,x,y)]).reverse()]
       }))
     }
     // Chin and diffuser shapes follow the plan view, including the corners.
@@ -59,8 +103,21 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       tailBand(grey,.008,.006,[[0,seam-.016],[.426,seam-.016],[.576,seam+.009],[.708,.662]])
       back(paint,.009,[[0,.32,.335],[.307,.32,.335],[.402,.351,.357]])
       for(const x of [.389,.616]){
-        cyl(grey,s*x,.441,endZ(1,x)+.006,.013,.008,'z',body,10)
-        cyl(paint,s*x,.441,endZ(1,x)+.012,.009,.006,'z',body,10)
+        cyl(grey,s*x,.441,face(1,x,.441,.006),.013,.008,'z',body,10)
+        cyl(paint,s*x,.441,face(1,x,.441,.012),.009,.006,'z',body,10)
+      }
+    }
+    // Bevelled pockets and small overhead plate lamps, split at the centre.
+    const half=(model===1||model===3||model===4?.241:.221)/sx
+    for(const dir of [-1,1]){
+      const y=dir<0?frontY:plateY
+      const h=.071/sy
+      const pocket=[[0,y-h-.014,y+h+.012],[half+.004,y-h-.014,y+h+.012],[half+.016,y-h-.003,y+h+.004]]
+      patch(dir,trim,.041,pocket)
+      stroke(dir,grey,.036,.014,[[0,y+h+.013],[half+.022,y+h+.013],[half+.038,y-h-.015]])
+      if(dir>0){
+        back(black,.026,[[.08,y+h+.019,y+h+.038],[.164,y+h+.019,y+h+.038]])
+        back(alloy,.034,[[.092,y+h+.021,y+h+.029],[.153,y+h+.021,y+h+.029]])
       }
     }
     for(const x of [.14,.31,.475]){
@@ -100,12 +157,9 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       front(black,.013,[[0,.253,.489],[.422,.253,.482],[.52,.269,.316]])
       for(let i=0;i<5;i++)front(grey,.019,[[0,.28+i*.038,.29+i*.038],[.469-i*.019,.28+i*.038,.29+i*.038]])
       front(trim,.015,[[.335,.586,.639],[.517,.547,.681],[.72,.538,.682],[.874,.61,.654]])
-      for(const x of [.519,.698]){
-        const z=endZ(-1,x)
-        cyl(alloy,s*x,.611,z-.025,.057,.019,'z')
-        cyl(black,s*x,.611,z-.036,.049,.012,'z')
-        cyl(white,s*x,.611,z-.044,.036,.011,'z')
-      }
+      for(const x of [.519,.698])beam(x,.611,.055)
+      edge(grey,.013,[[.335,.639],[.517,.681],[.72,.682],[.874,.654]])
+      for(let i=0;i<5;i++)edge(trim,.012,[[.066+i*.073,.26],[.098+i*.073,.47]])
       drl(.017,[[.391,.578],[.52,.548],[.722,.546],[.814,.586]])
       front(black,.014,[[.59,.282,.44],[.749,.296,.483],[.853,.337,.475]])
       for(let i=0;i<3;i++)front(grey,.023,[[.628,.317+i*.044,.33+i*.044],[.781,.343+i*.044,.356+i*.044]])
@@ -113,6 +167,7 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       // SU7. The continuous loop turns back on itself under the rear shoulder.
       back(trim,.009,[[0,.647,.769],[.39,.644,.768],[.585,.64,.779],[.757,.647,.806],[.85,.705,.806],[.895,.765,.797]])
       back(red,.014,[[0,.658,.759],[.41,.654,.758],[.588,.649,.769],[.753,.656,.793],[.845,.716,.793],[.88,.765,.788]])
+      back(trim,.021,[[0,.687,.73],[.41,.684,.73],[.58,.683,.74],[.72,.704,.764],[.816,.765,.77]])
       led(.021,[[0,.744],[.36,.74],[.583,.753],[.765,.782],[.846,.778],[.809,.735],[.733,.688],[.607,.669],[.372,.675],[0,.676]])
       for(let j=0;j<5;j++){
         const x=.639+j*.026
@@ -126,7 +181,11 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       front(trim,.014,[[.369,.544,.572],[.529,.518,.61],[.707,.518,.67],[.795,.55,.672],[.85,.594,.646]])
       drl(.018,[[.408,.554],[.571,.539],[.71,.538],[.789,.562],[.828,.616],[.787,.652],[.717,.65],[.57,.605],[.408,.554]])
       drl(.015,[[.543,.579],[.71,.581],[.811,.613]])
-      for(const x of [.61,.697])cyl(white,s*x,.599,endZ(-1,x)-.032,.019,.014,'z')
+      for(const x of [.616,.7])beam(x,.616,.025)
+      edge(grey,.019,[[.676,.284],[.761,.327],[.837,.428],[.871,.49]])
+      for(let i=0;i<3;i++)edge(black,.028,[[.05,.249+i*.039],[.407,.253+i*.039],[.522,.289+i*.021]])
+      edge(alloy,.009,[[.312,.229],[.481,.248],[.58,.288]])
+      tailBand(grey,.017,.014,[[.11,.255],[.52,.259],[.648,.299],[.782,.366]])
     }else if(model===2){
       // CT5. Faceted trunk, upright light blades and a shield-shaped grille.
       lip(trim,tail+.022,.137,.012)
@@ -140,15 +199,22 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       back(red,.017,[[.612,.348,.373],[.775,.366,.384]])
       front(alloy,.009,[[0,.318,.726],[.357,.411,.717],[.466,.483,.702],[.503,.651,.679]])
       front(black,.016,[[0,.346,.701],[.337,.427,.696],[.448,.496,.677],[.478,.649,.664]])
-      for(let i=0;i<7;i++)for(let j=0;j<=i+2;j++){
-        const x=.022+j*.046,y=.421+i*.039
-        if(x>.37&&i<4)continue
-        front(grey,.022,[[x-.016,y,y+.01],[x,y-.01,y+.003],[x+.016,y,y+.01]])
+      for(let i=0;i<7;i++)for(let j=0;j<9;j++){
+        const x=.022+j*.049+(i%2)*.018,y=.421+i*.041
+        if(x>Math.min(.435,.243+.058*i))continue
+        front(i%2?grey:trim,.022,[[x-.019,y,y+.01],[x,y-.009,y+.005],[x+.019,y,y+.01]])
       }
+      edge(alloy,.013,[[0,.709],[.334,.711],[.47,.686]])
+      edge(grey,.024,[[.487,.677],[.681,.712],[.768,.748],[.861,.73]])
       front(trim,.016,[[.492,.596,.68],[.682,.591,.712],[.775,.538,.742],[.839,.286,.73],[.884,.354,.701]])
-      drl(.023,[[.523,.662],[.719,.683],[.812,.705],[.841,.581],[.845,.347]])
-      drl(.013,[[.555,.627],[.72,.64],[.786,.668]])
+      drl(.019,[[.516,.663],[.719,.691],[.812,.716],[.83,.622]])
+      drl(.03,[[.837,.564],[.845,.411],[.846,.321]])
+      for(const x of [.582,.665,.746])beam(x,.638+(x-.58)*.12,.028)
+      edge(alloy,.009,[[.511,.593],[.689,.586],[.791,.548]])
       front(black,.01,[[0,.211,.274],[.398,.211,.324],[.684,.226,.433],[.785,.26,.414]])
+      for(let i=0;i<3;i++)edge(grey,.011,[[.531,.258+i*.038],[.757,.286+i*.047]])
+      tailBand(grey,.025,.012,[[.519,.79],[.717,.803],[.798,.787],[.829,.637]])
+      tailBand(alloy,.02,.012,[[.536,.274],[.74,.291],[.83,.298]])
     }else if(model===3){
       lip(paint,tail+.028,.194,.019)
       // Seal. A narrow spine fans out into banks of individual light drops.
@@ -164,7 +230,14 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       tailBand(red,.024,.026,[[.745,.4],[.815,.529],[.877,.544]])
       front(black,.012,[[0,.223,.342],[.393,.223,.365],[.545,.235,.409],[.586,.292,.379]])
       front(trim,.015,[[.35,.572,.583],[.54,.524,.621],[.686,.519,.67],[.839,.607,.65],[.882,.638,.648]])
-      for(const x of [.478,.622])drl(.016,[[x,.584],[x+.04,.553],[x+.096,.562],[x+.134,.615]])
+      edge(grey,.018,[[.392,.592],[.53,.612],[.697,.663],[.826,.65]])
+      for(const x of [.478,.622]){
+        drl(.016,[[x,.584],[x+.04,.553],[x+.096,.562],[x+.134,.615]])
+        beam(x+.075,x<.6?.584:.6,.024)
+      }
+      for(let i=0;i<3;i++)edge(grey,.009,[[0,.247+i*.032],[.427,.248+i*.032],[.53,.281+i*.032]])
+      edge(grey,.013,[[.578,.241],[.676,.251],[.859,.359]])
+      tailBand(grey,.019,.015,[[0,.329],[.524,.328],[.633,.35],[.779,.48]])
       front(black,.01,[[.574,.237,.304],[.699,.26,.446],[.838,.275,.488],[.9,.398,.455]])
       for(let i=0;i<3;i++)drl(.012,[[.65+i*.032,.298+i*.046],[.799,.352+i*.04],[.868,.361+i*.04]])
     }else if(model===5){
@@ -176,28 +249,38 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       }
       stroke(-1,alloy,.029,.033,[[0,.39],[.28,.403],[.37,.44],[.487,.673],[0,.703]])
       front(trim,.014,[[.462,.578,.667],[.62,.526,.675],[.77,.546,.69],[.91,.647,.713]])
-      front(white,.021,[[.493,.59,.638],[.645,.554,.651],[.766,.572,.674],[.884,.652,.698]])
+      front(grey,.021,[[.493,.59,.638],[.645,.554,.651],[.766,.572,.674],[.884,.652,.698]])
+      front(alloy,.024,[[0,.572,.688],[.16,.611,.687],[.35,.643,.681],[.506,.649,.668],[.705,.672,.689]])
+      edge(grey,.014,[[0,.577],[.218,.616],[.436,.641]],.03)
+      beam(.61,.61,.046);beam(.742,.621,.053)
+      edge(alloy,.012,[[.61,.269],[.822,.288],[.86,.328],[.86,.417],[.822,.446],[.612,.382],[.61,.269]])
+      beam(.746,.369,.042)
       drl(.019,[[.52,.572],[.654,.536],[.783,.57],[.873,.618]])
       front(black,.012,[[0,.226,.319],[.45,.246,.328],[.546,.288,.322]])
       front(trim,.016,[[.612,.269,.382],[.822,.288,.446],[.86,.328,.417]])
-      drl(.035,[[.672,.316],[.776,.348]])
+      drl(.011,[[.638,.293],[.773,.312],[.823,.334]])
       back(red,.016,[[.382,.669,.777],[.54,.625,.806],[.78,.639,.855],[.903,.731,.871]])
-      back(white,.022,[[.434,.686,.721],[.64,.68,.726],[.799,.73,.756]])
+      back(alloy,.022,[[.434,.686,.721],[.64,.68,.726],[.799,.73,.756]])
+      for(let j=0;j<5;j++)tailBand(red,.027,.007,[[.508+j*.052,.683],[.534+j*.052,.724]])
+      tailBand(alloy,.022,.014,[[0,.641],[.389,.64],[.594,.656],[.79,.697]])
+      tailBand(red,.025,.023,[[.654,.353],[.816,.386]])
       led(.042,[[.427,.752],[.66,.783],[.862,.833]])
       led(.02,[[.514,.65],[.749,.665],[.843,.713]])
       tailBand(alloy,.016,.028,[[0,.606],[.32,.612],[.525,.632]])
       if(s>0)cyl(black,.654,.213,2.225,.051,.108,'z',body,12)
     }else{
-      // Han. Interlocking light elements and a wide satin trim across the nose.
+      // First generation Han. Horizontal trim runs through both lamps.
       back(trim,.01,[[0,.687,.803],[.467,.687,.806],[.66,.651,.823],[.811,.682,.837],[.903,.735,.83]])
       back(red,.016,[[0,.697,.783],[.42,.698,.787],[.644,.665,.8],[.792,.684,.816],[.884,.748,.81]])
       tailBand(alloy,.022,.018,[[0,.804],[.452,.806],[.699,.821],[.846,.831]])
       led(.014,[[0,.759],[.425,.761],[.628,.784],[.806,.798],[.88,.79]])
       led(.012,[[0,.719],[.435,.719],[.568,.709]])
-      for(let i=0;i<3;i++){
-        const x=.471+i*.099,y=.694+Math.abs(1-i)*.009
-        led(.017,[[x,y+.034],[x+.075,y+.085],[x+.137,y+.029],[x+.082,y-.002],[x,y+.034]])
+      for(let i=0;i<4;i++){
+        const x=.485+i*.073,y=.678+.008*i
+        led(.017,[[x,y+.054],[x+.032,y],[x+.063,y+.012]])
       }
+      tailBand(alloy,.024,.019,[[0,.741],[.451,.743],[.616,.756],[.817,.771]])
+      tailBand(trim,.024,.011,[[0,.79],[.462,.798],[.679,.81],[.833,.82]])
       tailBand(alloy,.016,.021,[[0,.266],[.5,.266],[.747,.306],[.862,.369]])
       tailBand(red,.014,.023,[[.553,.37],[.739,.385],[.849,.42]])
       front(trim,.013,[[.308,.588,.715],[.554,.547,.712],[.698,.569,.726],[.865,.648,.705]])
@@ -205,11 +288,14 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       drl(.018,[[.402,.643],[.66,.655],[.859,.688]])
       for(let i=0;i<4;i++){
         const x=.47+i*.061
-        front(white,.026,[[x,.589,.616],[x+.04,.596,.622]])
+        front(alloy,.023,[[x,.579,.623],[x+.047,.589,.63]])
+        front(white,.029,[[x+.006,.594,.616],[x+.041,.598,.622]])
       }
       front(trim,.012,[[0,.214,.409],[.409,.214,.396],[.665,.225,.363],[.851,.288,.481]])
       for(let i=0;i<4;i++)front(grey,.02,[[0,.241+.041*i,.25+.041*i],[.552,.243+i*.035,.252+i*.035]])
       stroke(-1,alloy,.028,.024,[[.458,.222],[.64,.236],[.754,.31],[.85,.484]])
+      edge(grey,.014,[[0,.62],[.324,.657],[.601,.689],[.765,.712]],.03)
+      for(let i=0;i<4;i++)edge(grey,.019,[[.615+i*.037,.264+i*.019],[.667+i*.038,.372+i*.024]])
     }
     if(model){
       const x=model===2?.651:.515
@@ -226,38 +312,6 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
     box(trim,0,-.016,.105,1.579,.023,.041,.011,wing)
     for(const s of [-1,1])box(trim,s*.544,-.086,0,.035,.168,.085,0,wing)
   }
-  const plateY=[.395,.444,.506,.46,.463,.474][model]
-  box(trim,0,plateY,2.256,.526,.162,.028,.012)
-  const plate=canvasMap(512,160,(ctx,w,h)=>{
-    const ev=model===1||model===3||model===4
-    const tint=ctx.createLinearGradient(0,0,0,h)
-    tint.addColorStop(0,ev?'#dcf2d9':'#2864b1');tint.addColorStop(1,ev?'#5dc388':'#0c308d')
-    ctx.fillStyle=tint;ctx.fillRect(0,0,w,h)
-    ctx.strokeStyle=ev?'#284a3d':'#e9edee';ctx.lineWidth=5;ctx.strokeRect(8,8,w-16,h-16)
-    ctx.fillStyle=ev?'#142923':'white';ctx.font='bold 98px Microsoft YaHei, PingFang SC, sans-serif'
-    ctx.textAlign='center';ctx.textBaseline='middle'
-    ctx.fillText(['陕H·S0307','陕H·D07007','陕H·CT505','陕H·D07000','陕H·D00605','陕H·L5818'][model],w/2,85,468)
-    for(const x of [30,482])for(const y of [21,139])ctx.fillRect(x-6,y-5,12,10)
-  })
-  mesh(new T.PlaneGeometry(.477,.142),new T.MeshBasicMaterial({map:plate}),0,plateY,2.273)
-  // Draw small raised-looking type once per car. Alpha testing keeps the glass
-  // and lettering in the opaque pass and avoids sorting artefacts at distance.
-  const label=canvasMap(512,72,(c,w)=>{
-    c.font='bold italic 48px Arial, Microsoft YaHei, PingFang SC, sans-serif'
-    c.textAlign='center';c.fillStyle='#e5ecf4';c.shadowColor='#0c1a24';c.shadowBlur=4;c.shadowOffsetY=3
-    c.fillText(['L I N G S U   G T','X I A O M I','C T 5','B Y D','B Y D','L U X G E N'][model],w/2,52,w-12)
-  })
-  const badge=mesh(new T.PlaneGeometry(.58,.084),new T.MeshBasicMaterial({map:label,alphaTest:.34}),0,[.628,.837,.782,.663,.657,.718][model],2.28)
-  if(model===2)badge.scale.x=.84
-  if(model===1||model===3||model===4){
-    const type=canvasMap(240,60,c=>{
-      c.font='bold italic 44px Arial, Microsoft YaHei, PingFang SC, sans-serif'
-      c.textAlign='center';c.fillStyle=model===3?'#242b36':'#f2f5f9'
-      c.shadowColor='#132530';c.shadowBlur=4;c.shadowOffsetY=2
-      c.fillText(['','SU7','','海 豹','汉 EV'][model],120,46,224)
-    })
-    const tag=mesh(new T.PlaneGeometry(.275,.065),new T.MeshBasicMaterial({map:type,alphaTest:.3}),.54,.532,endZ(1,.54)+.023)
-    tag.rotation.y=.1
-  }
+  identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face})
   return {reverse,wing}
 }

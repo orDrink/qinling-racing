@@ -66,7 +66,8 @@ export function showroom(options,render){
     key.position.set(-6,7,5);rim.position.set(3,5,-4)
     scene.add(new T.HemisphereLight(0xf3faff,0x677584,1.65),key,rim)
     rig=new T.Group()
-    car=makeCar(i,season)
+    // Only one vehicle is visible here. Follow the selected detail budget.
+    car=makeCar(i,season,false,null,options.graphics?.preset>=4?2:1)
     car.root.position.z=spec.trailer?-2.83:0
     rig.add(car.root);scene.add(rig)
     const shade=canvasMap(128,128,c=>{

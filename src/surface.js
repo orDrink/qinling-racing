@@ -124,6 +124,30 @@ export const asphaltTexture=(cache,compact)=>pavement(cache,'asphalt',compact,cu
 export const cementTexture=(cache,compact)=>pavement(cache,'cement',compact,1)
 export const gravelTexture=(cache,compact)=>pavement(cache,current.key==='taer'?'gravel':'earth',compact,1)
 
+// A single world-space lookup for the shape of puddles, broken slush edges
+// and two slopes. Filter the slopes with distance, just like the aggregate.
+export function runoffTexture(){
+  const n=256,size=n*n,data=new Uint8ClampedArray(size*4),rnd=random(9528)
+  const basin=new Float32Array(size),crust=new Float32Array(size)
+  for(const [span,gain] of [[4,.76],[8,.52],[16,.28],[32,.16],[64,.09],[128,.05]])
+    octave(basin,n,n,span,span,gain,rnd)
+  for(const [span,gain] of [[16,.61],[32,.48],[64,.35],[128,.25]])
+    octave(crust,n,n,span,span,gain,rnd)
+  for(let i=0;i<size;i++)crust[i]+=(rnd()-.5)*.38
+  for(let i=0;i<size;i++){
+    const x=i%n,y=i-x
+    data[4*i]=128+112*basin[i]
+    data[4*i+1]=128+126*crust[i]
+    data[4*i+2]=128+137*(crust[y+(x+1)%n]-crust[y+(x+n-1)%n])
+    data[4*i+3]=128+137*(crust[(i+n)%size]-crust[(i+size-n)%size])
+  }
+  const t=new T.DataTexture(new Uint8Array(data.buffer),n,n)
+  t.wrapS=t.wrapT=T.RepeatWrapping
+  t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter
+  t.generateMipmaps=true;t.needsUpdate=true
+  return t
+}
+
 // Desktop only. Mipmapped tangent slopes and mineral contrast share the
 // same texture as the broad porosity field. No road markings in this map.
 export function mineralTexture(){
@@ -237,21 +261,21 @@ export const pavementGLSL=`
       rough=mix(rough,.87,carry);
     }
   #endif
-  float coating=clamp(.24+track*.57+.31*(laneUV.w-.5)+delta*1.62,0.,1.);
   float wet=climate.z*laneUV.z*(.37+.63*noiseWet);
   #ifdef LOOSE_SURFACE
     // Rain collects first in deep hollows. The sediment tint encodes the
     // depression already, so this needs no additional map or reflection pass.
     float hollow=smoothstep(.14,.295,.784-vColor.r+delta*.31);
     outgoingLight*=mix(vec3(1.),vec3(.73,.675,.664),hollow);
-    float pool=climate.z*hollow;
+    float pool=climate.z*laneUV.z*hollow;
     outgoingLight*=mix(vec3(1.),vec3(.60,.531,.463),wet);
     outgoingLight+=wet*wet*fresnel*(1.-rough)*vec3(.088,.105,.126)*climate.x;
     vec3 silt=mix(vec3(.078,.057,.038),vec3(.27,.31,.32),fresnel*.78);
     outgoingLight=mix(outgoingLight,silt*(.05+.8*climate.x),pool*.73);
   #else
-    outgoingLight=mix(outgoingLight,outgoingLight*.53+vec3(.014,.029,.044)*climate.x,wet);
-    outgoingLight+=wet*wet*fresnel*vec3(.049,.077,.098)*(.22+.78*climate.x);
+    // Water fills the pores, reducing diffuse scatter. Specular light is
+    // applied separately at the water/air interface in wet.js.
+    outgoingLight*=1.-wet*.64;
     #ifdef FINE_SURFACE
       // Small normal perturbation for the direct highlight only. Use the
       // filtered slope, not dFdx of colour, to avoid sparkling on the horizon.

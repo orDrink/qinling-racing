@@ -1,68 +1,160 @@
-// The coarse wetness field and the aggregate are locked to the road.
-// Only the ripple phase advances. Tire paths stay less wet than their edges.
-export const rainFilm=`
-  #ifndef LOOSE_SURFACE
-    if(wet>.003){
-      float dist=length(vViewPosition);
-      float nearFilm=1.-smoothstep(17.,81.,dist);
-      float smoothFilm=smoothstep(.32,.81,noiseWet+.12*track+.31*(.57-rough));
-      float film=climate.z*laneUV.z;
-      #ifdef LINK_DECK
-        film*=1.-carry*.76;
+// Lane coordinates describe traffic wear. Runoff, ice and rain impacts
+// are in world space so tile changes and reverse driving cannot move them.
+export const weatherSurface=`
+  if(climate.z+climate.w>.001){
+    float water=climate.z*laneUV.z;
+    float snow=climate.w*laneUV.z;
+    float dist=length(vViewPosition);
+    float nearFilm=1.-smoothstep(15.,67.,dist);
+    vec2 bedUV=roadPoint.xz*.0581;
+    vec4 bed=texture2D(runoff,bedUV)-.5;
+    float stone=clamp(delta*3.1,-.35,.35);
+    float speck=bed.g+stone*.48;
+    float basin=.5+bed.r+.31*(laneUV.w-.5);
+    #ifdef FINE_SURFACE
+      basin+=pores.a*.22;
+      speck+=mineral.z*.34*closeUp;
+    #endif
+    #ifdef LINK_DECK
+      water*=1.-carry*.76;
+    #endif
+    float loosePool=0.;
+    #ifdef LOOSE_SURFACE
+      // A dirt hollow retains brown, still water. Dry ridges stay porous.
+      loosePool=hollow;
+      basin+=.66*hollow-.33;
+    #endif
+    float shoulder=smoothstep(.37,.50,abs(laneUV.x-.5));
+    float depth=basin+.055*shoulder+.13*(track-.55)-.12*speck;
+    float standing=smoothstep(.61,.71,depth-.63*(1.-water));
+    float wetGrain=clamp(.91+stone*.57+bed.g*.57+.45*(.62-rough),.37,1.32);
+    float polished=1.-track;
+    if(snow>.001){
+      // Each tyre tends to follow the existing grooves with some drift.
+      // Displaced snow builds a low lip either side of the polished strip.
+      float wander=.021*sin(laneUV.y*2.31)+.032*(laneUV.w-.5)+.028*bed.r;
+      #if defined(LOOSE_SURFACE) || defined(CEMENT_SURFACE)
+        float gap=abs(abs(laneUV.x-.5+wander)-.16)*1.38;
+      #else
+        float gap=abs(abs(fract(laneUV.x*lanes+wander)-.5)-.229);
       #endif
-      float gloss=film*(.20+.43*fresnel+.27*smoothFilm+.25*(.64-rough));
-      float dusk=climate.y;
-      vec3 reflection=mix(vec3(.023,.041,.079),vec3(.22,.31,.40),climate.x)
-                      +vec3(.23,.079,.018)*dusk;
+      float ragged=gap+.047*speck+.031*bed.r;
+      float rutTop=smoothstep(.035,.126,ragged);
+      float compactSnow=smoothstep(.013,.064,ragged);
+      float lip=smoothstep(.075,.113,ragged)*(1.-smoothstep(.113,.164,ragged));
+      float accumulation=.58*sqrt(snow)+.42*snow;
+      float fill=accumulation+.23*shoulder+.61*bed.r+.39*speck+.16*lip+.23*(laneUV.w-.5);
+      #ifdef LIT_AVENUE
+        // Busier lanes have churned slush between the tyre paths.
+        fill-=.28*(1.-shoulder);
+      #endif
+      float layer=smoothstep(.24,.92,fill-.71*(1.-rutTop))*smoothstep(0.,.31,snow);
+      float ridge=(.87+.14*lip+.23*bed.g+.26*stone+.12*bed.b)*(.8+.2*rutTop);
+      // Recover incident irradiance so headlamps, light pools and tree
+      // shadows still model the snow surface, even during a night stage.
+      vec3 irradiance=(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)
+        /max(diffuseColor.rgb,vec3(.012));
+      // Snow scatters the low beams. Compress only the hot centre of the
+      // light and keep the blue-grey skylight out of the wheel channels.
+      irradiance/=1.+max(vec3(0.),irradiance-.54)*.94;
+      vec3 fresh=vec3(.74,.826,.91)*ridge;
+      vec3 slush=mix(vec3(.104,.12,.14),vec3(.41,.39,.363),
+        clamp(.18+.51*compactSnow+.23*lip+.46*speck+.46*bed.r,0.,1.));
+      vec3 frost=mix(slush,fresh,layer);
+      float cover=clamp(snow*(.65+.35*rutTop)+.24*layer,0.,1.);
+      outgoingLight=mix(outgoingLight,irradiance*frost,cover);
+      // Melt and refreeze in the wheel channels. Loose powder is diffuse.
+      polished=(1.-layer)*(.87-.32*compactSnow);
+      water=snow*polished;
+      standing=.54*smoothstep(.44,.72,basin-.13*speck);
+    }
+    if(water>.001){
       vec3 worldRay=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
-      float sunDot=max(0.,dot(worldRay,solarAxis));
-      reflection+=vec3(1.,.73,.38)*pow(sunDot,32.)*climate.x*.66;
-      float breaks=clamp(.83+(grain-.12)*1.55+.25*(.58-rough),.42,1.);
+      float ripple=0.;
+      vec2 slope=bed.ba*.005;
       #ifdef FINE_SURFACE
-        vec2 drops=roadPoint.xz*2.25;
-        vec2 tile=floor(drops);
-        vec3 seed=fract(vec3(tile.xyx)*vec3(.1031,.103,.0973));
-        seed+=dot(seed,seed.yzx+33.33);
-        seed=fract((seed.xxy+seed.yzz)*seed.zyx);
-        vec2 cell=fract(drops)-(.31+.38*seed.xy);
-        float tick=fract(filmClock.x*(1.42+.55*seed.x)+seed.z);
-        float wave=length(cell)-tick*.26;
-        float ripple=(1.-smoothstep(.006,.048,abs(wave)))*(1.-tick)*nearFilm;
-        breaks=clamp(breaks+1.8*(aggregate-.118)-.31*ripple,.3,1.);
-        outgoingLight+=ripple*vec3(.036,.05,.064)*film*(.25+climate.x);
-        #ifdef PROJECTED_STREET
-          if(streetAmount>.01){
-            vec4 projected=streetVP*vec4(roadPoint,1.);
-            vec2 suv=projected.xy/max(.01,projected.w)*.5+.5;
-            // Fade on a crest or bank change as the surface departs
-            // from the tangent plane used for this particular capture.
-            float offPlane=abs(dot(vec4(roadPoint,1.),streetPlane));
-            float mask=edgeFade(suv)*step(.01,projected.w)*(1.-smoothstep(.23,1.26,offPlane));
-            float blur=.0014+.008*(1.-smoothFilm)+.004*rough;
-            vec2 wobble=vec2(mineral.x*.019*closeUp,delta*.146+ripple*.027)+pores.rg*.006;
-            suv+=wobble*(.44+.56*nearFilm);
-            vec3 reflected=texture2D(streetImage,suv).rgb*.48;
-            reflected+=(texture2D(streetImage,suv+vec2(.0012,blur)).rgb+
-              texture2D(streetImage,suv-vec2(.0012,blur)).rgb)*.26;
-            reflection=mix(reflection,reflected*vec3(.84,.9,.99),mask*streetAmount);
-          }
-        #endif
+        slope+=mineral.xy*.006*closeUp;
+        if(climate.z>.01&&nearFilm>0.){
+          // Expanding short-lived wave fronts. Their phase alone moves.
+          vec2 drops=roadPoint.xz*2.45;
+          vec2 tile=floor(drops);
+          vec3 seed=fract(vec3(tile.xyx)*vec3(.1031,.103,.0973));
+          seed+=dot(seed,seed.yzx+33.33);
+          seed=fract((seed.xxy+seed.yzz)*seed.zyx);
+          vec2 d=fract(drops)-(.30+.40*seed.xy);
+          float tick=fract(filmClock.x*(1.55+.72*seed.x)+seed.z);
+          float wave=length(d)-tick*.29;
+          float ring=(1.-smoothstep(.004,.047,abs(wave)))*(1.-tick)*nearFilm;
+          ripple=ring*(.11+.89*standing);
+          slope+=d*wave*ring*(8.+16.*standing);
+        }
       #endif
-      float blend=gloss*breaks*(.34+.66*filmClock.y);
-      outgoingLight=mix(outgoingLight,reflection,clamp(.68*blend,0.,.68));
-      // Forward-only sheen below the low beams. A second, short lobe
-      // below each rear lamp stretches as the brakes come on.
+      float day=climate.x,twilight=climate.y;
+      float horizon=1.-smoothstep(.025,.64,worldRay.y);
+      vec3 greySky=mix(vec3(.13,.18,.24),vec3(.49,.56,.62),horizon);
+      vec3 reflection=mix(vec3(.011,.022,.049),greySky,day)+vec3(.14,.054,.014)*twilight;
+      float envStrength=filmClock.y;
+      // The fallback remains angular and broken up on phones, in split
+      // screen and over crests. No extra world render or scene history.
+      reflection*=.58+.42*smoothstep(-.04,.26,worldRay.y+bed.g*.022);
+      #ifdef PROJECTED_STREET
+        if(streetAmount>.01){
+          vec4 projected=streetVP*vec4(roadPoint,1.);
+          vec2 suv=projected.xy/max(.01,projected.w)*.5+.5;
+          float offPlane=abs(dot(vec4(roadPoint,1.),streetPlane));
+          float mask=edgeFade(suv)*step(.01,projected.w)*(1.-smoothstep(.21,1.14,offPlane));
+          float blur=.0013+(.005+.009*rough)*(1.-standing);
+          suv+=(slope+vec2(bed.b,stone)*vec2(.004,.041)*(1.-standing))*(.35+.65*nearFilm);
+          vec3 reflected=texture2D(streetImage,suv).rgb*.47;
+          reflected+=(texture2D(streetImage,suv+vec2(.0012,blur)).rgb+
+            texture2D(streetImage,suv-vec2(.0012,blur)).rgb)*.265;
+          reflection=mix(reflection,reflected*vec3(.92,.965,1.),mask*streetAmount);
+        }
+      #endif
+      float base=.054+.43*fresnel+.045*polished;
+      float gloss=mix(base*wetGrain,.46+.45*fresnel,standing);
+      #ifdef LOOSE_SURFACE
+        gloss*=.15+.85*max(loosePool,standing);
+      #endif
+      float smoothness=water*mix(.56,1.,envStrength);
+      float blend=clamp(gloss*smoothness,0.,.92);
+      outgoingLight=mix(outgoingLight,reflection,blend);
+      outgoingLight+=ripple*vec3(.13,.17,.20)*water*(.13+.87*day);
+
+      // Reflect each active lamp about the road normal. The highlight is
+      // narrow in azimuth but spreads along the asphalt towards the viewer.
+      float breakup=clamp(.9+1.28*stone+1.34*bed.g+.29*bed.b,.06,1.62);
+      float shine=smoothness*mix(breakup,.88+.33*bed.g,standing);
+        if(day<.97&&dist<115.){
+          float lamps=0.;
+          #ifdef COMPACT_ROAD
+          for(int lightIndex=1;lightIndex<3;lightIndex++){
+          #else
+          for(int lightIndex=0;lightIndex<4;lightIndex++){
+          #endif
+            vec4 lamp=roadLamps[lightIndex];
+            vec3 toLight=lamp.xyz-roadPoint;
+            float range2=max(1.,dot(toLight,toLight));
+            vec3 aim=toLight*inversesqrt(range2);
+            float az=aim.x*worldRay.z-aim.z*worldRay.x+.025*bed.b;
+            float el=aim.y-worldRay.y+.018*bed.a;
+            float lobe=1.+az*az*mix(315.,1450.,standing)+el*el*18.;
+            lamps+=lamp.w*max(0.,dot(aim,worldRay))/(lobe*lobe*(1.+range2*.0016));
+          }
+          outgoingLight+=vec3(1.,.61,.255)*lamps*shine*(1.-day)*(.53+1.28*fresnel)
+            *(1.-smoothstep(85.,115.,dist));
+        }
       vec2 rel=roadPoint.xz-vehiclePose.xy;
       float ahead=dot(rel,vehiclePose.zw);
       float lateral=abs(dot(rel,vec2(-vehiclePose.w,vehiclePose.z)));
       float rear=-ahead-tailState.x;
-      float lampBand=1.-smoothstep(.04,.38+.073*max(rear,0.),abs(lateral-tailState.y));
-      float brake=lampBand*smoothstep(-.24,.18,rear)*(1.-smoothstep(.12,2.48+tailState.z*2.,rear));
-      float beam=1.-smoothstep(.25,2.+.068*max(0.,ahead),abs(lateral-.84));
+      float lampBand=1.-smoothstep(.035,.29+.093*max(rear,0.),abs(lateral-tailState.y+.15*bed.b));
+      float brake=lampBand*smoothstep(-.17,.21,rear)*(1.-smoothstep(.3,2.54+tailState.z*2.3,rear));
+      float beam=1.-smoothstep(.25,1.27+.064*max(0.,ahead),abs(lateral-.84));
       beam*=smoothstep(1.8,4.,ahead)*(1.-smoothstep(8.,36.,ahead));
-      vec3 spill=vec3(.69,.024,.006)*brake*(.17+.92*tailState.z)
-               +vec3(.074,.101,.156)*beam*(1.-.69*climate.x);
-      outgoingLight+=spill*film*breaks*(.42+.58*filmClock.y);
+      vec3 spill=vec3(1.,.024,.008)*brake*(.21+.48*tailState.z)*(1.-.53*day)
+                +vec3(.087,.107,.133)*beam*(1.-.82*day);
+      outgoingLight+=spill*shine;
     }
-  #endif
+  }
 `
