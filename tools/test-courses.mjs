@@ -21,11 +21,17 @@ try{
       })
       await p.goto('https://racing.qinling.invalid/index.html')
     }else await p.goto(pathToFileURL('index.html').href)
-    for(const [group,caption] of [[21,'商鞅大道'],[22,'塔儿坪'],[23,'将军庙村'],[24,'丹宁高速'],[12,'天竺山']]){
+    for(const [group,caption] of [[21,'商鞅大道'],[22,'塔儿坪'],[23,'将军庙村'],[24,'丹宁高速'],[12,'天竺山'],[0,'黄沙岭']]){
       await p.click('#route')
       await p.click('#directory')
       await p.click('#courseList button[data-course="'+group+'"]')
       await p.waitForSelector('#stageTitle')
+      if(group===0){
+        const option=p.locator('#leg option').filter({hasText:'翻山＋隧道环线'})
+        await p.selectOption('#leg',await option.getAttribute('value'))
+        assert.match(await p.innerText('#stageKm'),/12.78/)
+        if(mobile)await p.click('#inward')
+      }
       const name=await p.innerText('#stageTitle')
       assert(name.includes(caption),name+' / '+caption)
       await p.waitForFunction(()=>document.querySelector('#cover').naturalWidth>0)

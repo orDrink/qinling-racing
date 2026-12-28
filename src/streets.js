@@ -7,6 +7,7 @@ import {busStops,halfBay,bayWidth} from './bus.js'
 import {parked,dispenser,shelter,seating,cycleRack} from './parking.js'
 import {terrace,embankment} from './embankments.js'
 import {canopyFootprint} from './surfaceCover.js'
+import {masonry} from './masonry.js'
 
 // Settlement nodes projected onto the driving line. Bounds are the visible
 // built-up section of the road, not administrative boundaries.
@@ -139,11 +140,19 @@ function accessRamp(b,space,lot){
         b.quad(V(a,a.left,.154),V(c,c.left,.154),V(c,c.right,.154),V(a,a.right,.154),col(j%6<3?0x748857:0x768957))
       }
       const e=strip.at(-1)
-      b.quad(V(e,e.left,.16),V(e,-11.5,.16),V(e,-11.5,-2),V(e,e.left,-2),kerb)
-      b.quad(V(e,-11.5,.16),V(e,-6.5,.16),V(e,-6.5,.002),V(e,-11.5,.002),kerb)
+      b.quad(V(e,e.left,.16),V(e,e.right,.16),V(e,e.right,-2),V(e,e.left,-2),kerb)
+      for(let j=0;j<12;j++){
+        const a=e.right+(-6.5-e.right)*j/12,c=e.right+(-6.5-e.right)*(j+1)/12
+        const R=(u,y,d=0)=>V({d:e.d+k*d},u,y)
+        b.quad(R(a,0,-.2),R(c,0,-.2),R(c,.27,-.2),R(a,.27,-.2),kerb)
+        b.quad(R(a,.27,-.2),R(c,.27,-.2),R(c,.27,.46),R(a,.27,.46),kerb)
+        b.quad(R(a,.27,.46),R(c,.27,.46),R(c,-1.6,.46),R(a,-1.6,.46),kerb)
+        const z=e.d+.14*k
+        cube(b,p,s*(a+c)/2,rampHeight(lot,(a+c)/2,z)-p.y+.25,c-a+.014,.56+.15*Math.sin(j*7),.58,col(j%3?0x4b6639:0x648246),z)
+      }
       // Low shrubs sit within the kerb rather than in the sight triangle.
-      for(let j=0;j<6;j++){
-        const u=-13.1-j*.99,d=k*(11.37+.33*Math.cos(j*3))
+      for(let j=0;j<5;j++){
+        const row=strip[11],u=row.right+(row.left-row.right)*(.21+j*.14),d=row.d+.25*Math.cos(j*3)
         cube(b,p,s*u,rampHeight(lot,u,d)-p.y+.136,.95,.47+.14*Math.sin(j*2),1.11,col(j%3?0x546d45:0x728345),d)
       }
       const end=[V(e,e.left,.16),V({d:e.d+4*k},e.left,.01)]
@@ -164,6 +173,31 @@ function accessRamp(b,space,lot){
       const tip=xy(x+2.42*dir,y)
       b.quad(xy(x+dir,y-.68),xy(x+dir,y+.68),tip,tip,paint)
     }
+    for(const {u,d,r} of lot.beds){
+      const R=(a,k,y)=>V({d:d+Math.sin(a)*k},u+Math.cos(a)*k,y)
+      const N=space.mobile?14:24
+      for(let j=0;j<N;j++){
+        const a=j*2*Math.PI/N,c=(j+1)*2*Math.PI/N
+        const arc=(x,y,X,Y,color)=>b.quad(R(a,x,y),R(c,x,y),R(c,X,Y),R(a,X,Y),color)
+        arc(r+.29,.034,r+.39,.034,paint)
+        arc(r,-.025,r,.19,kerb)
+        arc(r,.19,r-.18,.19,j%4<2?kerb:gold)
+        arc(r-.18,.19,.61,.47,col(0x435936))
+        arc(.61,.47,0,.68,col(0x6d883e))
+      }
+      space.canopy??=[]
+      const [x,z]=point(lot,u,d)
+      space.canopy.push([x,rampHeight(lot,u,d)+.42,z,'street'])
+      // A return arrow curves around the planted end, back to the throat.
+      const k=Math.sign(d)
+      const arrow=(a,r)=>V({d:d+k*r*Math.sin(a)},u+r*Math.cos(a),.041)
+      for(let j=0;j<14;j++){
+        const a=1.1+j*.069
+        b.quad(arrow(a,4.04),arrow(a+.069,4.04),arrow(a+.069,4.24),arrow(a,4.24),paint)
+      }
+      const a=k*s>0?2.05:1.11,tip=arrow(a+k*s*.34,4.15)
+      b.quad(arrow(a,3.49),arrow(a,4.8),tip,tip,paint)
+    }
   }
   if(!lot.branch)for(let i=5;i<rows.length-5;i+=9){
     const a=rows[i],c=rows[i+4]
@@ -178,6 +212,63 @@ function accessRamp(b,space,lot){
   }
 }
 
+function visitorSquare(b,lot,box,space){
+  const {p,s,plaza}=lot,{first,pitch,count,row,half,front,back,stop}=plaza
+  const kerb=col(0xb9b9ac),paint=col(0xe5e2d5),slate=col(0x575c60),stone=col(0xa8a799)
+  const brass=col(0xd4ac58),green=col(0x415935),metal=col(0x354243)
+  function slab(u,d,w,l,h,tint){
+    const v=(x,z)=>vertex(p,s*(u+x*w/2),h,d+z*l/2)
+    b.quad(v(-1,-1),v(1,-1),v(1,1),v(-1,1),tint)
+  }
+  const c=(front+back)/2
+  // Recessed stone carpet on the gate axis. Level with the turning lane.
+  slab(c,0,back-front,8.4,.075,slate)
+  const n=space.mobile?12:24,m=space.mobile?4:8
+  for(let i=0;i<n;i++)for(let j=0;j<m;j++){
+    const tone=stone.clone().multiplyScalar(.9+.057*Math.sin(i*43+j*13))
+    slab(front+(i+.5)*24/n,((j+.5)/m-.5)*7.9,24/n-.021,7.9/m-.021,.083,tone)
+  }
+  for(const k of [-1,1]){
+    slab(c,k*4.07,24,.054,.084,brass)
+    slab(c,k*row,23,5.62,.077,col(0x646b6b))
+    slab(c,k*17.51,23,.09,.091,paint)
+    for(let i=0;i<=count;i++){
+      const a=first+(i-.5)*pitch
+      slab(a,k*row,.105,5.69,.09,paint)
+      slab(a,k*(row-2.77),.6,.14,.091,paint)
+      if(i===count)continue
+      const u=a+pitch/2
+      box(u,.08,k*stop,1.54,.13,.2,slate)
+      for(const q of [-1,1])box(u+q*.43,.083,k*stop,.33,.14,.216,brass)
+    }
+    // Both side rows terminate in planting, with no secondary exits.
+    box(front+.12,.06,k*(half+halfDeck)/2,.24,.24,half-halfDeck,kerb)
+    box(c,.05,k*(half-.58),24,.34,1.16,kerb)
+    box(c,.39,k*(half-.58),23.76,.05,.96,green)
+    for(let i=0;i<23;i++){
+      const u=front+.79+1.02*i
+      box(u,.44,k*(half-.58),1.04,.35+.18*Math.sin(i*8),.84,col(i%4?0x566841:0x6b823d))
+    }
+    for(const u of [-5.5,5.2,16.6]){
+      box(u,.38,k*18.4,.26,1.08,.26,slate)
+      box(u,1.4,k*18.4,.13,4.12,.13,metal)
+      box(u,5.43,k*17.65,.16,.19,1.73,metal)
+      box(u,5.34,k*17.1,.55,.13,1.01,paint)
+    }
+    for(const u of [-1.1,10.65]){
+      const [x,z]=point(lot,u,k*18.47)
+      space.canopy.push([x,lot.level+.42,z,'street'])
+    }
+  }
+  // A contrasting pedestrian crossing and low bollards below the steps.
+  for(let i=-12;i<=12;i++)slab(15.64,i*.86,1.85,.38,.102,paint)
+  box(back-.29,.07,0,.58,.14,2*half,kerb)
+  for(let i=-6;i<=6;i++){
+    box(back-.29,.21,i*2.45,.31,.62,.31,slate)
+    box(back-.29,.76,i*2.45,.33,.06,.33,brass)
+  }
+}
+
 function layby(scene,space,signs,m){
   const lot=turnout(m),{s,p,kind,name}=lot,b=new Batch()
   accessRamp(b,space,lot)
@@ -189,10 +280,19 @@ function layby(scene,space,signs,m){
   }
   const wall=col(0x827c72),base=col(0x787b7e),white=col(0xf3f0d8),dark=col(0x263441),gold=col(0xefb32f)
   const box=(u,h,d,w,v,l,c)=>cube(b,p,s*u,h,w,v,l,c,d)
-  space.block({...p,y:p.y-.84},30,42)
-  terrace(space,p,13,27,4,-s,23,1.28)
-  box(0,-8,0,13,8,27,wall)
-  box(0,0,0,13,.07,27,base)
+  if(lot.plaza){
+    const {front,back,half}=lot.plaza,w=back-front,c=(front+back)/2
+    const [x,z]=point(lot,c,0),square={...p,x,z}
+    space.block({...square,y:p.y-.84},w+6,half*2+5)
+    terrace(space,square,w,2*half,5.3,-s,halfDeck,1.4)
+    box(c,-12,0,w,12,2*half,wall)
+    box(c,0,0,w,.07,2*half,col(0x74787b))
+  }else{
+    space.block({...p,y:p.y-.84},30,42)
+    terrace(space,p,13,27,4,-s,halfDeck,1.28)
+    box(0,-8,0,13,8,27,wall)
+    box(0,0,0,13,.07,27,base)
+  }
   for(const {u,d,angle,id} of lot.cars)parked(b,p,s*u,.098,d,angle,id,space.modelLite)
   const fuel=kind==='fuel',service=kind==='service',camp=kind==='camp'
   const type=fuel?1:service?2:camp?3:0
@@ -202,8 +302,8 @@ function layby(scene,space,signs,m){
     signs.quad(V(-1,0),V(1,0),V(1,v),V(-1,v),col(0xffffff),0,(7-slot)/8+.002,1,(8-slot)/8-.002)
   }
   // An entrance marker, painted one-way arrows and zebra approach.
-  const entry=-s*11.92
-  const post=-4.89
+  const entry=-s*(lot.plaza?12.78:11.92)
+  const post=lot.plaza?-8.84:-4.89
   box(post,.08,entry,.23,3.66,.31,dark)
   box(post,2.7,entry+s*1.36,.29,1.24,3.32,trim)
   panel(post-.17,2.91,entry+s*1.36,3.26,.84,type)
@@ -213,7 +313,9 @@ function layby(scene,space,signs,m){
     const v=(x,d)=>vertex(p,s*(-2.69+x),.093,z+s*d)
     b.quad(v(-.65,.45),v(.65,.45),v(0,1.63),v(0,1.63),white)
   }
-  if(camp){
+  if(lot.plaza){
+    visitorSquare(b,lot,box,space)
+  }else if(camp){
     seating(b,p,s,4.6,-.38)
     cycleRack(b,p,s)
     panel(1.185,2.37,-8,4.08,.59,7)
@@ -282,7 +384,7 @@ function layby(scene,space,signs,m){
     const [x,,z]=vertex(p,s*1.5,0,11.76)
     seating(b,{...p,x,z,c:p.s,s:-p.c},1,0,0)
   }
-  for(const end of [-1,1]){
+  if(!lot.plaza)for(const end of [-1,1]){
     box(0,.08,end*13,12.9,.37,.58,wall)
     for(let j=-4;j<=4;j++){
       box(.6+j*1.25,.44,end*13,1.22,.57+.14*Math.cos(m+j),.66,col(j%3?0x486044:0x68824e))
@@ -291,12 +393,13 @@ function layby(scene,space,signs,m){
     box(light,.08,end*12.15,.14,5.2,.14,dark)
     box(light+.55,5.28,end*12.15,1.33,.16,.53,white)
   }
-  box(6.14,.08,0,.41,.62,26,wall)
+  if(!lot.plaza)box(6.14,.08,0,.41,.62,26,wall)
   const mesh=b.draw(scene,vc(),true)
+  if(lot.plaza)masonry(scene,mesh,space,p)
   mesh.name=name||'roadside parking'
   mesh.userData.turnoutStation=m
   if(fuel||service)canopyFootprint(mesh.material,p,s,.78,0,10.2,20.2,5.18)
-  else if(!camp)canopyFootprint(mesh.material,p,s,2.54,7.89,5.58,5.78,3.43)
+  else if(!camp&&!lot.plaza)canopyFootprint(mesh.material,p,s,2.54,7.89,5.58,5.78,3.43)
   mesh.userData.sites=[{p,w:13,d:27}]
 }
 

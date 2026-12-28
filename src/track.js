@@ -1,4 +1,5 @@
 import {fairLine,tangents} from './alignment.js'
+import {alignShore,makePass,confluence} from './passLoop.js'
 import {expansion} from './expansion.js'
 import lake from './data/lake/road.bin'
 import qin from './data/qin/road.bin'
@@ -38,6 +39,12 @@ export function dividedEdge(course,side){
   if(course.motorway)return side<0?4.55:6.10
 }
 export function widthAt(m,course=current){
+  if(course.circuit){
+    // The pass has no paved shoulders. Flare the new alignment into
+    // 3.75 m lanes plus a 2.30 m emergency strip along each side.
+    const t=clamp(Math.min((m-course.northTurn+14)/46,(course.southTurn-16-m)/57),0,1)
+    return 3.6+2.45*t*t*(3-2*t)
+  }
   if(course.pavedLink){
     // G211 broadens to two lanes. Hanbu Road is six metres wide before
     // the last 208 m spur. Keep a playable minimum on the narrow links.
@@ -128,7 +135,10 @@ function addCourses(list){
   for(const [index,course] of list.entries()){
     const pairs=[[24,course.length-24,course.start,course.end]]
     if(course===climbing&&index===courses.indexOf(climbing))pairs[0]=[fork-48,course.length-24,'黄沙岭岔口',course.end]
-    if(course===huangsha)pairs.push([course.peak,course.length-24,'垭口',course.end])
+    if(course===huangsha){
+      pairs[0][1]=confluence
+      pairs.push([course.peak,confluence,'垭口',course.end])
+    }
     for(const [from,to,start,end] of pairs)for(const dir of [1,-1]){
       const id=stages.length,name=['全程越岭','反向越岭','北坡下山','北坡爬山','老国道上山','老国道下山','北环东行','北环西行','沿湖往岭底','沿湖回坝底','岔口登峰','回黄沙岭岔口','旧道往麻街','旧道回南口','东越铁锁关','西返高耀','黄沙岭—松朵峰','松朵峰—黄沙岭'][id]??(dir>0?course.outward:course.inward)
       stages.push({course,id,name,dir,from:dir>0?from:to,to:dir>0?to:from,len:to-from,
@@ -140,13 +150,16 @@ function addCourses(list){
     const {course,len,from,to,id}=base,group=groups.length
     const list=groups[group]=[id]
     Object.assign(base,{group,leg:0});Object.assign(stages[id+1],{group,leg:0})
-    if(len<11000)continue
+    // Preserve the historic split and the IDs of all subsequent stages
+    // when the timed finish moves back to the lakeside intersection.
+    const splitLength=course===huangsha&&from===24?course.length-48:len
+    if(splitLength<11000)continue
     const count=len>=16500?3:2
     let a=from
     for(let j=1;j<=count;j++){
       let b=to
       if(j<count){
-        const target=course.motorway?[0,4510,10024][j]:from+len*j/count
+        const target=course.motorway?[0,4510,10024][j]:from+splitLength*j/count
         let score=Infinity
         for(let m=Math.round(target/2)*2-550;m<=target+550;m+=2){
           if((course.key==='lake'&&Math.abs(m-fork)<160)||[...course.bridge??[],...course.tunnel??[]].some(([l,r])=>m>l-60&&m<r+60))continue
@@ -169,6 +182,7 @@ function addCourses(list){
 addCourses(roster)
 addCourses(extra)
 addCourses(variety)
+alignShore(huangsha,courses[3])
 // Freeze split decisions and local widening from the surveyed road before
 // fairing. Both routes through Huangshaling share the same pinned approach.
 for(const course of courses){
@@ -206,6 +220,15 @@ for(const course of courses){
     const p=points[i]
     p.bend=wrap(points[i+1].yaw-points[i-1].yaw)/(4*Math.sqrt(p.dx*p.dx+p.dz*p.dz))
   }
+}
+// Keep all existing network / save IDs. The loop is another choice on
+// the Huangshaling card and streams the same terrain as the open pass.
+export const loop=makePass(huangsha)
+for(const dir of [1,-1]){
+  const from=24,to=loop.length-24
+  stages.push({course:loop,id:stages.length,dir,group:0,leg:0,
+    name:dir>0?'翻山穿隧环线':'穿隧翻山环线',len:to-from,from:dir>0?from:to,to:dir>0?to:from,
+    route:dir>0?'草庙沟 → 黄沙岭垭口 → 黄沙岭隧道 → 草庙沟':'草庙沟 → 黄沙岭隧道 → 黄沙岭垭口 → 草庙沟'})
 }
 export let points,n,length,peak,current
 export function activate(course){

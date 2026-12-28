@@ -60,8 +60,11 @@ function shape(verts,boundary,step,lite){
     }
     const det=xx*zz-xz*xz
     const correction=det>1e-5?(sy-(sx*(xy*zz-zy*xz)+sz*(zy*xx-xy*xz))/det)/w:0
-    const bend=.38*Math.sin(x*.061+z*.044+y*.19)+.19*Math.cos(z*.09-x*.042-y*.13)
-    p[3]=(y+Math.max(-.6,Math.min(.6,correction))+bend)/step
+    // Vary the pitch over a group of fields. Broad curves in the survey
+    // direction retain the lower shelf at the outside of each bend.
+    const bend=.57*Math.sin(x*.061+z*.044+y*.19)+.26*Math.cos(z*.09-x*.042-y*.13)
+    const phase=(y+Math.max(-.6,Math.min(.6,correction))+bend)/step
+    p[3]=phase+.16*Math.sin(phase*1.43+x*.015-z*.013)
   }
 }
 
@@ -84,10 +87,10 @@ function clip(poly,h,side){
 
 // A shallow foot, a grassy bank and a rounded lip lead into the planted bed.
 // Each pair is a fraction of the vertical interval and the added soil depth.
-const full=[[0,0],[.045,.064],[.215,.64],[.275,.69],[1,0]]
-const small=[[0,0],[.205,.62],[.275,.69],[1,0]]
+const full=[[0,0],[.043,.041],[.19,.61],[.247,.715],[.275,.708],[1,0]]
+const small=[[0,0],[.205,.65],[.275,.708],[1,0]]
 export function contours(faces,id,lite,emit){
-  const levels=lite?small:full,step=(lite?1.92:1.72)+.12*Math.sin(id)
+  const levels=lite?small:full,step=1.48+.18*Math.sin(id)
   const verts=[],keys=new Map(),boundary=new Set(),cells=[]
   function vertex([x,y,z],gain){
     const key=Math.round(x*100)+Math.round(z*100)*1e7

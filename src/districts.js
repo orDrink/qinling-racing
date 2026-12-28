@@ -9,6 +9,7 @@ import {reserved} from './streets.js'
 import {walkwayAnchors,linkPremises} from './accessPaths.js'
 import {roofCore,shadeWall} from './buildingDetails.js'
 import {facadeDetails} from './closeFacades.js'
+import {masonry} from './masonry.js'
 import {townStreets,townMouth,townAsphalt as road,courtyard,townWalks,plantedFronts} from './huangshaStreets.js'
 
 // Visual survey of the Shangzhou valley. Coordinates are metres along the
@@ -201,6 +202,7 @@ export function districts(scene,space,materials,season,shopMap){
     const signs=shopMap&&new T.MeshLambertMaterial({map:shopMap,side:T.DoubleSide})
     for(const {base,signs:panels,walls,sites} of parts.values()){
       const mesh=base.draw(scene,mat,true)
+      if(!space.mobile&&space.tier>=2)masonry(scene,mesh,space,null,false,true)
       mesh.name='Shangzhou district'
       mesh.userData.sites=sites
       if(signs)panels.draw(scene,signs)
@@ -287,6 +289,17 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season,details)
   const batch=walls[high&&id%3!==0?2:shed?0:short?(id%2?0:1):[0,1,3,0][id%4]]
   const basement=shop?0:Math.max(0,Math.floor((depth-1.3)/3.12)*3.12)
   box(0,-depth,0,w+.34,depth+.43-basement,d+.34,stone)
+  if(!space.mobile&&!space.modelLite&&!shed){
+    // Ground-floor shadow course, downpipes and clips at the exposed
+    // corners. Retain the existing window atlas and facade batches.
+    box(0,.43-basement,0,w+.45,.13,d+.45,slate)
+    for(const k of [-1,1]){
+      const X=k*(W+.12),Z=-k*(D-.81)
+      box(X,.55-basement,Z,.14,H+basement-.71,.14,slate)
+      for(let y=1.31;y<H;y+=6.24)box(X,y,Z,.22,.1,.24,pale)
+      box(X,.43-basement,Z,.24,.67,.22,accent)
+    }
+  }
   if(!shed&&!high&&!space.modelLite&&d>=14&&(shop||short||id%3!==1)){
     // Recess the balcony on one side, keeping the other half open above
     // the doorway. Its front guard, side cheeks and soffit share the wall

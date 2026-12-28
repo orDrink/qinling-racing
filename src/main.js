@@ -4,6 +4,7 @@ import {trafficFlow} from './traffic.js'
 import {difficulties,maxOpponents,startField,standings} from './field.js'
 import {selector,weatherOf} from './selector.js'
 import {loadMap} from './maps.js'
+import {confluence} from './passLoop.js'
 import {loadingScreen,paint,loadError} from './loading.js'
 import {conditions,skies,times} from './weather.js'
 import {encode,decode,sample,referenceClock} from './ghost.js'
@@ -82,7 +83,8 @@ function best(){
 }
 function recordKey(){
   // The two extended rallies have new origins and timing distances.
-  const revision=stage.course.loose?'v9':'v8'
+  const moved=stage.course.key==='lake'&&Math.max(stage.from,stage.to)===confluence
+  const revision=moved||stage.course.key==='xiane'?'pass1':stage.course.loose?'v9':'v8'
   const flow=rooms?.active?rooms.traffic:options.traffic
   return revision+(rooms?.active?'.room9.'+rooms.spawn+'.':'.pb.')+stage.id+'.'+options.model+'.'+options.weather+(options.weather===3&&options.season===3?'s':'')+(flow?'.traffic'+flow:'')
 }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {at,offset,clamp} from './track.js'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {cone} from './markers.js'
+import {flyoverPier} from './spans.js'
 import {distanceFade} from './transition.js'
 
 // Simplified OSM ramp centre lines in the same metre grid as G4015.
@@ -170,6 +171,7 @@ export function planMotorway(space){
       cones.name='G4015 race closure'
       barriers.push(cones)
       const road=new Batch(),trim=new Batch()
+      trim.fitted=!space.mobile&&space.models>=2
       for(const arm of paths)drawLane(road,trim,arm.line,ground,supports,space.lite,false)
       drawLane(road,trim,trunk,ground,supports,space.lite,true)
       if(cross)drawLane(road,trim,cross.line,ground,supports,space.lite,true,cross.index)
@@ -213,8 +215,11 @@ function drawLane(road,trim,line,ground,supports,lite,trunk,opening=-1){
     if(Math.floor(d/28)!==Math.floor(next/28)){
       const depth=p.y-(ground(p.x,p.z)??p.y)
       if(depth>1.25&&supports(p.x,p.y,p.z)){
-        cube(trim,p,0,-depth-1,1.65,depth-.1,1.87,zinc)
-        if(!lite)cube(trim,p,0,-2,w*1.62,.84,1.92,beam)
+        if(trim.fitted&&depth>2.1)flyoverPier(trim,p,-depth-1,-1.28,w*1.62,1.65,1.87)
+        else{
+          cube(trim,p,0,-depth-1,1.65,depth-.1,1.87,zinc)
+          if(!lite)cube(trim,p,0,-2,w*1.62,.84,1.92,beam)
+        }
       }
     }
     d=next

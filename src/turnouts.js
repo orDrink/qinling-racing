@@ -13,6 +13,9 @@ const sites={
 }
 const empty=[],cache=new WeakMap()
 export const halfAccess=36,halfDeck=13.5
+// Survey-frame distances for the two rows along a visitor square.
+// The paved central aisle stays clear from the throat to the steps.
+export const plaza={front:-6.5,back:17.5,half:19,first:-4.25,pitch:2.72,count:8,row:14.66,stop:16.9}
 const smooth=t=>t*t*(3-2*t)
 export const stops=key=>sites[key]||empty
 export function accessAt(m,side,key=current.key){
@@ -43,7 +46,7 @@ function layout(m,s,kind='parking',name){
   const centre=kind==='forest'?26.5:w+(branch?22.5:14.5)
   const [x,,z]=offset(r,s*centre),level=r.y+r.bank*w*s
   const p={...r,x,z,y:level-.07,bank:0}
-  const lot={m,s,kind,name,p,centre,level,branch,islands:[],rows:[],solids:[],cars:[],stalls:[]}
+  const lot={m,s,kind,name,p,centre,level,branch,islands:[],beds:[],rows:[],solids:[],cars:[],stalls:[]}
   // Invert the projection of the actual road edge onto the forecourt axis.
   // The two short sides of the slab then meet a sample exactly, even on bends.
   for(let j=-72;j<=72;j++){
@@ -87,7 +90,7 @@ function layout(m,s,kind='parking',name){
         const d=side*(5.5+j*.5),edge=lot.rows[72+2*d].u+.4
         const spread=Math.sqrt(1-(1-j/16)**2)
         const inner=mix(edge,-11.5,.56)
-        const row={d,left:mix(inner,edge,spread),right:mix(inner,-11.5,spread)}
+        const row={d,left:mix(inner,edge,spread),right:mix(inner,-14.74,spread)}
         if(j){
           kerb(strip[j-1],row,'left')
           kerb(strip[j-1],row,'right')
@@ -95,7 +98,17 @@ function layout(m,s,kind='parking',name){
         strip.push(row)
       }
       lot.islands.push(strip)
-      add('curb',-9,side*13.46,5.1,.24)
+      add('curb',-10.62,side*13.46,8.24,.24)
+      if(kind!=='forest'){
+        // The central straight stays clear for buses and reversing cars.
+        // Two planted turnarounds close the unused edges of the forecourt.
+        const u=-11.32,d=side*6.48,r=.83
+        lot.beds.push({u,d,r})
+        for(let j=0;j<10;j++){
+          const a=(j+.5)*Math.PI/5
+          add('island',u+.74*Math.cos(a),d+.74*Math.sin(a),.19,.49,0,p.yaw-s*a)
+        }
+      }
     }
   }
   const car=(u,d,angle,id)=>{
@@ -105,6 +118,24 @@ function layout(m,s,kind='parking',name){
   const bench=(u,d)=>{
     add('bench',u,d,.63,2.35)
     add('bin',u+.1,d+1.96,.59,1.05)
+  }
+  if(kind==='visitor'){
+    lot.plaza=plaza
+    const {front,back,half,first,pitch,count,row,stop}=plaza
+    for(const k of [-1,1]){
+      add('curb',front+.12,k*(half+halfDeck)/2,.24,half-halfDeck)
+      add('planter',(front+back)/2,k*(half-.58),back-front,1.16)
+      for(let i=0;i<count;i++){
+        const u=first+pitch*i,d=k*row,id=(m+3*i+5*k)&15
+        add('stop',u,k*stop,1.54,.2)
+        if((i+k+m)%3===0)car(u,d,k>0?Math.PI:0,id)
+        else lot.stalls.push({u,d})
+      }
+    }
+    add('curb',back-.29,0,.58,half*2)
+    add('sign',-8.84,-s*12.78,.26,.34)
+    add('signboard',-8.84,-s*11.42,.32,3.38,2.67)
+    return lot
   }
   if(kind==='forest'){
     const c=40-centre,inner=c-19.5
@@ -204,6 +235,8 @@ export function parkingArea(a){
 
 export function insideLot(lot,x,z,tolerance=0){
   const {u,d}=local(lot,x,z),a=Math.abs(d)
+  if(lot.plaza&&u>=plaza.front-tolerance&&u<=plaza.back+tolerance&&a<=plaza.half+tolerance)return true
+  for(const bed of lot.beds)if(Math.hypot(u-bed.u,d-bed.d)<bed.r-tolerance)return false
   if(lot.kind==='forest'&&Math.abs(u+lot.centre-40)<19.5+tolerance&&a<31.5+tolerance)return true
   if(a>halfAccess+tolerance)return false
   if(lot.branch&&a>=5.5&&a<=halfDeck){

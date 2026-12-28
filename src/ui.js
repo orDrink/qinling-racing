@@ -59,7 +59,8 @@ export function refreshUI(stage){
   $('h1 em').textContent=district
   $('#region').textContent=current.key==='luo'?'陕西 · 渭南':current.key==='wen'?'渭南 · 商洛':'陕西 · 商洛'
   $('#modeName').textContent=stage.leg?'第 '+stage.leg+' 段':stage.name
-  for(const s of document.querySelectorAll('.brush'))s.toggleAttribute('hidden',s.getAttribute('aria-label')!==current.name)
+  const title=current.circuit?'黄沙岭':current.name
+  for(const s of document.querySelectorAll('.brush'))s.toggleAttribute('hidden',s.getAttribute('aria-label')!==title)
   $('.place strong').textContent=current.ref
   $('#screen').setAttribute('aria-label',current.name+'赛道')
   let narrow=Infinity,wide=0
@@ -69,7 +70,8 @@ export function refreshUI(stage){
   }
   $('#width').textContent=narrow.toFixed(2)+(wide-narrow>.01?'–'+wide.toFixed(2):'')
   $('#courseNote').textContent=current.note??{
-   lake:'黄沙桥经黄沙岭旧路越岭，在岭底大桥北面的二龙山水库岸边冲线。沿途可见松栎混交林与河谷杨树。',
+   lake:'黄沙桥经黄沙岭旧路越岭，在下湾村与仙娥湖沿湖路交会处冲线。',
+   hsloop:'从草庙沟出发，经黄沙岭旧路与黄沙岭隧道回到起点。注意两处急转和隧道出入口的光线变化。',
    xiane:'从二龙山水库坝底折返上坡，沿仙娥湖东岸穿过村落，绕过库湾，到黄沙岭旧路口。中段依据影像和地形估绘，路名与等级待核实。库区曾有水源地限行措施。',
    qin:'沿老 312 国道（现 S101）从小商塬往秦岭头，越过黑龙口和连续回头弯，越往高处松林越密。',
    ring:'商州北环路西起丹江西岸，经一号大桥、金凤山一带和西施坡隧道。双向四车道，计时赛使用其中一侧。',
@@ -88,7 +90,7 @@ export function refreshUI(stage){
   profile.forEach((y,i)=>c.lineTo(40+i/(profile.length-1)*820,245-(y-lo)*175/(hi-lo)))
   c.strokeStyle='#ffca28';c.lineWidth=5;c.stroke()
   c.lineTo(860,257);c.lineTo(40,257);c.fillStyle='#ffca2825';c.fill()
-  c.fillStyle='#f1f2f4';c.textAlign='left';c.fillText(stage.route.split(' → ')[0],38,292);c.textAlign='right';c.fillText(stage.route.split(' → ')[1],862,292)
+  c.fillStyle='#f1f2f4';c.textAlign='left';c.fillText(stage.route.split(' → ')[0],38,292);c.textAlign='right';c.fillText(stage.route.split(' → ').at(-1),862,292)
   computeBends()
 }
 export function overview(canvas,stage){
@@ -96,7 +98,7 @@ export function overview(canvas,stage){
   ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height)
   ctx.scale(canvas.width/220,canvas.height/156)
   const points=previewLine(stage)
-  const angle= -Math.atan2(points.at(-1).z-points[0].z,points.at(-1).x-points[0].x)
+  const angle=stage.course.circuit?1.13:-Math.atan2(points.at(-1).z-points[0].z,points.at(-1).x-points[0].x)
   const coords=points.map(p=>[p.x*Math.cos(angle)-p.z*Math.sin(angle),p.x*Math.sin(angle)+p.z*Math.cos(angle)])
   const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1])
   const minX=Math.min(...xs),minY=Math.min(...ys),w=Math.max(...xs)-minX,h=Math.max(...ys)-minY
@@ -106,6 +108,15 @@ export function overview(canvas,stage){
   ctx.beginPath()
   for(const [x,y] of coords)ctx.lineTo(x*scale,y*scale)
   ctx.strokeStyle='#ffca28';ctx.stroke()
+  if(stage.course.circuit){
+    const [lo,hi]=stage.course.tunnel[0]
+    ctx.beginPath()
+    for(let i=lo;i<=hi;i+=10){
+      const p=stage.course.points[i/2]
+      ctx.lineTo(scale*(p.x*Math.cos(angle)-p.z*Math.sin(angle)),scale*(p.x*Math.sin(angle)+p.z*Math.cos(angle)))
+    }
+    ctx.strokeStyle='#60d8e9';ctx.stroke()
+  }
   const p=stage.dir>0?coords[0]:coords.at(-1)
   ctx.beginPath();ctx.arc(p[0]*scale,p[1]*scale,8,0,7);ctx.fillStyle='#fff';ctx.fill()
   const endPoint=stage.dir>0?coords.at(-1):coords[0]

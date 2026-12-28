@@ -75,8 +75,10 @@ function pavement(cached,kind,compact,lanes){
         }else{
           // Keep bright aggregate and a dusty shoulder over a dark binder.
           // This is sRGB albedo. Slabs and the dirt tracks use their own scale.
-          const f=80+road*.91+grain*30+(fleck>.982?49:fleck<.026?-20:0)-tread*7+edge*10
-          r=f-4+edge*6;g=f-1+edge*2;b=f+1-edge*4
+          // Shoulder dust must not read as a second stripe where two
+          // asphalt strips meet. Keep the worn tracks and aggregate.
+          const f=80+road*.91+grain*30+(fleck>.982?49:fleck<.026?-20:0)-tread*7+edge*2
+          r=f-4+edge*2;g=f-1+edge;b=f+1-edge*2
           rough=208+grain*44+road*1.9-19*tread+edge*15
         }
         rgba[k]=r;rgba[k+1]=g;rgba[k+2]=b;rgba[k+3]=rough

@@ -1,3 +1,5 @@
+import {localLights} from './localLights.js'
+import {mountainAir} from './seasonLight.js'
 import * as T from 'three'
 
 // A shared cutout atlas, baked once per session. Each near spray has its
@@ -346,7 +348,9 @@ function tree(type,tier,winter,far=false,richBark=false,details=null){
   return g
 }
 
-export function woodland(near,material,tier,season,cachedMap,rich,details,weather){
+const treeLights=localLights("dot(vViewPosition,vViewPosition)<treeReachSq")
+
+export function woodland(near,material,tier,season,cachedMap,rich,details,weather,reach){
   const winter=season===3
   for(let k=0;k<near.length;k++){
     if(!near[k])near[k]=tree(k,tier,winter,false,rich,details)
@@ -366,22 +370,31 @@ export function woodland(near,material,tier,season,cachedMap,rich,details,weathe
   material.map=cachedMap(rich?'tree crown':'tree foliage',1024,512,(c,w)=>foliage(c,w,rich))
   material.map.anisotropy=rich?2:1
   material.alphaTest=.32
-  material.defines={...material.defines,...tier>0&&{LEAF_TRANSMISSION:1},...winter&&{FROSTED_BOUGHS:1}}
-  material.onBeforeCompile=s=>{
+  material.defines={...material.defines,CROWN_SEASON:season,...tier>0&&{LEAF_TRANSMISSION:1},...winter&&{FROSTED_BOUGHS:1}}
+  material.onBeforeCompile=function(s){
     s.uniforms.treeWeather=weather??{value:new T.Vector4()}
+    s.uniforms.treeReachSq=reach
     s.vertexShader='uniform vec4 treeWeather;varying float capSnow;\n'+s.vertexShader.replace('#include <color_vertex>',`
       #include <color_vertex>
-      capSnow=treeWeather.w*smoothstep(-.31,.75,normal.y);
+      capSnow=${winter?'max(.73,treeWeather.w)':'treeWeather.w'}*smoothstep(-.31,.75,normal.y);
       if(color.b>1.8) vColor.rgb=vec3(color.rg,color.b-2.);
       else{
         float l=dot(vColor.rgb,vec3(.24,.64,.12));
-        vColor.rgb=mix(vColor.rgb,vec3(l),.105);
+        vColor.rgb=mix(vColor.rgb,vec3(l),${season===2?'.041':'.084'});
       }`)
     // Normals are radial from the crown, independent of which side of
     // a leaf spray the camera sees. Do not flip them on the back face.
     // Generated mipmaps sample black outside the leaf. Unpremultiply
     // that filtered edge before applying light to avoid dark outlines.
-    s.fragmentShader='varying float capSnow;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    // Distant crowns never receive or cast a dynamic shadow. Strip its
+    // varyings and samplers from that existing LOD's shader entirely.
+    if(this.userData.distantCrown){
+      s.vertexShader='#undef USE_SHADOWMAP\n'+s.vertexShader
+      s.fragmentShader='#undef USE_SHADOWMAP\n'+s.fragmentShader
+    }
+    s.fragmentShader='uniform float treeReachSq;varying float capSnow;\n'+s.fragmentShader
+    .replace('#include <lights_fragment_begin>',treeLights)
+    .replace('#include <map_fragment>',`
       #include <map_fragment>
       diffuseColor.rgb/=max(.58,diffuseColor.a);
       bool leaves=vMapUv.x<.75||vMapUv.y>.5;`)
@@ -414,6 +427,7 @@ export function woodland(near,material,tier,season,cachedMap,rich,details,weathe
         }
       #endif
       #include <opaque_fragment>`)
+    mountainAir(s,s.uniforms.treeWeather,winter,true,this.userData.distantCrown===true)
   }
   return [tree(0,tier,winter,true),tree(1,tier,winter,true)]
 }

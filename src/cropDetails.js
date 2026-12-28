@@ -19,8 +19,8 @@ function plants(season){
       c.fillStyle=colour;c.beginPath();c.ellipse(x,y,w,h,a,0,Math.PI*2);c.fill()
     }
     const straw=season===2
-    for(let i=0;i<150;i++){
-      const x=16+224*random(),y=52+random()*99
+    for(let i=0;i<126;i++){
+      const x=12+232*random(),y=26+random()*109+47*Math.abs(x-128)/116+14*Math.sin(x*.12)
       const colour=straw?'#af7839':season===1?'#537830':'#6f9634'
       line(x,242,x-5,y,3,colour)
       for(const s of [-1,1]){
@@ -54,7 +54,7 @@ function plants(season){
   })
 }
 
-export function cropDetails(scene,space,season,pos,uv,attrs,idx){
+export function cropDetails(scene,space,season,pos,uv,attrs,idx,tints,margins){
   if(space.mobile||space.modelLite)return
   const full=space.models>=2,grain=full&&season!==3,rich=space.models>=3
   // Reject distant faces before scanning rows. A second test at the root
@@ -74,11 +74,12 @@ export function cropDetails(scene,space,season,pos,uv,attrs,idx){
     const det=r*t-l*s
     if(Math.abs(det)<1e-5)continue
     const tree=type===3
-    const across=tree?1/.24:type===2?2.6:(rich?4:6)/1.91,along=tree?1/.24:type===2?2.1:2.4
+    const across=tree?1/.24:type===2?2.45:(rich?3:5)/1.91,along=tree?1/.24:type===2?2.1:1.85
     const x0=Math.ceil((u+Math.min(0,r,l))/across-.5),x1=Math.floor((u+Math.max(0,r,l))/across-.5)
     const z0=Math.ceil((v+Math.min(0,s,t))/along-.5),z1=Math.floor((v+Math.max(0,s,t))/along-.5)
     for(let j=x0;j<=x1;j++)for(let k=z0;k<=z1;k++){
-      const du=(j+.5)*across-u,dv=(k+.5)*along-v
+      const jitter=tree?0:.34
+      const du=(j+.5+jitter*Math.sin(k*3.4+j*1.07))*across-u,dv=(k+.5+jitter*Math.sin(j*1.92+k*1.24))*along-v
       const q=(du*t-dv*l)/det,f=(dv*r-du*s)/det,p=1-q-f
       if(p<0||q<0||f<0)continue
       // Interpolate the final raised terrace, never the unmodified DEM.
@@ -93,22 +94,33 @@ export function cropDetails(scene,space,season,pos,uv,attrs,idx){
       if(space.occupied(x,z)||space.nearLane(x,null,z)||space.nearRiver({x,z,c:1,s:0},tree?1.5:.45,tree?1.5:.45))continue
       const seed=Math.imul(j,1140671485)^Math.imul(k,733093)
       const rand=(Math.imul(seed^(seed>>>16),0x7feb352d)>>>0)/4294967296
-      const height=(tree?3.4:type===2?.54:season===0?.39:.76)*(.74+.44*rand)
-      const w=(tree?1.65:type===2?.87:1.14)*(.86+.18*rand)
+      if(!tree&&margins[a]*p+margins[b]*q+margins[c]*f<95)continue
+      const standing=type===1&&season===2
+      const red=tints[A]*p+tints[B]*q+tints[C]*f,green=tints[A+1]*p+tints[B+1]*q+tints[C+1]*f
+      const cut=standing&&red<.49&&red>green*1.12
+      // Harvested terraces carry a few ties of straw. Avoid a line of
+      // thin, nearly horizontal cutouts on a slope viewed from above.
+      if(cut&&rand<.84)continue
+      const height=(tree?3.4:type===2?.47:cut?.47:season===0?.43:.56)*(.69+.58*rand)
+      const w=(tree?1.65:type===2?.69:cut?.26:.5)*(.74+.5*rand)
       const bx=pos[B]-pos[A],bz=pos[B+2]-pos[A+2],cx=pos[C]-pos[A],cz=pos[C+2]-pos[A+2]
       const area=bx*cz-bz*cx
       if(Math.abs(area)<1e-5)continue
-      const angle=tree?rand*3.14:Math.atan2(bz*l-cz*r,bx*l-cx*r)+rand*.24
-      const bottom=y-(tree?.26:.145),top=y+height
-      color.setScalar(.68+.4*rand)
-      const crossed=tree||rich||full&&(type===2||rand>.68)
+      const angle=tree?rand*3.14:Math.atan2(bz*l-cz*r,bx*l-cx*r)+rand*1.9
+      const bottom=y-(tree?.26:.087),top=y+height
+      color.setScalar(.59+.5*rand)
+      if(standing&&green>red*.94){color.r*=.27;color.g*=.76;color.b*=.45}
+      if(!tree)color.multiplyScalar(.86)
+      if(type===1&&season===0&&red>.39){color.r*=2.32;color.g*=1.32}
+      const crossed=tree||rich&&rand>.35||full&&(type===2||rand>.84)
       for(let side=0;side<(crossed?2:1);side++){
-        const a=angle+side*1.571,half=w*(side&&!tree?.43:1),dx=half*Math.cos(a),dz=half*Math.sin(a)
+        const a=angle+side*1.571,half=w*(side&&!tree?.79:1),dx=half*Math.cos(a),dz=half*Math.sin(a)
         // Follow the local tread across the strip. A horizontal card would
         // expose roots along its downhill edge even with a correct centre.
         const dy=tree?0:((dx*cz-dz*cx)*(pos[B+1]-pos[A+1])+(dz*bx-dx*bz)*(pos[C+1]-pos[A+1]))/area
         if(Math.abs(dy)>.54*half)continue
-        batch.quad([x-dx,bottom-dy,z-dz],[x+dx,bottom+dy,z+dz],[x+dx,top+dy,z+dz],[x-dx,top-dy,z-dz],color,
+        const f=cut?.32:tree?1:.88
+        batch.quad([x-dx,bottom-dy,z-dz],[x+dx,bottom+dy,z+dz],[x+dx*f,top+dy*f,z+dz*f],[x-dx*f,top-dy*f,z-dz*f],color,
           (type-1+.018)/3,0,(type-.018)/3,1)
       }
     }

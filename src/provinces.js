@@ -1,4 +1,6 @@
 import {turnout} from './turnouts.js'
+import {damAxis} from './nanqin.js'
+import {masonry} from './masonry.js'
 import {parked,shelter,seating} from './parking.js'
 import {terrace,embankment} from './embankments.js'
 import {current,at,offset,widthAt,clamp} from './track.js'
@@ -240,16 +242,46 @@ function riverTown(b,space,season){
     for(let n=-3;n<=3;n++)cube(b,p,9,.56,.39,.49,.36,plaster,n*2)
   }
 }
-function reservoirDam(b,space){
+function reservoirDam(b,space,scene){
   // Crest follows the mapped northeast bank of OSM way 159520695.
-  const a=[2059,-5594],v=[107,-63],len=Math.hypot(...v),w=len+58
-  const p={x:a[0]+v[0]/2,z:a[1]+v[1]/2,y:-26,s:v[0]/len,c:-v[1]/len,bank:0}
+  const p=damAxis,len=p.length,w=len+58
   // Embed both abutments into the natural hills beyond the water polygon.
   const concrete=col(0xd1d4d3),coping=col(0xe8e9e4),joint=col(0x838e94)
   cube(b,p,0,-29,10,29,w,joint)
   cube(b,p,0,0,10,.09,w,concrete)
   space.dam=p
+  space.damValley=(scene,ground)=>damFoot(scene,space,p,ground)
   space.clear(p,0,50,w+10)
+  // Refine the discontinuity at the crest, rather than drawing a
+  // cantilevered apron over the coarse valley DEM.
+  const refine=space.refineStreet,grade=space.gradeRoads
+  space.refineStreet=(x,z,l)=>Math.abs(x-p.x)<139&&Math.abs(z-p.z)<132&&
+    Math.abs((x-p.x)*p.c+(z-p.z)*p.s-45)<63||!!refine?.(x,z,l)
+  space.gradeRoads=(ground,cut,xyz)=>{
+    grade?.(ground,cut,xyz)
+    for(let i=0;i<xyz.length;i+=3){
+      const x=xyz[i]-p.x,z=xyz[i+2]-p.z,u=x*p.c+z*p.s,d=Math.abs(x*p.s-z*p.c)
+      if(u< -36||u>103||d>119)continue
+      const t=Math.max(0,Math.min(1,u/7,(103-u)/39,(108-d)/24))
+      const toe=Math.max(0,u-26)
+      const bumps=(Math.sin(x*.23)*1.27+Math.sin(z*.37+x*.12)*.76)*Math.min(1,toe/20)
+      const flank=Math.max(0,d-54+2*Math.sin(u*.32))
+      const bed=p.y-1.24-Math.min(16.63,Math.max(0,u-4)/1.15)-.155*toe+
+        Math.min(17,flank*.61)*Math.min(1,u/23)+bumps
+      xyz[i+1]+=(bed-xyz[i+1])*t*t*(3-2*t)
+      // Buttress the parapet beyond the mapped wetted crest, on both
+      // faces. Keep the operator's platform exposed inside the wing.
+      const end=clamp((d-62)/21,0,1)*clamp((119-d)/21,0,1)*clamp((36-Math.abs(u))/22,0,1)
+      const top=p.y+2.69+.64*Math.sin(u*.43+d*.15)
+      xyz[i+1]+=Math.max(0,top-xyz[i+1])*end*end*(3-2*end)
+      // Back the sloping wing with earth below the panel, reserving
+      // the outer ends for the natural abutments.
+      if(u>4&&u<29&&d<85){
+        const f=clamp((85-d)/8,0,1)*clamp((29-u)/3,0,1)
+        xyz[i+1]-=Math.max(0,xyz[i+1]-(p.y-1.56-(u-4)/1.15))*f
+      }
+    }
+  }
   for(const side of [-1,1])for(let j=0;j<5;j++){
     cube(b,p,0,-22,16+j*3,22+j*.47,6.8,concrete,side*(len/2+3+j*6))
   }
@@ -277,6 +309,56 @@ function reservoirDam(b,space){
       cube(b,p,s*4.56,.92,.16,.1,9.05,white,d)
     }
   }
+  // Dry downstream riprap in three benches. The water face stays
+  // concrete. Keep the two access stairs clear of the drainage ribs.
+  const stoneBed=(d,n,lift=0)=>vertex(p,5.16+n*1.15+lift,-n,d)
+  const riprap=new Batch(),rows=space.mobile?8:16,cols=space.mobile?30:56
+  const face=(i,j)=>stoneBed((i/cols-.5)*109,18*j/rows,.12+.043*Math.sin(7*i+4*j))
+  const patina=(i,j)=>{
+    const edge=.5+.35*Math.sin(i*.51+j*.7)+.19*Math.cos(i*.81-j*.33)
+    const stain=clamp((j/rows-.59)*1.93+.41*edge,0,1)
+    return col(0xc4b7a8).lerp(col(0x838266),stain*.75).multiplyScalar(.92+.14*edge)
+  }
+  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+    riprap.fade(face(i,j),face(i+1,j),face(i+1,j+1),face(i,j+1),
+      patina(i,j),patina(i+1,j+1),patina(i+1,j),patina(i,j+1))
+  }
+  const slope=masonry(scene,riprap.draw(scene,vc(),true),space,p,true)
+  slope.name='Nanqin revetment'
+  slope.material.userData.outdoor=true
+  for(const k of [-54,-17,19,54]){
+    b.quad(stoneBed(k,0,.42),stoneBed(k+.54,0,.42),stoneBed(k+.54,18,.42),stoneBed(k,18,.42),coping)
+  }
+  for(const h of [5.9,12.24])cube(b,p,5.6+h*1.15,-h-.19,1.41,.28,110,stone)
+  for(let i=0;i<60;i++)cube(b,p,5.67+i*.345,-i*.3-.29,.47,.31,1.67,coping,37)
+  // Drainage channel and the bank-side operator's house.
+  cube(b,p,26,-24,3.5,6.4,115,stone)
+  for(const x of [24.5,27.5])cube(b,p,x,-18.2,.35,.88,115,concrete)
+  cube(b,p,2,-1,8.2,6.1,10.6,col(0xdab681),71)
+  cube(b,p,2,5.1,9.4,.41,11.6,col(0x924839),71)
+  for(const z of [68,71,74])for(const y of [1.24,3.6])cube(b,p,6.16,y,.17,1.12,1.41,dark,z)
+  // Parapet caps, recessed jambs, sill bands and rain leaders.
+  cube(b,p,2,4.92,9.2,.16,11.46,concrete,71)
+  cube(b,p,6.19,2.91,.32,.13,10.77,coping,71)
+  cube(b,p,6.22,.11,.24,.49,10.7,joint,71)
+  for(const z of [66.1,75.9])cube(b,p,6.24,.15,.14,4.84,.14,steel,z)
+  for(const z of [68,71,74])for(const y of [1.24,3.6]){
+    cube(b,p,6.24,y-.1,.39,.11,1.77,coping,z)
+    cube(b,p,6.28,y+1.12,.29,.11,1.78,concrete,z)
+    for(const k of [-.72,0,.72])cube(b,p,6.27,y,.12,1.14,.069,coping,z+k)
+    cube(b,p,6.28,y+.77,.085,.068,1.43,coping,z)
+  }
+  for(const k of [-1,1]){
+    for(let i=0;i<5;i++){
+      const z=k*(57+i*5.8)
+      cube(b,p,4.8,.95,.19,.81,.21,joint,z)
+      cube(b,p,4.8,1.7,.13,.13,5.91,steel,z+2.9*k)
+    }
+  }
+  for(const s of [-1,1]){
+    cube(b,p,1.6,-1.4,7,1.57,28,concrete,s*67)
+    cube(b,p,1.65,.17,6.5,.16,28,coping,s*67)
+  }
   for(const d of [-21,-13,-5]){
     cube(b,p,-9,-9,3.7,10.35,1.02,plaster,d)
     cube(b,p,-9,1.32,4.31,.28,1.3,stone,d)
@@ -288,7 +370,63 @@ function reservoirDam(b,space){
   }
   cube(b,p,-7,-8,6,13,9,plaster,22)
   cube(b,p,-7,3.1,6.08,1.2,9.1,dark,22)
+  for(let i=-4;i<=4;i++)cube(b,p,-7,3.07,6.18,1.33,.095,concrete,22+i*1.08)
+  cube(b,p,-7,2.89,6.5,.16,9.38,coping,22)
+  cube(b,p,-7,4.32,6.43,.15,9.4,concrete,22)
+  cube(b,p,-3.93,.09,.11,2.23,1.26,steel,22)
   cube(b,p,-7,5,7,.42,10,tile,22)
+}
+// Fit the toe apron, head drain and vegetation after terrain refinement.
+// They follow the same triangles as the hillside, including both banks.
+function damFoot(scene,space,p,ground){
+  const b=new Batch(),small=space.mobile||space.modelLite
+  const run=u=>-22+4*Math.sin((u-26)*.097)+.12*(u-26)+Math.max(0,u-52)*.19*Math.sin(.154*u)
+  const bench=d=>32+.00062*d*d+1.77*Math.sin(d*.048)-.021*Math.max(0,Math.abs(d)-50)**2
+  const foot=(u,d,lift)=>{
+    const v=vertex(p,u,0,d)
+    v[1]=(ground(v[0],v[2])??p.y-19)+lift
+    return v
+  }
+  const stone=col(0x8e8976),gravel=col(0x999177),wet=col(0x56635a),sand=col(0xb1a48b)
+  // Inspection track with twin wheel strips and a small culvert at the drain.
+  for(let i=-80;i<80;i++){
+    const profile=[-2,-1.36,-.69,.69,1.36,2]
+    const V=(d,j)=>foot(bench(d)+profile[j]*clamp((80-Math.abs(d))/26,0,1),d,j===0||j===5?-.13:.12)
+    for(let j=0;j<5;j++){
+      const tint=j===2?gravel:j%2?sand:stone
+      b.quad(V(i,j),V(i+1,j),V(i+1,j+1),V(i,j+1),tint)
+    }
+  }
+  for(let i=27;i<101;i++){
+    if(Math.abs(i-bench(run(i)))<2.2)continue
+    const V=(u,k)=>foot(u,run(u)+k*(1.2+.32*Math.sin(u*.6))*clamp((101-u)/32,0,1),Math.abs(k)>1?-.16:Math.abs(k)>.6?.22:.12)
+    for(const k of [-1,1]){
+      b.quad(V(i,0),V(i+1,0),V(i+1,k*.62),V(i,k*.62),wet)
+      b.quad(V(i,k*.62),V(i+1,k*.62),V(i+1,k),V(i,k),stone)
+      b.quad(V(i,k),V(i+1,k),V(i+1,k*1.72),V(i,k*1.72),gravel)
+    }
+  }
+  let seed=1051
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  space.banks??=[];space.canopy??=[]
+  for(let i=0;i<(small?92:223);i++){
+    const u=38+random()*64,d=run(u)+(random()-.5)*8
+    const [x,y,z]=foot(u,d,0)
+    if(space.nearLane(x,null,z)||space.occupied(x,z))continue
+    space.banks.push([x,y,z,i%4?4:3,.21+random()*(u>84?1.23:.82)])
+  }
+  for(let i=0;i<(small?485:1130);i++){
+    const u=27+random()*72,d=random()*194-97
+    const channel=Math.abs(d-run(u))
+    if(Math.abs(u-bench(d))<2.36||channel<.96)continue
+    const [x,y,z]=foot(u,d,0)
+    if(space.nearLane(x,null,z)||space.occupied(x,z))continue
+    const mix=Math.sin(d*.31+Math.cos(u*.2))+.58*Math.sin(u*.33)
+    if(channel<3.1||u<30.7||mix<-.87)space.banks.push([x,y,z,4,.37+random()*1.26])
+    else if((Math.abs(d)>53||u>63)&&mix>.66&&random()<.63)space.canopy.push([x,y,z])
+    else if(mix>.12)space.banks.push([x,y,z,3,.41+random()*1.09])
+  }
+  b.draw(scene,vc(),true).name='Nanqin downstream drain'
 }
 function workings(b,space){
   const m=17600,p=plot(m,83,5)
@@ -312,7 +450,7 @@ function workings(b,space){
 }
 export function localSites(scene,space,season){
   const key=current.key,b=new Batch()
-  if(key==='nan')reservoirDam(b,space)
+  if(key==='nan')reservoirDam(b,space,scene)
   if(key==='mu')parking(b,space)
   if(key==='man')riverTown(b,space,season)
   if(key==='wen')workings(b,space)
@@ -334,6 +472,10 @@ export function localSites(scene,space,season){
   if(b.pos.length){
     const mesh=b.draw(scene,vc(),true)
     mesh.name='local scenery'
+    if(key==='nan'){
+      masonry(scene,mesh,space,damAxis)
+      mesh.material.userData.outdoor=true
+    }
     mesh.userData.sites=b.sites
   }
 }

@@ -1,0 +1,477 @@
+import * as T from 'three'
+import {current,loop,huangsha,courses,points,at,offset,locate,widthAt} from './track.js'
+import {confluence,registration} from './passLoop.js'
+import {Batch,vc,vertex,cube,col} from './geometry.js'
+import {distanceFade} from './transition.js'
+import {canvasMap} from './car.js'
+import {flyoverPier} from './spans.js'
+import {pavementIndex,surveyStrip} from './pavement.js'
+import {masonry} from './masonry.js'
+
+const stone=col(0x9c9b94),rim=col(0xd0cec7),road=col(0x404448),line=col(0xf4f1dd),steel=col(0x456d55)
+const cell=(x,z)=>Math.floor(x/16)+Math.floor(z/16)*2048
+
+// In the lake maps the original DEM covers the bore. Only cut and
+// reconstruct its mouths. This preserves the upper road across the tunnel.
+export function passSurvey(scene,space){
+  const shore=current.key==='xiane',race=current.circuit,pass=current.key==='lake'
+  if(!shore&&!race&&!pass&&current.key!=='song')return
+  const [north,south]=loop.tunnel[0]
+  const [dx,dz]=registration,roads=[],plots=new Set(),cuts=[]
+  const shift=(p,s=0)=>({...p,x:p.x+dx*s,z:p.z+dz*s})
+  const mark=(m,side,w)=>{
+    const gates=space.junctions??=new Set(),passGates=space.passGates??=new Set()
+    for(let i=m-w;i<m+w;i+=2){
+      const key=i+(side>0)
+      gates.add(key);passGates.add(key);space.gates.add(key)
+    }
+  }
+  function roadbed(p,w,deck=false){
+    const k=cell(p.x,p.z)
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)plots.add(k+i+j*2048)
+    space.clear(p,0,w*2+3,7)
+    cuts.push({p,w,deck})
+  }
+  function branch(src,lo,hi,s,w,bridge,style){
+    const row=[]
+    for(let m=lo;m<=hi;m+=2){
+      const p=shift(src.points[m/2],s)
+      p.deck=bridge&&m>=bridge[0]&&m<=bridge[1]
+      p.m=m;p.width=src===loop?widthAt(m,src):w
+      if(style==='shore'){
+        const d=Math.abs(m-(src.length-24))
+        p.width+=3.45*Math.max(0,1-Math.max(0,d-3)/10)**2
+      }
+      if(m%4===0)roadbed(p,p.width,p.deck)
+      row.push(p)
+    }
+    roads.push({row,w,style})
+  }
+  if(race){
+    for(let m=loop.northTurn-50;m<=loop.southTurn+86;m+=4){
+      if(m>north+112&&m<south-112)continue
+      const p=at(m)
+      if(m>north+46&&m<south-46){plots.add(cell(p.x,p.z));continue}
+      roadbed(p,widthAt(m)+.68,m>=loop.bridge[1][0]&&m<=loop.bridge[1][1])
+    }
+  }
+  if(pass||race||shore){
+    const bank=courses[3]
+    branch(bank,shore?7344:6740,bank.length,shore?0:-1,2.25,[7168,7196],'shore')
+    const yard=shift(bank.points.at(-1),shore?0:-1)
+    const [x,y,z]=vertex(yard,0,0,8)
+    space.block({...yard,x,y,z},22,26)
+    roadbed({...yard,x,z},11)
+    if(!pass)branch(huangsha,shore?9670:10292,huangsha.length,shore?1:0,3.6,[9778,9824],'pass')
+    if(pass){mark(confluence,-1,12);mark(confluence,1,12);mark(10348,-1,54)}
+    if(shore)for(const side of [-1,1])mark(bank.length-24,side,12)
+    if(!race)branch(loop,loop.northTurn-32,north,shore?1:0,3.6,loop.bridge[1],'north')
+    else mark(loop.northTurn,1,38)
+  }
+  if(!shore){
+    if(!race){
+      branch(loop,south,loop.southTurn+34,0,3.6,null,'south')
+      mark(1870,1,56)
+    }else{
+      branch(huangsha,1220,1944,0,3.6,null,'town')
+      mark(loop.southTurn,-1,66)
+    }
+  }
+  // Complete the third movement at each fork. Both tangent rays are
+  // sampled on the real roads, not on an offset parallel to the hairpin.
+  function connector(top){
+    const left=top?10406:1788,right=top?loop.northTurn+32:loop.southTurn-108
+    const a=huangsha.points[left/2],b=loop.points[right/2],dir=top?1:-1
+    const d=Math.hypot(a.x-b.x,a.z-b.z),h=d*(top?.37:.36)
+    const A={x:a.x-dir*a.s*h,z:a.z+dir*a.c*h},B={x:b.x-dir*b.s*h,z:b.z+dir*b.c*h}
+    const row=[],count=Math.ceil(d/1.6)
+    for(let i=0;i<=count;i++){
+      const t=i/count,r=1-t
+      const f=k=>a[k]*r**3+3*A[k]*r*r*t+3*B[k]*r*t*t+b[k]*t**3
+      const g=k=>r*r*(A[k]-a[k])+2*r*t*(B[k]-A[k])+t*t*(b[k]-B[k])
+      const scale=Math.hypot(g('x'),g('z'))
+      const p=shift({x:f('x'),z:f('z'),s:g('x')/scale,c:-g('z')/scale,bank:0,
+        y:a.y+(b.y-a.y)*t*t*(3-2*t)-dir*h*3*t*r*(a.grade*r+b.grade*t),width:3.65,m:t},shore?1:0)
+      row.push(p)
+      if(!(i%2))roadbed(p,4.2)
+    }
+    roads.push({row,w:3.65,style:top?'lower':'upper',connector:true})
+  }
+  if(pass||race||shore)connector(true)
+  if(!shore)connector(false)
+  const refine=space.refineStreet,grade=space.gradeRoads
+  space.refineStreet=(x,z,l)=>plots.has(cell(x,z))||!!refine?.(x,z,l)
+  space.gradeRoads=(ground,cut,xyz)=>{
+    grade?.(ground,cut,xyz)
+    // At Xiawan, a low DEM cell cut off by the eastern edge of the lake
+    // plane used to leave a rectangular patch of water under the viaduct.
+    if(pass||race)for(let i=0;i<xyz.length;i+=3){
+      const x=xyz[i],z=xyz[i+2]
+      if(x<445||x>605||z< -1850||z> -1570)continue
+      const r=Math.hypot((x-528)/81,(z+1710)/133),t=Math.max(0,Math.min(1,(1-r)*3))
+      const bed=-37.35+1.21*Math.sin(.12*x+.05*z)+.88*Math.sin(.09*z)
+      xyz[i+1]+=Math.max(0,bed-xyz[i+1])*t*t*(3-2*t)
+    }
+    if(race){
+      space.passProfiles={}
+      for(const [m,dir] of [[north,1],[south,-1]]){
+        const rows=[]
+        for(let j=0;j<=12;j++){
+          const p=at(m+j*10*dir)
+          rows.push(Array.from({length:7},(_,k)=>{
+            const [x,,z]=offset(p,(k-3)*30)
+            return ((ground(x,z)??p.y+12)+800)*2
+          }))
+        }
+        space.passProfiles[dir>0?m:m-120]=dir>0?rows:rows.reverse()
+      }
+    }
+    for(const {p,w,deck} of cuts){
+      cut(p,w+2.2,3.3,p.y-.56-Math.abs(p.bank)*w,deck?5:22,deck?Infinity:1.05,.64)
+    }
+    if(pass||race||shore){
+      const pad=shift(courses[3].points.at(-1),shore?0:-1)
+      const [x,,z]=vertex(pad,0,0,8)
+      cut({...pad,x,z},9.5,12,pad.y-.43,23,.34,.46)
+      // A broad earth shoulder supports the concrete landings, including
+      // both sides of the S307 flare and the downstream hamlet driveway.
+      for(const r of roads)if(r.style==='shore')for(const a of r.row){
+        if(a.m>7200)cut(a,a.width+1.15,2.7,a.y-.44,12,.24)
+      }
+    }
+    // The two grading envelopes overlap near every gore. A final cut
+    // prevents fill from either side covering the other carriageway.
+    for(const {p,w,deck} of cuts)if(!deck)cut(p,w+1.52,3.1,p.y-.66-Math.abs(p.bank)*w,3,Infinity)
+    // Do not allow an embankment fill to bury an adjoining race lane.
+    for(let m=0;m<current.length;m+=4){
+      const p=points[m/2]
+      if(!plots.has(cell(p.x,p.z))||race&&m>north+46&&m<south-46)continue
+      cut(p,widthAt(m)+2.1,3,p.y-.52-widthAt(m)*Math.abs(p.bank),3,Infinity)
+    }
+  }
+  space.passRoads=ground=>{
+    const pavement=pavementIndex()
+    const host=(a,b)=>pavement.add(surveyStrip(a,b),0)
+    if(race){host(7760,8030);host(12010,12328)}
+    else if(!shore){host(1710,1980);if(pass)host(10200,10540)}
+    // Give the continuous asphalt carriageway precedence at the concrete
+    // crossing in every map, including the reverse lakeside stage.
+    roads.sort((a,b)=>(a.connector?2:a.style==='shore'?1:0)-(b.connector?2:b.style==='shore'?1:0))
+    for(const [i,r] of roads.entries()){
+      r.order=i+1
+      for(const p of r.row){
+        const faces=pavement.nearby(p.x,p.z,r.order)
+        if(faces.length)p.y=pavement.fit([p.x,p.y,p.z],faces)[1]
+      }
+      pavement.add(r.row,r.order,r.connector?'link':r.style)
+    }
+    const deck=new Batch(),cement=new Batch()
+    const boundaries=new Batch()
+    pavement.margins(boundaries,col(0xfaf5df),space.passGates)
+    const edgePaint=vc()
+    edgePaint.userData.outdoor=true
+    edgePaint.polygonOffset=true;edgePaint.polygonOffsetFactor=-1;edgePaint.polygonOffsetUnits=-1
+    const ink=boundaries.draw(scene,distanceFade(edgePaint,space.mobile?280:470,space.mobile?394:650))
+    ink.name='Pass edge lines'
+    for(const r of roads)drawBranch(scene,r,ground,space,pavement,r.style==='shore'?cement:deck)
+    for(const layer of [deck,cement]){
+      const material=vc(),village=layer===cement
+      const mesh=layer.draw(scene,material)
+      if(!mesh)continue
+      mesh.geometry.setAttribute('uv',new T.Float32BufferAttribute(layer.uv,2))
+      material.userData.outdoor=true
+      distanceFade(material,space.mobile?280:470,space.mobile?394:650)
+      ;(space.linkDecks??=[]).push({deck:material,village,paved:true})
+      mesh.name='Pass junction pavement'
+      mesh.userData.junctionDeck=true
+    }
+    if(!shore)splitter(scene,pavement,-840,2096,space,'草庙沟')
+    if(pass||shore||race)splitter(scene,pavement,568+(shore?dx:0),-1759+(shore?dz:0),space,'下湾村')
+    if(pass||shore||race){
+      crossing(scene,shift(huangsha.points[confluence/2],shore?1:0),roads.find(r=>r.style==='shore').row,space)
+      const p=shift(courses[3].points.at(-1),shore?0:-1)
+      const b=new Batch()
+      // Short run-out across S307 ends at the village forecourt.
+      cube(b,p,0,-4,15,3.93,16,stone,8)
+      cube(b,p,0,-.07,15,.07,16,col(0xb3b1a6),8)
+      for(const k of [-1,1]){
+        cube(b,p,k*7.4,0,.22,.18,16,rim,8)
+        cube(b,p,k*6.7,.1,1.16,.38,4.1,col(0x546b35),4)
+      }
+      cube(b,p,-2,-6,9,10,6.1,col(0xe1dbcd),12)
+      cube(b,p,-2,4,9.6,.32,6.6,col(0x525c63),12)
+      for(const u of [-5.1,-2,1.1])cube(b,p,u,.1,1.83,2.6,.16,col(0x434c50),8.94)
+      const forecourt=masonry(scene,b.draw(scene,vc(),true),space,p)
+      forecourt.material.userData.outdoor=true;forecourt.name='Lower pass forecourt'
+    }
+    if(!shore)portal(scene,shift(loop.points[south/2]),-1,race,space)
+    if(pass||shore||race)portal(scene,shift(loop.points[north/2],shore?1:0),1,race,space)
+  }
+}
+
+// At the ends of each cut, the original ground rises through the lining.
+// Clip only those faces behind the portal, under the fitted roof. Keep
+// the indices of all other triangles stable for parcel barycentrics.
+export function openVault(geometry){
+  if(!current.circuit)return
+  const [a,b]=current.tunnel[0],pos=geometry.attributes.position.array,ids=geometry.index.array
+  for(const m of [a+56,b-56]){
+    const p=at(m)
+    for(let j=0;j<ids.length;j+=3){
+      const i=ids[j]*3
+      if(Math.abs(pos[i]-p.x)>25||Math.abs(pos[i+2]-p.z)>25)continue
+      for(let k=j;k<j+3;k++){
+        const t=ids[k]*3,x=pos[t]-p.x,z=pos[t+2]-p.z
+        if(Math.abs(x*p.c+z*p.s)<8.65&&Math.abs(x*p.s-z*p.c)<13){
+          ids[j+1]=ids[j+2]=ids[j];break
+        }
+      }
+    }
+  }
+}
+
+function drawBranch(scene,{row,w,style,connector,order},ground,space,net,deck){
+  const b=new Batch(),village=style==='shore'
+  const paint=col(village?0xe4e3dd:0xe5e7ee)
+  let distance=0
+  for(let i=1;i<row.length;i++){
+    const p=row[i-1],q=row[i],prior=net.nearby(p.x,p.z,order),all=net.nearby(p.x,p.z,Infinity)
+    const step=Math.hypot(p.x-q.x,p.z-q.z)
+    const V=(r,u,h=0)=>{
+      const v=net.fit(offset(r,u*r.width/w),prior)
+      v[1]+=h
+      return v
+    }
+    const strip=(a,c,y,Y,t)=>b.quad(V(p,a,y),V(q,a,y),V(q,c,Y),V(p,c,Y),t)
+    const gap=(r,k=0)=>net.profile(offset(r,k*r.width),all,order).gap
+    const near=prior.length>0,slices=near?3:1
+    const P=(r,u)=>[...offset(r,u*r.width),.5+.5*u,connector?(distance+(r===p?0:step))/10:r.m/10]
+    for(let j=0;j<slices;j++){
+      const a=2*j/slices-1,c=2*(j+1)/slices-1
+      net.pave(deck,[P(p,a),P(p,c),P(q,c),P(q,a)],prior,paint)
+    }
+    distance+=step
+    const joint=(style==='pass'&&Math.abs(p.m-confluence)<10)||Math.min(gap(p),gap(q))<2.8
+    if(!joint&&w>3){
+      if(p.width>5.7){
+        for(const k of [-1,1])strip(.056*k,.17*k,.019,.019,col(0xe8b434))
+      }else if(i%6<3)strip(-.065,.065,.019,.019,col(0xe8b434))
+    }
+    if(village&&Math.abs(p.m-7364)===10){
+      const h=p.m<7364?1:-1
+      const bar=(u,d)=>vertex(p,u,.035,h*d)
+      b.quad(bar(-2,0),bar(2,0),bar(2,.32),bar(-2,.32),line)
+    }
+    for(const k of [-1,1]){
+      const u=k*w,join=Math.min(gap(p,k),gap(q,k))
+      if(join<.08)continue
+      if(p.width>5.7&&!joint)strip(k*(w-.14),k*(w-.06),.02,.02,rim)
+      if(p.deck){
+        strip(u,u,.7,-1.48,stone);strip(u,u-k*.31,.7,.7,rim)
+        strip(0,u,-1.48,-1.48,stone)
+        continue
+      }
+      const plaza=village&&p.m>=7344&&Math.abs(p.m-7364)>6&&Math.abs(q.m-7364)>6
+      if(plaza){
+        const curb=(r,y,d)=>offset(r,k*(r.width+d),y)
+        const top=r=>Math.min(.14,Math.max(0,Math.abs(r.m-7364)-8)*.041,(r.m-7344)*.04)
+        const strip=(a,d,h,H,t)=>{
+          const F=(r,u,y)=>curb(r,top(r)+y,u)
+          b.quad(F(p,a,h),F(q,a,h),F(q,d,H),F(p,d,H),t)
+        }
+        strip(0,0,-.36,0,stone);strip(0,.19,0,0,rim)
+        strip(.19,1.56,0,-.018,i%2?col(0xb3afa8):col(0xbeb8ac))
+        strip(1.56,1.56,-.018,-1.84,stone)
+        strip(.47,.66,.011,.011,col(0xd3ad66))
+        continue
+      }
+      const foot=a=>{
+        const [x,,z]=offset(a,k*(a.width+Math.max(.01,Math.min(1.35,gap(a,k)*.48))))
+        return [x,Math.min(a.y-.25,(ground(x,z)??a.y)-.25),z]
+      }
+      b.fade(V(p,u),V(q,u),foot(q),foot(p),col(0x6e705f),col(0x5a623e))
+    }
+    if(p.deck&&i%13===3){
+      const y=(ground(p.x,p.z)??p.y)-p.y
+      if(y< -3.2)flyoverPier(b,p,y-1,-1.48,2*p.width,1.65,1.45)
+    }
+  }
+  const mat=vc()
+  mat.userData.outdoor=true
+  distanceFade(mat,space.mobile?280:470,space.mobile?394:650)
+  const mesh=b.draw(scene,mat,true)
+  if(mesh){mesh.name='Side junction';mesh.userData.passBranch=style}
+}
+
+function splitter(scene,net,x,z,space,name){
+  const rim=net.island(x,z)
+  if(!rim)return
+  const b=new Batch(),n=rim.length,H=rim.reduce((s,p)=>s+p.h,0)/n
+  const green=col(0x587439),kerb=col(0xbbb9ad),base=col(0x484a48)
+  const V=(i,f,h)=>{
+    const p=rim[i%n]
+    return [x+p.r*p.u*f,H+(p.h-H)*f+h,z+p.r*p.v*f]
+  }
+  for(let i=0;i<n;i++){
+    const band=(a,c,y,Y,t)=>b.quad(V(i,a,y),V(i+1,a,y),V(i+1,c,Y),V(i,c,Y),t)
+    // Tuck a skirt under the road at acute tips between sampled rays.
+    band(1.008,1,-.065,-.004,base)
+    band(1,.84,-.004,.02,base)
+    band(.84,.84,.02,.2,i%4?kerb:stone)
+    band(.84,.808,.2,.2,kerb)
+    band(.808,.69,.2,.19,i%5?stone:kerb)
+    band(.69,.66,.19,.28,rim[i].r>5?kerb:stone)
+    band(.66,0,.28,.42,green)
+    if(i%(space.mobile?5:3)===0){
+      const [X,y,Z]=V(i,.54,.32)
+      ;(space.banks??=[]).push([X,y,Z,3,.57+.23*Math.sin(i*6.6)])
+    }
+  }
+  const p={x,y:H,z,c:name==='下湾村'?.56:.95,s:name==='下湾村'?-.83:.312,bank:0}
+  for(const k of [-1,1])cube(b,p,k*.91,.15,.095,2.62,.095,stone)
+  cube(b,p,0,2.16,3.66,1.16,.115,kerb)
+  const map=canvasMap(640,200,(ctx,w,h)=>{
+    ctx.fillStyle='#145891';ctx.fillRect(0,0,w,h)
+    ctx.lineWidth=6;ctx.strokeStyle='#f4f5f2';ctx.strokeRect(9,9,w-18,h-18)
+    ctx.fillStyle='#fff';ctx.textAlign='center'
+    ctx.font='bold 74px Microsoft YaHei, sans-serif';ctx.fillText(name,w/2,93)
+    ctx.font='52px Microsoft YaHei, sans-serif'
+    ctx.fillText(name==='下湾村'?'仙娥湖  ·  黄沙岭隧道':'商州  ·  黄沙岭旧路',w/2,166)
+  })
+  const board=new T.Mesh(new T.PlaneGeometry(3.6,1.11),new T.MeshLambertMaterial({map}))
+  for(const k of [-1,1]){
+    const side=k===1?board:board.clone()
+    side.position.set(...vertex(p,0,2.74,-k*.067))
+    side.rotation.y=Math.atan2(-p.s,p.c)+(k>0?0:Math.PI)
+    scene.add(side)
+  }
+  const mesh=b.draw(scene,vc(),true)
+  mesh.material.userData.outdoor=true;mesh.name='Splitter island '+name
+}
+
+// Directional fingerboards and stop bars identify the same three arms
+// in both map frames. The fourth arm goes to the tunnel bridge.
+function crossing(scene,p,approach,space){
+  const b=new Batch()
+  // Follow the four actual kerb returns instead of terminating the
+  // sidewalk at the last full-width concrete slab. The final two
+  // sections follow the outer edge of the curved S307 carriageway.
+  const main=m=>{
+    const a=huangsha.points[(confluence+m)/2],c=huangsha.points[confluence/2]
+    return {...a,x:a.x+p.x-c.x,z:a.z+p.z-c.z}
+  }
+  for(const h of [-1,1])for(const k of [-1,1]){
+    const a=approach.find(r=>r.m===7364+h*8)
+    const stations=[6,8,10,12].map(m=>main(-k*m))
+    const corner=(j,u,H)=>{
+      const A=offset(a,k*(a.width+u)),B=offset(stations[0],h*(3.6+u))
+      const C=vertex(p,h*(3.95+u),0,-k*(4.9+u))
+      if(j>=6){
+        const r=stations[j-6]
+        return offset(r,h*(3.6+u),H)
+      }
+      const t=j/6,r=1-t
+      return [0,1,2].map(i=>A[i]*r*r+2*C[i]*r*t+B[i]*t*t+(i===1?H:0))
+    }
+    for(let j=0;j<9;j++){
+      const band=(u,v,y,Y,t)=>{
+        const V=(i,a,H)=>corner(i,a,H+(i===0||i===6||i===9?0:i===5?.035:.129))
+        b.quad(V(j,u,y),V(j+1,u,y),V(j+1,v,Y),V(j,v,Y),t)
+      }
+      band(0,0,-.66,0,stone)
+      band(0,.19,0,0,rim)
+      band(.19,1.56,0,-.018,j%2?col(0xb3afa8):col(0xbeb8ac))
+      band(.47,.66,.01,.01,col(0xd3ad66))
+      band(1.56,1.56,-.018,-2,stone)
+      if(j>1&&j<6){
+        const [x,y,z]=corner(j,2.24,0)
+        ;(space.banks??=[]).push([x,y-.27,z,3,.85])
+      }
+    }
+  }
+  const box=(x,h,z,w,H,d,t)=>cube(b,p,x,h,w,H,d,t,z)
+  for(const x of [-6.1,6.1])box(x,-2,9,.15,6.9,.15,stone)
+  box(0,4.75,9,12.38,.18,.18,stone)
+  for(const x of [-2.4,2.4]){
+    box(x,4.45,9,1.48,.53,.43,col(0x20282b))
+    for(const i of [-1,0,1])box(x+.42*i,4.54,8.77,.29,.29,.06,col(i===1?0x52df93:0x495250))
+  }
+  for(let i=0;i<8;i++){
+    const u=-2.94+i*.84
+    for(const d of [4,6]){
+      const a=main(d),q=main(d+2)
+      const V=(x,t)=>offset(a,x,.026).map((v,j)=>v*(1-t)+offset(q,x,.026)[j]*t)
+      const t=d===4?.34:0,f=d===4?1:.66
+      b.quad(V(u-.21,t),V(u+.21,t),V(u+.21,f),V(u-.21,f),line)
+    }
+  }
+  const s=b.draw(scene,vc(),true)
+  s.name='Lower pass signals';s.material.userData.outdoor=true
+}
+
+export function portal(scene,p,dir,race,space){
+  const b=new Batch(),lamps=new Batch(),w=widthAt(loop.tunnel[0][0],loop)+.88
+  const box=(x,h,z,W,H,D,c)=>cube(b,p,x,h,W,H,D,c,dir*z)
+  const grey=col(0x858789),charcoal=col(0x33373a),yellow=col(0xffbc32)
+  const V=(a,h,d)=>vertex(p,a,h,d*dir)
+  const v=(a,r,d)=>V((w+r)*Math.cos(a),3.3+(4.15+r)*Math.sin(a),d)
+  for(let i=0;i<32;i++){
+    const a=i*Math.PI/32,c=(i+1)*Math.PI/32
+    b.quad(v(a,0,-1.38),v(c,0,-1.38),v(c,.49,-1.38),v(a,.49,-1.38),rim)
+    b.quad(v(a,.49,-1.26),v(c,.49,-1.26),V((w+.49)*Math.cos(c),11,-1.26),V((w+.49)*Math.cos(a),11,-1.26),grey)
+    b.quad(v(a,0,-1.38),v(c,0,-1.38),v(c,0,.66),v(a,0,.66),charcoal)
+  }
+  for(const s of [-1,1]){
+    box(s*(w+.24),-1,-.48,.48,4.31,1.81,rim)
+    box(s*(w+4.52),-4,.15,8.08,15,2.82,grey)
+    box(s*(w+4.52),11,.1,8.2,.26,3.2,rim)
+    for(let i=-1;i<8;i++){
+      const y=i*.39
+      b.quad(V(s*w,y+.36,-1.45),V(s*(w+.53),y,-1.45),
+        V(s*(w+.53),y+.39,-1.45),V(s*w,y+.75,-1.45),i%2?charcoal:yellow)
+    }
+    if(!space.mobile){
+      const grout=col(0x707476)
+      for(let i=0;i<=15;i++){
+        const y=.69*i,x=y<3.3?w+.5:y<7.94?(w+.5)*Math.sqrt(1-((y-3.3)/4.64)**2):0
+        const tile=(a,c,h,t)=>b.quad(V(s*a,h,-1.29),V(s*c,h,-1.29),V(s*c,t,-1.29),V(s*a,t,-1.29),grout)
+        tile(x,w+8.49,y,y+.026)
+        for(let j=x+.6*(i%2);j<w+8.48;j+=1.19)tile(j,j+.024,y,y+.69)
+      }
+    }
+    for(let j=0;j<3;j++)box((w-.43)*s,.25+j*.27,-5,.22,.19,7.8,steel)
+    for(let j=0;j<4;j++)box((w-.43)*s,-.42,-2-2*j,.13,1.31,.13,steel)
+    box((w-.43)*s,0,-9,.49,.92,.78,yellow)
+    for(let j=0;j<3;j++)box((w-.43)*s,.04+j*.29,-9.4,.5,.11,.04,charcoal)
+    box(s*2.03,4.48,1.85,1.06,.96,.23,charcoal)
+    for(const k of [-1,1]){
+      const h=s*dir<0
+      const glyph=h?col(0xff6046):col(0x57ff90)
+      const x=s*2.03
+      const g=(a,y)=>V(x+a,y,1.71)
+      if(h)lamps.quad(g(-.32*k,4.69),g(.26*k,5.29),g(.34*k,5.23),g(-.24*k,4.63),glyph)
+      else{
+        lamps.quad(g(0,4.65),g(.33*k,4.97),g(.27*k,5.06),g(0,4.8),glyph)
+        cube(lamps,p,x,4.74,.09,.56,.09,glyph,dir*1.7)
+      }
+    }
+  }
+  box(0,11,0,2*w+1,.26,3.2,rim)
+  if(!race){
+    box(0,-1,3,2*w+.24,8.72,.15,col(0x0d1216))
+    box(0,0,1,2*w-.35,.03,6,road)
+  }
+  // A weathered block headwall and recessed red-letter nameplate.
+  const map=canvasMap(1024,256,(c,W,H)=>{
+    c.fillStyle='#3a393d';c.fillRect(0,0,W,H)
+    c.fillStyle='#d77265';c.font='bold 155px Microsoft YaHei,sans-serif'
+    c.textAlign='center';c.textBaseline='middle';c.fillText('黄 沙 岭 隧 道',512,132,937)
+  })
+  const text=new T.Mesh(new T.PlaneGeometry(6.7,1.4),new T.MeshBasicMaterial({map}))
+  text.position.set(...V(0,9.14,-1.46));text.rotation.y=-p.yaw+(dir<0?Math.PI:0)
+  scene.add(text)
+  const wall=masonry(scene,b.draw(scene,vc(),true),space,p)
+  wall.material.userData.outdoor=true
+  wall.name='Huangshaling portal'
+  lamps.draw(scene,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
+}

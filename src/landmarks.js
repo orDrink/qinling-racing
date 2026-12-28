@@ -1,5 +1,6 @@
 import {turnout} from './turnouts.js'
-import {entrance,inscription} from './entrance.js'
+import {masonry} from './masonry.js'
+import {entrance,inscription,carvedName} from './entrance.js'
 import {terrace} from './embankments.js'
 import {bridgePier} from './spans.js'
 import * as T from 'three'
@@ -7,15 +8,28 @@ import {current,widthAt,passStation,huangsha,onHuangsha,offset,points,at,peak} f
 import {Batch,col,vertex,vc,cube} from './geometry.js'
 import {canvasMap} from './car.js'
 import structures from './data/structures.json'
+import {registration} from './passLoop.js'
 
 const concrete=col(0xbab6a9),cap=col(0xdddcd3),stone=col(0x8b897e)
 const dark=col(0x333f43),steel=col(0x738284),rust=col(0x634332),yellow=col(0xfbb421)
 const jade=col(0x29756c)
 function letters(scene,p,u,y,d,w,h,title,ink,base){
-  const map=canvasMap(1024,192,(c,W,H)=>{
+  const map=canvasMap(Math.round(192*w/h),192,(c,W,H)=>{
     c.fillStyle=base;c.fillRect(0,0,W,H)
-    c.fillStyle=ink;c.textAlign='center';c.textBaseline='middle'
-    c.font='bold 145px Microsoft YaHei, sans-serif';c.fillText(title,W/2,H*.54,W*.94)
+    // Weathered aggregate and a shallow bevel around the inset lettering.
+    let seed=817
+    const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+    for(let i=0;i<W*22;i++){
+      c.fillStyle=rand()>.48?'rgba(67,55,41,.24)':'rgba(254,248,218,.27)'
+      c.fillRect(rand()*W,rand()*H,1+rand()*2,1+rand()*2)
+    }
+    c.lineWidth=5;c.strokeStyle='#70695d';c.strokeRect(3,3,W-6,H-6)
+    c.strokeStyle='#d9d3c1';c.strokeRect(10,10,W-20,H-20)
+    carvedName(c,W,H,title,ink)
+    for(let i=0;i<W*6;i++){
+      c.fillStyle=rand()>.5?'#43302b20':'#fff1cd20'
+      c.fillRect(rand()*W,rand()*H,1,1)
+    }
   })
   const plate=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshLambertMaterial({map}))
   plate.rotation.y=-p.yaw+(d<0?Math.PI:0)
@@ -25,7 +39,19 @@ function letters(scene,p,u,y,d,w,h,title,ink,base){
 // Secondary viaducts are seen from the course, never driven on.
 export function viaducts(scene,space){
   const b=new Batch()
-  for(const [type,coords] of structures[onHuangsha()?'lake':current.key]||[]){
+  for(const [type,raw] of structures[onHuangsha()||current.circuit?'lake':current.key]||[]){
+    // The G242 approach is now the actual deck of the loop. The old
+    // detached road model also crossed the same valley at a second level.
+    if(type==='road'&&raw[0][1]<2000)continue
+    let coords=raw
+    const shore=current.key==='xiane'
+    if(type==='rail'&&(shore||Math.abs(raw[0][0]-461)<2)){
+      // OSM 159520677 joins the two former bridge fragments. Continue
+      // through the hillside at both ends, in either survey frame.
+      const more=[[548,-1909],[551,-2207],[560,-2287],[576,-2370],[597,-2452]]
+      if(shore)more.push([723,-2833])
+      coords=[...raw,...more.map(([x,z])=>[x+(shore?registration[0]:0),z+(shore?registration[1]:0),-10])]
+    }
     if(current.key==='song'&&coords[0][1]<0)continue
     const flyover=type==='road'&&coords[0][1]>2000
     if(flyover&&coords[0][0]>-1200)continue
@@ -38,7 +64,14 @@ export function viaducts(scene,space){
     // Continue decks to buried abutments instead of leaving open sections in mid-air.
     for(const dir of [-1,1]){
       const a=dir===1?path[path.length-1]:path[0]
-      const l=flyover?125:rail?34:22
+      let l=flyover?125:rail?34:22
+      if(rail&&dir===1&&Math.abs(a.x-597)<3)continue
+      if(rail&&dir===-1&&Math.abs(a.x-597)<3)continue
+      while(l<340){
+        const h=space.groundAt(a.x+dir*a.s*l,a.z-dir*a.c*l)
+        if(h==null||h>a.y+1.35)break
+        l+=14
+      }
       const end={...a,x:a.x+dir*a.s*l,z:a.z-dir*a.c*l,y:a.y-(flyover?6:0)}
       if(dir===1)path.push(end);else path.unshift(end)
     }
@@ -69,6 +102,8 @@ export function viaducts(scene,space){
     }
     for(const a of [path[0],path[path.length-1]]){
       const dir=a===path[0]?-1:1
+      if(rail&&Math.abs(a.x-597)<3)continue
+      if(rail&&space.groundAt(a.x,a.z)>=a.y)continue
       if((flyover||rail)&&!points.some(q=>(q.x-a.x)**2+(q.z-a.z)**2<36**2)){
         const V=(x,y,d)=>vertex(a,x,y,d*dir)
         b.quad(V(-w,0,0),V(w,0,0),V(w,-4,35),V(-w,-4,35),dark)
@@ -78,7 +113,7 @@ export function viaducts(scene,space){
         }
       }
       if(!points.some(q=>(q.x-a.x)**2+(q.z-a.z)**2<14**2))
-        cube(b,a,0,-44,w*2,43.88,2.6,stone)
+        cube(b,a,0,-Math.max(3,a.y-(space.groundAt(a.x,a.z)??a.y-7)+2),w*2,Math.max(3,a.y-(space.groundAt(a.x,a.z)??a.y-7)+2)-.12,2.6,stone)
     }
   }
   const deck=vc()
@@ -112,6 +147,37 @@ export function reservoirWorks(scene,origin,b){
       box(s*51,h,d,37,.26,.65,stone)
     }
   }
+    // Low discharge at the toe, widening across the stilling pool.
+    const falls=(u,h,d)=>vertex(origin,12+u,h,-d)
+    for(let j=0;j<19;j++){
+      const a=j/9.5-1,c=(j+1)/9.5-1
+      const edge=(x,d,h,w)=>falls(x*w,h,d)
+      const color=col(j%4===0?0xc4d7cf:0xe5ede6)
+      b.quad(edge(a,36,-44,1.12),edge(c,36,-44,1.12),edge(c,46,-50.14,2.43),edge(a,46,-50.14,2.43),color)
+      const plume=x=>edge(x,49+6*(1-x*x)+.87*Math.cos(x*22),-50.19,5.8)
+      b.fade(edge(a,46,-50.14,2.43),edge(c,46,-50.14,2.43),plume(c),plume(a),color,col(0x7eaca2))
+    }
+    // Visible overfall arcade with light spandrels and recessed sluices.
+  for(let i=-25;i<=25;i+=10){
+    const arch=(a,r)=>vertex(origin,i+r*Math.cos(a),-4.61+r*.81*Math.sin(a),-7.31)
+    for(let j=0;j<14;j++){
+      const a=j*Math.PI/14,c=(j+1)*Math.PI/14
+      b.quad(arch(a,4.21),arch(c,4.21),arch(c,4.85),arch(a,4.85),cap)
+      const top=t=>vertex(origin,i+4.85*Math.cos(t),-.09,-7.31)
+      b.quad(arch(a,4.85),arch(c,4.85),top(c),top(a),concrete)
+    }
+    box(i+4.5,-6.62,7.12,.78,2.12,.47,cap)
+    for(let j=0;j<6;j++){
+      const u=i-4+j*1.63,k=.18+.15*Math.sin(i*2+j*.74)
+      const edge=(d,h,x)=>vertex(origin,u+x,h,-d-.044)
+      b.quad(edge(14,-16,0),edge(14,-16,k),edge(37,-47,k*1.6),edge(37,-47,0),col(0x777367))
+    }
+  }
+  for(const u of [-30,30]){
+    box(u,-6.8,4,3.15,10.06,7.51,cap)
+    box(u,1.13,4,3.22,1.42,7.6,steel)
+    box(u,3.24,4,3.8,.38,8.16,concrete)
+  }
   for(let u=-76;u<76;u+=2)for(const d of [.04,6.9])box(u,.43,d,2,.08,.08,cap)
   for(let j=0;j<28;j++)box(32,-49+j*1.46,8+Math.max(0,39-j*1.46)*.6,.95,.75,.45,j%2?cap:col(0xb23125))
   const p={...origin,yaw:Math.atan2(origin.s,origin.c)}
@@ -137,22 +203,35 @@ function crest(scene,season,space){
   cube(b,p,u,.14,8.65,.17,15.1,concrete)
   for(let i=0;i<2;i++)cube(b,p,u,.29+i*.36,6.5-i*.6,.37,2.34-i*.43,stone)
   // Local stone silhouette and inset plaque read from either side of the pass.
-  const profile=[[-2.71,1],[-2.28,3.14],[-1.06,3.74],[1.65,3.57],[2.55,2.7],[2.73,1]]
+  const profile=[[-2.71,1],[-2.56,2.19],[-2.31,3.03],[-2.23,3.16],[-1.06,3.74],[-.91,3.76],[1.55,3.59],[1.72,3.52],[2.51,2.73],[2.57,2.64],[2.73,1]]
   for(let j=1;j<profile.length;j++){
     const [a,y]=profile[j-1],[k,h]=profile[j]
     const V=(x,Y,d)=>vertex(p,u+x,Y,d)
-    b.quad(V(a,y,-.66),V(k,h,-.66),V(k,h,.66),V(a,y,.66),j%2?concrete:stone)
-    for(const d of [-.66,.66])b.quad(V(a,1,d),V(k,1,d),V(k,h,d),V(a,y,d),concrete)
+    b.quad(V(a,y,-.565),V(k,h,-.565),V(k,h,.565),V(a,y,.565),j%2?concrete:stone)
+    for(const s of [-1,1]){
+      const d=s*.66
+      b.quad(V(a,1,d),V(k,1,d),V(k,Math.max(1,h-.095),d),V(a,Math.max(1,y-.095),d),concrete)
+      b.quad(V(a,Math.max(1,y-.095),d),V(k,Math.max(1,h-.095),d),V(k,h,d-.095*s),V(a,y,d-.095*s),col(0xcac4b5))
+    }
   }
   for(const d of [1,-1]){
-    const [x,,z]=vertex(p,0,0,-d*.681)
-    letters(scene,{...p,x,z},u,2.2,d,4.12,1.12,({qin:'秦 岭 头',lake:'黄 沙 岭',song:'黄 沙 岭',ma:'麻 街 岭',arrow:'铁 锁 关',niu:'黄 花 岭',nan:'殿 岭',wen:'文 公 岭',ji:'鸡 冠 岭'})[current.key],'#a72f1f','#bcb7a9')
+    cube(b,p,u,1.57,4.32,1.26,.08,stone,-d*.676)
+    cube(b,p,u,1.51,4.49,.095,.21,col(0x918878),-d*.68)
+    const [x,,z]=vertex(p,0,0,-d*.723)
+    letters(scene,{...p,x,z},u,2.2,d,4.12,1.12,({qin:'秦 岭 头',hsloop:'黄 沙 岭',lake:'黄 沙 岭',song:'黄 沙 岭',ma:'麻 街 岭',arrow:'铁 锁 关',niu:'黄 花 岭',nan:'殿 岭',wen:'文 公 岭',ji:'鸡 冠 岭'})[current.key],'#a72f1f','#bcb7a9')
   }
   for(const a of [-6.7,6.7]){
     cube(b,p,u,.31,6,.86,.29,stone,a)
     cube(b,p,u,1.17,6.2,.12,.39,season===3?cap:concrete,a)
   }
-  b.draw(scene,vc(),true).name='summit square'
+  if(current.key==='ji'){
+    terrace(space,{...p,x:X,y:Y,z:Z},8.5,15,2.8,-s,7.5)
+    for(const k of [-1,1]){
+      cube(b,p,u+s*3.61,.31,1.04,.45,5.4,stone,k*3.72)
+      for(let j=0;j<6;j++)cube(b,p,u+s*3.61,.76,.92,.31+.14*Math.cos(j*7),.88,season===3?cap:col(j%2?0x62784c:0x48603a),k*(1.52+j*.86))
+    }
+  }
+  masonry(scene,b.draw(scene,vc(),true),space,p).name='summit square'
 }
 
 // A stylised broadcast mast on a cut-and-fill bench at the summit.
@@ -288,19 +367,66 @@ export function portals(scene,driving){
 // The visitor pavilion backs the stalls, clear of both entry tapers.
 function wayside(scene,space,season,m,side,title){
   const forest=current.key==='mu',r=at(m),w=widthAt(m)
-  const u=side*(forest?67.5:turnout(m).centre+15)
+  const lot=turnout(m),u=side*(forest?67.5:lot.centre+lot.plaza.back+8)
   const p={...r,y:r.y+r.bank*w*side-.09,bank:0}
   const b=new Batch(),[x,y,z]=offset(p,u)
+  if(lot.plaza){
+    // Fit the actual footprint, including the uphill parking row and
+    // the pavilion. A coarse DEM triangle could previously bridge
+    // the entire forecourt even when its four corners were clear.
+    const centre=lot.centre+13.5,[X,,Z]=offset(p,side*centre)
+    const refine=space.refineStreet,grade=space.gradeRoads
+    space.refineStreet=(x,z,l2)=>{
+      const r=(x-X)**2+(z-Z)**2
+      return r<39**2||r<78**2&&l2>64||!!refine?.(x,z,l2)
+    }
+    space.gradeRoads=(ground,cut,xyz)=>{
+      grade?.(ground,cut,xyz)
+      cut({...p,x:X,z:Z},22.4,21.5,y-.94,current.key==='tian'?55:19,Infinity,.56)
+    }
+  }
   space.block({...p,x,y:y-1.1,z},28,51)
-  terrace(space,{...p,x,y,z},16,38,4.8,-side,forest?19:13.5,1.5)
+  terrace(space,{...p,x,y,z},16,38,4.8,-side,19,1.5)
   const plaster=col(0xe1d6c3),timber=col(0x783b25),roof=season===3?cap:col(0x34413e)
   const box=(a,h,d,W,H,D,c)=>cube(b,p,u+side*a,h,W,H,D,c,d)
   box(0,-12,0,16,12,38,stone);box(0,0,0,16,.09,38,concrete)
   for(const d of [-18,18])box(0,.09,d,15,.54,.31,stone)
   box(3,.09,0,6,.32,12,stone)
   const V=(a,y,d)=>vertex(p,u+side*a,y,d)
+  const finish=()=>{
+    const gate=masonry(scene,b.draw(scene,vc(),true),space,p)
+    gate.name='park visitor centre'
+  }
+  // Cut-stone caps, raised planter beds and a shallow relief course.
+  for(const k of [-1,1]){
+    box(0,.63,k*18,15.2,.12,.48,cap)
+    for(let i=-3;i<=3;i++){
+      const x=i*2.39
+      box(x,.68,k*18,.36,.62,.36,stone)
+      box(x,1.29,k*18,.44,.09,.44,cap)
+    }
+    box(-3,.09,k*16.05,8,.49,1.71,stone)
+    box(-3,.58,k*16.05,8.14,.13,1.89,concrete)
+    for(let i=0;i<9;i++)box(-6.56+.89*i,.7,k*16.05,.94,.42+.17*Math.cos(i*9),1.51,col(i%2?0x426536:0x557345))
+  }
   entrance(scene,b,box,V,p,side,current.key,title,season===3)
-  if(current.key!=='man'){b.draw(scene,vc(),true).name='park visitor centre';return}
+  if(current.key==='tian'){
+    // Keep the summit and the inscription visible above the approach.
+    // Sample the finished bank for each root, including the outer wings.
+    space.gateTrees=[]
+    for(let i=0;i<10;i++){
+      box(4.76+i*.34,.09,0,.35,.18*(10-i),7.8,concrete)
+      for(const k of [-1,1])box(4.76+i*.34,.09,k*4.03,.35,.18*(11-i),.32,cap)
+    }
+    for(const k of [-1,1]){
+      for(let j=0;j<(space.mobile?40:64);j++){
+        const a=10.3+j%8*4.7+Math.cos(7.4*j),d=k*(5+4.7*Math.floor(j/8)+3*Math.sin(j*2.14))
+        space.gateTrees.push(V(a,0,d))
+      }
+      for(let j=0;j<27;j++)space.gateTrees.push(V(-22+j%9*4.1,0,k*(21.9+4.5*Math.floor(j/9)+Math.sin(j*1.53))))
+    }
+  }
+  if(current.key!=='man'){finish();return}
   box(4,.4,0,3.5,3.7,10,cap)
   for(const s of [-1,1]){
     // Stepped gables and red lanterns on the town approach.
@@ -329,7 +455,7 @@ function wayside(scene,space,season,m,side,title){
     box(-3,.51,6*s,4.17,.1,1.22,timber)
   }
   box(3,5.72,0,.28,.2,10,roof)
-  b.draw(scene,vc(),true).name='park visitor centre'
+  finish()
 }
 // The last paved clearing is the timing point. The higher scree is on foot.
 function square(scene,season,space){
@@ -387,11 +513,19 @@ export function summit(scene,season,space){
   if(current.key==='mu')wayside(scene,space,season,5912,1,'木王国家森林公园')
   if(current.key==='tian')wayside(scene,space,season,22672,1,'秦岭天竺山')
   if(current.key==='man')wayside(scene,space,season,15226,-1,'漫 川 古 镇')
-  if(['lake','song','qin','ma','arrow','niu','nan','wen','ji'].includes(current.key))crest(scene,season,space)
+  if(current.circuit||['lake','song','qin','ma','arrow','niu','nan','wen','ji'].includes(current.key))crest(scene,season,space)
   if(current.key==='song')transmitter(scene,space)
 }
 export function landmarks(scene,season,space,driving,water){
-  if(current.key==='lake'||current.key==='xiane')water.include(viaducts(scene,space).geometry)
+  if(space.gateTrees){
+    space.canopy??=[]
+    for(const [x,,z] of space.gateTrees){
+      const y=space.groundAt(x,z)
+      if(y!=null&&!space.nearLane(x,y,z))space.canopy.push([x,y,z])
+    }
+    space.gateTrees=null
+  }
+  if(current.circuit||current.key==='lake'||current.key==='xiane')water.include(viaducts(scene,space).geometry)
   else if(current.key==='song')viaducts(scene,space)
   if(current.key==='ring')portals(scene,driving)
 }

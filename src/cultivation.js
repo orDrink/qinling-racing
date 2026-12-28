@@ -9,11 +9,12 @@ export function crops(material,season,fine){
   material.defines={CROP_YEAR:season,...fine&&{FINE_CROPS:1}}
   material.onBeforeCompile=shader=>{
     terrainSamples(shader)
-    const common='centroid varying vec4 plot; centroid varying vec3 cropPoint;\n'
-    shader.vertexShader=common+'attribute vec3 cultivation;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    const common='centroid varying vec4 plot; centroid varying vec3 cropPoint; varying float fringe;\n'
+    shader.vertexShader=common+'attribute vec3 cultivation; attribute float fieldMargin;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       plot=vec4(cultivation,smoothstep(.958,.999,abs(normal.y)));
-      cropPoint=position;`)
+      cropPoint=position;
+      fringe=fieldMargin;`)
     shader.fragmentShader=common+shader.fragmentShader.replace('#include <map_fragment>',`
       // UVs are distances along a survey-aligned bed, in metres. The
       // packed bytes are crop type, position on a tread, terrace strength.
@@ -64,12 +65,12 @@ export function crops(material,season,fine){
       float variety=seed*(1.-band);
       albedo*=1.+vec3(.37,.24,.19)*variety+.42*speck+.42*green;
       #ifdef FINE_CROPS
-        vec4 detail=texture2D(map,coord*.14);
-        albedo*=.96+.5*(detail.a-.4)+.34*(detail.r-.5);
+        vec4 detail=texture2D(map,coord*.18);
+        albedo*=.92+.87*(detail.a-.4)+.47*(detail.r-.5)+.24*(detail.g-.4);
       #endif
       if(bank>.5){
         // Cooler damp soil at the foot and a thin raised grass sill.
-        albedo*=.65+1.5*phase+green*.33;
+        albedo*=.57+1.68*phase+green*.48;
         albedo*=1.+.17*smoothstep(.18,.265,phase)*strength;
       }else if(yard<.5){
         #if CROP_YEAR == 3
@@ -94,7 +95,7 @@ export function crops(material,season,fine){
         #if CROP_YEAR == 3
           albedo*=1.-.06*groove;
         #else
-          albedo*=1.-(.29+.12*garden+.17*green)*groove;
+          albedo*=1.-(.22+.16*garden+.23*green)*groove;
         #endif
         if(kind>2.5){
           vec2 orchard=abs(fract(coord*.24)-.5);
@@ -107,8 +108,24 @@ export function crops(material,season,fine){
           vec3 dirt=mix(vec3(.194,.115,.051),vec3(.39,.302,.127),crop.r);
         #endif
         albedo=mix(albedo,dirt*(.82+crop.a*.35),max(border,.45*lip));
+        #if CROP_YEAR != 3
+          // Wet channel at the inside edge, grass at the outside lip.
+          float ditch=1.-smoothstep(.012,.036+phaseWidth*.49,abs(phase-.947+speck*.018));
+          float bund=1.-smoothstep(.022,.058+phaseWidth*.47,abs(phase-.293+green*.031));
+          float sharp=band*(1.-smoothstep(.025,.21,phaseWidth));
+          albedo=mix(albedo,vec3(.066,.091,.023)*(1.+seed*.65),.74*bund*sharp);
+          albedo=mix(albedo,vec3(.048,.047,.021),.68*ditch*sharp);
+          #if CROP_YEAR == 2
+            // Strands of straw left on the drier rows after harvesting.
+            float stubble=smoothstep(.06,.12,albedo.b)*smoothstep(.16,.35,albedo.r-albedo.g);
+            float swath=abs(fract(phase*4.6+.16*green)-.5);
+            albedo*=1.+sharp*stubble*(.48*(1.-smoothstep(.043,.115,swath))-.11);
+          #endif
+        #endif
         albedo*=1.-.43*drain-.27*toe;
       }
-      diffuseColor.rgb=albedo;`)
+      float cover=smoothstep(.04,.87,fringe+.35*green+.17*speck);
+      vec3 verge=diffuseColor.rgb*(.91+.41*green+.28*speck);
+      diffuseColor.rgb=mix(verge,albedo,cover);`)
   }
 }

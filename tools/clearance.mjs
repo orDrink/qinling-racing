@@ -9,11 +9,12 @@ const code=(await build({stdin:{contents:`
   import {stops,turnout,point,rampHeight,insideLot} from './src/turnouts.js'
   import {vertex} from './src/geometry.js'
   import {groundSampler} from './src/ground.js'
+  import {downstream} from './src/nanqin.js'
   import {tunnels} from './src/tunnels.js'
   import {approach,bridgeFrame,west,east,crossingZ,half,lanePoint} from './src/valley.js'
   import {creekX,bedLevel} from './src/creek.js'
   globalThis.villageTest={approach,bridgeFrame,west,east,crossingZ,half,lanePoint,creekX,bedLevel}
-  globalThis.tunnelTest={groundSampler,tunnels}
+  globalThis.tunnelTest={groundSampler,tunnels,downstream}
   globalThis.urbanTest={vertex,stops,turnout,point,rampHeight,insideLot,cycleWidth}
   globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset,roughHeight]
 `,resolveDir:process.cwd()},bundle:true,loader:{'.bin':'binary'},platform:'node',write:false})).outputFiles[0].text
@@ -37,10 +38,14 @@ function inspect(stage,season=2,quality=1){
     const v=issues.get(tag)??new Map()
     v.set(m,Math.max(v.get(m)||0,delta));issues.set(tag,v)
   }
-  const {groundSampler,tunnels}=globalThis.tunnelTest
+  const {groundSampler,tunnels,downstream}=globalThis.tunnelTest
   const bores=tunnels(course)
   if(bores.length){
-    const roof=groundSampler(scene.getObjectByName('tunnel hillside').geometry)
+    const shell=groundSampler(scene.getObjectByName('tunnel hillside').geometry)
+    // The pass retains its surveyed mountain between the two portal
+    // overlays. Test the highest actual surface along the whole bore.
+    const dem=course.circuit&&groundSampler(scene.getObjectByName('terrain').geometry)
+    const roof=dem?(x,z)=>Math.max(shell(x,z)??-Infinity,dem(x,z)??-Infinity):shell
     // A continuous cross-slope can fall towards the valley, but the centre
     // should never sink into a trench between the adjacent mountainsides.
     const axis=course.motorway?-7:course.key==='ring'?-4.265*stage.dir:0
@@ -50,7 +55,11 @@ function inspect(stage,season=2,quality=1){
         const p=at(m)
         const h=u=>roof(p.x+(axis+u)*p.c,p.z+(axis+u)*p.s)
         peak=Math.max(peak,h(0)-p.y)
-        trench=Math.max(trench,Math.min(h(-25),h(25))-h(0))
+        // The original DEM includes gullies and the cuts for S307.
+        // Count any extra trench introduced by the portal mesh.
+        const reliefAt=u=>dem(p.x+(axis+u)*p.c,p.z+(axis+u)*p.s)
+        const original=dem?Math.max(0,Math.min(reliefAt(-25),reliefAt(25))-reliefAt(0))||0:0
+        trench=Math.max(trench,Math.min(h(-25),h(25))-h(0)-original)
       }
       console.log('bore',lo,'peak cover',peak.toFixed(1),'max depression',trench.toFixed(1))
       if(!(peak>(course.motorway?80:course.key==='ring'?50:15)&&trench<6))hit('ridge profile',lo,1)
@@ -67,7 +76,7 @@ function inspect(stage,season=2,quality=1){
     }
     for(let j=0;j<roots.length;j+=3){
       const x=roots[j],y=roots[j+1],z=roots[j+2]
-      if(roof(x,z)>y+.81)hit('plants under tunnel hillside',Math.round(x),1)
+      if(shell(x,z)>y+.81)hit('plants under tunnel hillside',Math.round(x),1)
     }
   }
   // Both directions use the same road. The ring road also mirrors the twin tunnel.
@@ -116,10 +125,43 @@ function inspect(stage,season=2,quality=1){
       const [x,z]=point(lot,u,d)
       addProbe([x,lot.level,z],m,'access')
     }
+    if(lot.plaza){
+      const {front,back,half}=lot.plaza
+      for(let u=front+.42;u<back-.8;u+=.5)for(let d=1.5-half;d<half-1.5;d+=.5){
+        const [x,z]=point(lot,u,d)
+        if(Math.abs(d)>11.6&&(Math.abs(d)>16.5||lot.cars.some(c=>Math.abs(c.u-u)<1.2&&c.d*d>0)))continue
+        addProbe([x,lot.level,z],m,'access')
+      }
+    }
   }
   // Project the visible continuation deck onto the final terrain. A probe
   // at each end of the timed road alone misses embankments around bends.
   const ground=groundSampler(scene.getObjectByName('terrain').geometry)
+  if(['song','lake','hsloop','xiane'].includes(course.key)){
+    const islands=scene.children.filter(o=>o.name.startsWith('Splitter island '))
+    const expected=['lake','hsloop'].includes(course.key)?2:1
+    if(islands.length!==expected)hit('missing splitter island',0,expected-islands.length)
+    for(const mesh of scene.children)if(mesh.userData.junctionDeck||islands.includes(mesh)){
+      const {position,uv}=mesh.geometry.attributes
+      if(!position.array.every(Number.isFinite))hit('invalid junction position',0,1)
+      if(mesh.userData.junctionDeck&&(!uv||uv.count!==position.count||!uv.array.every(Number.isFinite)))
+        hit('invalid junction texture coordinates',0,1)
+    }
+  }
+  if(course.key==='nan'){
+    const pool=scene.getObjectByName('Nanqin pool').geometry.attributes.position
+    if(!pool.count||pool.count%3)throw Error('Invalid pool triangles')
+    // The entire triangle lies upstream when its three vertices do.
+    for(let i=0;i<pool.count;i++){
+      const u=downstream(pool.getX(i),pool.getZ(i))
+      if(!(u<=.001))hit('pool crossing dam',i,u)
+    }
+    const face=scene.getObjectByName('Nanqin revetment').geometry.attributes.position
+    for(let i=0;i<face.count;i++){
+      const h=ground(face.getX(i),face.getZ(i))-face.getY(i)
+      if(h>.01)hit('terrain over revetment',i,h)
+    }
+  }
   for(const mesh of scene.children){
     // Check both the main pavement and the entry/exit tapers of the bus pocket.
     if(mesh.userData.bay){
@@ -197,6 +239,20 @@ function inspect(stage,season=2,quality=1){
     const road=mesh.userData.crossing
     if(!road)continue
     const {line,over,under,id,w}=road
+    if(road.peel&&line[0].taper!==0)hit('missing merge taper',id,1)
+    if(road.fixed&&!over){
+      for(let j=1;j<line.length-1;j++){
+        const a=line[j-1],p=line[j],b=line[j+1]
+        const x=p.x-a.x,z=p.z-a.z,u=b.x-p.x,v=b.z-p.z
+        const kink=Math.abs(Math.atan2(x*v-z*u,x*u+z*v))
+        if(kink>.27)hit('ramp horizontal kink',id,kink)
+        if(p.taper!=null&&!(p.taper>=0&&p.taper<=w))hit('invalid ramp taper',id,1)
+        for(const k of [-.96,0,.96]){
+          const [x,y,z]=offset(p,k*(p.taper??w)),h=ground(x,z)-y
+          if(h>.01)hit('terrain over ramp',id,h)
+        }
+      }
+    }
     if(over){
       // Rejoin the actual culling cells. A crease at their boundary is
       // invisible to a per-cell grade limit.
@@ -217,7 +273,7 @@ function inspect(stage,season=2,quality=1){
       }
       if(road.m&&a.d<6)continue
       for(const k of [-.96,-.4,0,.4,.96]){
-        const p=offset(a,w*k),q=offset(b,w*k)
+        const p=offset(a,(a.taper??w)*k),q=offset(b,(b.taper??w)*k)
         addProbe(p,id,'side street')
         addProbe(p.map((v,i)=>(v+q[i])*.5),id,'side street')
       }
@@ -285,7 +341,7 @@ function inspect(stage,season=2,quality=1){
       return
     }
     const g=o.geometry,P=g.attributes.position,I=g.index?.array
-    const deck=o.material.userData.asphalt
+    const deck=o.material.userData.asphalt||o.userData.junctionDeck
     const tag=o.name||o.material.userData.label||(o.parent===scene?'static-'+P.count:'roadside')
     // The loose road stores its distant alternative in the same index
     // buffer. Inspect the range actually drawn under the wheels.

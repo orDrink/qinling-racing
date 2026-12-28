@@ -8,7 +8,7 @@ import {surroundingGLSL} from './reflections.js'
 export function waterFrame(scene,tier=0,mobile=false,sun={value:new T.Vector3(-.6,.72,.35)}){
   return scene.userData.waterLight??={
     fine:tier>=2&&!mobile,mobile,tier,hydro:{value:new T.Vector4(1,0,0,0)},
-    waterTime:{value:0},sunWater:sun
+    waterTime:{value:0},sunWater:sun,haze:{value:scene.fog?.color||new T.Color(0xb4cad4)}
   }
 }
 export function waterUniforms(state){

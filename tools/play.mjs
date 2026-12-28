@@ -73,10 +73,13 @@ try{
  await page.waitForTimeout(320)
  await shot('select')
  assert.equal(await page.innerText('#localWeather .selected'),'晴朗')
+ await page.selectOption('#leg',{index:4})
+ assert.match(await page.innerText('#leg option:checked'),/翻山＋隧道环线.*12\.78/)
+ await page.selectOption('#leg',{index:0})
  await page.click('#backMap')
  await page.selectOption('#mapLevel','3')
  await page.click('#directory')
- assert.equal(await page.locator('#courseList button:visible').count(),9)
+ assert.equal(await page.locator('#courseList button:visible').count(),10)
  await shot('highlands')
  await page.click('#courseList button[data-course="16"]')
  await page.click('#inward')
@@ -163,7 +166,7 @@ try{
  import {wrap} from './track.js'
  window.sampleCoast=()=>{
    choose(stages[0]);setupRace();countIn()
-   car.reset(10715,0);car.u=23;car.rpm=4950
+   car.reset(stages[0].to-36,0);car.u=23;car.rpm=4950
    announce('');hud(car,518);view.draw(car,.016,false)
    mode='pause';dirty=false
  }
@@ -192,7 +195,7 @@ try{
  await page.waitForSelector('#home')
  await page.evaluate(()=>window.sampleCoast())
  await shot('coast')
- for(const [id,m,season,file] of [[24,12100,1,'tian'],[32,4180,2,'xiong'],[16,5600,2,'combo'],[10,8340,1,'cement'],[8,5750,1,'xiane'],[9,1300,2,'xiane-dam']]){
+ for(const [id,m,season,file] of [[124,7890,1,'loop'],[24,12100,1,'tian'],[32,4180,2,'xiong'],[16,5600,2,'combo'],[10,8340,1,'cement'],[8,5750,1,'xiane'],[9,1300,2,'xiane-dam']]){
    await page.evaluate(args=>window.sampleXiane(...args),[id,m,season])
    await shot(file)
    const test=await page.evaluate(i=>window.driveToFinish(i),id)

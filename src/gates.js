@@ -26,7 +26,8 @@ function banner(start){
 }
 function build(stage,start){
   const root=new T.Group(),dir=stage.dir,station=start?stage.from+dir*10:stage.to
-  const p=at(station),w=widthAt(station)
+  const shared=!start&&(stage.course.key==='xiane'&&station===stage.course.length-24||stage.course.key==='lake'&&station===10440)
+  const p=at(shared?station-8*dir:station),w=widthAt(station)
   const b=new Batch(),lit=new Batch(),face=new Batch()
   for(const side of [-1,1]){
     const u=side*dir*((dividedEdge(stage.course,side*dir)??w)+.79),base=offset(p,u),post=col(0xb2b9ae)

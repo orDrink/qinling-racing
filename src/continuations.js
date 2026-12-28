@@ -10,14 +10,29 @@ import {distanceFade} from './transition.js'
 const links=JSON.parse(new TextDecoder().decode(unzlibSync(archive)))
 const cell=(x,z)=>Math.floor(x/36)+Math.floor(z/36)*2048
 
+// The original DEM follows the bank beside G312 and has a 16 m rise
+// in the middle of the east merge. Retain the surveyed horizontal curve.
+export function ringExit(p){
+  const [,deltas]=links.ring[1],axis=[{...p}]
+  let raw=p.y
+  for(let i=0;i<deltas.length;i+=3){
+    const a=axis.at(-1),d=(1+i/3)*4
+    raw+=deltas[i+2]*.1
+    const t=clamp(d/615,0,1),y=p.y+(-79.4-p.y)*t*t*(3-2*t)
+    const f=clamp((d-555)/110,0,1)
+    axis.push({x:a.x+deltas[i]*.1,z:a.z+deltas[i+1]*.1,y:y+(raw-y)*f*f*(3-2*f)})
+  }
+  return axis
+}
+
 // Split the approach from the timed road. Neither the physics search nor a
 // player's old ghost can wander onto these scenery-only way continuations.
 export function continuation(scene,space,dir,p,hw,driving){
   const data=(links[current.key]||dirtEnds[current.key])?.[dir>0?1:0]
   if(!data)return
   const [ways,deltas]=data,ring=current.key==='ring',village=current.key==='xiong'||current.loose
-  const axis=[{...p}],lanes=ring?[0,-8.53*driving]:[0]
-  for(let j=0;j<deltas.length;j+=3){
+  const east=ring&&dir>0,axis=east?ringExit(p):[{...p}],lanes=ring?[0,-8.53*driving]:[0]
+  if(!east)for(let j=0;j<deltas.length;j+=3){
     const a=axis[axis.length-1]
     axis.push({x:a.x+deltas[j]*.1,z:a.z+deltas[j+1]*.1,y:a.y+deltas[j+2]*.1})
   }
@@ -60,6 +75,7 @@ export function continuation(scene,space,dir,p,hw,driving){
         const section=a=>[offset(a,lip,-.06),offset(a,lip+s*3.2)]
         if(!banks.has(s))banks.set(s,[section(last)])
         banks.get(s).push(section(q))
+        if(east&&j>=84&&j<=111)continue
         strip(side,rail,rail,.43,.73,zinc)
         strip(side,rail,rail+s*.13,.73,.74,white)
         if(j<58||!(j%2))cube(side,q,rail,-.13,.12,.82,.12,stone)

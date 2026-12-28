@@ -1,6 +1,7 @@
 import {waterUniforms,waves} from './water.js'
 import * as T from 'three'
 import {Batch,col,vc} from './geometry.js'
+import {downstream} from './nanqin.js'
 
 // Trace the intersection of the *rendered* relief with each water level. This
 // keeps reeds rooted on the bank even as the shore winds away from the road.
@@ -26,6 +27,7 @@ export function shoreline(scene,geo,season,xiane,nan=false){
       if(d<.2||d>22||rand()>.64)break
       for(let t=rand()*.65;t<d;t+=(nan?1.55:.58)+rand()*1.5){
         const x=X+t*dx/d,z=Z+t*dz/d
+        if(nan&&downstream(x,z)>-11)continue
         if(Math.sin(x*.08+z*.14)>.08){
           const color=stem.clone().multiplyScalar(.68+rand()*.57)
           for(let i=-1;i<=1;i++){
@@ -127,7 +129,7 @@ export function reservoirSurface(land,season,level,frame,key){
   }
   include(basin||land)
   const views=[]
-  const uniforms={...waterUniforms(frame),...depthMap(land,key,level,frame.mobile||frame.tier===0),
+  const uniforms={...waterUniforms(frame),haze:frame.haze,...depthMap(land,key,level,frame.mobile||frame.tier===0),
     mirrorVP:{value:new T.Matrix4()},level:plane,hasMirror:{value:false},reflection:{value:null},
     deep:{value:col(season===3?0x395f59:nan?0x195841:0x1d604f)},
     shoal:{value:col(season===3?0x778b7e:nan?0x80995f:0x719573)}}
@@ -144,7 +146,7 @@ export function reservoirSurface(land,season,level,frame,key){
       uniform bool hasMirror;
       uniform sampler2D reflection,bed;
       uniform vec4 bounds;
-      uniform vec3 deep,shoal;
+      uniform vec3 deep,shoal,haze;
       varying vec3 wp;
       void main(){
         vec3 v=cameraPosition-wp;
@@ -182,7 +184,8 @@ export function reservoirSurface(land,season,level,frame,key){
         water*=daylightWater()*light*(1.-.18*storm);
         water+=sunGlitter(eye,wave.xy)*vec3(1.,.83,.61)*(.63+.33*fresnel);
         float mist=1.-exp(-pow(d*(.00066+.00145*storm),2.));
-        water=mix(water,vec3(.46,.57,.59)*daylightWater()*light,mist);
+        // At the far shore water and land converge on the same light.
+        water=mix(water,haze,mist);
         gl_FragColor=vec4(max(water,vec3(.001)),1.);
         #include <colorspace_fragment>
       }`

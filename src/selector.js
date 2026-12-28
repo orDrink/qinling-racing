@@ -11,7 +11,7 @@ import {maxOpponents,difficulties} from './field.js'
 // One location per timed pair. Regional coordinates follow the road's own
 // projection. Draw course geometry separately so short runs stay legible.
 const cards=[
- ['黄沙岭','商州区 · 城北','黄沙岭 · 全程','从黄沙桥连过两座桥，穿过岭顶岔口，一路下坡到二龙山水库。'],
+ ['黄沙岭','商州区 · 城北','黄沙岭 · 全程','从黄沙桥越过垭口，沿北坡下到仙娥湖沿湖路口。选择环线可经黄沙岭隧道返回草庙沟。'],
  ['北坡','商州区 · 二龙山','黄沙岭 · 北坡','从垭口直下水库。林间短直道连着收紧的山弯，下坡记得提前制动。'],
  ['老秦岭','商州区 · 黑龙口','老秦岭国道','沿老 312 国道从小商塬穿过黑龙口，在松林和连续发卡弯之间翻上秦岭头。'],
  ['北环路','商州区 · 城区北缘','商州北环路','从丹江西岸驶上高架，穿过山腰街区与西施坡隧道。宽阔的双车道路段适合高速过弯。'],
@@ -101,9 +101,9 @@ export function selector(options,apply,render,desktop){
   const garage=showroom(options,render)
   const levels=[2,2,3,1,2,3,2,3,3,3,2,1,2,2,3,3,3,3,2,2,1,1,2,3,1]
   // The original north-slope pair keeps its record, ghost and LAN IDs.
-  const sections=groups.map((g,i)=>i===0?[...g,groups[1][0]]:g)
+  const sections=groups.map((g,i)=>i===0?[...g,groups[1][0],stages.find(s=>s.course.circuit).id]:g)
   const selection=()=>stages[sections[index][leg]+Number(reverse)]
-  const caption=s=>s.group===1?'北坡':s.leg?'第 '+s.leg+' 段':'全程'
+  const caption=s=>s.course.circuit?'翻山＋隧道环线':s.group===1?'北坡':s.leg?'第 '+s.leg+' 段':'全程'
   const map=atlas(cards,origins,levels,render,(i,filter)=>{
     level=filter
     if(index!==i){leg=0;reverse=false}
@@ -153,10 +153,13 @@ export function selector(options,apply,render,desktop){
     const [start,end]=[course.points[stage.from/2],course.points[stage.to/2]]
     const rise=Math.round(end.y-start.y)
     set('#roadRef',course.ref);set('#regionName',region)
-    set('#stageTitle',stage.leg&&index===0?name+' · '+caption(stage):title??course.title)
+    set('#stageTitle',course.circuit?'黄沙岭 · 翻山穿隧环线':stage.leg&&index===0?name+' · '+caption(stage):title??course.title)
     set('#stagePath',stage.route)
     const {heights,high}=drawProfile(stage)
-    if(stage.leg||reverse){
+    if(course.circuit){
+      const km=((course.tunnel[0][1]-course.tunnel[0][0])/1000).toFixed(2)
+      set('#description','草庙沟一圈，'+(reverse?'先穿过 '+km+' 公里隧道，再由北坡翻过垭口。':'先翻越垭口，经下湾村转入 '+km+' 公里隧道返回。'))
+    }else if(stage.leg||reverse){
       let grade=0
       for(let i=25;i<heights.length;i++){
         const g=(heights[i]-heights[i-25])*2

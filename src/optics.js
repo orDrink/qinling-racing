@@ -98,28 +98,44 @@ const diffuse=common+`
       +texture2D(mask,tex+vec2(-h.x,h.y)).rgb+texture2D(mask,tex+vec2(h.x,-h.y)).rgb;
     gl_FragColor=vec4(b/16.,1.);
   }`
-const composite=common+`
+// Both filters are linear in their source textures. Reconstruct the
+// final filter at the mask's resolution, packing visibility into alpha.
+// The full-resolution tone mapper then reads a single filtered sample.
+const finishMask=common+`
   void main(){
-    vec3 c=texture2D(picture,tex).rgb;
+    vec4 result=vec4(0.);
     if(contact){
-      #ifdef COMPACT_OPTICS
-      float a=texture2D(mask,tex).a;
-      #else
       vec2 delta=pixel*1.6;
       vec4 shade=vec4(texture2D(mask,tex+delta).a,texture2D(mask,tex-delta).a,
         texture2D(mask,tex+vec2(delta.x,-delta.y)).a,texture2D(mask,tex+vec2(-delta.x,delta.y)).a);
-      float a=.47*texture2D(mask,tex).a+.1325*dot(shade,vec4(1.));
+      result.a=.47*texture2D(mask,tex).a+.1325*dot(shade,vec4(1.));
+    }
+    if(scatter){
+      vec2 r=pixel*6.;
+      result.rgb=.50*texture2D(glare,tex).rgb+.125*(texture2D(glare,tex+r).rgb+texture2D(glare,tex-r).rgb
+          +texture2D(glare,tex+vec2(-r.x,r.y)).rgb+texture2D(glare,tex+vec2(r.x,-r.y)).rgb);
+    }
+    gl_FragColor=result;
+  }`
+const composite=common+`
+  void main(){
+    vec3 c=texture2D(picture,tex).rgb;
+    #ifndef COMPACT_OPTICS
+      vec4 filtered=texture2D(mask,tex);
+    #endif
+    if(contact){
+      #ifdef COMPACT_OPTICS
+        float a=texture2D(mask,tex).a;
+      #else
+        float a=filtered.a;
       #endif
       c*=1.-a*vec3(1.,.96,.89)/(1.+c*.92);
     }
     if(scatter){
       #ifdef COMPACT_OPTICS
-      // Match the total weight of the five original bloom taps.
-      vec3 bloom=texture2D(glare,tex).rgb*8.;
+        vec3 bloom=texture2D(glare,tex).rgb*8.;
       #else
-      vec2 r=pixel*6.;
-      vec3 bloom=texture2D(glare,tex).rgb*4.+texture2D(glare,tex+r).rgb+texture2D(glare,tex-r).rgb
-          +texture2D(glare,tex+vec2(-r.x,r.y)).rgb+texture2D(glare,tex+vec2(r.x,-r.y)).rgb;
+        vec3 bloom=filtered.rgb*8.;
       #endif
       c+=bloom*(.101-.054*weather.x+.022*weather.z);
       // Gentle contrast in linear light. Keep dark asphalt readable at
@@ -152,17 +168,17 @@ export function desktopOptics(gl,compact=false){
   const screen=new T.Scene(),eye=new T.Camera(),light=new T.Vector3()
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3))
-  const programs=[gather,diffuse,composite].map(fragmentShader=>new T.ShaderMaterial({
+  const programs=[gather,diffuse,composite,finishMask].map(fragmentShader=>new T.ShaderMaterial({
     defines:compact?{COMPACT_OPTICS:1}:{},
     uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,blending:T.NoBlending
   }))
   const quad=new T.Mesh(geo,programs[0])
   quad.frustumCulled=false;screen.add(quad)
   const divisor=compact?3:2
-  let frame,mask,glare
+  let frame,mask,glare,filtered
   function clear(){
-    frame?.dispose();mask?.dispose();glare?.dispose()
-    frame=mask=glare=null
+    frame?.dispose();mask?.dispose();glare?.dispose();filtered?.dispose()
+    frame=mask=glare=filtered=null
     uniforms.picture.value=uniforms.mask.value=uniforms.glare.value=uniforms.zBuffer.value=null
   }
   function resize(w,h){
@@ -177,6 +193,7 @@ export function desktopOptics(gl,compact=false){
     })
     mask=new T.WebGLRenderTarget(Math.ceil(w/divisor),Math.ceil(h/divisor),{depthBuffer:false})
     glare=new T.WebGLRenderTarget(Math.ceil(mask.width/2),Math.ceil(mask.height/2),{depthBuffer:false})
+    if(!compact)filtered=new T.WebGLRenderTarget(mask.width,mask.height,{depthBuffer:false})
     uniforms.pixel.value.set(1/w,1/h)
     uniforms.picture.value=frame.texture
     uniforms.zBuffer.value=frame.depthTexture
@@ -209,6 +226,10 @@ export function desktopOptics(gl,compact=false){
       if(effects.atmosphere){
         pass(1,glare)
         uniforms.glare.value=glare.texture
+      }
+      if(filtered){
+        pass(3,filtered)
+        uniforms.mask.value=filtered.texture
       }
       pass(2,old)
     }finally{gl.setRenderTarget(old)}

@@ -3,6 +3,43 @@ import {col,cube,vertex,roundedBlock} from './geometry.js'
 const face=col(0xb6b3a7),sole=col(0x706f65),edge=col(0xd4d0c3)
 const dark=col(0x414446),wet=col(0x757971)
 
+// Chamfer the four arrises and keep the stem vertical on banked decks.
+// The footing, formwork and sheltered upper band are part of the host
+// mesh. They never require a new object, shadow caster or material.
+export function castColumn(b,p,u,foot,top,w,d){
+  const x=w/2,z=d/2,r=Math.min(.26,x*.31,z*.31),shoulder=top-Math.min(1.6,(top-foot)*.34)
+  const loop=[[x-r,z],[-x+r,z],[-x,z-r],[-x,r-z],[r-x,-z],[x-r,-z],[x,r-z],[x,z-r]]
+  const section=h=>loop.map(([a,t])=>vertex(p,u+a,h,t))
+  const start=section(foot),middle=section(shoulder),end=section(top)
+  for(let j=0;j<8;j++){
+    const k=(j+1)%8,tone=j%2?edge:face
+    if(b.skin){
+      b.skin(start[j],start[k],middle[k],middle[j],tone,320,j%2?352:496,
+        (foot-top)/4,(shoulder-top)/4)
+      wet.toArray(b.color,b.color.length-12)
+      wet.toArray(b.color,b.color.length-9)
+    }else b.fade(start[j],start[k],middle[k],middle[j],wet,tone)
+    b.fade(middle[j],middle[k],end[k],end[j],tone,sole)
+  }
+}
+
+// Tapered hammerhead, bearing pads and girder seat. 'bottom' is the
+// actual deck soffit. In a shallow cut the cap can run into the ground.
+export function flyoverPier(b,p,foot,bottom,width,w,d){
+  const head=bottom-1.06
+  if(foot<head)castColumn(b,p,0,foot,head+.09,w,d)
+  const side=d*.55,reach=Math.max(width*.5,w*.55)
+  const v=(x,h,t)=>vertex(p,x,head+h,t)
+  for(const s of [-1,1]){
+    const z=s*side
+    b.fade(v(-w*.49,0,z),v(w*.49,0,z),v(reach,.58,z),v(-reach,.58,z),sole,face)
+    b.quad(v(w*s*.49,0,z),v(w*s*.49,0,-z),v(reach*s,.58,-z),v(reach*s,.58,z),sole)
+    cube(b,p,reach*.71*s,bottom-.24,.78,.26,d*.64,dark)
+  }
+  cube(b,p,0,head+.57,reach*2,.24,side*2,face)
+  cube(b,p,0,head+.79,reach*2+.08,.06,side*2+.07,edge)
+}
+
 // A bearing seat and two wing walls on the land side of the deck. p.bank
 // carries crossfall (also the village lane's grade on the transverse span).
 export function abutment(b,p,half,bottom,dir,depth,lite){

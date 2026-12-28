@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
+import {flyoverPier} from './spans.js'
 import {at,current,offset,mix,clamp,locate} from './track.js'
 import {facades,shops,banner,building,footway} from './avenueFronts.js'
 import {facadeDetails} from './closeFacades.js'
@@ -391,7 +392,8 @@ function street(g,road,ground,lite,closures,streets,space){
       // through the carriageway under the ramp.
       if(ramp&&streets.some(r=>!r.entry.ramp&&r.positions.some(q=>(p.x-q.x)**2+(p.z-q.z)**2<(q.w+3.8)**2)))continue
       const drop=p.y-(ground(p.x,p.z)??(p.y-14))+1.6
-      if(drop>1.8){
+      if(drop>2.4&&!space.mobile&&space.models>=2)flyoverPier(b,p,-drop,-1.05,p.w*1.65,1.24,1.71)
+      else if(drop>1.8){
         cube(b,p,0,-drop,1.24,drop-1.31,1.71,stone)
         cube(b,p,0,-1.64,p.w*1.65,.65,2.15,concrete)
       }
@@ -572,6 +574,17 @@ function bridges(group,space,lite,ground,streets){
       if(elevated&&support){
         const depth=p.y-p.floor+1.2
         if(depth< -bottom+1.2)continue
+        if(!pedestrian&&!space.mobile&&space.models>=2){
+          // The flyover's survey frame runs across the deck. Turn the cap
+          // to span each carriageway and keep a gap between the stems.
+          for(const side of [-1,1]){
+            const [x,y,z]=vertex(p,0,0,w*.45*side)
+            const q={x,y,z,c:p.s,s:-p.c,bank:0}
+            const foot=Math.min(bottom-1.2,(ground(x,z)??p.floor)-y-1.2)
+            flyoverPier(b,q,foot,bottom,w*.88,2.4,2.52)
+          }
+          continue
+        }
         cube(b,p,0,-depth,pedestrian?1.06:2.52,depth+bottom,w*1.19,concrete)
         cube(b,p,0,bottom-1.12,pedestrian?1.32:3.28,1.18,w*1.8,stone)
         if(!pedestrian&&!lite)cube(f,p,0,bottom-.24,3.42,.12,w*1.81,jade)

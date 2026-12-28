@@ -1,6 +1,7 @@
 import {current,at,clamp,mix} from './track.js'
 import {Batch,col,vertex,vc} from './geometry.js'
 import {sampleTerrain} from './embankments.js'
+import {masonry} from './masonry.js'
 import {tunnels} from './tunnels.js'
 import relief from './data/tunnelRelief.json'
 import * as T from 'three'
@@ -24,14 +25,15 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
   const express=current.motorway,twin=express||current.key==='ring'
   const bores=tunnels(current)
   if(!bores.length)return
-  const half=express?14.2:twin?10.2:6,crown=express?10:twin?9.17:8,centre=express?-7:twin?-4.265*dir:0
+  const half=express?14.2:twin?10.2:current.circuit?8.25:6,crown=express?10:twin?9.17:current.circuit?9.48:8,centre=express?-7:twin?-4.265*dir:0
   const width=twin?94:66,n=twin?21:16
   const pos=[],uv=[],colors=[],indices=[],wings=new Batch(),sections=[],hills=[]
   const grass=col([0x82944e,0x56763f,0x997c42,0xe1e7e8][season]),rock=col(0x827668)
-  for(const [start,end] of bores){
+  const zones=current.circuit?bores.flatMap(([a,b])=>[[a,a+120],[b-120,b]]):bores
+  for(const [start,end] of zones){
     const rows=[],count=Math.ceil((end-start)/4)
     for(let i=0;i<=count;i++){
-      const m=mix(start,end,i/count),p=at(m),depth=Math.min(m-start,end-m)
+      const m=mix(start,end,i/count),p=at(m),depth=current.circuit?Math.min(m-bores[0][0],bores[0][1]-m):Math.min(m-start,end-m)
       const row=[]
       for(let j=-n;j<=n;j++){
         const edge=twin?3:2
@@ -47,7 +49,7 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
       }
       rows.push({m,depth,row})
     }
-    hills.push({rows,profile:relief[current.key][start]})
+    hills.push({rows,profile:(space.passProfiles??relief[current.key])[start]})
   }
   sampleTerrain(groundAt,[{sections}])
   space.canopy??=[]
@@ -58,13 +60,14 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
       // Short bores may be missed by the coarse DEM. Spread the necessary
       // vault clearance across the hill instead of raising a narrow ledge.
       const axis=elevation(profile,t,centre)
+      const saddle=current.circuit?Math.min(elevation(profile,t,-30),elevation(profile,t,30))-2:axis
       const fill=Math.max(0,row[n].v[1]+crown+(twin?13:10)-axis)
       for(const [j,pt] of row.entries()){
         const {u,v,sample}=pt,r=Math.abs(u),h=v[1],natural=sample[1][1]
         const limit=h+crown
         const edge=Math.max(0,r-half)
         const blend=smooth((r-width*.60)/(width*.4))
-        const uncut=elevation(profile,t,u+centre)
+        const uncut=elevation(profile,t,u+centre)+Math.max(0,saddle-axis)*(1-smooth(r/28))
         const rounded=fill*(1-smooth(r/(width*.88)))
         const detail=.55*Math.sin(m*.057+u*.078)+.36*Math.sin(m*.117-u*.077)
         const high=uncut+rounded+detail
@@ -90,6 +93,12 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
           const neighbours=row[j-1].height+row[j+1].height+rows[i-1].row[j].height+rows[i+1].row[j].height
           h=mix(h,neighbours*.25,.72*smooth(depth/10)*smooth((width-r)/8))
         }
+        if(current.circuit){
+          // The retained S307 crosses the hillside just above the south
+          // portal. Blend back into the cut before reaching its shoulder.
+          const upper=natural>v[1]+9&&[0,-4,4].some(d=>space.nearLane(v[0]+d,null,v[2])||space.nearLane(v[0],null,v[2]+d))
+          h=mix(h,natural-(upper?1.35:.6),upper?1:smooth((depth-80)/36))
+        }
         v[1]=Math.max(pt.floor,h)
         const k=pos.length/3
         pos.push(...v);uv.push(v[0]/26,v[2]/26);colors.push(pt.color.r,pt.color.g,pt.color.b)
@@ -100,7 +109,23 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
           const a=row[j-1].v
           const foot=(q,t)=>[q[0],Math.min(t-2,q[1]-1),q[2]]
           const fill=rock.clone().lerp(grass,Math.min(.65,(r-half)*.05))
-          wings.fade(a,v,foot(v,natural),foot(a,row[j-1].sample[1][1]),fill,rock)
+          const A=foot(a,row[j-1].sample[1][1]),B=foot(v,natural)
+          if(current.circuit&&r<37){
+            const pale=col(0xb9b9b3),slate=col(0x797f7d),cap=col(0xcacac3)
+            const out=i===0?-1:1,p=at(rows[i].m)
+            const W=(q,h,d)=>[q[0]+out*p.s*d,h,q[2]-out*p.c*d]
+            wings.fade(a,v,B,A,pale,slate)
+            wings.quad(W(a,a[1]+.1,.09),W(v,v[1]+.1,.09),W(v,v[1]-.15,.09),W(a,a[1]-.15,.09),cap)
+            // Expansion joints and paired weep holes follow the splayed
+            // retaining wall. The cut beyond it remains planted.
+            if(!space.mobile){
+              const point=(t,h,d)=>W([mix(a[0],v[0],t),0,mix(a[2],v[2],t)],h,d)
+              wings.quad(point(.004,a[1],.03),point(.023,a[1],.03),point(.023,A[1],.03),point(.004,A[1],.03),slate)
+              for(const t of [.3,.77])for(let h=Math.max(A[1],B[1])+2;h<mix(a[1],v[1],t)-.4;h+=1.8){
+                wings.quad(point(t,h,.05),point(t+.029,h,.05),point(t+.029,h+.13,.05),point(t,h+.13,.05),col(0x454945))
+              }
+            }
+          }else wings.fade(a,v,B,A,fill,rock)
         }
       }
     }
@@ -115,5 +140,6 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
   scene.add(hill)
   hill.name='tunnel hillside'
   hill.receiveShadow=true
-  wings.draw(scene,vc(),true).name='portal wings'
+  const wingWall=masonry(scene,wings.draw(scene,vc(),true),space)
+  wingWall.name='portal wings'
 }

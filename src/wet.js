@@ -20,6 +20,7 @@ export const rainFilm=`
           float tick=fract(filmClock.x*(1.55+.72*seed.x)+seed.z);
           float wave=length(d)-tick*.29;
           float ring=(1.-smoothstep(.004,.052,abs(wave)))*(1.-tick)*nearFilm;
+          ring+=.42*(1.-smoothstep(.003,.034,abs(wave+.079)))*(1.-tick)*nearFilm;
           ripple=ring*(.11+.89*standing);
           slope+=d*wave*ring*(8.+16.*standing);
         }
@@ -59,8 +60,11 @@ export const rainFilm=`
           reflection=mix(reflection,reflected*vec3(.92,.965,1.),mask*streetAmount);
         }
       #endif
-      float base=.054+.43*fresnel+.045*polished;
-      float gloss=mix(base*wetGrain,.46+.45*fresnel,standing);
+      // A diffuse penumbra surrounds each pool. Break the reflection
+      // gradually over the wet aggregate, including in shallow puddles.
+      float meniscus=4.*standing*(1.-standing)*nearFilm;
+      float base=.079+.41*fresnel+.067*polished;
+      float gloss=mix(base*wetGrain,.36+.52*fresnel,standing);
       #ifdef RAIN_VIEW
         gloss=mix((.061+.46*fresnel+.069*polished)*wetGrain,.36+.53*fresnel,standing);
         outgoingLight*=1.-water*(.22+.054*aggregate.r);
@@ -71,7 +75,9 @@ export const rainFilm=`
       #endif
       float smoothness=water*mix(.56,1.,envStrength);
       float blend=clamp(gloss*smoothness,0.,.92);
+      outgoingLight*=1.-water*(.085+.13*meniscus+.042*bed.g);
       outgoingLight=mix(outgoingLight,reflection,blend);
+      outgoingLight+=water*meniscus*(.015+.024*fresnel)*reflection;
       outgoingLight+=ripple*vec3(.13,.17,.20)*water*(.13+.87*day);
 
       // Reflect each active lamp about the road normal. The highlight is
@@ -146,7 +152,7 @@ export const weatherSurface=`
       depth+=.104*aggregate.r+.062*aggregate.g-.066*(1.-track);
       float standing=smoothstep(.535,.865,depth-.71*(1.-water));
     #else
-      float standing=smoothstep(.61,.71,depth-.63*(1.-water));
+      float standing=smoothstep(.502,.858,depth+.078*bed.g-.63*(1.-water));
     #endif
     float wetGrain=clamp(.91+stone*.57+bed.g*.57+.45*(.62-rough),.37,1.32);
     float polished=1.-track;
@@ -159,7 +165,10 @@ export const weatherSurface=`
       #else
         float gap=abs(abs(fract(laneUV.x*lanes+wander)-.5)-.229);
       #endif
-      float ragged=gap+.047*speck+.031*bed.r;
+      // Sorted snow grains, compacted tracks and a refrozen edge.
+      // Use existing mineral and runoff channels, with no extra samplers.
+      float grains=clamp(.52*bed.a+.36*bed.b+.58*stone,-.47,.47)*nearFilm;
+      float ragged=gap+.049*speck+.034*bed.r+.023*grains;
       float rutTop=smoothstep(.035,.126,ragged);
       float compactSnow=smoothstep(.013,.064,ragged);
       float lip=smoothstep(.075,.113,ragged)*(1.-smoothstep(.113,.164,ragged));
@@ -178,16 +187,21 @@ export const weatherSurface=`
       // Snow scatters the low beams. Compress only the hot centre of the
       // light and keep the blue-grey skylight out of the wheel channels.
       irradiance/=1.+max(vec3(0.),irradiance-.54)*.94;
-      vec3 fresh=vec3(.74,.826,.91)*ridge;
+      float ledge=nearFilm*lip*(.19+.21*grains);
+      float packed=(1.-rutTop)*smoothstep(.16,.73,basin+grains*.31);
+      vec3 fresh=mix(vec3(.557,.703,.844),vec3(.924,.943,.945),
+        clamp(.53+bed.r*.86+grains*.72+ledge,0.,1.))*ridge;
+      fresh*=1.+grains*.29+ledge-.135*(1.-rutTop);
       vec3 slush=mix(vec3(.104,.12,.14),vec3(.41,.39,.363),
         clamp(.18+.51*compactSnow+.23*lip+.46*speck+.46*bed.r,0.,1.));
+      slush*=.89+.47*grains+.24*compactSnow;
       vec3 frost=mix(slush,fresh,layer);
       float cover=clamp(snow*(.65+.35*rutTop)+.24*layer,0.,1.);
       outgoingLight=mix(outgoingLight,irradiance*frost,cover);
       // Melt and refreeze in the wheel channels. Loose powder is diffuse.
       polished=(1.-layer)*(.87-.32*compactSnow);
       water=snow*polished;
-      standing=.54*smoothstep(.44,.72,basin-.13*speck);
+      standing=.28*packed+.48*smoothstep(.44,.72,basin-.13*speck);
     }
     ${rainFilm}
   }

@@ -8,6 +8,7 @@ import {embankment,terrace} from './embankments.js'
 import {houseMaterial,finish} from './houseMaterials.js'
 import {planMotorway,motorwayMouth} from './motorway.js'
 import {bands,roughHeight} from './rough.js'
+import {castColumn} from './spans.js'
 
 // The cross sections are in survey coordinates in both directions.
 // The timed G4015 carriageway is the westbound one at u = 0.
@@ -24,17 +25,23 @@ const sides=[-1,1]
 const beam=col(0x88929a)
 const track=col(0xd3d7dc),edge=col(0xc2bfb9)
 
-function pier(b,p,u,h){
-  const depth=Math.max(5,p.y+p.bank*u-h+2)
-  // Hammerhead caps rest on two slightly flared legs.
+function pier(b,p,u,ground){
+  // Seat each shaft on its own piece of the valley, not on the centre
+  // sample: the two legs may stand on opposite sides of a steep bank.
   for(const k of sides){
     const x=u+k*2.68
-    cube(b,p,x,-depth,1.58,depth-2.42,2.04,concrete)
+    const [a,y,z]=offset(p,x)
+    const depth=Math.max(5,y-(ground(a,z)??y-25)+2)
+    if(b.skin)castColumn(b,p,x,-depth,-2.64,1.58,2.04)
+    else cube(b,p,x,-depth,1.58,depth-2.42,2.04,concrete)
     cube(b,p,x,-2.64,2.24,.7,2.28,beam)
     if(depth>13)cube(b,p,x,-depth+1,2.47,1.7,2.71,beam)
   }
   cube(b,p,u,-2.91,9.95,.95,2.44,concrete)
-  cube(b,p,u,-2.01,9.36,.4,2.21,dark)
+  if(b.skin){
+    cube(b,p,u,-2.03,10.04,.12,2.52,chalk)
+    for(const x of [-3.92,-1.32,1.32,3.92])cube(b,p,u+x,-1.93,1.02,.27,1.67,dark)
+  }else cube(b,p,u,-2.01,9.36,.4,2.21,dark)
 }
 
 // Cover the small remaining strip between the graded shoulder and the DEM.
@@ -134,8 +141,8 @@ function expressway(i,p,q,ribbon,road,marks,rail,space,ground,season){
   const m=2*i,bore=boreAt(m),bridge=spanAt(m),lite=space.lite
   const kerb=(x,s,median)=>{
     const h=median?1.01:.88
-    ribbon(rail,x,x+s*.18,-.24,h*.63,concrete)
-    ribbon(rail,x+s*.18,x+s*.22,h*.63,h,zinc)
+    ribbon(rail,x,x+s*.18,-.24,h*.63,concrete,160,248,8)
+    ribbon(rail,x+s*.18,x+s*.22,h*.63,h,zinc,248,288,8)
     ribbon(rail,x+s*.22,x+s*.45,h,h,chalk)
     if(m%12===0)cube(rail,p,x+s*.15,h-.32,.15,.17,.11,median?amber:white)
     if(!median&&!lite){
@@ -169,7 +176,7 @@ function expressway(i,p,q,ribbon,road,marks,rail,space,ground,season){
       if(m===bridge[0]||m+2===bridge[1])cube(rail,p,centre+side*.82,.009,10.5,.012,.14,dark)
       if(m%38===0&&m>bridge[0]+8&&m<bridge[1]-8){
         const u=centre+.79*side,[x,y,z]=offset(p,u)
-        if(space.motorwaySupport(x,y,z))pier(rail,p,u,ground(x,z)??y-25)
+        if(space.motorwaySupport(x,y,z))pier(rail,p,u,ground)
       }
     }else if(!mouth)motorwayEdge(marks,p,q,outer,side,ground)
   }

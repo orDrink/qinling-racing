@@ -1,4 +1,5 @@
 import {terrainSamples} from './terrainEdges.js'
+import {mountainAir} from './seasonLight.js'
 
 // The graded mesh contains a mix of 2 m shoulders, clipped parcels and
 // much larger DEM faces. Measure horizon angles, not raw elevation steps.
@@ -67,8 +68,8 @@ function rockNormals(shader){
     normal=normalize(normal-tilt*(sign(det)/limit));`)
 }
 
-export function hillsideMaterial(ground,fine){
-  if(fine)ground.defines={FINE_RELIEF:1}
+export function hillsideMaterial(ground,fine,weather,winter){
+  ground.defines={...ground.defines,...fine&&{FINE_RELIEF:1},AIR_WINTER:+winter}
   ground.onBeforeCompile=shader=>{
     terrainSamples(shader)
     const vary='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'
@@ -76,7 +77,16 @@ export function hillsideMaterial(ground,fine){
       #include <begin_vertex>
       reliefPoint=position;
       steepness=smoothstep(.095,.405,1.-abs(normal.y));`)
-    shader.fragmentShader=vary+weathering+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=vary+weathering+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+      #include <clipping_planes_fragment>
+      #ifdef FOG_EXP2
+        // Preserve the *depth* of the DEM even past the visible horizon.
+        // At 2.8 optical depths only 0.04% of its colour can reach the eye.
+        if(fogDensity*vFogDepth>2.8){
+          gl_FragColor=vec4(fogColor*(1.-ridgeShade),1.);
+          return;
+        }
+      #endif`).replace('#include <map_fragment>',`
       vec3 p=reliefPoint;
       vec2 soil=mat2(.61,.79,-.79,.61)*p.xz+vec2(p.y*.67,-p.y*.31);
       vec4 turf=texture2D(map,soil*.029);
@@ -91,7 +101,14 @@ export function hillsideMaterial(ground,fine){
       vec4 mass=turf;
       #ifdef FINE_RELIEF
         vec4 broad=texture2D(map,soil*.0029);
-        vec4 detail=texture2D(map,soil*.135+(broad.rb-.5)*.21);
+        // Stop sampling the gravel mip chain once a footprint already
+        // contains several whole stones. Keep the broad colour variation.
+        vec2 stepX=dFdx(soil),stepY=dFdy(soil);
+        vec4 detail=vec4(.5,.42,.5,.5);
+        if(distance2<160000.){
+          vec4 local=textureGrad(map,soil*.135+(broad.rb-.5)*.21,stepX*.135,stepY*.135);
+          detail=mix(local,detail,smoothstep(62500.,160000.,distance2));
+        }
         float grit=mix(detail.a-.5,detail.g-.42,steepness);
         diffuseColor.rgb*=1.+clamp(grit*.37+(broad.r-.5)*.57+(detail.b-.5)*.31,-.29,.29);
         flakes=mix(detail,turf,.42);
@@ -99,6 +116,23 @@ export function hillsideMaterial(ground,fine){
         vec2 du=dFdx(bed),dv=dFdy(bed);
         if(exposed>.015)mass=textureGrad(map,bed,du,dv);
         heightField=.008*grit+.025*(turf.b-.5);
+        // One extra sample only at arm's length from a cut or verge.
+        // The shared tile stores gravel boundaries, mineral variation
+        // and fine grains. Warp the deposits along the falling slope.
+        float nearSoil=(1.-smoothstep(196.,2209.,distance2))*(1.-smoothstep(.045,.19,span));
+        if(nearSoil>.001){
+          vec2 silt=soil*.46+vec2(turf.b,detail.r)*.135;
+          vec4 gritBed=textureGrad(map,silt,stepX*.46,stepY*.46);
+          float bare=1.-smoothstep(.88,1.26,vColor.g/max(.01,vColor.r));
+          float deposit=smoothstep(.36,.72,turf.r+.38*(detail.b-.5)+.22*bare);
+          float chip=smoothstep(.24,.59,gritBed.g)-.47;
+          float chips=chip*(.34+.66*deposit);
+          float dust=gritBed.a-.5;
+          vec3 aggregate=mix(vec3(.80,.88,.96),vec3(1.18,1.03,.82),gritBed.b);
+          vec3 wash=vec3(.92,.90,.84)+(chips*.69+dust*.42+(gritBed.r-.5)*.28);
+          diffuseColor.rgb*=mix(vec3(1.),wash*aggregate,nearSoil*(.49+.31*bare+.18*exposed));
+          heightField+=nearSoil*(.012*chips+.0035*dust);
+        }
       #endif
       if(exposed>.015){
         float stone;
@@ -107,6 +141,7 @@ export function hillsideMaterial(ground,fine){
       }
       heightField*=1.-smoothstep(1000.,28000.,distance2);`)
     if(fine)rockNormals(shader)
+    mountainAir(shader,weather,winter)
   }
 }
 
@@ -123,23 +158,37 @@ export function cuttingMaterial(masonry,texture,fine){
       vec3 p=cutting;
       // Use distance along the surveyed cut so no road orientation can
       // collapse a vertical face into one stretched texture column.
-      vec2 soil=mat2(.86,.51,-.51,.86)*vec2(vMapUv.x,p.y);
+      // The cross-section coordinate continues over ledges where a
+      // vertical projection alone would stretch an entire layer flat.
+      float bankStep=-1.-vMapUv.y;
+      vec2 soil=mat2(.86,.51,-.51,.86)*vec2(vMapUv.x,p.y+.29*bankStep);
       vec2 dx=dFdx(soil),dy=dFdy(soil),du=dFdx(vMapUv),dv=dFdy(vMapUv);
       float span=length(fwidth(p));
       float heightField=0.;
       #ifdef FINE_CUT
-        vec2 bed=vec2(.047*vMapUv.x+.013*p.y,beds(p).y);
+        vec2 bed=vec2(.047*vMapUv.x+.013*p.y,beds(p).y+.007*bankStep);
         vec2 tx=dFdx(bed),ty=dFdy(bed);
       #endif
       if(vMapUv.y<-.5){
         vec4 rock=textureGrad(rockNoise,soil*.058,dx*.058,dy*.058);
         vec4 mass=rock,flecks=rock;
         #ifdef FINE_CUT
-          mass=textureGrad(rockNoise,bed+(rock.rg-.5)*vec2(.057,.008),tx,ty);
+          mass=textureGrad(rockNoise,bed+(rock.rg-.5)*vec2(.09,.036),tx,ty);
           flecks=textureGrad(rockNoise,soil*.28,dx*.28,dy*.28);
         #endif
-        diffuseColor.rgb*=stoneTint(mass,mix(rock,flecks,.59),span,heightField);
-        heightField*=1.-smoothstep(.14,.68,span);
+        vec3 tone=stoneTint(mass,mix(rock,flecks,.59),span,heightField);
+        float cap=smoothstep(3.4,6.8,bankStep+2.3*(rock.r-.5)+1.2*(flecks.b-.5));
+        #ifdef FINE_CUT
+          // Winding sediment follows elevation, breaking up in rougher
+          // rock. Reuse the mineral samples instead of another texture.
+          float layer=p.y*1.32+.093*vMapUv.x+.24*bankStep+.77*mass.r+.38*rock.g+.14*flecks.r;
+          float seam=1.-smoothstep(.014,.12,abs(fract(layer)-.5));
+          float vein=seam*smoothstep(.32,.69,mass.b)*(1.-smoothstep(.04,.32,span));
+          tone*=1.-.29*vein+.14*(flecks.g-.42);
+          heightField-=.014*vein;
+        #endif
+        diffuseColor.rgb*=mix(tone,vec3(.81,.93,.74)+.37*(rock.b-.5),cap);
+        heightField*=(1.-smoothstep(.11,.63,span))*(.79-.49*cap);
       }else diffuseColor.rgb*=textureGrad(map,vMapUv,du,dv).rgb;`)
     if(fine)rockNormals(shader)
   }

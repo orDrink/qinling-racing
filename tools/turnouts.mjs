@@ -66,7 +66,7 @@ export function run(assert){
     merges++
   }
   function stall(stage,lot,stall){
-    const forest=lot.kind==='forest',sign=forest?Math.sign(stall.d):lot.s
+    const forest=lot.kind==='forest'||lot.kind==='visitor',sign=forest?Math.sign(stall.d):lot.s
     const u=forest?stall.u:-5.1,d=forest?0:stall.d
     const yaw=forest?(sign<0?Math.PI:0):lot.s*Math.PI/2
     const a=carAt(stage,lot,u,d,yaw)
@@ -87,7 +87,7 @@ export function run(assert){
     const {m,s}=lot,dir=stage.dir,tag=[stage.course.key,m,dir,model].join(' ')
     const a=new Car(stage,m-37*dir,s*(model===7?-.68:1.36),{model})
     const radius=model===7?15:model?12:9.5,base=-lot.centre+(model===7?-.68:1.36)
-    const stall=lot.stalls.find(v=>Math.abs(v.d)<1.6)
+    const stall=lot.plaza?{u:6,d:0}:lot.stalls.find(v=>Math.abs(v.d)<1.6)
     const d=!model&&stall?stall.d:model===7?2.2*dir:0,goal=!model&&stall?stall.u:-7.8
     const entry=[],exit=[]
     const line=(v,u)=>point(lot,u,v*dir)
@@ -160,10 +160,32 @@ export function run(assert){
     activate(stage.course)
     for(const [m,s] of stops(key)){
       const lot=turnout(m)
+      // Sweep a full sedan body through the shared throat and a forward
+      // U-turn. The parking manoeuvre below also exercises reversing.
+      if(lot.beds.length){
+        const radius=4.24
+        const check=(u,d,yaw)=>{
+          const a=carAt(stage,lot,u,s*d,Math.atan2(s*Math.cos(yaw),s*Math.sin(yaw)))
+          const hit=lotOverlap(a,lot)
+          assert(!hit&&insideLot(lot,a.x,a.z),[key,m,u,d,hit?.type,hit?.depth])
+        }
+        for(let i=0;i<=90;i++){
+          const t=Math.PI*i/90
+          check(-10.2+radius*Math.sin(t),-radius*Math.cos(t),t)
+          if(i<=40){
+            check(-10.2-i*.21,-radius,0)
+            check(-10.2-i*.21,radius,Math.PI)
+          }
+        }
+      }
       for(const dir of [1,-1])for(const model of [0,8,7])(lot.branch?roundTrip:merge)(stages[dir>0?id:id+1],lot,model)
       for(const bay of lot.stalls)stall(stage,lot,bay)
       const yaw=s*Math.PI/2
-      if(lot.kind==='forest'){
+      if(lot.plaza){
+        for(const c of lot.cars)collide(stage,lot,c.u,0,c.d>0?0:Math.PI,'vehicle')
+        collide(stage,lot,10,0,yaw,'curb')
+        collide(stage,lot,-8.84,-s*6, s>0?Math.PI:0,'sign')
+      }else if(lot.kind==='forest'){
         for(const c of lot.cars)collide(stage,lot,c.u,0,c.d>0?0:Math.PI,'vehicle')
         collide(stage,lot,40-lot.centre+10,0,yaw,'outer curb')
         const obstacle=lot.cars.find(c=>c.d>0&&c.u>40-lot.centre)

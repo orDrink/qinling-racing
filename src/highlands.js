@@ -4,6 +4,7 @@ import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {reservoirSurface,shoreline} from './reservoir.js'
 import {River,bankMaterial,waterFrame} from './water.js'
 import lake from './data/nan/lake.json'
+import {basinTriangles} from './nanqin.js'
 import {riverWidth} from './riverbank.js'
 import {abutment,bridgePier} from './spans.js'
 
@@ -17,8 +18,10 @@ export function lakeSurface(scene,g,season,attr){
   const hillside=scene.getObjectByName('tunnel hillside')
   if(hillside)surface.include(hillside.geometry)
   const geom=new T.BufferGeometry()
-  geom.setAttribute('position',attr(lake.verts.flatMap(([x,z])=>[x,lake.level,z]),3))
-  scene.add(new T.Mesh(geom,surface.material))
+  geom.setAttribute('position',attr(basinTriangles(lake.verts,lake.level),3))
+  const basin=new T.Mesh(geom,surface.material)
+  basin.name='Nanqin pool'
+  scene.add(basin)
   return surface
 }
 const stoneBank=col(0x776e64)
@@ -161,15 +164,19 @@ export function gallery(b,p,q,m){
   const finish=col(0xadaea5),stripe=col(0xf0b833),w=widthAt(m)+.88
   const slice=(u,h,v,k,t)=>b.quad(offset(p,u,h),offset(q,u,h),offset(q,v,k),offset(p,v,k),t)
   const [start,end]=current.tunnel.find(([a,z])=>m>=a&&m<z)
-  const portal=m===start||m+2===end,face=m===start?p:q,dir=m===start?1:-1
+  // The circuit has a surveyed headwall at each end (passSites).
+  const portal=!current.circuit&&(m===start||m+2===end),face=m===start?p:q,dir=m===start?1:-1
   for(const s of [-1,1]){
     const x=s*w
     slice(x,-2,x,.72,col(0x696a65))
     slice(x,.72,x,.92,stripe)
-    slice(x,.92,x,3.3,finish)
+    if(b.skin){
+      b.skin(offset(p,x,.92),offset(p,x,3.3),offset(q,x,3.3),offset(q,x,.92),
+        finish,320,496,m/8,(m+2)/8)
+    }else slice(x,.92,x,3.3,finish)
     for(let i=0;i<8;i++){
       const a=i*Math.PI/16,c=a+Math.PI/16
-      const arc=(t,r)=>[s*(w+r)*Math.cos(t),3.3+(3.15+r)*Math.sin(t)]
+      const arc=(t,r)=>[s*(w+r)*Math.cos(t),3.3+((current.circuit?4.15:3.15)+r)*Math.sin(t)]
       const A=arc(a,0),C=arc(c,0)
       slice(...A,...C,col(portal?0xc6c1b2:i===0?0x869694:0x525757))
       if(portal){
@@ -183,8 +190,9 @@ export function gallery(b,p,q,m){
     }
     if(m%8===0){
       const light=col(0xfff8d8).multiplyScalar(2.8)
-      cube(b,p,s*2,5.68,.36,.095,1.9,light)
-      const lamp=(u,d)=>vertex(p,s*2+u,5.68,d)
+      const lampX=current.circuit?3.22:2,lampY=current.circuit?6.81:5.68
+      cube(b,p,s*lampX,lampY,.36,.095,1.9,light)
+      const lamp=(u,d)=>vertex(p,s*lampX+u,lampY,d)
       b.quad(lamp(-.18,-.95),lamp(.18,-.95),lamp(.18,.95),lamp(-.18,.95),light)
       cube(b,p,s*(w-.06),1.1,.09,.22,.18,col(0xffde75))
     }

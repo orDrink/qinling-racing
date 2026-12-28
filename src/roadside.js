@@ -12,13 +12,21 @@ const cream=col(0xdcd7c9)
 export function outcrop(b,i,side,winter,groundAt){
   if(Math.max(points[i].side*side,points[i+1].side*side)<=.32)return
   const slate=['luo','qin','jin','xiane','niu','dan'].includes(current.key)
+  // Four consecutive samples suffice for the central differences at
+  // both ends of a two-metre stretch. Include the neighbouring tile's
+  // sample so lighting stays continuous as the road streams in.
+  const rows=b.cutRows??=new Map()
   const section=j=>{
+    j=Math.max(0,Math.min(n-1,j))
+    const key=side*(j+1)
+    if(rows.has(key))return rows.get(key)
     const p=points[j],w=widthAt(j*2)
     const V=(u,h)=>vertex(p,side*(w+u),h)
-    const reach=5.9+.62*Math.sin(j*.091)+.36*Math.cos(j*.32)
-    const tip=V(reach,0),grade=groundAt(tip[0],tip[2])??tip[1]
+    const reach=6.2+.57*Math.sin(j*.091)+.33*Math.cos(j*.32)
+    const turf=col(0x6c7841)
+    const tip=V(reach,0),grade=groundAt(tip[0],tip[2],turf)??tip[1]
     const rise=grade-tip[1]
-    const exposure=Math.min(1,Math.max(0,(side*p.side-.32)*5))
+    const t=Math.min(1,Math.max(0,(side*p.side-.32)*4.6)),exposure=t*t*(3-2*t)
     const seam=Math.sin(j*.11+side)*.5+Math.sin(j*.46)*.25+Math.sin(j*1.71)*.11
     const band=.79+.22*Math.sin(j*.135)+.28*Math.cos(j*.053)
     const h=exposure*Math.max(0,band)*Math.max(1.55,Math.min(7.2,rise+.85+(slate?1.6:1.1)+seam))
@@ -26,14 +34,29 @@ export function outcrop(b,i,side,winter,groundAt){
     // Shelves taper into the cut and reappear at a different height.
     // Keep the same section at both ends of each streamed road tile.
     const pocket=.5+.5*Math.sin(j*.45+side*2.1)
-    const lip=1.75+.23*seam,face=2.51+.41*seam+.31*Math.sin(j*2.91)
-    const shelf=h*(.37+.26*fracture+.065*Math.sin(j*.92+side))
+    const lip=1.67+.17*seam,face=2.35+.28*seam+.12*Math.sin(j*.81)
+    const shelf=h*(.41+.15*fracture+.053*Math.sin(j*.92+side))
     tip[1]=grade-.23
-    return [V(1.19,-.31),V(lip,.32*h-.25),V(face,shelf-.24),
-      V(face+.03+pocket*(.33-.51*fracture),shelf+.15*pocket-.21),V(face+.32+.24*Math.sin(j*.68),.83*h-.25),
-      V(3.63+.49*seam,h-.21),V(4.26+.5*seam,.74*h+.24*rise-.2),tip]
+    const row=[V(1.19,-.31),V(lip,.27*h-.25),V(face,shelf-.24),
+      V(face+.14+.24*pocket,shelf+h*(.137-.088*pocket)-.19),
+      V(face+.63+.12*Math.sin(j*.68),.81*h-.16),
+      V(3.76+.26*seam,h-.21),V(4.57+.29*seam,.64*h+.36*rise-.18),tip]
+    row.turf=turf
+    rows.set(key,row)
+    return row
   }
   const a=section(i),q=section(i+1)
+  const normals=(row,j)=>{
+    if(row.normals)return row.normals
+    const prev=section(j-1),next=section(j+1)
+    const vector=(p,q)=>new T.Vector3(p[0]-q[0],p[1]-q[1],p[2]-q[2]).normalize()
+    return row.normals=row.map((v,k)=>{
+      const slope=vector(v,row[k-1]??v).add(vector(row[k+1]??v,v))
+      return vector(next[k],prev[k]).cross(slope).normalize()
+    })
+  }
+  const A=normals(a,i),B=normals(q,i+1)
+  const smooth=b.cutNormals??=[]
   const colors=slate?[0x716e67,0x938d83,0x7e776e,0x9a958c,0x959084,0x817a68,0x676849]:
     [0x786954,0x9d886d,0x877059,0xa18d74,0x988268,0x938665,0x72743e]
   // Share colour and station across every strip, including tile ends.
@@ -45,13 +68,16 @@ export function outcrop(b,i,side,winter,groundAt){
     return a.map((_,k)=>{
       const c=col(winter&&k>3?0xd4e0e6:colors[Math.min(6,k)])
       if(k>2&&!winter)c.lerp(plant,moss*(k-2)*.19)
-      return c.multiplyScalar(shade+.08*Math.sin(j*.64+k))
+      c.multiplyScalar(shade+.08*Math.sin(j*.64+k))
+      if(k>=4)c.lerp(section(j).turf,[.11,.34,.76,1][k-4])
+      return c
     })
   }
   const moss=cover(i),left=tone(i,moss),right=tone(i+1,cover(i+1))
   for(let k=0;k<colors.length;k++){
+    smooth.push(b.pos.length,A[k],B[k],B[k+1],A[k+1])
     b.fade(a[k],q[k],q[k+1],a[k+1],left[k],right[k+1],right[k],left[k+1])
-    b.uv.push(i*2,-2,2*i+2,-2,2*i+2,-1,i*2,-1)
+    b.uv.push(i*2,-1-k,2*i+2,-1-k,2*i+2,-2-k,i*2,-2-k)
     if(k===4&&moss>.53&&!winter){
       const [x,y,z]=a[k+1],p=points[i]
       const tuft=(along,h,u)=>[x+along*p.s+p.c*u*side,y+h,z-along*p.c+p.s*u*side]
@@ -61,6 +87,17 @@ export function outcrop(b,i,side,winter,groundAt){
         b.uv.push(i*2+j,-2,2*i+j+.36,-2,2*i+j+.38,-1,2*i+j-.11,-1)
       }
     }
+  }
+}
+
+// The masonry, grass tufts and the rock share a draw. Replace only the
+// normals of the exposed rock, leaving the wall's sharp edges intact.
+export function finishCuts(b,mesh){
+  if(!b.cutNormals)return
+  const dst=mesh.geometry.attributes.normal.array,data=b.cutNormals
+  for(let i=0;i<data.length;i+=5){
+    const index=data[i]
+    for(let k=0;k<4;k++)data[i+k+1].toArray(dst,index+3*k)
   }
 }
 
@@ -226,6 +263,7 @@ function symbols(){
 export function warnings(scene,dir){
   const b=new Batch(),boards=new Batch(),hw=current.halfWidth,ring=current.key==='ring'
   const sign=(m,d,id)=>{
+    if(current.circuit&&current.tunnel.some(([a,b])=>m>a-12&&m<b+12))return
     if(onHuangsha()&&Math.abs(m-fork)<36)return
     const p=at(m),u=(widthAt(m)+cycleWidth(m,current.key)+.92)*d
     const size=ring?1.34:1.11

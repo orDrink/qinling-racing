@@ -66,6 +66,7 @@ function restore(raw,sizes,packed){
 
 let generation=0
 export function loadMap(key){
+  if(key==='hsloop')key='lake'
   const map=maps.get(key),ticket=++generation
   if(!map||resident===map)return
   async function install(bytes){

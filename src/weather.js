@@ -1,4 +1,5 @@
 import {mirrorUniforms} from './reflections.js'
+import {lightPavement} from './localLights.js'
 import {precipitation} from './precipitation.js'
 import {weatherSurface} from './wet.js'
 import {surfaceCover} from './surfaceCover.js'
@@ -26,6 +27,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
   const baseSun=sun.color.clone(),fog=scene.fog.color.clone(),density=scene.fog.density
   const env=new T.Vector4(1,0,0,0),uniform={value:env}
   const filmClock={value:new T.Vector2()},vehiclePose={value:new T.Vector4()},tailState={value:new T.Vector3()}
+  const localPool={value:new T.Vector3()}
   const solarAxis=sky.material.uniforms.sunDir
   const road=asphalt,{urban,motorway,loose}=current
   const link=current.pavedLink&&new T.Vector2(...current.pavedLink)
@@ -63,6 +65,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
         laneUV.z=exposure;
       #endif
     `)
+    lightPavement(s,localPool,'roadPoint')
     s.fragmentShader=(probe?mirrorUniforms:strip?rainUniforms:'')+`uniform vec2 filmClock;
       uniform sampler2D runoff;
       uniform vec4 roadLamps[4];
@@ -94,23 +97,10 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
       #include <opaque_fragment>`)
   }
   surfaceCover(scene,uniform,runoff,paint,rail,!!road.defines.COVERED_ROAD,{
-    strip,probe,compact:road.userData.compact,
+    strip,probe,localPool,compact:road.userData.compact,
     lights:{filmClock,vehiclePose,tailState,roadLamps:{value:roadLamps}}
   })
   sky.material.uniforms.climate=uniform
-  sky.material.uniforms.haze={value:scene.fog.color}
-  sky.material.fragmentShader='uniform vec3 haze;uniform vec4 climate;\n'+sky.material.fragmentShader.replace('gl_FragColor=vec4(rgb,1.);',`
-    float storm=climate.z+climate.w;
-    vec3 night=mix(vec3(.037,.051,.102),vec3(.002,.005,.021),smoothstep(0.,.5,e));
-    night+=smoothstep(.998,.9999,hash(floor(d.xz*500.)))*smoothstep(.19,.64,e)*.46*(1.-storm);
-    night=mix(night,vec3(.016,.023,.04),cover*.57);
-    float dusk=climate.y;
-    float glow=exp(-e*5.2)*(.29+.54*pow(sun,3.));
-    rgb=mix(rgb,rgb*vec3(1.,.64,.54)+glow*vec3(.94,.26,.054),dusk);
-    rgb=mix(rgb,mix(vec3(.54,.586,.62),vec3(.12,.158,.195),f),storm*.96);
-    rgb=mix(night,rgb,climate.x);
-    rgb=mix(rgb,haze,(.76+.24*storm)*(1.-smoothstep(0.,.15+storm*.19,e)));
-    gl_FragColor=vec4(rgb,1.);`)
   scene.traverse(o=>{
     const mat=o.material
     if(!mat?.userData.windows)return
@@ -145,7 +135,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
   const bulbs=new T.BufferGeometry().setFromPoints(lamps)
   const lamp=new T.Points(bulbs,new T.PointsMaterial({map:tex,size:2.9,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
   scene.add(lamp)
-  const colour=new T.Color()
+  const colour=new T.Color(),stormNight=new T.Color(0x10192a)
   // Changing the number of visible lights recompiles every lit material.
   // Keep a fixed light budget on tunnel routes, fading intensities instead.
   const bores=tunnels(current)
@@ -171,16 +161,24 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
     // Shift clear-sky light from diffuse fill to the sun. Preserve the
     // exposure of level pavement and leave snow, tunnels and rain alone.
     const clear=season===3?0:day*(1-storm)*(1-inside)
-    sun.intensity=(season===3?1.92:2.72)*(.062+.938*day)*(1-storm*.87)+.32*clear
+    sun.intensity=(season===3?2.17:2.72)*(.062+.938*day)*(1-storm*.87)+.32*clear
     sun.shadow.intensity=(.81-.55*storm)*(.51+.49*day)+.052*clear
-    hemi.groundColor.set(season===3?0xc2ccdc:0xb4aa94).lerp(colour.set(0xc99a82),dusk).lerp(colour.set(0x667692),night)
+    hemi.groundColor.set(season===3?0x94b7ca:0x9e9a87).lerp(colour.set(0xc99a82),dusk).lerp(colour.set(0x667692),night)
     hemi.intensity=mix(.19+day*(1.27+.58*storm),1.03,inside)-.245*clear
-    hemi.color.set(0xe4efff).lerp(colour.set(0xffebe0),dusk*.55).lerp(colour.set(0x8fa5ce),night)
-    scene.fog.color.copy(fog).lerp(colour.set(0xecac84),dusk).lerp(colour.set(0xa2b1b9),storm*.79).lerp(colour.set(0x19263c),night)
-    scene.fog.density=density+storm*.00205+night*.001
+    hemi.color.set(season===3?0xb2d5ec:0xc6e0f9).lerp(colour.set(0xe4efff),storm*.72)
+      .lerp(colour.set(0xffebe0),dusk*.55).lerp(colour.set(0x8fa5ce),night)
+    // Match the sky's overcast ramp before the rain reaches its peak.
+    // Snow scatters more skylight and obscures the next ridge sooner.
+    const overcast=storm*(2-storm)
+    scene.fog.color.copy(fog).lerp(colour.set(0xecac84),dusk)
+      .lerp(colour.set(s>0?0xa4b6c3:0x788b98),overcast)
+      .lerp(colour.set(0x19263c).lerp(stormNight,overcast),night)
+    scene.background.copy(scene.fog.color)
+    scene.fog.density=density+r*.00178+s*.00219+night*.001
     const exterior=Math.max(night,dusk*.48,storm*.45)
     const power=Math.max(exterior,inside*.68)
     const c=Math.cos(a.yaw),v=Math.sin(a.yaw),y=a.road.y+a.offset*a.road.bank
+    let lightRadius=0
     for(const head of lights){
       const {light}=head,side=enhanced?head.side:0
       light.visible=(stable||power>.02)&&(enhanced||head.side===1)
@@ -188,6 +186,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
       light.angle=enhanced?.28:.34
       light.intensity=power*(enhanced?585:1070)
       const reach=a.model.fleet?a.model.size[0]/2+.12:2.16,span=a.model.fleet?.94:.68
+      if(light.intensity>0)lightRadius=Math.max(lightRadius,light.distance+reach+span)
       light.position.set(a.x+v*reach+side*c*span,y+.76,a.z-c*reach+side*v*span)
       light.target.position.set(a.x+v*23+c*side*1.8,y+a.road.grade*a.stage.dir*23-.79,a.z-c*23+v*side*1.8)
     }
@@ -206,7 +205,9 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
       const u=lampDepth>=0?0:urban?4.34:motorway?-2.2:a.stage.dir*(widthAt(m)-1.1)
       o.position.set(p.x+p.c*u,p.y+(lampDepth>=0?5.23:urban||motorway?8.48:6.9),p.z+p.s*u)
       roadLamps[i].set(o.position.x,o.position.y,o.position.z,o.visible?o.intensity/155:0)
+      if(o.visible&&o.intensity>0)lightRadius=Math.max(lightRadius,o.distance+Math.hypot(o.position.x-a.x,o.position.z-a.z))
     }
+    localPool.value.set(a.x,a.z,lightRadius*lightRadius)
     precipitationAt(a,t,effects.weather,depth,r,s,day,c,v)
   }
 }

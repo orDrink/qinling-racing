@@ -16,6 +16,7 @@ export function grading(space,driving){
   const margin=current.key==='xiane'?8:6
   const key=(x,z)=>Math.floor(x/32)+Math.floor(z/32)*2048
   for(let i=0;i<points.length;i+=3){
+    if(current.circuit&&i*2>current.tunnel[0][0]+18&&i*2<current.tunnel[0][1]-18)continue
     const p=points[i],k=key(p.x,p.z)
     for(let j=-1;j<=1;j++)for(let l=-1;l<=1;l++){
       const t=k+j*2048+l
@@ -125,7 +126,7 @@ export function grading(space,driving){
     if(space.dam){
       const p=space.dam,dx=x-p.x,dz=z-p.z
       const u=Math.abs(dx*p.c+dz*p.s),v=Math.abs(dx*p.s-dz*p.c)
-      const f=clamp(Math.min(26-u,(77-v)*.75)/9,0,1)
+      const f=clamp(Math.min((29-u)*2.5,85-v)/8,0,1)
       h=mix(h,Math.min(h,p.y-1.1-Math.max(0,u-4)/1.15),f*f*(3-2*f))
     }
     const city=space.urban.get(key(x,z))
@@ -156,8 +157,10 @@ export function riverDistance(x,z){
 }
 
 export function endings(scene,space,driving){
+  if(current.circuit)return
   const b=new Batch(),grey=col(0x56585b),white=col(0xfff6da)
   for(const dir of [-1,1]){
+    if(current.key==='xiane'&&dir>0)continue
     const p=dir===1?points[points.length-1]:points[0],hw=widthAt(dir===1?length:0)
     if(dir>0&&current.key==='xiong')continue
     if(dir>0&&current.key==='song'){

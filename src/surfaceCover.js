@@ -2,6 +2,7 @@ import {Vector4} from 'three'
 import {rainUniforms} from './rainView.js'
 import {mirrorUniforms} from './reflections.js'
 import {rainFilm} from './wet.js'
+import {lightPavement} from './localLights.js'
 
 // Match world-space runoff to the racing surface. A mixed batch can include
 // roads, shelters and walls; the triangle slope decides what collects snow.
@@ -18,7 +19,7 @@ export function canopyFootprint(mat,p,side,u,d,width,length,clearance){
   }
 }
 
-export function surfaceCover(scene,climate,map,paint,rail,covered,{strip,probe,compact,lights}){
+export function surfaceCover(scene,climate,map,paint,rail,covered,{strip,probe,compact,lights,localPool}){
   const runoff={value:map}
   const wetHeader=`
     #define PAVED_SURFACE
@@ -37,6 +38,7 @@ export function surfaceCover(scene,climate,map,paint,rail,covered,{strip,probe,c
     mat.customProgramCacheKey=()=>[key,'cover',kind,station,!!roof,!!strip,!!probe,compact].join(':')
     mat.onBeforeCompile=function(s,renderer){
       original.call(this,s,renderer)
+      lightPavement(s,localPool,'outdoor')
       Object.assign(s.uniforms,{climate,runoff},roof)
       if(reflect)Object.assign(s.uniforms,lights,strip,probe)
       const varying='varying vec4 outdoor;\n'
@@ -83,7 +85,9 @@ export function surfaceCover(scene,climate,map,paint,rail,covered,{strip,probe,c
             float paintTint=smoothstep(.47,.84,max(diffuseColor.r,diffuseColor.g));
             snowLayer*=.94-.24*paintTint;
           `}
-          vec3 frost=vec3(.65,.733,.811)*(.94+.24*groundFilm.y+.12*groundFilm.x);
+          float crust=clamp(.52+.63*coverBed.a+.42*groundFilm.x-.34*tread,0.,1.);
+          vec3 frost=mix(vec3(.47,.606,.737),vec3(.795,.862,.923),crust)
+            *(.94+.29*groundFilm.y+.17*groundFilm.x+.12*coverBed.b);
           ${ground?`
             // Retain the underlying terraces, diffuse rock bands and scree.
             frost*=.69+.43*sqrt(clamp(diffuseColor.g*2.,0.,1.));

@@ -23,7 +23,7 @@ pathlib.Path('src/data/title.svg').write_text(''.join(titles),encoding='utf8')
 # Reuse the same brush outlines on the timber gates and stone monuments.
 import json
 paths={}
-for char in dict.fromkeys('木王山国家森林公园秦岭天竺漫川古镇金丝峡新开显神寨广场'):
+for char in dict.fromkeys('木王山国家森林公园秦岭天竺漫川古镇金丝峡新开显神寨广场头黄沙麻街铁锁关花殿文鸡冠二龙水库松朵峰戴云西施坡隧道'):
     pen=SVGPathPen(glyphs)
     glyphs[font.getBestCmap()[ord(char)]].draw(pen)
     paths[char]=pen.getCommands()

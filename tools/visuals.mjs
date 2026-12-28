@@ -29,7 +29,8 @@ for(const name of fs.readdirSync('src/data')){
   const a=new Int16Array(read('land')),count=a.length/4
   const ids=new (count>=65536?Uint32Array:Uint16Array)(read('tri'))
   const xyz=new Float32Array(count*3)
-  const wide=['jin','ji','mang','dan'].includes(name)
+  // The Danning motorway also uses the long-range axis in expansion.js.
+  const wide=['danning','jin','ji','mang','dan'].includes(name)
   const axis=v=>wide&&Math.abs(v)>31000?Math.sign(v)*(7750+(Math.abs(v)-31000)*4):v*.25
   for(let i=0;i<count;i++){
     xyz[3*i]=axis(a[4*i]);xyz[3*i+1]=a[4*i+2]*.05;xyz[3*i+2]=axis(a[4*i+1])

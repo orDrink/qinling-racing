@@ -26,6 +26,7 @@ export function terrace(space,p,w,d,reach,front=0,opening=0,frontReach=reach,til
   for(const s of [-1,1]){
     side(-W,s*D,W,s*D)
     if(s===front&&opening){
+      if(opening>=D)continue
       for(const j of [-1,1])side(s*W,j*D,s*W,j*opening)
     }else side(s*W,-D,s*W,D)
   }

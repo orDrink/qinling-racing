@@ -6,7 +6,7 @@ import {deflateSync} from 'node:zlib'
 // edge with its parent, so only the third vertex, original corner order and
 // child mask need storing. Leave other legacy blobs reusable by delta updates.
 const embedded=new Set(['shang','taer','jiang','danning'])
-const compact=new Set([...embedded,'tian','luo'])
+const compact=new Set([...embedded,'tian','luo','lake'])
 function walk(tri,vertices){
   const n=tri.length/3,head=new Int32Array(vertices).fill(-1)
   const link=new Int32Array(tri.length),mate=new Int32Array(tri.length).fill(-1)
