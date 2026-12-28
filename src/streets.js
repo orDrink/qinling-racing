@@ -6,6 +6,7 @@ import {stops,turnout,point,rampHeight,halfAccess,halfDeck} from './turnouts.js'
 import {busStops,halfBay,bayWidth} from './bus.js'
 import {parked,dispenser,shelter,seating,cycleRack} from './parking.js'
 import {terrace,embankment} from './embankments.js'
+import {canopyFootprint} from './surfaceCover.js'
 
 // Settlement nodes projected onto the driving line. Bounds are the visible
 // built-up section of the road, not administrative boundaries.
@@ -183,6 +184,7 @@ function layby(scene,space,signs,m){
   if(kind==='forest'){
     const mesh=b.draw(scene,vc(),true)
     mesh.name='Muwang access'
+    mesh.userData.turnoutStation=m
     return
   }
   const wall=col(0x827c72),base=col(0x787b7e),white=col(0xf3f0d8),dark=col(0x263441),gold=col(0xefb32f)
@@ -292,6 +294,9 @@ function layby(scene,space,signs,m){
   box(6.14,.08,0,.41,.62,26,wall)
   const mesh=b.draw(scene,vc(),true)
   mesh.name=name||'roadside parking'
+  mesh.userData.turnoutStation=m
+  if(fuel||service)canopyFootprint(mesh.material,p,s,.78,0,10.2,20.2,5.18)
+  else if(!camp)canopyFootprint(mesh.material,p,s,2.54,7.89,5.58,5.78,3.43)
   mesh.userData.sites=[{p,w:13,d:27}]
 }
 
@@ -367,4 +372,5 @@ function busBay(scene,space,m,s,name){
   const mesh=b.draw(scene,vc(),true)
   mesh.name=name+' · bus bay'
   mesh.userData.bay=[m,s]
+  canopyFootprint(mesh.material,p,s,1.7,0,2.65,11.5,3.08)
 }

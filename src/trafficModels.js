@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {models} from './models.js'
 import {profiles} from './coachwork.js'
+import {suArc} from './fascias.js'
 import {Batch} from './geometry.js'
 
 const paint=1,glass=2,head=3,tail=4,stop=5,amber=6,label=7,sign=8,door=9
@@ -18,20 +19,24 @@ export function trafficAtlas(lite){
   const c=canvas.getContext('2d')
   if(lite)c.scale(.5,.5)
   const plates=[['D52088','D28160','D50289','D33158'],['32769','69877','85213','70996'],['80519','32618','68391','92167']]
-  const rows=['SF  顺丰速运','商 州 公 交','商 洛 客 运','1 路   商州','商洛  ⇄  西安','','','']
-  const paper=['#f2f3f0','#f1f4ed','#f1f4ed','#0d151b','#0d151b','#80cc84','#185098','#e7a741']
+  const rows=['SF   顺丰速运','商 州 公 交','商 洛 客 运','1 路   商州','商洛  ⇄  西安','','','']
+  const paper=['#272a30','#f1f4ed','#f1f4ed','#0d151b','#0d151b','#80cc84','#185098','#e7a741']
   c.textAlign='center';c.textBaseline='middle'
   rows.forEach((text,i)=>{
     const x=i%2*512,y=(i>>1)*128
     c.fillStyle=paper[i];c.fillRect(x,y,512,128)
-    c.fillStyle=['#202328','#08746d','#916437','#ffb83c','#ffb83c','#16281d','#fff','#21222a'][i]
+    c.fillStyle=['#f1f1ee','#08746d','#916437','#ffb83c','#ffb83c','#16281d','#fff','#21222a'][i]
     c.font='bold 84px "Microsoft YaHei",sans-serif'
     if(i<5)c.fillText(text,x+256,y+64,461)
     else{
       c.font='bold 43px "Microsoft YaHei",sans-serif'
       plates[i-5].forEach((id,j)=>c.fillText('陕H·'+id,x+128+j%2*256,y+32+(j>>1)*64,231))
     }
-    if(!i){c.fillStyle='#da2725';c.fillRect(26,109,460,8)}
+    if(!i){
+      c.strokeStyle='#f1f1ee';c.lineWidth=6
+      c.beginPath();c.arc(77,61,55,0,Math.PI*2);c.stroke()
+      c.fillStyle='#da2725';c.fillRect(148,108,338,7)
+    }
   })
   const texture=new T.CanvasTexture(canvas)
   texture.colorSpace=T.SRGBColorSpace
@@ -73,6 +78,7 @@ export function trafficModel(index,lod){
     const rows=[[-L+.052,.85,nose*sy],[-L+.288,.975,(nose+.05)*sy],
       [front,1,(waist-.025)*sy],[a[0],.976,a[2]],[0,.966,(a[2]+b[2])*.5],
       [b[0],1,b[2]],[L-.28,.987,b[2]],[L-.052,.88,b[2]-.022]]
+    const lightLoop=index===1?suArc(false):null
     for(const s of both){
       for(let i=0;i<rows.length-1;i++){
         const row=([z,w,h])=>[[s*W*w*.944,.155,z],[s*W*w,.51,z],[s*W*w*.957,h-.055,z],
@@ -147,6 +153,25 @@ export function trafficModel(index,lod){
             const circle=k=>[t*x*n+Math.cos(k*Math.PI/4)*.096,height+Math.sin(k*Math.PI/4)*.096,L-.027]
             for(let k=1;k<7;k+=2)q(circle(0),circle(k),circle(k+1),circle(k+2),tail)
           }
+        }else if(lightLoop&&s>0){
+          // Trace the same contour as the player car. Keep the two central
+          // tangents and the turn at the tip even in the distance model.
+          const last=lightLoop.length-1
+          const trace=(i,inner)=>{
+            const [u,v]=lightLoop[i]
+            const centre=(lightLoop[last-i][1]+v)*.5
+            return [t*x*u*(inner?1.021:1.072),h-(.931-v)*sy+(inner?(centre-v)*.42:0),L-(inner?.024:.022)]
+          }
+          const knots=near?[0,.13,.24,.33,.43,.5,.57,.67,.76,.87,1]:lod?[0,.27,.4,.5,.63,.8,1]:[0,.33,.5,.67,1]
+          const samples=knots.map(t=>Math.round(t*last))
+          for(let j=1;j<samples.length;j++){
+            const i=samples[j-1],k=samples[j]
+            q(trace(i,false),trace(k,false),trace(k,true),trace(i,true),tail,0xe32a18)
+          }
+          if(lod)for(let j=1;j<=samples.length>>1;j++){
+            const a=samples[j-1],b=samples[j]
+            q(trace(a,true),trace(b,true),trace(last-b,true),trace(last-a,true),0,0x420f19)
+          }
         }else{
           const inner=index===2?.46:index===4?.38:.52
           const p=(a,y)=>[t*x*a,y,z+s*.024]
@@ -154,7 +179,6 @@ export function trafficModel(index,lod){
           if(lod&&index===2)lit(.877,.94,height-.223,height+.042)
           if(s>0&&spec.ev)lit(0,.62,height-.022,height+.022)
           if(index===3&&lod)for(let j=0;j<3;j++)lit(.61+j*.105,.658+j*.105,height-.126+j*.019,height-.071+j*.019)
-          if(lod&&index===1&&s>0)lit(.46,.85,height-.069,height-.047)
         }
         if(lod)lit(.816,.927,height+.015,height+.061,amber,.014)
       }
@@ -215,7 +239,7 @@ export function trafficModel(index,lod){
     shell(F+.046,cabEnd,u,van?.462:.282,roof,.146,paint)
     if(van){
       const cargo=F+1.803
-      shell(cargo,R-.043,W-.025,.939,H,.084,0,0xf1f2ef)
+      shell(cargo,R-.043,W-.025,.939,H,.084,0,0x272a30)
       // Cab fairing and chassis beneath the insulated cargo body.
       q([-.825,roof,F+.496],[.825,roof,F+.496],[.866,H-.087,cargo],[ -.866,H-.087,cargo],paint)
       for(const s of both){
@@ -226,9 +250,18 @@ export function trafficModel(index,lod){
         side(s,W-.008,cargo+.874,R-.828,1.686,2.312,label,white,0)
         if(lod)for(let j=0;j<5;j++)side(s,W-.004,cargo+.179+j*.792,cargo+.448+j*.792,1.01,1.069,0,white)
         end(1,s*.02,s*(W-.133),1.012,H-.156,R-.025,0,0xd5dcdb)
-        end(1,s*.059,s*(W-.157),1.057,H-.203,R-.016,0,white)
-        end(1,s*.227,s*.26,1.027,H-.188,R-.009,0,trim)
-        if(near)for(const y of [1.318,2.645])end(1,s*.767,s*.946,y,y+.065,R-.006,0,steel)
+        end(1,s*.059,s*(W-.157),1.057,H-.203,R-.016,0,0x2a2c31)
+        end(1,s*.227,s*.26,1.027,H-.188,R-.009,0,steel)
+        if(lod){
+          const x=s>0?.297:-.857
+          end(1,x,x+.56,2.106,2.254,R-.006,label,white,0)
+          end(1,s*.065,s*.897,1.081,1.134,R-.012,0,0xbb2b2b)
+        }
+        if(near){
+          for(const y of [1.318,2.645])end(1,s*.767,s*.946,y,y+.065,R-.006,0,steel)
+          for(const y of [1.16,1.603,2.72])end(1,s*.192,s*.292,y,y+.044,R-.003,0,0x63727e)
+          end(1,s*.259,s*.499,1.444,1.481,R-.006,0,steel)
+        }
       }
       end(1,-.914,.914,.438,.94,R-.038)
       end(1,-.906,.906,.389,.489,R-.004,0,steel)

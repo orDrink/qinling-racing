@@ -66,12 +66,14 @@ async function run(mobile){
   assert.equal(original.preset,mobile?1:4)
   assert.equal(await p.locator('#resolution option').count(),mobile?10:11)
   assert.equal(await p.locator('#presets button').count(),6)
-  assert.equal(await p.locator('#effects button').count(),mobile?8:10)
+  assert.equal(await p.locator('#effects button').count(),mobile?9:10)
   for(let i=1;i<=6;i++){
     await click('presets button:nth-child('+i+')')
-    assert.deepEqual(await p.locator('#effects button').evaluateAll(nodes=>nodes.map(n=>n.ariaChecked==='true')),Object.values(profiles[i-1].effects).slice(0,mobile?8:10))
+    const fx=profiles[i-1].effects
+    const expected=Object.entries(fx).filter(([name])=>mobile?!['occlusion','atmosphere'].includes(name):name!=='wetRoad')
+    assert.deepEqual(await p.locator('#effects button').evaluateAll(nodes=>nodes.map(n=>n.ariaChecked==='true')),expected.map(([,v])=>v))
   }
-  for(let i=1;i<=(mobile?8:10);i++)await click('effects button:nth-child('+i+')')
+  for(let i=1;i<=(mobile?9:10);i++)await click('effects button:nth-child('+i+')')
   assert.match(await p.innerText('#presetState'),/自定义/)
   await click('cancelGraphics')
   assert.deepEqual(await read(),original)

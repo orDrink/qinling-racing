@@ -3,6 +3,7 @@ import {bayWidth} from './bus.js'
 import {continuation} from './continuations.js'
 import {isCulvert} from './roadside.js'
 import {riverMaterial} from './water.js'
+import {valleyGrade} from './creek.js'
 import {Batch,vc,col,cube,vertex} from './geometry.js'
 import {current,onHuangsha,points,offset,widthAt,clamp,mix,at,length} from './track.js'
 
@@ -39,10 +40,6 @@ export function grading(space,driving){
     if(current.key==='arrow'&&x>3292&&x<3338&&z>1758&&z<1815){
       const blend=clamp(Math.min(x-3292,3338-x,z-1758,1815-z)/7,0,1)
       h=mix(h,173.06+(z-1778)*.019,blend)
-    }
-    if(current.key==='arrow'&&x>3351&&x<3377&&z>1760&&z<1784){
-      // The outside of the southern bend meets a narrow, level village lane.
-      h=Math.min(h,173.02)
     }
     if(ring){
       const river=riverDistance(x,z)
@@ -150,6 +147,7 @@ export function grading(space,driving){
         h=mix(bench,h,clamp((radius-13)/11,0,1))
       }
     }
+    if(current.key==='arrow')return valleyGrade(x,z,h)
     return space.riverCut?space.riverCut(x,z,h):h
   }
 }
@@ -186,7 +184,7 @@ export function endings(scene,space,driving){
     }
     continuation(scene,space,dir,p,hw,driving)
   }
-  b.draw(scene,vc(),true)
+  if(b.pos.length)b.draw(scene,vc(),true).name='summit square'
 }
 export function waterways(scene){
   const lake=onHuangsha()

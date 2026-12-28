@@ -1,5 +1,8 @@
 import {reflectedView} from './reflections.js'
+import {rainView} from './rainView.js'
 import {waterFrame} from './water.js'
+import {villageCreek} from './creek.js'
+import {bridgePier} from './spans.js'
 import {natureMap} from './natural.js'
 import {streetLife} from './activity.js'
 import {trafficView} from './trafficView.js'
@@ -26,7 +29,7 @@ import {tunnels,exposure} from './tunnels.js'
 import {distanceFade} from './transition.js'
 import {region,relief,lithology,localSites} from './provinces.js'
 import {mobileStreets,woodlandBudget,visibleRelief,viewWindow} from './mobile.js'
-import {inBore,onSpan,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
+import {inBore,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
 import {junction,mainRoadPaint} from './junction.js'
 import {districts} from './districts.js'
 import {apartmentMaterials,shopfronts} from './frontages.js'
@@ -296,6 +299,7 @@ function roads(scene,space,groundAt,stream){
   const paint=vc()
   paint.polygonOffset=true;paint.polygonOffsetFactor=-1;paint.polygonOffsetUnits=-1
   const tiles=[];tiles.lamps=[];tiles.asphalt=asphalt;tiles.paint=paint
+  tiles.rail=plain
   if(current.urban)boulevard(scene,space,season,tiles.lamps)
   varietySites(scene,space,season,tiles.lamps)
   const streetView=stream&&!current.loose?mobileStreets(scene,space):null
@@ -304,7 +308,10 @@ function roads(scene,space,groundAt,stream){
   const cement=pavedMap?new T.MeshLambertMaterial({map:pavedMap(cachedMap,compact),vertexColors:true,side:T.DoubleSide}):null
   if(cement){cement.userData.asphalt=true;tiles.cement=cement}
   const verge=col([0x808b47,0x676e3d,0x8d7949,0xd4ddd9][season]),soil=col(season===3?0xc2c2b6:0x89765a)
-  const crossing=m=>current.bridge?onSpan(m):current.key==='arrow'?m>=9480&&m<9500:xiane?m>=7168&&m<7196:onHuangsha()&&(m<68||m>=9778&&m<9824)
+  // Keep expansion joints, railings and abutments on the same stations.
+  const bridges=current.bridge??(current.key==='arrow'?[[9480,9500]]:xiane?[[7168,7196]]:
+    onHuangsha()?[[0,68],[9778,9824]]:[])
+  const crossing=m=>bridges.find(([a,b])=>m>=a&&m<b)
   const masonry=vc()
   masonry.map=cachedMap('rock',512,256,(c,w,h)=>{
     c.fillStyle='#837d73';c.fillRect(0,0,w,h)
@@ -357,8 +364,10 @@ function roads(scene,space,groundAt,stream){
   }
   function* build(start,group){
     const spans=[]
+    const railStart=bores.length?[]:null
     const slabs=new Batch(),road=current.loose?new TrailDeck():new Batch(),marks=new Batch(),rail=new Batch(),signs=new Batch(),wallFace=new Batch()
     for(let i=start;i<Math.min(start+80,n-1);i++){
+      railStart?.push(rail.pos.length/3)
       if(i>start&&(i-start)%16===0)yield
       let p=points[i],q=points[i+1]
       const hw=widthAt(2*i),dw=widthAt(2*i+2)-hw
@@ -408,7 +417,7 @@ function roads(scene,space,groundAt,stream){
       if(town&&hw>5.45&&i%5<3)for(const side of [-1,1]){
         ribbon(marks,side*3.42,side*3.54,.02,.02,white)
       }
-      if(small)parapet(ribbon,rail,p,hw,i,town,current.key==='arrow')
+      if(small)parapet(ribbon,rail,p,hw,i,town,groundAt,space.mobile||space.modelLite,small)
       if(small!==crossing(2*i-2)||small&&i%14===0||ring&&span!==onBridge(2*i-2))joint(marks,p,hw)
       if(!xiane&&!rural&&!mouth&&(town||i%6<3||Math.abs(p.bend)>.012))ribbon(marks,-.072,.072,.013,.013,ring?white:yellow)
       if(ring){
@@ -439,8 +448,7 @@ function roads(scene,space,groundAt,stream){
           if(i%16===0)for(const x of [0,u]){
             const [cx,,cz]=offset(p,x)
             if(space.roadConflict?.({...p,x:cx,z:cz},5,5,true))continue
-            cube(rail,p,x,-68,1.9,65.4,2.32,col(0x9a9690))
-            cube(rail,p,x,-3.25,7.55,2.15,3.81,steel)
+            bridgePier(rail,p,x,4.35,-1.6,groundAt,space.mobile||space.modelLite)
           }
         }
         if(bore){
@@ -651,6 +659,13 @@ function roads(scene,space,groundAt,stream){
       g.setAttribute('exposure',new T.BufferAttribute(exposure(g.attributes.uv,bores),1,true))
     }
     const steelMesh=rail.draw(group,plain,true)
+    if(steelMesh&&railStart){
+      // Railings, kerbs and tunnel walls share a batch without station UVs.
+      const light=exposure({count:railStart.length,getY:j=>(start+j+.5)/5},bores)
+      const mask=new Uint8Array(rail.pos.length/3)
+      for(let j=0;j<light.length;j++)mask.fill(light[j],railStart[j],railStart[j+1])
+      steelMesh.geometry.setAttribute('exposure',new T.BufferAttribute(mask,1,true))
+    }
     if(spans.length){
       const attr=steelMesh.geometry.attributes.position
       let previous,count=0
@@ -986,7 +1001,9 @@ function dam(scene,water){
     cube(b,origin,u,3.67,7.45,.45,5.42,steel,-3.56)
   }
   reservoirWorks(scene,origin,b)
-  water.include(b.draw(scene,vc(),true).geometry)
+  const deck=b.draw(scene,vc(),true)
+  deck.material.userData.outdoor=true
+  water.include(deck.geometry)
 }
 function homes(scene,space){
   if(xiane)return
@@ -1075,10 +1092,12 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   space.activity=actor=>activity.push(actor)
   space.orientation=stage.dir
   const probe=level>=2&&!mobile?reflectedView(scene,level):null
+  const strip=mobile?rainView(level):null
   space.environment=probe?.uniforms
   space.lite=level===0;space.tier=level;space.mobile=mobile
   space.models=modelsFor(settings);space.modelLite=space.models===0
   const waterLight=waterFrame(scene,level,mobile,solar)
+  waterLight.environment=space.environment
   space.region=region()
   yield 11
   if(current.key==='mang')surveyGreenway(space,current.streams[0])
@@ -1104,6 +1123,9 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   yield 41
   const ground=scene.getObjectByName('terrain').geometry
   const groundAt=space.groundAt
+  if(current.key==='arrow')villageCreek(scene,space,season)
+  space.riverBridges?.(groundAt)
+  space.riverBridges=null
   buildDistricts?.(groundAt)
   space.buildRoads?.(scene,groundAt)
   space.blocks=space.buildRoads=space.gradeRoads=space.refineStreet=null
@@ -1150,7 +1172,8 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   let moving
   const signs=current.urban||current.motorway||current.loose?[]:details(scene,signRange)
   if(probe)tiles.asphalt.addEventListener('dispose',probe.dispose)
-  const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt,probe?.uniforms,tiles.paint)
+  if(strip)tiles.asphalt.addEventListener('dispose',strip.dispose)
+  const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt,probe?.uniforms,tiles.paint,tiles.rail,strip?.uniforms)
   const roadView=viewWindow(4)
   if(tiles.cement){
     tiles.cement.onBeforeCompile=tiles.asphalt.onBeforeCompile
@@ -1209,9 +1232,11 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<signRange**2
     tiles.update(car,range,roadView(cam),quality,cam,rear,effects.shadows)
     probe?.draw(gl,cam,car,t,!rear&&effects.reflections)
+    strip?.prepare(gl,cam,car,t,effects.wetRoad,rear)
   }
   draw.solar=solar.value
   draw.probe=probe
+  draw.captureRain=strip?.capture
   draw.streetNetwork=space.trafficRoads??[]
   draw.surface={railAt:tiles.railAt,ground:groundAt}
   draw.prepare=car=>tiles.prepare(car,range)

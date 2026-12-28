@@ -73,7 +73,7 @@ function stream(scene,geo,material,shadow,canopy,receive=shadow){
 
 export function visibleForest(scene,sections,size,near,material,lite,{detail,radius,tier},season,cachedMap,rich=false){
   const details=rich?[]:null
-  const far=woodland(near,material,tier,season,cachedMap,rich,details)
+  const far=woodland(near,material,tier,season,cachedMap,rich,details,scene.userData.waterLight?.hydro)
   for(const cell of sections.values()){
     cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i,season):null)
     // One conservative test rejects entire cells outside the camera.

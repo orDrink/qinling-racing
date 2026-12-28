@@ -28,19 +28,34 @@ export function crops(material,season,fine){
       float bank=1.-step(.5,kind);
       float yard=step(3.5,kind);
       float edge=mix(0.,1.-smoothstep(.282,.332,phase),band);
-      float zones=coord.x*.064+.075*green;
-      float fw=fwidth(zones);
-      float berm=(1.-smoothstep(.003,.012+fw*.27,abs(fract(zones)-.5)))
-        *(1.-smoothstep(.017,.095,fw));
-      float reach=max(fw,fwidth(coord.y)*.033);
-      // Keep narrow irrigation berms on level ground. On the slopes
-      // follow the mapped terrace contour, never a rectangular lattice.
+      // Long, offset plots on the valley floor. A narrower spacing and short
+      // cross paths distinguish kitchen gardens. Filter before taking fract.
+      float garden=1.-step(.5,abs(kind-2.));
+      vec2 pitch=mix(vec2(16.,39.),vec2(7.,15.),garden);
+      vec2 beds=(coord+vec2(green*.76,speck*.56))/pitch;
+      beds.y+=.31*beds.x;
+      vec2 widths=fwidth(beds)*pitch;
+      vec2 boundary=(fract(beds)-.5)*pitch;
+      vec2 sideFade=1.-smoothstep(vec2(.21),vec2(1.8),widths);
+      vec2 path=(1.-smoothstep(vec2(.09),.28+widths*.42,abs(boundary)))*sideFade;
+      vec2 gutter=(1.-smoothstep(vec2(.04),.21+widths*.45,abs(boundary-.32)))*sideFade;
+      float reach=max(widths.x,widths.y);
       float level=1.-slope;
-      float border=mix(berm*level,edge,band);
+      float bedWeight=level*(1.-band);
+      float border=max(path.x,path.y*.68)*bedWeight;
+      float drain=max(gutter.x,gutter.y*.6)*bedWeight;
+      // Bands follow the actual tread, so a survey boundary can fade into
+      // a hillside without continuing a flat irrigation channel across it.
+      float phaseWidth=fwidth(phase);
+      float toe=smoothstep(.932-phaseWidth*.3,1.,phase)*band;
+      float lip=(1.-smoothstep(.275,.322+phaseWidth*.28,phase))*band;
+      vec2 bedID=floor(beds+.5);
+      float plotTone=fract(dot(mod(bedID,17.),vec2(.381,.217)))-.5;
+      plotTone*=bedWeight*(1.-smoothstep(1.,6.,reach));
       float seed=clamp(green+.42*speck,-.5,.5);
       // Crossfade two independently filtered row patterns on the move
       // into a terrace. Never stretch a cycle across the whole hillside.
-      vec2 lines=vec2(coord.x*1.91,phase*13.)+speck*.18;
+      vec2 lines=vec2(coord.x*1.91,phase*13.)+speck*.21+green*.32;
       vec2 aa=fwidth(lines);
       vec2 furrow=(1.-smoothstep(vec2(.035),vec2(.21)+aa*.45,abs(fract(lines)-.5)))
         *(1.-smoothstep(vec2(.19),vec2(.82),aa));
@@ -53,32 +68,46 @@ export function crops(material,season,fine){
         albedo*=.96+.5*(detail.a-.4)+.34*(detail.r-.5);
       #endif
       if(bank>.5){
-        albedo*=.79+.32*phase+green*.25;
+        // Cooler damp soil at the foot and a thin raised grass sill.
+        albedo*=.65+1.5*phase+green*.33;
+        albedo*=1.+.17*smoothstep(.18,.265,phase)*strength;
       }else if(yard<.5){
+        #if CROP_YEAR == 3
+          albedo*=1.+plotTone*.11;
+        #else
+          albedo*=1.+plotTone*vec3(.71,.33,.14);
+          albedo*=1.+garden*.26*plotTone;
+        #endif
         // Dark seedling rows break up at the edges of watered treads.
         float spring=0.;
         #if CROP_YEAR < 2
           float irrigated=1.-step(1.5,kind);
           float low=1.-smoothstep(200.,540.,cropPoint.y);
-          spring=irrigated*low*(1.-slope)*(1.-edge)*smoothstep(.15,.56,crop.r+.37*variety);
+          spring=irrigated*low*level*(1.-edge)*smoothstep(.19,.58,crop.r+.41*plotTone+.25*variety);
           #if CROP_YEAR == 1
             spring*=.24;
           #endif
         #endif
         float view=abs(normalize(cameraPosition-cropPoint).y);
-        vec3 water=mix(vec3(.35,.49,.49),vec3(.09,.17,.12),view);
-        albedo=mix(albedo,water*(.94+speck*.29),spring*(.88-.47*groove));
+        vec3 water=mix(vec3(.34,.47,.52),vec3(.075,.13,.074),smoothstep(.04,.65,view));
+        albedo=mix(albedo,water*(.94+speck*.29),spring*(.9-.52*groove));
         #if CROP_YEAR == 3
           albedo*=1.-.06*groove;
         #else
-          albedo*=1.-(.21+.17*green)*groove;
+          albedo*=1.-(.29+.12*garden+.17*green)*groove;
         #endif
         if(kind>2.5){
           vec2 orchard=abs(fract(coord*.24)-.5);
           float tree=1.-smoothstep(.18,.34,length(orchard)+speck*.12);
-          albedo*=1.-.51*tree*level*(1.-smoothstep(.08,.18,reach));
+          albedo*=1.-.48*tree*level*(1.-smoothstep(.35,.9,reach));
         }
-        albedo*=1.-.29*border;
+        #if CROP_YEAR == 3
+          vec3 dirt=vec3(.41,.39,.32);
+        #else
+          vec3 dirt=mix(vec3(.194,.115,.051),vec3(.39,.302,.127),crop.r);
+        #endif
+        albedo=mix(albedo,dirt*(.82+crop.a*.35),max(border,.45*lip));
+        albedo*=1.-.43*drain-.27*toe;
       }
       diffuseColor.rgb=albedo;`)
   }

@@ -1,7 +1,7 @@
 import {cycleWidth} from './cycleways.js'
 import {foundation} from './benches.js'
 import * as T from 'three'
-import {at,widthAt,offset,current} from './track.js'
+import {at,widthAt,offset,current,clamp} from './track.js'
 import {Batch,vertex,cube,col,vc} from './geometry.js'
 import {parked} from './parking.js'
 import {resident,pavement} from './residents.js'
@@ -9,7 +9,7 @@ import {reserved} from './streets.js'
 import {walkwayAnchors,linkPremises} from './accessPaths.js'
 import {roofCore,shadeWall} from './buildingDetails.js'
 import {facadeDetails} from './closeFacades.js'
-import {townStreets,townMouth,townAsphalt as road} from './huangshaStreets.js'
+import {townStreets,townMouth,townAsphalt as road,courtyard,townWalks,plantedFronts} from './huangshaStreets.js'
 
 // Visual survey of the Shangzhou valley. Coordinates are metres along the
 // alignment and signed metres across it. Each row has its own bearing and
@@ -26,7 +26,7 @@ const huangsha=[
   [245,-76,2,29,55,18,6,.04,housing],[232,61,3,24,24,19,3,-.09,village],
   [304,-27,1,0,20,19,13,0,tower],[341,-27,1,0,21,36,7,.04,housing],
   // The staggered comb of pale roofs ends at a bend. Keep an open strip
-  // for the lane behind the short shop fronts and step back with the hill.
+  // for planted entrances and step back with the hill.
   [304,44,4,23,46,14,6,.03,housing],[399,51,3,25,59,15,7,-.04,housing],
   [477,62,2,27,78,16,7,-.03,housing],
   [300,102,6,23,33,18,3,.03,village],[370,144,6,25,28,19,4,-.07,village],
@@ -170,12 +170,17 @@ export function districts(scene,space,materials,season,shopMap){
       const depth=Math.max(2,p.y-levels[0]+1.6)
       const g=group(m)
       if(type===court)sports(g,p,w,d,h)
-      else building(g,lot,depth,space,season,details)
+      else{
+        building(g,lot,depth,space,season,details)
+        if(m>=295&&m<550&&(type===housing||type===tower))
+          entranceCourt(g.base,lot,h,space,season)
+      }
     }
-    for(const [i,[m,line]] of lanes.entries()){
-      street(group(m).base,line,h,space,lots,2250000+i*100)
-      walkwayAnchors(space,line.filter(p=>!p.join),3.83,.1)
+    for(const [m,line] of lanes){
+      street(group(m).base,line,h,space,season)
+      walkwayAnchors(space,line,3.83,.1)
     }
+    if(!ring)townWalks(space,group,ground,lanes)
     for(const lot of lots)lot.street=lot.type===shops||lot.type===court
     // On the bend a pavement on the opposite bank may be closer than
     // the one behind the house. Never bridge across the running lanes.
@@ -191,6 +196,7 @@ export function districts(scene,space,materials,season,shopMap){
       }
       return false
     })
+    if(!ring)plantedFronts(space,group,ground,lots,season)
     details?.flush()
     const signs=shopMap&&new T.MeshLambertMaterial({map:shopMap,side:T.DoubleSide})
     for(const {base,signs:panels,walls,sites} of parts.values()){
@@ -203,47 +209,51 @@ export function districts(scene,space,materials,season,shopMap){
   }
 }
 
-// Pavement and actors share the graded road. Only the toe of the outer
-// retaining wall and planting beds follow the triangulated terrain.
-function street(b,line,h,space,lots,sid){
-  const v=(p,u,y)=>vertex(p,u,y-.12)
+// Apartment doors on the uphill side open onto small raised landings.
+// Embed the skirts in the triangulated slope and leave the centre clear.
+function entranceCourt(b,{p,s,w,id,actor},h,space,season){
+  const u=-s*w*.5,side=(a,z)=>h(p,u-s*a,z)-p.y
+  const box=(a,y,z,W,H,D,color)=>cube(b,p,u-s*a,y,W,H,D,color,z)
+  const depth=Math.max(.56,-Math.min(side(1.94,-2.44),side(1.94,2.44))+.24)
+  box(.92,-depth,0,1.96,depth+.095,4.95,stone)
+  box(.96,.095,0,2.04,.048,5.03,path)
+  const fall=clamp(.144-side(2.3,0),.12,.68)
+  for(let k=0;k<3;k++){
+    const top=.134-fall*(k+1)*.25
+    box(2.13+k*.31,top-depth,0,.317,depth,3.48,k===0?stone:path)
+  }
+  for(const k of [-1,1]){
+    box(.27,-.08,k*1.92,.41,2.98,.34,accentStone)
+    box(.54,.16,k*1.92,.18,2.69,.12,pale)
+    box(.244,2.28,k*.89,.11,.095,1.79,pale)
+    box(.24,.13,k*.13,.1,2.2,.07,stone)
+    if(!space.mobile&&!space.modelLite)box(.316,.87,k*.23,.085,.6,.046,pale)
+    box(1.39,.144,k*2.04,.71,.45,.69,accentStone)
+    box(1.39,.594,k*2.04,.82,.52,.81,season===3?snow:garden)
+  }
+  if(id%3!==0)resident(space,actor+3,'person',p,u-s*1.12,id%2?1.06:-1.06,.143,-s*1.57)
+}
+const accentStone=col(0x6b6460)
+
+// Short shared courtyards between the shop rows, open to the pavement.
+function street(b,line,h,space,season){
+  const v=(p,u,y)=>vertex(p,u,y)
   const foot=(p,u)=>vertex(p,u,Math.min(-.31,h(p,u,0)-p.y-.27))
-  const roadBed=pavement()
-  if(line[0].side)townMouth(b,line[0],space.lite)
+  townMouth(b,line[0],space.lite)
   for(let i=1;i<line.length;i++){
     const p=line[i-1],q=line[i]
-    const junction=p.join&&q.join
-    if(junction&&!p.side)continue
     const strip=(u,a,y,color)=>b.quad(v(p,u,y),v(q,u,y),v(q,a,y),v(p,a,y),color)
+    strip(-3.1,3.1,0,road)
     for(const k of [-1,1]){
-      strip(0,3.1*k,.12,road)
-      roadBed.add(v(p,0,.12),v(q,0,.12),v(q,3.1*k,.12),v(p,3.1*k,.12))
-      if(junction&&(p.side>0||k<0)&&p.throat&&q.throat){
-        strip(3.1*k,4.18*k,.12,road)
-        const r=i>1&&line[i-2].throat?q:p
-        b.quad(v(r,3.1*k,.12),v(r,4.18*k,.12),v(r,4.18*k,.22),v(r,3.1*k,.22),stone)
-        continue
-      }
-      strip(3.1*k,3.31*k,.22,pale)
-      strip(3.31*k,4.18*k,.22,i%3?path:plaster[1])
-      if(!junction)strip(2.9*k,2.99*k,.157,cream)
+      strip(3.1*k,3.31*k,.1,pale)
+      strip(3.31*k,4.18*k,.1,i%3?path:plaster[1])
       for(const x of [3.1,4.18]){
         const u=x*k
-        b.quad(v(p,u,.22),v(q,u,.22),foot(q,u),foot(p,u),stone)
+        b.quad(v(p,u,.1),v(q,u,.1),foot(q,u),foot(p,u),stone)
       }
-      if(!p.join&&!q.join&&(!p.near||k>0)&&i%5===(k>0?1:3))
-        space.canopy.push([...vertex(p,k*4.8,h(p,k*4.8,0)-p.y),'street'])
     }
-    if(!junction&&i%2===0)strip(-.064,.064,.159,cream)
   }
-  // Local side streets only. Avoid the transverse crossing at station
-  // 207 and fit both ends of a turnaround to the real triangulated bed.
-  for(let i=4;i<line.length-3;i+=15){
-    const p=line[i],k=i%2?1:-1
-    if(Math.hypot(p.x-at(207).x,p.z-at(207).z)<58)continue
-    resident(space,sid+i,(sid+i)%7<3?'scooter':'bike',p,k*1.55,0,roadBed.height,
-      k>0?0:Math.PI,15,lots)
-  }
+  courtyard(b,line.at(-1),season,space.lite)
 }
 
 function sports({base:b},p,w,d,h){

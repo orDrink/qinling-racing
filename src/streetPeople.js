@@ -63,7 +63,7 @@ export const streetMotion=`
 }
 `
 
-const shirts=[0xe45b35,0x2567ad,0xf4ba30,0x328e8b,0xc55872,0xe0dac6,0x384a53,0x935e99]
+const shirts=[0xb95339,0x486690,0xd19b36,0x46776c,0xad6061,0xd3c7ad,0x353e45,0x746485]
 const dark=0x253144, sole=0xeff0ea, tyre=0x202327, metal=0xb6c8cc
 const P=(x,y,z)=>new T.Vector3(x,y,z)
 const still=[0,0,0,0]
@@ -92,11 +92,11 @@ export function streetPerson(kind,variant=0,lite=false){
   // Elliptical rings (y, centre z, radius x, radius z).
   function shell(rows,c,rig=still,n=lite?4:6,x=0){
     let last
-    for(const [y,z,w,d] of rows){
+    for(const [y,z,w,d,tone=c] of rows){
       const start=xyz.length/3
       for(let j=0;j<n;j++){
         const a=(j+.5)*TAU/n
-        vertex(P(x+w*Math.cos(a),y,z+d*Math.sin(a)),c,rig)
+        vertex(P(x+w*Math.cos(a),y,z+d*Math.sin(a)),tone,rig)
       }
       if(last==null)cap(start,n,false)
       else link(last,start,n)
@@ -149,35 +149,59 @@ export function streetPerson(kind,variant=0,lite=false){
     const hip=bike?P(0,.968,.20):scooter?P(0,.814,.166):P(0,.923,0)
     const z=hip.z,y=hip.y,lean=bike?-.285:scooter?-.076:-.019
     const h=y+(bike?.408:.491),head=z+lean+(bike?-.072:-.014)
-    const w=id%2?.196:.221
-    const torso=[[y-(coat?.08:.032),z,w*.92,.127],[h-.018,z+lean,w,.112],[h+.033,z+lean,w*.49,.077]]
-    if(!lite)torso.splice(1,0,[y+.145,z+lean*.32,w*.83,.114])
-    shell(torso,shirt,body)
+    const w=[.222,.198,.205,.194,.201,.209,.224,.191][id]
+    const hem=y-(coat?.102:.044),zip=id===1||coat
+    const seam=new T.Color(shirt).multiplyScalar(.51).getHex()
+    const torso=[[hem,z,w,.147,seam],[h-.048,z+lean,w*1.09,.123],[h+.023,z+lean,w*.49,.083]]
+    if(!lite)torso.splice(1,0,[hem+.037,z,w*1.01,.145],[y+.125,z+lean*.26,w*.855,.121],[h-.172,z+lean*.73,w*.988,.139])
+    shell(torso,shirt,body, lite?4:8)
     rod(P(0,h-.045,z+lean),P(0,h+.124,head),.074,.068,skin,body)
-    const face=[[h+.082,head-.016,.085,.089],[h+.223,head,.111,.108]]
-    if(!lite)face.splice(1,0,[h+.148,head-.013,.114,.116])
-    shell(face,skin,body)
+    const face=[[h+.073,head-.037,.067,.069],[h+.226,head,.101,.108]]
+    if(!lite)face.splice(1,0,[h+.118,head-.016,.098,.106],[h+.159,head-.011,.107,.113])
+    shell(face,skin,body,lite?4:8)
     const hat=seated||id===2
-    const capRows=[[h+.206,head+.005,.128,.144],[h+.314,head+.008,.071,.079]]
-    if(!lite)capRows.splice(1,0,[h+.268,head,.123,.137])
-    shell(capRows,hat?(id%2?sole:0xeeb436):hair,body)
+    const capRows=[[h+.205,head+.005,hat?.135:.113,hat?.14:.134],[h+(hat?.323:.304),head+.008,.064,.066]]
+    if(!lite)capRows.splice(1,0,[h+.25,head,hat?.13:.112,hat?.139:.125])
+    shell(capRows,hat?(id%2?sole:0xe2b042):hair,body,lite?4:8)
     if(!lite){
-      if(hat)block(0,h+.214,head-.111,.17,.019,.109,dark,body)
-      else block(0,h+.185,head+.078,.14,.091,.075,hair,body)
-      if(!hat&&id%2)rod(P(0,h+.22,head+.114),P(0,h+.024,head+.158),.049,.029,hair,body,4,true)
-      if(!seated&&id%3===0)block(0,h-.166,z+.139,.249,.318,.105,0x536e72,body)
-      for(const s of [-1,1]){
-        const u=s*.037
+      // Clothing and facial accents move on the torso bone. Use strips
+      // for thin details so they remain in the original street draw.
+      function patch(a,b,c,d,tone){
         const k=xyz.length/3
-        for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
-          const x=u+.009*a
-          vertex(P(x,h+.173+.008*b,head-.13+Math.abs(x)*.59),hair,body)
-        }
+        for(const v of [a,b,c,d])vertex(P(...v),tone,body)
         index.push(k,k+1,k+2,k,k+2,k+3)
       }
-      rod(P(0,h+.149,head-.108),P(0,h+.14,head-.145),.023,.011,skin,body,3,true)
+      if(hat)block(0,h+.212,head-.123,.172,.016,.104,dark,body)
+      else shell([[h+.121,head+.074,.093,.064],[h+.218,head+.047,.115,.087]],hair,body,6)
+      if(!hat&&id%2)rod(P(0,h+.206,head+.123),P(0,h+.024,head+.153),.045,.028,hair,body,5,true)
+      const pack=!seated&&id%3===0
+      if(pack){
+        shell([[h-.336,z+.148,.128,.065],[h-.107,z+.129,.159,.097],[h-.052,z+.124,.102,.05]],0x485658,body)
+        block(0,h-.248,z+.222,.191,.094,.042,0x67777a,body)
+      }
+      if(zip){
+        for(let j=1;j<torso.length;j++){
+          const n=([y,z,,d],s)=>[s*.006,y,z-.932*d]
+          patch(n(torso[j-1],1),n(torso[j-1],-1),n(torso[j],-1),n(torso[j],1),0x999b99)
+        }
+      }
+      shell([[h+.006,z+lean,.123,.103],[h+(zip?.061:.028),z+lean,.087,.088]],seam,body)
+      for(const s of [-1,1]){
+        if(pack){
+          const strap=(x,y,d)=>[s*x,h+y,z+d]
+          patch(strap(.126,-.032,.129),strap(.087,-.032,.129),strap(.086,.033,-.072),strap(.126,.02,-.072),dark)
+          patch(strap(.086,.033,-.072),strap(.126,.02,-.072),strap(.19,-.257,-.076),strap(.158,-.257,-.101),dark)
+        }
+        const p=(x,delta,depth)=>[s*x,h+delta,head-depth]
+        patch(p(.018,.18,.118),p(.057,.18,.11),p(.05,.188,.112),p(.02,.186,.118),hair)
+        patch(p(.022,.159,.119),p(.048,.16,.116),p(.046,.171,.116),p(.023,.17,.119),hair)
+        patch(p(0,.111,.118),p(.024,.113,.117),p(.02,.119,.117),p(0,.118,.118),0x985b4a)
+        patch(p(.09,.139,.026),p(.119,.143,.007),p(.116,.174,.006),p(.093,.171,.021),skin)
+        patch(p(.095,.162,.04),p(.107,.146,-.039),p(.112,.224,-.046),p(.094,.224,.076),hair)
+      }
+      rod(P(0,h+.155,head-.109),P(0,h+.136,head-.134),.018,.009,skin,body,3,true)
     }
-    if(!lite||seated)shell([[y-.085,z,.159,.106],[y+.022,z,.193,.12]],pants,body,4)
+    if(!lite||seated)shell([[y-.085,z,.171,.124],[y+.022,z,.178,.114]],pants,body,lite?4:6)
     for(const side of [-1,1]){
       const x=side*.106
       const ankle=bike?P(x,.378,.13):scooter?P(side*.139,.235,-.073):P(x,.093,0)
@@ -190,11 +214,17 @@ export function streetPerson(kind,variant=0,lite=false){
       shoe(ankle,leg(4))
       const arm=walk?[5,h-.04,z+lean,side]:still
       const a=P(w*side*.84,h-.04,z+lean)
-      const elbow=seated?P(.251*side,h-.214,z+lean-.162):P(side*(w+.034),h-.294,z+.023)
-      const hand=bike?P(side*.259,1.018,-.438):scooter?P(side*.275,1.058,-.417):P(side*(w+.027),h-.539,z-(id%2?.128:.061))
-      segment(a,elbow,.078,.058,shirt,arm)
-      segment(elbow,hand,.061,.039,coat?shirt:skin,arm)
-      if(!lite)rod(hand,hand.clone().add(P(0,-.083,-.022)),.046,.036,skin,arm,3,true)
+      const phone=!seated&&!walk&&side===1&&(id===2||id===5)
+      const elbow=seated?P(.251*side,h-.214,z+lean-.162):P(side*(w+.027),h-.294,z+(phone?-.098:.023))
+      const hand=bike?P(side*.259,1.018,-.438):scooter?P(side*.275,1.058,-.417):phone?P(.106,h-.166,-.253):P(side*(w+.021),h-.539,z-(id%2?.128:.061))
+      segment(a,elbow,.075,.056,shirt,arm)
+      segment(elbow,hand,.062,.041,zip?shirt:skin,arm)
+      if(!lite){
+        const cuff=zip?hand:a.clone().lerp(elbow,.84)
+        rod(cuff,cuff.clone().lerp(zip?elbow:a,.115),zip?.045:.064,zip?.049:.065,seam,arm,5)
+        rod(hand,hand.clone().add(phone?P(-.047,.011,.022):P(0,-.078,-.019)),.044,.031,skin,arm,5,true)
+        if(phone)block(.07,h-.123,-.222,.07,.126,.015,0x1b2026,arm)
+      }
     }
   }
   if(!rack)person()

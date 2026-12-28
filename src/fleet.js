@@ -220,10 +220,11 @@ export function fleet(spec,canvasMap,finish,fine=false){
     }else{
       for(const i of [-1,1])rod(rubber,[s*(W-.04),my+i*h*.51,F+.264],[mx,my+i*h*.33,mz],.037)
     }
-    box(coach?paint:rubber,mx,my,mz,van?.143:.20,h,.152,.055)
+    box(coach||rig?paint:rubber,mx,my,mz,van?.143:.20,h,.152,.055)
     box(steel,mx,my+.029,mz+.078,van?.126:.166,h-.098,.014)
     if(fine)box(rubber,mx,my-h*.21,mz+.09,.175,.014,.016)
     if(rig)box(amber,mx,my-.197,mz-.077,.145,.032,.024)
+    if(rig&&fine)box(steel,mx+s*.092,my,mz,.02,h-.082,.081,.01)
     if(fine&&s<0)disc(steel,mx,my+h*.52,mz,.068)
   }
   // Parallel wipers lie against the lower seal, with the blades offset
@@ -268,7 +269,17 @@ export function fleet(spec,canvasMap,finish,fine=false){
       const cx=s*(W-.25)
       face(rubber,[[.482,s*.55,s*(W-.185),.048],[.56,s*.594,s*(W-.096),.054],
         [wy-.133,s*(W-.31),s*(W-.099),.051]],-1,body,3)
-      rod(steel,[s*.57,.51,F-.036],[s*(W-.31),wy-.132,F-.009],.024)
+      // Swept headlight surrounds follow the same bowed front panel as
+      // the glass. A straight chord here disappears into the fascia.
+      let prev
+      const steps=fine?9:4
+      for(let k=0;k<=steps;k++){
+        const t=k/steps
+        const x=s*(.57+(W-.88)*(1-(1-t)**1.69))
+        const next=[x,.51+(wy-.642)*t,F+bow(x)-.062]
+        if(prev)rod(steel,prev,next,.027,.021)
+        prev=next
+      }
       for(let i=0;i<3;i++){
         const x=cx-s*(.166-.098*i),y=.591+.134*i,z=F+bow(x)-.067
         disc(steel,x,y,z,.071);disc(i===2?amber:lamp,x,y,z-.012,.052)
@@ -288,6 +299,13 @@ export function fleet(spec,canvasMap,finish,fine=false){
     // Hinged service hatch. E8 has three banks of louvers and round
     // lamps, the longer coach has side intakes and wraparound lights.
     const hatch=rearGlass-.414
+    box(rubber,0,.801,R+.015,.543,.198,.029)
+    box(steel,0,.919,R+.035,.557,.034,.06)
+    if(fine)for(const s of [-1,1]){
+      box(lamp,.175*s,.899,R+.051,.073,.012,.021)
+      box(steel,s*.749,hatch-.024,R+.011,.141,.053,.025)
+      box(rubber,s*.749,hatch-.024,R+.028,.086,.016,.013)
+    }
     box(dark,0,.646,R+.006,1.875,.016,.013)
     centre(dark,[[hatch,.938,.014],[hatch+.013,.938,.015]],1)
     for(const s of [-1,1]){
@@ -302,16 +320,27 @@ export function fleet(spec,canvasMap,finish,fine=false){
           box([red,lamp,red,amber][i],xx,y,R-.027,.119,.145,.097,.025)
           if(i===0||i===2)box(lit,xx,y,R+.027,.107,.138,.019,0,stop)
           if(i===1)box(white,xx,y,R+.028,.105,.134,.02,0,reverse)
-          if(fine)for(const dy of [-.035,.035])box(red,xx,y+dy,R+.023,.1,.007,.006)
+          if(fine){
+            const tint=[red,steel,red,amber][i]
+            for(const dy of [-.035,.035])box(tint,xx,y+dy,R+.023,.099,.007,.006)
+            box(steel,xx-s*.068,y,R+.02,.01,.14,.008)
+          }
         }
         for(let i=0;i<6;i++)box(dark,s*(.581+i*.018),.947+i*.077,R+.002,.334,.041,.021)
         box(steel,s*.373,1.105,R+.012,.126,.036,.041)
       }else{
         for(let i=0;i<3;i++){
           const y=.836+.204*i
-          disc(rubber,x,y,R+.012,.088);disc([lamp,red,amber][i],x,y,R+.027,.068)
-          if(i===1)disc(lit,x,y,R+.038,.063,stop)
-          if(i===0)disc(white,x,y,R+.038,.061,reverse)
+          const tint=[lamp,red,amber][i]
+          disc(rubber,x,y,R+.012,.088)
+          if(fine)disc(steel,x,y,R+.023,.075)
+          disc(tint,x,y,R+.035,.067)
+          if(fine){
+            disc(dark,x,y,R+.045,.042)
+            disc(tint,x,y,R+.055,.032)
+          }
+          if(i===1)disc(lit,x,y,R+.067,.06,stop)
+          if(i===0)disc(white,x,y,R+.067,.061,reverse)
         }
       }
       disc(red,x*.82,.416,R+.017,.049)
@@ -433,7 +462,13 @@ export function fleet(spec,canvasMap,finish,fine=false){
       if(rig){
         face(rubber,[[.508,s*.688,s*1.086,.044],[.778,s*.745,s*1.11,.044]],-1,body,4)
         face(steel,[[.539,s*.733,s*1.068,.063],[.743,s*.766,s*1.075,.063]],-1,body,4)
-        for(const k of [-1,1])disc(k===1?lamp:dark,x+s*k*.085,.641,F-.048,.067)
+        for(const k of [-1,1]){
+          const a=x+s*k*.085,depth=F+bow(a)-.078
+          disc(rubber,a,.651,depth,.08)
+          disc(steel,a,.651,depth-.011,.062)
+          disc(k===1?lamp:dark,a,.651,depth-.024,.051)
+        }
+        rod(lamp,[s*.784,.555,F-.055],[s*1.056,.562,F-.037],.014,.019)
       }else{
         face(steel,[[.722,s*.622,s*.971,.059],[.954,s*.629,s*.968,.058],[1.116,s*.925,s*.965,.058]],-1,body,4)
         face(lamp,[[.764,s*.657,s*.936,.068],[.955,s*.694,s*.941,.068],[1.075,s*.918,s*.936,.068]],-1,body,4)
@@ -469,6 +504,16 @@ export function fleet(spec,canvasMap,finish,fine=false){
       for(const y of [.423,.618])box(dark,s*(W-.116),y,(railA+railB)*.5,.069,.073,railB-railA,0,tail)
       for(const p of [railA+.151,railB-.151])box(dark,s*(W-.165),(bottom+.402)/2,p,.069,bottom-.392,.07,0,tail)
       box(steel,s*W*.988,bottom+h*.5,back+.017,.049,h,.052,0,tail)
+      // Double rear doors, with recessed seals and corner gussets.
+      const door=s*(W*.476)
+      box(rubber,s*W*.89,bottom+h*.5,back+.021,.021,h-.1,.014,0,tail)
+      for(const y of [bottom+.079,H-.05]){
+        box(dark,door,y,back+.022,W*.857,.024,.017,0,tail)
+        if(fine)for(const t of [.12,.802]){
+          box(steel,s*W*t,y,back+.036,.129,.055,.018,0,tail)
+          disc(dark,s*W*t,y,back+.052,.014,tail,7)
+        }
+      }
       const bar=s*W*.452
       box(steel,bar,bottom+h/2,back+.053,.039,h-.103,.052,0,tail)
       for(const y of [bottom+.198,bottom+h*.528,H-.212]){
@@ -493,7 +538,10 @@ export function fleet(spec,canvasMap,finish,fine=false){
       box(rubber,s*W*.669,.674,back-.061,.594,.243,.177,.024,tail)
       for(const k of [-1,0,1]){
         const x=s*(W*.669+k*.176)
-        box([lamp,red,amber][k+1],x,.679,back+.038,.159,.142,.027,0,tail)
+        const tint=[lamp,red,amber][k+1]
+        box(tint,x,.679,back+.038,.159,.142,.027,fine?.012:0,tail)
+        if(fine)for(const dy of [-.045,0,.045])
+          box(k<0?steel:dark,x,.679+dy,back+.052,.137,.006,.004,0,tail)
         if(k<1)box(k===0?lit:white,x,.679,back+.056,.151,.125,.012,0,k===0?stop:reverse)
       }
     }
@@ -501,6 +549,8 @@ export function fleet(spec,canvasMap,finish,fine=false){
     box(steel,0,bottom-.034,back-.04,width,.095,.13,0,tail)
     box(dark,0,.406,back-.079,width-.072,.107,.16,0,tail)
     for(let j=0;j<12;j++)box(j%2?red:ivory,(j-5.5)*width*.079,.415,back+.018,width*.075,.063,.017,0,tail)
+    box(rubber,0,.698,back-.006,.553,.195,.052,0,tail)
+    box(steel,0,.804,back+.016,.552,.032,.098,0,tail)
     label(plate,0,.698,back+.023,.486,.153,0,tail)
   }
   const shadow=new T.MeshBasicMaterial({map:canvasMap(64,128,(c,w,h)=>{

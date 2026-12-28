@@ -625,6 +625,7 @@ export function villages(scene,season,space){
   for(const span of lines[key]??settlements.filter(([a,b])=>b-a>265).map(([a,b])=>[a,b,1]))powerLine(groups,...span,space)
   details?.flush()
   const mat=houseMaterial(space)
+  mat.userData.outdoor=true
   space.houses=(i,g)=>groups[i].attach(g,mat,space.lite||space.mobile)
   if(front.pos.length){
     const local=({qin:'黑龙口豆腐干',man:'漫川茶楼',arrow:'山货供销',tian:'法官农家菜',ma:'麻街面馆',nan:'乡村便民店',niu:'山里人家',wen:'汽车服务',mang:'绿道客栈',dan:'丹江鱼庄',ji:'红岩客栈'})[key]||'乡村小店'

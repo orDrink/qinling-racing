@@ -130,10 +130,12 @@ function assemble(cell,cache,lite,range,sun,environment){
           if(enamel.w>0.){
             vec3 v=normalize(cameraPosition-enamel.xyz);
             vec3 ray=reflect(-v,inverseTransformDirection(normal,viewMatrix));
-            float f=1.-abs(dot(ray,v)*.5+.5);
+            float f=1.-abs(dot(v,inverseTransformDirection(normal,viewMatrix)));
             vec3 sheen=mix(vec3(.044,.071,.079),vec3(.45,.64,.81),smoothstep(.02,.48,ray.y))*(.04+.96*streetDay);
             ${environment?'sheen=surround(sheen,enamel.xyz,ray,.85);':''}
-            outgoingLight=mix(outgoingLight,sheen,enamel.w*(.26+.47*f*f));
+            float glazing=step(.9,enamel.w);
+            float base=mix(.28,.115,glazing);
+            outgoingLight=mix(outgoingLight,sheen,enamel.w*(base+.58*f*f));
           }
           #include <opaque_fragment>`)
       }

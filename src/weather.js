@@ -1,6 +1,8 @@
 import {mirrorUniforms} from './reflections.js'
 import {precipitation} from './precipitation.js'
 import {weatherSurface} from './wet.js'
+import {surfaceCover} from './surfaceCover.js'
+import {rainUniforms} from './rainView.js'
 import {mineralTexture,pavementGLSL,runoffTexture} from './surface.js'
 import * as T from 'three'
 import {clamp,mix,at,widthAt,current} from './track.js'
@@ -19,7 +21,7 @@ export function conditions(settings,t=0){
     daylight:clamp((sun+.4)/.86,0,1),dusk:clamp(1-Math.abs(sun-.11)*3.1,0,1),
     traction:1-precipitation*(snow?.44:.235)}
 }
-export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,probe,paint){
+export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,probe,paint,rail,strip){
   const hemi=scene.children.find(o=>o.isHemisphereLight)
   const baseSun=sun.color.clone(),fog=scene.fog.color.clone(),density=scene.fog.density
   const env=new T.Vector4(1,0,0,0),uniform={value:env}
@@ -33,14 +35,14 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
   road.addEventListener('dispose',()=>{mineral?.dispose();runoff.dispose()})
   // A packed runoff sample is only used in precipitation. The phone
   // shader keeps the inexpensive interpolated lighting from the vertex stage.
-  road.defines={...road.defines,...probe&&{PROJECTED_STREET:1},...urban&&{LIT_AVENUE:1},...fine&&{FINE_SURFACE:1},
+  road.defines={...road.defines,...probe&&{PROJECTED_STREET:1},...strip&&{RAIN_VIEW:1},...urban&&{LIT_AVENUE:1},...fine&&{FINE_SURFACE:1},
     ...(road.userData.compact?{COMPACT_ROAD:1}:{ROAD_REPAIRS:1}),...loose&&{LOOSE_SURFACE:1}}
   road.onBeforeCompile=s=>{
     s.uniforms.runoff={value:runoff}
     s.uniforms.roadLamps={value:roadLamps}
     if(mineral)s.uniforms.mineralMap={value:mineral}
     if(link)s.uniforms.linkLimits={value:link}
-    Object.assign(s.uniforms,probe,{climate:uniform,solarAxis,vehiclePose,tailState,filmClock})
+    Object.assign(s.uniforms,probe,strip,{climate:uniform,solarAxis,vehiclePose,tailState,filmClock})
     s.vertexShader=`varying vec3 roadPoint;varying vec4 laneUV;
       #ifdef LIT_AVENUE
         attribute float streetLux;
@@ -61,7 +63,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
         laneUV.z=exposure;
       #endif
     `)
-    s.fragmentShader=(probe?mirrorUniforms:'')+`uniform vec2 filmClock;
+    s.fragmentShader=(probe?mirrorUniforms:strip?rainUniforms:'')+`uniform vec2 filmClock;
       uniform sampler2D runoff;
       uniform vec4 roadLamps[4];
       #ifdef FINE_SURFACE
@@ -91,37 +93,10 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
       ${weatherSurface}
       #include <opaque_fragment>`)
   }
-  // The same batch holds lane arrows, cycleways, drainage and verge fill.
-  // Snow settles on the horizontal faces, never down the kerb walls.
-  if(road.defines.COVERED_ROAD)paint.defines={COVERED_ROAD:1}
-  paint.onBeforeCompile=s=>{
-    s.uniforms.climate=uniform
-    s.uniforms.runoff={value:runoff}
-    s.vertexShader=`varying vec3 mark;
-      #ifdef COVERED_ROAD
-        attribute float exposure;
-      #endif
-    `+s.vertexShader.replace('#include <project_vertex>',`
-      #include <project_vertex>
-      mark=vec3(position.xz*.0581,smoothstep(.95,.997,abs(normal.y)));
-      #ifdef COVERED_ROAD
-        mark.z*=exposure;
-      #endif
-    `)
-    s.fragmentShader='varying vec3 mark;uniform vec4 climate;uniform sampler2D runoff;\n'+
-      s.fragmentShader.replace('#include <color_fragment>',`
-        #include <color_fragment>
-        if(mark.z*(climate.w+climate.z)>.001){
-          vec2 field=texture2D(runoff,mark.xy).rg-.5;
-          float cover=climate.w*mark.z*smoothstep(.31,1.22,climate.w*mark.z+.53*field.x+.63*field.y);
-          diffuseColor.rgb*=1.-mark.z*climate.z*(.37+.32*field.x+.27*field.y);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.63,.70)*(1.+.31*field.y),cover);
-        }
-      `).replace('#include <opaque_fragment>',`
-        outgoingLight/=1.+max(outgoingLight-.53,vec3(0.))*climate.w*mark.z;
-        #include <opaque_fragment>
-      `)
-  }
+  surfaceCover(scene,uniform,runoff,paint,rail,!!road.defines.COVERED_ROAD,{
+    strip,probe,compact:road.userData.compact,
+    lights:{filmClock,vehiclePose,tailState,roadLamps:{value:roadLamps}}
+  })
   sky.material.uniforms.climate=uniform
   sky.material.uniforms.haze={value:scene.fog.color}
   sky.material.fragmentShader='uniform vec3 haze;uniform vec4 climate;\n'+sky.material.fragmentShader.replace('gl_FragColor=vec4(rgb,1.);',`

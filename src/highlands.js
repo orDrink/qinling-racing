@@ -2,12 +2,12 @@ import * as T from 'three'
 import {current,at,widthAt,offset} from './track.js'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {reservoirSurface,shoreline} from './reservoir.js'
-import {riverMaterial,waterFrame} from './water.js'
+import {River,bankMaterial,waterFrame} from './water.js'
 import lake from './data/nan/lake.json'
 import {riverWidth} from './riverbank.js'
+import {abutment,bridgePier} from './spans.js'
 
 export const inBore=m=>current.tunnel?.some(([a,b])=>m>=a&&m<b)
-export const onSpan=m=>current.bridge?.some(([a,b])=>m>=a&&m<b)
 
 export function lakeSurface(scene,g,season,attr){
   const surface=reservoirSurface(g,season,lake.level,waterFrame(scene),'nan')
@@ -21,31 +21,49 @@ export function lakeSurface(scene,g,season,attr){
   scene.add(new T.Mesh(geom,surface.material))
   return surface
 }
-const stoneBank=col(0x776e64),foam=col(0xa5c5b6)
+const stoneBank=col(0x776e64)
 // Stylised tied arches span the two gravel shelves. Orient the deck from
 // the sampled river normal, keeping both abutments off the race road.
-function danBridge(b,line,j,space){
-  const [x,z,y,u,v]=line[j],r=Math.hypot(u,v)
-  const p={x,y,z,bank:0,c:v/r,s:-u/r}
-  const pier=col(0xb2a897),beam=col(0x777a71),red=col(0xaf4128)
-  space.clear(p,0,9,80)
-  cube(b,p,0,5.6,5.8,.63,76,beam)
+function danBridge(b,p,space,ground){
+  const lite=space.mobile||space.modelLite
+  const pier=col(0xb2a897),beam=col(0x777a71),red=col(0xaf4128),lane=col(0x585c58)
+  const pt=(u,h,d)=>vertex(p,u,h,d)
+  cube(b,p,0,-.76,5.8,.72,64,beam)
+  cube(b,p,0,-.04,5.86,.04,64,lane)
+  b.quad(pt(-2.9,-.76,-32),pt(2.9,-.76,-32),pt(2.9,-.76,32),pt(-2.9,-.76,32),stoneBank)
   for(const side of [-1,1]){
-    cube(b,p,0,-5,6.4,10.61,6,pier,35*side)
-    cube(b,p,0,-4,5.3,9.62,1.85,pier,23*side)
+    const station=d=>({...p,x:p.x+p.s*d*side,z:p.z-p.c*d*side})
+    bridgePier(b,station(24),0,3.3,-.76,ground,lite)
+    abutment(b,station(31.2),2.92,-.76,side,9,lite)
+    const apron=(u,t)=>{
+      const d=(32+t*11)*side,v=pt(u*(1-.17*t),0,d)
+      const end=pt(u*.83,0,43*side)
+      v[1]+=(Math.min(2.4,(ground(end[0],end[2])??p.y)-p.y)-.1)*t*t*(3-2*t)
+      return v
+    }
+    for(let i=0;i<6;i++){
+      const a=i/6,c=(i+1)/6
+      b.quad(apron(-2.93,a),apron(2.93,a),apron(2.93,c),apron(-2.93,c),lane)
+      for(const k of [-1,1]){
+        const toe=t=>{const v=apron(k*4.24,t);v[1]=(ground(v[0],v[2])??p.y-8)-.3;return v}
+        b.fade(apron(k*2.93,a),apron(k*2.93,c),toe(c),toe(a),beam,stoneBank)
+      }
+    }
     const rail=side*2.62
-    cube(b,p,rail,6.21,.32,.8,76,pier)
-    const arch=(d,h,w)=>vertex(p,rail+w,6.75+h+11*(1-(d/24)**2),d)
+    cube(b,p,rail,0,.38,.53,64,pier)
+    cube(b,p,rail,.93,.106,.105,64,beam)
+    for(let d=-32;d<=32;d+=2)cube(b,p,rail,.51,.11,.45,.115,pier,d)
+    const arch=(d,h,w)=>vertex(p,rail+w,.49+h+11*(1-(d/24)**2),d)
     for(let d=-24;d<24;d+=2){
       for(const w of [-.26,.26])b.quad(arch(d,0,w),arch(d+2,0,w),arch(d+2,.74,w),arch(d,.74,w),red)
       for(const h of [0,.74])b.quad(arch(d,h,-.26),arch(d+2,h,-.26),arch(d+2,h,.26),arch(d,h,.26),red)
-      if(d%4===0&&d!==-24)cube(b,p,rail,6.92,.13,11*(1-(d/24)**2),.13,beam,d)
+      if(d%4===0&&d!==-24)cube(b,p,rail,.5,.13,11*(1-(d/24)**2),.13,beam,d)
     }
   }
 }
 export function valleys(scene,season,space,lite){
   space.banks??=[]
-  const b=new Batch(),beds=new Batch()
+  const b=new River(),beds=new Batch()
   const key=current.key
   const fast=['mu','luo','niu'].includes(key),wide=key==='man'||key==='dan'
   const water=col(wide?0x396955:key==='tian'?0x34745b:fast?0x458275:0x356f60)
@@ -54,7 +72,30 @@ export function valleys(scene,season,space,lite){
   const shallow=water.clone().lerp(gravel,wide?.28:.51)
   const wet=gravel.clone().multiplyScalar(.59)
   for(const line of current.streams){
-    if(key==='dan'&&line.length>1865)for(const j of [798,1865])danBridge(beds,line,j,space)
+    if(key==='dan'&&line.length>1865){
+      const frames=[798,1865].map(j=>{
+        const [x,z,y,u,v]=line[j],r=Math.hypot(u,v)
+        const p={x,y:y+6.23,z,bank:0,c:v/r,s:-u/r}
+        space.clear(p,0,10,88)
+        return p
+      })
+      space.riverCut=(x,z,y)=>{
+        for(const p of frames){
+          const a=Math.abs((x-p.x)*p.c+(z-p.z)*p.s)
+          const d=Math.abs((x-p.x)*p.s-(z-p.z)*p.c)
+          if(a<10&&d<43)y=Math.min(y,p.y-1.12+Math.max(0,a-4)*.78+Math.max(0,d-32)*.39)
+        }
+        return y
+      }
+      space.riverBridges=ground=>{
+        const spans=new Batch()
+        for(const p of frames)danBridge(spans,p,space,ground)
+        spans.draw(scene,vc(),true).name='Danjiang arches'
+      }
+    }
+    if(line.length<2)continue
+    const direction=line[0][2]>=line.at(-1)[2]?1:-1
+    let run=0,last
     for(let i=0;i<line.length-1;i++){
       const pos=(j,s,y=0)=>{
         const [x,z,h,u,v]=line[j]
@@ -62,15 +103,18 @@ export function valleys(scene,season,space,lite){
         const flow=riverWidth(key,line,j)
         return [x+u*s*flow,h+y,z+v*s*flow]
       }
-      const strip=(a,c,tint,h=0)=>b.quad(pos(i,a,h),pos(i,c,h),pos(i+1,c,h),pos(i+1,a,h),tint)
-      const center=j=>.17*Math.sin(j*.19)
-      const shore=j=>(wide?.68:.47)+.105*Math.sin(j*.37)+.06*Math.cos(j*.13)
-      b.quad(pos(i,-shore(i)),pos(i,shore(i)),pos(i+1,shore(i+1)),pos(i+1,-shore(i+1)),water)
+      const section=j=>{
+        const w=(wide?.68:.47)+.105*Math.sin(j*.37)+.06*Math.cos(j*.13)
+        return [-1,-w,w,1].map(f=>[...pos(j,f),f])
+      }
+      const next=run+direction*Math.hypot(line[i][0]-line[i+1][0],line[i][1]-line[i+1][1])
+      const row=section(i+1)
+      b.segment(last??section(i),row,water,shallow,run,next)
+      run=next;last=row
       for(const side of [-1,1]){
-        const A=j=>pos(j,.96*side,.015)
+        const A=j=>pos(j,.936*side,-.035)
         const B=j=>pos(j,side*(1.12+.065*Math.cos(j*.7)),.24+.08*Math.sin(j*.47))
         const D=j=>pos(j,side*(1.38+.16*Math.sin(j*.32+side)),.65+.13*Math.cos(j*.46))
-        b.fade(pos(i,side*shore(i)),pos(i+1,side*shore(i+1)),pos(i+1,side),pos(i,side),water,shallow)
         beds.fade(A(i),A(i+1),B(i+1),B(i),wet,gravel)
         beds.fade(B(i),B(i+1),D(i+1),D(i),gravel,grass)
         beds.fade(D(i),D(i+1),pos(i+1,side*1.9,-2.3),pos(i,side*1.9,-2.3),grass,stoneBank)
@@ -106,15 +150,10 @@ export function valleys(scene,season,space,lite){
           }
         }
       }
-      for(const side of [-1,1]){
-        if(fast&&i%4===0)strip(side*.86,side*.88,foam,.023)
-      }
-      if(i%7<2)strip(center(i),center(i)+.012,col(0x759f92),.024)
     }
   }
-  const surface=b.draw(scene,riverMaterial(scene,!wide))
-  if(surface)surface.name='mapped river'
-  if(beds.pos.length)beds.draw(scene,vc()).name='riverbank'
+  b.surface(scene,!wide)
+  if(beds.pos.length)beds.draw(scene,bankMaterial(scene)).name='riverbank'
 }
 
 // The single bore and portal ring use the same banked cross section.

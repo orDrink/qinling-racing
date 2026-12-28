@@ -1,4 +1,5 @@
 import {cycleWidth} from './cycleways.js'
+import {abutment,bridgePier} from './spans.js'
 import * as T from 'three'
 import {current,widthAt,onHuangsha,fork,points,n,at} from './track.js'
 import {Batch,col,vc,vertex,cube} from './geometry.js'
@@ -121,11 +122,30 @@ export function headwall(b,ribbon,p,m,hw){
     }
   }
 }
-export function parapet(ribbon,b,p,hw,i,ornamental,short=false){
-  const bottom=short?-.78:-2.35
+export function parapet(ribbon,b,p,hw,i,ornamental,ground,lite,[start,end]){
+  const m=2*i
+  const short=current.key==='arrow'||end-start<=20
+  const bottom=short?-.78:-1.52,half=hw+.56
+  const spans=Math.ceil((end-start)/27)
+  if(m===start||m===end-2){
+    const dir=m===start?-1:1
+    const station=dir<0?start+1.35:end-1.35
+    const ab=at(station)
+    const depth=ab.y-(ground(ab.x,ab.z)??ab.y-6)+2.4
+    abutment(b,ab,half,bottom,dir,depth,lite)
+  }
+  for(let k=1;k<spans;k++){
+    const station=start+(end-start)*k/spans
+    if(station>=m&&station<m+2)bridgePier(b,at(station),0,half,bottom,ground,lite)
+  }
   for(const side of [-1,1]){
     const x=side*(hw+.56)
-    ribbon(b,x,x,bottom,.45,cream)
+    ribbon(b,x,x,-.32,.45,cream)
+    ribbon(b,x+side*.08,x+side*.08,-.39,-.29,white)
+    ribbon(b,x+side*.08,x-side*.31,-.39,-.53,steel)
+    ribbon(b,x-side*.31,x-side*.31,-.53,bottom,col(0x979689))
+    ribbon(b,x,x+side*.08,-.29,-.29,cream)
+    if(!lite)ribbon(b,x-side*.294,x-side*.294,bottom+.036,bottom+.129,col(0x737468))
     ribbon(b,x-side*.16,x+side*.15,.45,.45,white)
     ribbon(b,x,x,.88,1.05,ornamental?cream:steel)
     ribbon(b,x-side*.1,x+side*.11,1.05,1.05,white)
@@ -137,8 +157,7 @@ export function parapet(ribbon,b,p,hw,i,ornamental,short=false){
     }
     for(let k=0;k<3;k++)cube(b,p,x,.41,.096,.48,.097,ornamental?cream:steel,.34+.65*k)
   }
-  ribbon(b,-hw-.56,hw+.56,bottom,bottom,steel)
-  if(!short&&i%13===0)cube(b,p,0,-17,2.3,15,2.14,col(0x9f9a90))
+  ribbon(b,-hw-.25,hw+.25,bottom,bottom,col(0x747772))
 }
 export function joint(b,p,half){
   for(const [a,width,color] of [[0,.094,black],[-.073,.042,steel],[.073,.042,steel]])

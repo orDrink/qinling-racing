@@ -40,6 +40,15 @@ for(const course of new Set(stages.map(s=>s.course))){
   scene.traverse(o=>{for(const site of o.userData.sites||[])plots.push(site)})
   const mesh=scene.getObjectByName('mapped river').geometry
   const pos=mesh.attributes.position,idx=mesh.index.array
+  const {riverUV,color}=mesh.attributes
+  if(riverUV?.count!==pos.count||pos.count%12)throw Error('Incomplete stream strip '+course.key)
+  // Three quads run along the flow. Duplicated edge vertices must carry
+  // identical depths and current coordinates on both sides of each seam.
+  for(let i=0;i<pos.count;i+=12)for(const j of [i,i+4]){
+    for(const [a,b] of [[j+3,j+4],[j+2,j+5]])for(const attr of [pos,riverUV,color])
+      for(let k=0;k<attr.itemSize;k++)if(attr.getComponent(a,k)!==attr.getComponent(b,k))
+        throw Error('River seam on '+course.key+' at '+a)
+  }
   const clashes=new Set()
   for(let i=0;i<idx.length;i+=3){
     const tri=[0,1,2].map(j=>[pos.getX(idx[i+j]),pos.getZ(idx[i+j])])

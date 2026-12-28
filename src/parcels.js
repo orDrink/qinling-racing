@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {crops} from './cultivation.js'
+import {cropDetails} from './cropDetails.js'
 import {Batch,col,vc,cube} from './geometry.js'
 import {contours} from './contours.js'
 import {visibleRelief} from './mobile.js'
@@ -116,7 +117,9 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
       g.setAttribute(name,new T.Float32BufferAttribute(data,n))
     g.setIndex(indices)
     g.computeVertexNormals()
-    if(indices.length>9000)cull=visibleRelief(g,64,Infinity,scene.fog)
+    const beds=indices.length>9000?visibleRelief(g,64,Infinity,scene.fog):null
+    const plants=cropDetails(scene,space,season,positions,uv,cultivation,indices)
+    cull=plants?(cam,rear)=>{beds?.(cam,rear);plants(cam,rear)}:beds
     const material=vc()
     g.setAttribute('cultivation',new T.BufferAttribute(new Uint8Array(cultivation),3))
     crops(material,season,!space.mobile&&space.tier>=2)

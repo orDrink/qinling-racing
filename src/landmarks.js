@@ -1,6 +1,7 @@
 import {turnout} from './turnouts.js'
 import {entrance,inscription} from './entrance.js'
 import {terrace} from './embankments.js'
+import {bridgePier} from './spans.js'
 import * as T from 'three'
 import {current,widthAt,passStation,huangsha,onHuangsha,offset,points,at,peak} from './track.js'
 import {Batch,col,vertex,vc,cube} from './geometry.js'
@@ -63,9 +64,7 @@ export function viaducts(scene,space){
       for(let j=0;j<count;j++){
         const a=between(j/count)
         if(points.some(q=>(q.x-a.x)**2+(q.z-a.z)**2<11**2))continue
-        cube(b,a,0,-55,rail?2.65:3.31,52,2.34,concrete)
-        cube(b,a,0,-3.38,w*1.54,1.43,3.17,stone)
-        for(const k of [-1,1])cube(b,a,k*w*.46,-1.98,.76,.27,.9,dark)
+        bridgePier(b,a,0,w,-1.84,space.groundAt,space.mobile||space.modelLite)
       }
     }
     for(const a of [path[0],path[path.length-1]]){
@@ -82,7 +81,9 @@ export function viaducts(scene,space){
         cube(b,a,0,-44,w*2,43.88,2.6,stone)
     }
   }
-  return b.draw(scene,vc(),true)
+  const deck=vc()
+  deck.userData.outdoor=true
+  return b.draw(scene,deck,true)
 }
 
 export function reservoirWorks(scene,origin,b){
@@ -151,7 +152,7 @@ function crest(scene,season,space){
     cube(b,p,u,.31,6,.86,.29,stone,a)
     cube(b,p,u,1.17,6.2,.12,.39,season===3?cap:concrete,a)
   }
-  b.draw(scene,vc(),true)
+  b.draw(scene,vc(),true).name='summit square'
 }
 
 // A stylised broadcast mast on a cut-and-fill bench at the summit.
@@ -229,7 +230,7 @@ function transmitter(scene,space){
     for(const h of [.67,1.55])cube(b,q,0,h,19.8,.07,.08,steel,sign*11)
   }
   for(let i=0;i<6;i++)cube(b,q,0,41.55+i*2,.45,2.02,.45,i%2?pale:red,-2)
-  b.draw(scene,vc(),true)
+  b.draw(scene,vc(),true).name='summit square'
 }
 export function portals(scene,driving){
   const b=new Batch()
@@ -328,7 +329,7 @@ function wayside(scene,space,season,m,side,title){
     box(-3,.51,6*s,4.17,.1,1.22,timber)
   }
   box(3,5.72,0,.28,.2,10,roof)
-  b.draw(scene,vc(),true)
+  b.draw(scene,vc(),true).name='park visitor centre'
 }
 // The last paved clearing is the timing point. The higher scree is on foot.
 function square(scene,season,space){

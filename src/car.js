@@ -263,8 +263,9 @@ function buildCar(model,season,environment,compact,detail){
   }
   let lift=0,extended=false
   function animate(speed,brake,back,dt){
-    lamp.color.set(brake?0xffac86:0xff2d19)
-    if(fine)lamp.color.multiplyScalar(brake?3.2:1.49)
+    // Keep the core red after linear-space amplification and highlight bloom.
+    lamp.color.set(brake?0xff3922:0xe7160b)
+    if(fine)lamp.color.multiplyScalar(brake?2.55:1.22)
     red.emissive.set(brake?0xf21908:0x470109)
     reverse.visible=back;stop.visible=brake
     if(wing){

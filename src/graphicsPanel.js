@@ -3,7 +3,7 @@ import {profiles,resolutions,graphicsOptions,toneRanges,toneFilter} from './grap
 const toggles={
   shadows:'动态阴影',reflections:'环境反射',lighting:'增强灯光',weather:'雨雪粒子',
   smoke:'轮胎烟雾',spray:'车轮飞溅',marks:'轮胎印迹',motion:'镜头晃动',
-  occlusion:'环境光遮蔽',atmosphere:'辉光与光束'
+  occlusion:'环境光遮蔽',atmosphere:'辉光与光束',wetRoad:'雨天路面倒影'
 }
 const customized=g=>g.models>=0||g.vegetation>=0||Object.keys(toggles).some(key=>g.effects[key]!==profiles[g.preset].effects[key])
 export function graphicsLabel(g){
@@ -76,7 +76,7 @@ export function graphicsPanel($,options,mobile,measure,apply,close,redraw){
   }
   for(const [key,title] of Object.entries(toggles)){
     const desktop=key==='occlusion'||key==='atmosphere'
-    if(mobile&&desktop)continue
+    if(mobile&&desktop||!mobile&&key==='wetRoad')continue
     const b=button(effects,title)
     if(desktop)b.title='仅在电脑端单屏驾驶时生效'
     toggle(b,key,true)

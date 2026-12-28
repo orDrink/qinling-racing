@@ -5,10 +5,10 @@ import * as T from 'three'
 export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
   const ev=model===1||model===3||model===4
   const position=[],uv=[],idx=[]
-  function decal(dir,x,y,w,h,depth,l,t,r,b){
+  function decal(dir,x,y,w,h,depth,l,t,r,b,tilt=0){
     const start=position.length/3
     for(let i=0;i<=8;i++)for(let j=0;j<3;j++){
-      const u=i/8,v=j/2,a=x+dir*(u-.5)*w,c=y+(.5-v)*h
+      const u=i/8,v=j/2,a=x+dir*(u-.5)*w,c=y+(.5-v)*h+(a-x)*tilt
       position.push(a,c,face(dir,a,c,depth))
       uv.push((l+(r-l)*u)/512,1-(t+(b-t)*v)/512)
       if(i&&j){
@@ -51,6 +51,12 @@ export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
       c.beginPath();points.forEach(([x,y])=>c.lineTo(x,y));c.closePath()
       c.fillStyle=fill;c.fill();c.strokeStyle=chrome(269,122);c.lineWidth=9;c.stroke()
     }
+    if(model===2||model===5){
+      c.fillStyle=gradient(268,128,['#693519','#ed8719','#f7c172','#b7480b'])
+      c.fillRect(6,268,38,128)
+      c.fillStyle='#f2af55'
+      for(let j=0;j<7;j++)c.fillRect(10,274+j*17,30,3)
+    }
     if(model===2){
       shield([[159,274],[353,274],[338,357],[256,386],[174,357]],'#13171c')
       for(let i=0;i<4;i++)for(let j=-1;j<=1;j++){
@@ -81,6 +87,11 @@ export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
     for(const side of [-1,1]){
       const l=side>0?0:256
       decal(1,.57*side,y,model===2?.15:.199,.046,.024,l,410,l+256,494)
+      if(model===2)decal(-1,.87*side,.634,.014,.086,.032,12,272,38,390,side*.2)
+      if(model===5){
+        decal(-1,.838*side,.646,.051,.022,.033,12,272,38,390,side*.57)
+        decal(1,.789*side,.738,.076,.022,.033,12,272,38,390,side*.34)
+      }
     }
   }
   const g=new T.BufferGeometry()

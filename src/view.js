@@ -412,6 +412,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
     if(enabled&&optics===undefined)optics=desktopOptics(gl,compact)
     if(enabled&&optics)optics.draw(scene,cam,drawWorld.solar,a.weather,effects)
     else gl.render(scene,cam)
+    drawWorld.captureRain?.(gl,cam,a)
     if(driver){drawCabin??=cabin();drawCabin(gl,driver,cam.aspect,glass,clock)}
     cold=false
     if(retired.size){

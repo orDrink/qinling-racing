@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {natureMap} from './natural.js'
+import {Batch,vc} from './geometry.js'
+import {surroundingGLSL} from './reflections.js'
 
 // One clock for all water, including split-screen, mirrors and replay.
 // Map coordinates stay fixed when a render pass or camera changes.
@@ -56,18 +58,79 @@ export const waves=`
 
 // River gradient and shoal colour are carried by the strip vertices. Reuse
 // the standard material's lighting, bridge shadows, fog and distance fade.
-export function riverMaterial(scene,clear=false){
+// Consecutive cross sections share a station measured downstream, even
+// where the channel makes a hairpin. No separate polygons for foam.
+export class River extends Batch{
+  flow=[]
+  segment(a,b,depth,edge,run,next){
+    for(let i=0;i<3;i++){
+      const p=a[i],q=a[i+1],r=b[i+1],s=b[i]
+      const l=i?depth:edge,h=i===2?edge:depth
+      this.fade(p,s,r,q,l,h)
+      this.flow.push(p[3],run,s[3],next,r[3],next,q[3],run)
+    }
+  }
+  surface(scene,clear){
+    if(!this.pos.length)return
+    const mesh=this.draw(scene,riverMaterial(scene,clear,true))
+    mesh.geometry.setAttribute('riverUV',new T.Float32BufferAttribute(this.flow,2))
+    mesh.name='mapped river'
+    return mesh
+  }
+}
+
+// Wet gravel and dry banks use one world-space material, also on steep
+// embankments. Share the terrain noise, including its filtered mip chain.
+export function bankMaterial(scene){
+  const mat=vc(),tile=natureMap(),fine=waterFrame(scene).fine
+  mat.defines=fine?{BANK_GRAIN:1}:{}
+  mat.onBeforeCompile=s=>{
+    s.uniforms.bankGrain={value:tile}
+    s.vertexShader='varying vec3 bankPos;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbankPos=position;')
+    s.fragmentShader='varying vec3 bankPos; uniform sampler2D bankGrain;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 bp=bankPos.xz;
+      vec4 gravel=texture2D(bankGrain,bp*.115);
+      diffuseColor.rgb*=.52+.53*gravel.g+.43*gravel.b;
+      #ifdef BANK_GRAIN
+        vec3 n=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));
+        vec4 side=texture2D(bankGrain,vec2(bankPos.x+bankPos.z,bankPos.y)*.115);
+        diffuseColor.rgb*=mix(.61+.72*side.g,1.,n.y);
+        vec4 grit=texture2D(bankGrain,bp*.56+bankPos.y*vec2(.063,.117));
+        diffuseColor.rgb*=.63+.53*grit.a+.23*grit.g;
+      #endif`)
+  }
+  mat.addEventListener('dispose',()=>tile.dispose())
+  return mat
+}
+export function riverMaterial(scene,clear=false,flow=false){
   const frame=waterFrame(scene),uniforms=waterUniforms(frame)
+  const probe=frame.fine&&frame.environment
+  if(probe)Object.assign(uniforms,probe)
   const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
-  mat.defines={...frame.fine&&{FINE_WATER:1},...clear&&{CLEAR_STREAM:1}}
+  mat.defines={...frame.fine&&{FINE_WATER:1},...clear&&{CLEAR_STREAM:1},...flow&&{RIVER_FLOW:1},...probe&&{BANK_REFLECTION:1}}
   mat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader='varying vec3 waterPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwaterPos=position;')
-    shader.fragmentShader='varying vec3 waterPos;\n'+waves+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    const vary='varying vec3 waterPos;\n'+(flow?'varying vec2 flowUV;\n':'')
+    shader.vertexShader=vary+(flow?'attribute vec2 riverUV;\n':'')+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwaterPos=position;'+(flow?'flowUV=riverUV;':''))
+    shader.fragmentShader=vary+waves+(probe?surroundingGLSL:'')+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 v=cameraPosition-waterPos;
       float d=max(.01,length(v));
       vec3 eye=v/d;
       vec3 wave=currentWave(waterPos.xz,d);
+      float shoal=0.;
+      float riffle=0.;
+      #ifdef RIVER_FLOW
+        float bank=abs(flowUV.x);
+        shoal=smoothstep(.51,1.,bank+.08*wave.x);
+        #ifdef FINE_WATER
+          vec2 downstream=vec2(flowUV.x*.64,(flowUV.y-waterTime*1.18)*.128);
+          vec4 drift=texture2D(waterNoise,downstream+wave.xy*.023);
+          float reach=1.-smoothstep(47.,155.,d);
+          wave.xy+=(drift.br-.5)*(.35+.46*shoal)*reach;
+          riffle=reach*smoothstep(.58,.84,drift.g+.13*wave.x)*smoothstep(.69,.97,bank);
+        #endif
+      #endif
       float face=clamp(abs(eye.y)+wave.y*.16,0.,1.);
       float sheen=pow(1.-face,4.);
       float storm=hydro.z+hydro.w;
@@ -81,12 +144,18 @@ export function riverMaterial(scene,clear=false){
         #else
           float through=bars*.23*smoothstep(.05,.65,face);
         #endif
-        outgoingLight=mix(outgoingLight,vec3(.22,.27,.185)*(.36+stones*1.12)*(.065+hydro.x),through*(1.-storm*.8));
+        vec3 bottom=mix(vec3(.125,.178,.116),vec3(.273,.221,.146),shoal)*(.36+stones*1.12);
+        outgoingLight=mix(outgoingLight,bottom*(.065+hydro.x),min(.81,through+shoal*.27*face)*(1.-storm*.8));
         outgoingLight*=.93+.21*bed.b+.07*wave.z;
       #endif
       float light=.058+.942*hydro.x;
-      vec3 reflection=mix(vec3(.152,.251,.23),vec3(.32,.42,.44),sheen);
-      outgoingLight=mix(outgoingLight,reflection*daylightWater()*light,(.08+.38*sheen)*(1.-storm*.38));
+      vec3 reflection=mix(vec3(.105,.182,.173),vec3(.38,.49,.54),sheen)*daylightWater()*light;
+      #ifdef BANK_REFLECTION
+        vec3 ray=reflect(-eye,normalize(vec3(wave.x*.27,1.,wave.y*.31)));
+        reflection=surround(reflection,waterPos,ray,.86*(1.-smoothstep(38.,145.,d)));
+      #endif
+      outgoingLight=mix(outgoingLight,reflection,(.117+.54*sheen)*(1.-storm*.38));
+      outgoingLight=mix(outgoingLight,vec3(.57,.69,.67)*light,.52*riffle);
       outgoingLight+=light*vec3(.085,.124,.091)*wave.y;
       outgoingLight+=sunGlitter(eye,wave.xy)*vec3(1.,.88,.69)*(.65+.35*sheen);
       #include <opaque_fragment>`)

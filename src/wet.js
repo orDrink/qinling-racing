@@ -1,79 +1,14 @@
-// Lane coordinates describe traffic wear. Runoff, ice and rain impacts
-// are in world space so tile changes and reverse driving cannot move them.
-export const weatherSurface=`
-  if(climate.z+climate.w>.001){
-    float water=climate.z*laneUV.z;
-    float snow=climate.w*laneUV.z;
-    float dist=length(vViewPosition);
-    float nearFilm=1.-smoothstep(15.,67.,dist);
-    vec2 bedUV=roadPoint.xz*.0581;
-    vec4 bed=texture2D(runoff,bedUV)-.5;
-    float stone=clamp(delta*3.1,-.35,.35);
-    float speck=bed.g+stone*.48;
-    float basin=.5+bed.r+.31*(laneUV.w-.5);
-    #ifdef FINE_SURFACE
-      basin+=pores.a*.22;
-      speck+=mineral.z*.34*closeUp;
-    #endif
-    #ifdef LINK_DECK
-      water*=1.-carry*.76;
-    #endif
-    float loosePool=0.;
-    #ifdef LOOSE_SURFACE
-      // A dirt hollow retains brown, still water. Dry ridges stay porous.
-      loosePool=hollow;
-      basin+=.66*hollow-.33;
-    #endif
-    float shoulder=smoothstep(.37,.50,abs(laneUV.x-.5));
-    float depth=basin+.055*shoulder+.13*(track-.55)-.12*speck;
-    float standing=smoothstep(.61,.71,depth-.63*(1.-water));
-    float wetGrain=clamp(.91+stone*.57+bed.g*.57+.45*(.62-rough),.37,1.32);
-    float polished=1.-track;
-    if(snow>.001){
-      // Each tyre tends to follow the existing grooves with some drift.
-      // Displaced snow builds a low lip either side of the polished strip.
-      float wander=.021*sin(laneUV.y*2.31)+.032*(laneUV.w-.5)+.028*bed.r;
-      #if defined(LOOSE_SURFACE) || defined(CEMENT_SURFACE)
-        float gap=abs(abs(laneUV.x-.5+wander)-.16)*1.38;
-      #else
-        float gap=abs(abs(fract(laneUV.x*lanes+wander)-.5)-.229);
-      #endif
-      float ragged=gap+.047*speck+.031*bed.r;
-      float rutTop=smoothstep(.035,.126,ragged);
-      float compactSnow=smoothstep(.013,.064,ragged);
-      float lip=smoothstep(.075,.113,ragged)*(1.-smoothstep(.113,.164,ragged));
-      float accumulation=.58*sqrt(snow)+.42*snow;
-      float fill=accumulation+.23*shoulder+.61*bed.r+.39*speck+.16*lip+.23*(laneUV.w-.5);
-      #ifdef LIT_AVENUE
-        // Busier lanes have churned slush between the tyre paths.
-        fill-=.28*(1.-shoulder);
-      #endif
-      float layer=smoothstep(.24,.92,fill-.71*(1.-rutTop))*smoothstep(0.,.31,snow);
-      float ridge=(.87+.14*lip+.23*bed.g+.26*stone+.12*bed.b)*(.8+.2*rutTop);
-      // Recover incident irradiance so headlamps, light pools and tree
-      // shadows still model the snow surface, even during a night stage.
-      vec3 irradiance=(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)
-        /max(diffuseColor.rgb,vec3(.012));
-      // Snow scatters the low beams. Compress only the hot centre of the
-      // light and keep the blue-grey skylight out of the wheel channels.
-      irradiance/=1.+max(vec3(0.),irradiance-.54)*.94;
-      vec3 fresh=vec3(.74,.826,.91)*ridge;
-      vec3 slush=mix(vec3(.104,.12,.14),vec3(.41,.39,.363),
-        clamp(.18+.51*compactSnow+.23*lip+.46*speck+.46*bed.r,0.,1.));
-      vec3 frost=mix(slush,fresh,layer);
-      float cover=clamp(snow*(.65+.35*rutTop)+.24*layer,0.,1.);
-      outgoingLight=mix(outgoingLight,irradiance*frost,cover);
-      // Melt and refreeze in the wheel channels. Loose powder is diffuse.
-      polished=(1.-layer)*(.87-.32*compactSnow);
-      water=snow*polished;
-      standing=.54*smoothstep(.44,.72,basin-.13*speck);
-    }
+// Shared by road tiles and the adjoining paved surfaces. Both use the
+// same camera history, rain clock and lights, including on mobile.
+export const rainFilm=`
     if(water>.001){
       vec3 worldRay=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
       float ripple=0.;
       vec2 slope=bed.ba*.005;
       #ifdef FINE_SURFACE
         slope+=mineral.xy*.006*closeUp;
+      #endif
+      #if defined(FINE_SURFACE) || defined(RAIN_VIEW) || defined(PAVED_SURFACE)
         if(climate.z>.01&&nearFilm>0.){
           // Expanding short-lived wave fronts. Their phase alone moves.
           vec2 drops=roadPoint.xz*2.45;
@@ -84,7 +19,7 @@ export const weatherSurface=`
           vec2 d=fract(drops)-(.30+.40*seed.xy);
           float tick=fract(filmClock.x*(1.55+.72*seed.x)+seed.z);
           float wave=length(d)-tick*.29;
-          float ring=(1.-smoothstep(.004,.047,abs(wave)))*(1.-tick)*nearFilm;
+          float ring=(1.-smoothstep(.004,.052,abs(wave)))*(1.-tick)*nearFilm;
           ripple=ring*(.11+.89*standing);
           slope+=d*wave*ring*(8.+16.*standing);
         }
@@ -94,9 +29,22 @@ export const weatherSurface=`
       vec3 greySky=mix(vec3(.13,.18,.24),vec3(.49,.56,.62),horizon);
       vec3 reflection=mix(vec3(.011,.022,.049),greySky,day)+vec3(.14,.054,.014)*twilight;
       float envStrength=filmClock.y;
-      // The fallback remains angular and broken up on phones, in split
-      // screen and over crests. No extra world render or scene history.
+      // Retain the cloudy sky where the captured view runs out.
       reflection*=.58+.42*smoothstep(-.04,.26,worldRay.y+bed.g*.022);
+      #ifdef RAIN_VIEW
+        float film=1.-standing;
+        slope+=aggregate.ba*(.012+.019*film)+vec2(bed.g,stone)*vec2(.005,.024);
+        float haze=smoothstep(.035,.32,worldRay.y+slope.y);
+        #ifdef PAVED_SURFACE
+          float flank=1.;
+        #else
+          float flank=smoothstep(.11,.49,abs(laneUV.x-.5));
+        #endif
+        vec3 verge=mix(vec3(.018,.033,.034),vec3(.078,.099,.12),haze);
+        reflection=mix(verge*(.085+.915*day),reflection,
+          clamp(.44+.49*haze-.25*flank+.14*aggregate.r+.1*bed.b,.18,.94));
+        reflection=rainScene(reflection,roadPoint,worldRay,dist,slope,film);
+      #endif
       #ifdef PROJECTED_STREET
         if(streetAmount>.01){
           vec4 projected=streetVP*vec4(roadPoint,1.);
@@ -113,6 +61,11 @@ export const weatherSurface=`
       #endif
       float base=.054+.43*fresnel+.045*polished;
       float gloss=mix(base*wetGrain,.46+.45*fresnel,standing);
+      #ifdef RAIN_VIEW
+        gloss=mix((.061+.46*fresnel+.069*polished)*wetGrain,.36+.53*fresnel,standing);
+        outgoingLight*=1.-water*(.22+.054*aggregate.r);
+        ripple*=.89;
+      #endif
       #ifdef LOOSE_SURFACE
         gloss*=.15+.85*max(loosePool,standing);
       #endif
@@ -156,5 +109,86 @@ export const weatherSurface=`
                 +vec3(.087,.107,.133)*beam*(1.-.82*day);
       outgoingLight+=spill*shine;
     }
+`
+
+// Lane coordinates describe traffic wear. Runoff, ice and rain impacts
+// are in world space so tile changes and reverse driving cannot move them.
+export const weatherSurface=`
+  if(climate.z+climate.w>.001){
+    float water=climate.z*laneUV.z;
+    float snow=climate.w*laneUV.z;
+    float dist=length(vViewPosition);
+    float nearFilm=1.-smoothstep(15.,67.,dist);
+    vec2 bedUV=roadPoint.xz*.0581;
+    vec4 bed=texture2D(runoff,bedUV)-.5;
+    float stone=clamp(delta*3.1,-.35,.35);
+    float speck=bed.g+stone*.48;
+    float basin=.5+bed.r+.31*(laneUV.w-.5);
+    #ifdef FINE_SURFACE
+      basin+=pores.a*.22;
+      speck+=mineral.z*.34*closeUp;
+    #endif
+    #ifdef LINK_DECK
+      water*=1.-carry*.76;
+    #endif
+    float loosePool=0.;
+    #ifdef LOOSE_SURFACE
+      // A dirt hollow retains brown, still water. Dry ridges stay porous.
+      loosePool=hollow;
+      basin+=.66*hollow-.33;
+    #endif
+    float shoulder=smoothstep(.37,.50,abs(laneUV.x-.5));
+    float depth=basin+.055*shoulder+.13*(track-.55)-.12*speck;
+    // A thin film is continuous. The deeper patches collect in low spots,
+    // with ragged edges breaking up the large, nearly flat colour islands.
+    #ifdef RAIN_VIEW
+      vec4 aggregate=texture2D(runoff,roadPoint.zx*.29)-.5;
+      depth+=.104*aggregate.r+.062*aggregate.g-.066*(1.-track);
+      float standing=smoothstep(.535,.865,depth-.71*(1.-water));
+    #else
+      float standing=smoothstep(.61,.71,depth-.63*(1.-water));
+    #endif
+    float wetGrain=clamp(.91+stone*.57+bed.g*.57+.45*(.62-rough),.37,1.32);
+    float polished=1.-track;
+    if(snow>.001){
+      // Each tyre tends to follow the existing grooves with some drift.
+      // Displaced snow builds a low lip either side of the polished strip.
+      float wander=.021*sin(laneUV.y*2.31)+.032*(laneUV.w-.5)+.028*bed.r;
+      #if defined(LOOSE_SURFACE) || defined(CEMENT_SURFACE)
+        float gap=abs(abs(laneUV.x-.5+wander)-.16)*1.38;
+      #else
+        float gap=abs(abs(fract(laneUV.x*lanes+wander)-.5)-.229);
+      #endif
+      float ragged=gap+.047*speck+.031*bed.r;
+      float rutTop=smoothstep(.035,.126,ragged);
+      float compactSnow=smoothstep(.013,.064,ragged);
+      float lip=smoothstep(.075,.113,ragged)*(1.-smoothstep(.113,.164,ragged));
+      float accumulation=.58*sqrt(snow)+.42*snow;
+      float fill=accumulation+.23*shoulder+.61*bed.r+.39*speck+.16*lip+.23*(laneUV.w-.5);
+      #ifdef LIT_AVENUE
+        // Busier lanes have churned slush between the tyre paths.
+        fill-=.28*(1.-shoulder);
+      #endif
+      float layer=smoothstep(.24,.92,fill-.71*(1.-rutTop))*smoothstep(0.,.31,snow);
+      float ridge=(.87+.14*lip+.23*bed.g+.26*stone+.12*bed.b)*(.8+.2*rutTop);
+      // Recover incident irradiance so headlamps, light pools and tree
+      // shadows still model the snow surface, even during a night stage.
+      vec3 irradiance=(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)
+        /max(diffuseColor.rgb,vec3(.012));
+      // Snow scatters the low beams. Compress only the hot centre of the
+      // light and keep the blue-grey skylight out of the wheel channels.
+      irradiance/=1.+max(vec3(0.),irradiance-.54)*.94;
+      vec3 fresh=vec3(.74,.826,.91)*ridge;
+      vec3 slush=mix(vec3(.104,.12,.14),vec3(.41,.39,.363),
+        clamp(.18+.51*compactSnow+.23*lip+.46*speck+.46*bed.r,0.,1.));
+      vec3 frost=mix(slush,fresh,layer);
+      float cover=clamp(snow*(.65+.35*rutTop)+.24*layer,0.,1.);
+      outgoingLight=mix(outgoingLight,irradiance*frost,cover);
+      // Melt and refreeze in the wheel channels. Loose powder is diffuse.
+      polished=(1.-layer)*(.87-.32*compactSnow);
+      water=snow*polished;
+      standing=.54*smoothstep(.44,.72,basin-.13*speck);
+    }
+    ${rainFilm}
   }
 `

@@ -10,6 +10,9 @@ const code=(await build({stdin:{contents:`
   import {vertex} from './src/geometry.js'
   import {groundSampler} from './src/ground.js'
   import {tunnels} from './src/tunnels.js'
+  import {approach,bridgeFrame,west,east,crossingZ,half,lanePoint} from './src/valley.js'
+  import {creekX,bedLevel} from './src/creek.js'
+  globalThis.villageTest={approach,bridgeFrame,west,east,crossingZ,half,lanePoint,creekX,bedLevel}
   globalThis.tunnelTest={groundSampler,tunnels}
   globalThis.urbanTest={vertex,stops,turnout,point,rampHeight,insideLot,cycleWidth}
   globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset,roughHeight]
@@ -173,15 +176,21 @@ function inspect(stage,season=2,quality=1){
     }
   })
   if(course.key==='arrow'){
-    for(let z=1779;z<=1872;z++)for(const x of [3364,3366,3368])
-      addProbe([x,173.48+(z-1778)*.019,z],z,'village lane')
-    for(let x=3337;x<=3363;x++)addProbe([x,174,1805],x,'village bridge')
-    for(let z=1580;z<1878;z++)for(const d of [-1,0,1])
-      addProbe([3345+2*Math.sin((z-1773)*.056)+d,171.03+(z-1773)*.016,z],z,'stream')
-    for(let m=9502;m<=9512;m+=2){
-      const p=offset(at(m),4.33,-.045),q=[3363.8+(m-9502)*.44,173.499,1779]
-      for(let i=0;i<=16;i++)addProbe(p.map((v,k)=>v+(q[k]-v)*i/16),m,'village turnoff')
+    const {approach,bridgeFrame,west,east,crossingZ,half,lanePoint,creekX,bedLevel}=globalThis.villageTest
+    const frame=bridgeFrame(),{vertex}=globalThis.urbanTest
+    for(let z=1779;z<=1872;z++)for(const x of [3364,3366,3368])addProbe(lanePoint(x,z),z,'village lane')
+    for(const d of [-half+.45,0,half-.45]){
+      for(const x of [west,east]){
+        const edge=vertex(frame,d,0,x-frame.x),road=lanePoint(x,crossingZ+d)
+        if(edge.some((v,k)=>Math.abs(v-road[k])>.001))throw Error('Village bridge seam at '+x)
+      }
+      // Probe the rendered pavement immediately before and after both joints.
+      for(const x of [west-.05,west+.05,east-.05,east+.05,...Array.from({length:88},(_,i)=>3319+i*.51)])
+        addProbe(lanePoint(x,crossingZ+d),x,'village link')
     }
+    for(let z=1580;z<1878;z++)for(const d of [-1,0,1])
+      addProbe([creekX(z)+d,bedLevel(z),z],z,'stream')
+    for(let m=9502;m<=9512;m+=2)for(let i=0;i<=6;i++)addProbe(approach(m,i/6),m,'village turnoff')
   }
   const junctions=new Set(),overpasses=new Map()
   for(const mesh of scene.children){
@@ -295,6 +304,7 @@ function inspect(stage,season=2,quality=1){
           if(l<-.0003||r<-.0003||l+r>1.0003)continue
           const h=P.getY(a)*(1-l-r)+P.getY(b)*l+P.getY(c)*r-p.y
           if(p.plot){
+            if(p.plot==='village link'&&Math.abs(h)<.025&&tag!=='terrain')p.paved=true
             if(p.plot==='access'||p.plot==='cycle lane'){
               if(Math.abs(h)<.025&&tag!=='terrain')p.paved=true
               if(h>.055&&h<3.8&&tag!=='terrain')hit('obstructed access '+tag,p.m,h)
@@ -308,7 +318,7 @@ function inspect(stage,season=2,quality=1){
       }
     }
   })
-  for(const list of grid.values())for(const p of list)if((p.plot==='access'||p.plot==='cycle lane')&&!p.paved)hit('uncovered access',p.m,1)
+  for(const list of grid.values())for(const p of list)if((p.plot==='access'||p.plot==='cycle lane'||p.plot==='village link')&&!p.paved)hit('uncovered access',p.m,1)
   for(const p of samples)if(!p.deck)hit('missing deck',p.m,1)
   console.log(stage.name,samples.length,'samples',pads.size,'yards',extra,'extra probes',issues.size,'flags')
   for(const [name,list] of issues){

@@ -346,7 +346,7 @@ function tree(type,tier,winter,far=false,richBark=false,details=null){
   return g
 }
 
-export function woodland(near,material,tier,season,cachedMap,rich,details){
+export function woodland(near,material,tier,season,cachedMap,rich,details,weather){
   const winter=season===3
   for(let k=0;k<near.length;k++){
     if(!near[k])near[k]=tree(k,tier,winter,false,rich,details)
@@ -368,8 +368,10 @@ export function woodland(near,material,tier,season,cachedMap,rich,details){
   material.alphaTest=.32
   material.defines={...material.defines,...tier>0&&{LEAF_TRANSMISSION:1},...winter&&{FROSTED_BOUGHS:1}}
   material.onBeforeCompile=s=>{
-    s.vertexShader=s.vertexShader.replace('#include <color_vertex>',`
+    s.uniforms.treeWeather=weather??{value:new T.Vector4()}
+    s.vertexShader='uniform vec4 treeWeather;varying float capSnow;\n'+s.vertexShader.replace('#include <color_vertex>',`
       #include <color_vertex>
+      capSnow=treeWeather.w*smoothstep(-.31,.75,normal.y);
       if(color.b>1.8) vColor.rgb=vec3(color.rg,color.b-2.);
       else{
         float l=dot(vColor.rgb,vec3(.24,.64,.12));
@@ -379,12 +381,16 @@ export function woodland(near,material,tier,season,cachedMap,rich,details){
     // a leaf spray the camera sees. Do not flip them on the back face.
     // Generated mipmaps sample black outside the leaf. Unpremultiply
     // that filtered edge before applying light to avoid dark outlines.
-    s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+    s.fragmentShader='varying float capSnow;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       diffuseColor.rgb/=max(.58,diffuseColor.a);
       bool leaves=vMapUv.x<.75||vMapUv.y>.5;`)
     .replace('#include <alphatest_fragment>',`
       #include <alphatest_fragment>
+      if(leaves&&capSnow>.001){
+        float flakes=.31+.54*smoothstep(.09,.67,sampledDiffuseColor.g);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.645,.715),flakes*capSnow);
+      }
       #ifdef FROSTED_BOUGHS
         bool pine=(vMapUv.y>.5 && vMapUv.x>.5 && vMapUv.x<.75)
           || (vMapUv.y<.5 && vMapUv.x>.25 && vMapUv.x<.5);
