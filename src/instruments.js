@@ -23,7 +23,7 @@ export function display(width,height,w,h){
     const speed=Math.round(a.speed*3.6),ev=a.model.ev,fleet=a.model.fleet
     const gear=a.gear<0?'R':ev?'D':a.gear
     const value=ev?Math.round(100*(a.throttle-a.brake)):Math.round(a.rpm/100)
-    const key=(road?[a.stage.id,Math.round(a.m/4),Math.round(a.yaw*30)]:[speed,value,gear]).concat(a.settings.model).join('/')
+    const key=(road?[a.stage.id,Math.round(a.m/4),Math.round(a.yaw*30),a.settings.model===13?speed:0]:[speed,value,gear]).concat(a.settings.model).join('/')
     if(key===last)return
     last=key;texture.needsUpdate=true
     const accent=ev?'#54e0f0':fleet?'#90debb':'#ffc04c'
@@ -32,6 +32,10 @@ export function display(width,height,w,h){
     bg.addColorStop(0,road?'#223c4c':'#142433');bg.addColorStop(1,'#030911')
     ctx.fillStyle=bg;ctx.fillRect(0,0,width,height)
     if(road){
+      // A portrait console has the trip strip above the map so text and
+      // distance retain their natural proportions on the tall glass.
+      const tall=a.settings.model===16||a.settings.model===17
+      if(tall){ctx.save();ctx.translate(-86,68);ctx.scale(1,.66)}
       // Heading-up view of the real centreline, in the selected direction.
       for(let i=-8;i<15;i++){
         ctx.beginPath();ctx.moveTo(i*50,0);ctx.lineTo(i*50-146,264);stroke('#98c9ff11',2)
@@ -46,8 +50,18 @@ export function display(width,height,w,h){
       stroke('#07131e',23);stroke('#bfeaff',14);stroke('#3d9df0',9)
       ctx.beginPath();ctx.moveTo(342,137);ctx.lineTo(363,185);ctx.lineTo(342,176);ctx.lineTo(321,185);ctx.closePath()
       ctx.fillStyle=accent;ctx.fill();stroke('#f4faff',3)
+      if(tall){
+        ctx.restore()
+        ctx.fillStyle='#08141ef2';ctx.fillRect(0,0,512,71)
+        ctx.save();ctx.scale(1,.5)
+        label((Math.max(0,a.stage.len-a.progress)/1000).toFixed(1)+' km',141,69,52,white)
+        label(Math.round(a.road.grade*a.stage.dir*100)+'%   坡度',393,70,33,soft)
+        ctx.restore()
+        ctx.fillStyle=accent;ctx.fillRect(0,69,clamp(a.progress/a.stage.len,0,1)*512,2)
+        return
+      }
       ctx.fillStyle='#08141ef2';ctx.fillRect(0,0,186,height)
-      label('NAV   /   导航',93,39,20,accent)
+      label(a.settings.model===13?speed+' km/h':'NAV   /   导航',93,39,a.settings.model===13?36:20,accent)
       label((Math.max(0,a.stage.len-a.progress)/1000).toFixed(1),93,106,51,white,700)
       label('KM   剩余',93,154,21,soft)
       ctx.fillStyle='#92afbc44';ctx.fillRect(22,193,142,3)

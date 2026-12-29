@@ -3,7 +3,8 @@ import * as T from 'three'
 // A single atlas and draw call for both licence plates, badges and trim
 // lettering. Follow the same curvature as the shell before the final warp.
 export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
-  const ev=model===1||model===3||model===4
+  const id=model-10,ev=[1,3,4,10,12,13,14,17,18].includes(model)
+  const word=['方 程 豹','T A N K','W U L I N G','T E S L A','L I   A U T O','◯◯◯◯','红　旗','N I O','A I T O'][id]
   const position=[],uv=[],idx=[]
   function decal(dir,x,y,w,h,depth,l,t,r,b,tilt=0){
     const start=position.length/3
@@ -32,7 +33,7 @@ export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
     c.fillRect(0,0,512,160)
     const ink=ev?'#172727':'#fff'
     c.strokeStyle=ink;c.lineWidth=4;c.strokeRect(8,8,496,144)
-    const text=['陕H·S0307','陕H·D07007','陕H·CT505','陕H·D07000','陕H·D00605','陕H·L5818'][model]
+    const text=['陕H·S0307','陕H·D07007','陕H·CT505','陕H·D07000','陕H·D00605','陕H·L5818'][model]??('陕H·'+(ev?'D0':'Q')+'30'+model)
     const pitch=470/(text.length-.54)
     let x=21
     for(const ch of text){
@@ -45,7 +46,7 @@ export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
     }
     const chrome=(y,h)=>gradient(y,h,['#485561','#f8feff','#94a8b5','#f5f9fb','#555f6d'])
     c.shadowColor='#060913';c.shadowOffsetY=3;c.shadowBlur=3
-    const title=['L I N G S U   G T','X I A O M I','','B U I L D   Y O U R   D R E A M S','B U I L D   Y O U R   D R E A M S','L U X G E N'][model]
+    const title=['L I N G S U   G T','X I A O M I','','B U I L D   Y O U R   D R E A M S','B U I L D   Y O U R   D R E A M S','L U X G E N'][model]??word
     letters(title,256,209,58,498,chrome(180,56))
     const shield=(points,fill)=>{
       c.beginPath();points.forEach(([x,y])=>c.lineTo(x,y));c.closePath()
@@ -57,7 +58,12 @@ export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
       c.fillStyle='#f2af55'
       for(let j=0;j<7;j++)c.fillRect(10,274+j*17,30,3)
     }
-    if(model===2){
+    if(id>=0){
+      if(model===15){
+        c.strokeStyle=chrome(277,105);c.lineWidth=9
+        for(let j=-1.5;j<2;j++){c.beginPath();c.arc(256+j*72,330,47,0,Math.PI*2);c.stroke()}
+      }else letters(['豹','T','W','T','Li','','┃','∩','AITO'][id],256,330,110,278,model===16?'#c62922':chrome(279,104))
+    }else if(model===2){
       shield([[159,274],[353,274],[338,357],[256,386],[174,357]],'#13171c')
       for(let i=0;i<4;i++)for(let j=-1;j<=1;j++){
         c.fillStyle=['#931729','#b09352','#d1dbe1','#2c536d'][(i+1+j+4)%4]
@@ -71,19 +77,20 @@ export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
       c.strokeStyle=chrome(272,118);c.lineWidth=8;c.strokeRect(192,268,128,124)
       letters('mi',256,324,83,102,'#dce4eb')
     }else letters(model===4?'汉':'BYD',256,332,116,310,model===4?'#243646':chrome(279,104))
-    letters(['','SU7','28T','海 豹','汉 EV','5 SEDAN'][model],128,452,57,230,chrome(428,53))
-    letters(['','北京小米','CT5','比亚迪','比亚迪','东风裕隆'][model],384,452,54,234,chrome(428,53))
+    letters(['','SU7','28T','海 豹','汉 EV','5 SEDAN'][model]??['钛7','300','MINI EV','MODEL 3','i6','A6L','H5','ES8','M7'][id],128,452,57,230,chrome(428,53))
+    letters(['','北京小米','CT5','比亚迪','比亚迪','东风裕隆'][model]??['DMO','长城汽车','上汽通用五菱','特斯拉','理想汽车','45 TFSI','一汽红旗','蔚来','问界'][id],384,452,54,234,chrome(428,53))
   })
   const w=(ev?.48:.44)/sx,h=.136/sy
   decal(-1,0,frontY,w,h,.052,0,0,512,160)
   decal(1,0,plateY,w,h,.052,0,0,512,160)
   const logo=(dir,y,d,width,height)=>decal(dir,0,y,width,height,d,60,257,452,402)
-  logo(-1,[.573,.619,.605,.604,.664,.624][model],.043,
-    [.225,.225,.303,.225,.225,.28][model],[.092,.062,.092,.092,.079,.104][model])
-  if(model===2)logo(1,.805,.025,.246,.081)
+  logo(-1,[.573,.619,.605,.604,.664, .624][model]??(model===12?.582:.608),.043,
+    [.225,.225,.303,.225,.225,.28][model]??.247,[.092,.062,.092,.092,.079,.104][model]??.084)
+  if(id>=0){if(id>1)decal(1,0,model===12?.805:.67,.348,.048,.032,0,170,512,252)}
+  else if(model===2)logo(1,.805,.025,.246,.081)
   else decal(1,0,[.666,.842,0,.852,.871,.741][model],[.488,.343,0,.686,.677,.284][model],.051,.025,0,170,512,252)
   if(model){
-    const y=[0,.529,.626,.576,.577,.554][model]
+    const y=[0,.529,.626,.576,.577,.554][model]??.552
     for(const side of [-1,1]){
       const l=side>0?0:256
       decal(1,.57*side,y,model===2?.15:.199,.046,.024,l,410,l+256,494)

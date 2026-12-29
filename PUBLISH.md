@@ -34,7 +34,7 @@ Open `index.html` in a browser with WebGL 2. On Windows with Edge, `npm run test
 
 Use `npm run test:lan` to check the ten-car grid in all 124 directions and exercise host contact resolution, acknowledgements, recovery, disconnection and AI finishes. Use `node tools/rooms.mjs --ai` for six opponents with each native transport hosting in turn. This also checks that changing the difficulty clears guest readiness. Add `--android-assets` after packing to test the Android map files.
 
-The visual checks cover terrain topology and the atlas camera. The cockpit test uses Edge to count rear-view renders per simulated second and to exercise all ten vehicles. It does not measure device FPS.
+The visual checks cover terrain topology and the atlas camera. The cockpit test uses Edge to count rear-view renders per simulated second and to exercise every playable vehicle. It does not measure device FPS.
 
 To regenerate the world map, run `python tools/atlas.py <data-directory>` with NumPy, SciPy, Shapely 2 and pyosmium. The input folder needs shaanxi.osm.pbf and eight Skadi tiles from N33E108 through N34E111 in .hgt.gz format. The packed network uses three bits for the four road classes and rivers, plus thirteen bits for the point count. Keep the decoder in src/relief.js in sync with the generated archive.
 

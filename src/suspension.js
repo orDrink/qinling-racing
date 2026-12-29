@@ -100,8 +100,8 @@ export class Suspension {
 
 export function poseBody(car,a,menu=false){
   const fleet=a.model.fleet,q=!menu&&!a.flight&&a.suspension
-  car.body.rotation.z=clamp(a.ay*(fleet?.003:.006)+(q?q.roll:0),-.108,.108)
-  car.body.rotation.x=clamp(a.ax*(fleet?.0016:.004)+(q?q.pitch:0),-.086,.086)
+  car.body.rotation.z=clamp(a.ay*(fleet?.003:.006*(a.model.size[2]/1.45))+(q?q.roll:0),-.108,.108)
+  car.body.rotation.x=clamp(a.ax*(fleet?.0016:.004*(a.model.size[2]/1.45))+(q?q.pitch:0),-.086,.086)
   car.body.position.y=q?q.lift:0
   for(let i=0;i<car.uprights.length;i++){
     const hub=car.uprights[i]

@@ -231,7 +231,13 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
     for(let i=first;i<positions.length/3;i++){
       const k=i*3,x=positions[k],z=positions[k+2],f=margin(x,z)
       margins.push(Math.round(255*f))
-      if(f===1||space.groundAt(x,z,base)==null)continue
+      if(space.groundAt(x,z,base)==null)continue
+      // Match exposure in linear light, retaining the hue of each crop.
+      const luma=c=>.213*c.r+.715*c.g+.072*c.b
+      const crop=tint.fromArray(tints,k)
+      const factor=Math.sqrt((.009+luma(base)) / (.009+luma(crop)))
+      crop.multiplyScalar(Math.max(.54,Math.min(1.21,factor))*(season===3?1:.95)).toArray(tints,k)
+      if(f===1)continue
       const meadow=tint.copy(trim).lerp(soil,.26+.18*Math.sin(x*.8+z*.34))
       base.lerp(meadow,.45*Math.sin(f*Math.PI)).lerp(tint.fromArray(tints,k),.1+.9*f*f*(3-2*f))
       base.toArray(tints,k)

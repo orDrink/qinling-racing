@@ -11,7 +11,10 @@ import {format} from './ui.js'
 
 const validName=x=>typeof x==='string'&&x.length>0&&x.length<=12&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(x)
 const safeIndex=(n,list)=>Number.isInteger(n)&&!!list[n]
+// New peers advertise expanded traffic support. Legacy clients still use
+// the original player IDs and the reserved open-bus code 24.
 const protocol=10
+const legacyCar=[4,4,5,3,1,2,4,4,4]
 export function createRooms({$,open,storage,options,choose,start,home}){
   let gen=0,role='',token='',self=-1,players=[],race=false,stage,season,go=0,lag=0,lastTick=0,lastBoard=0,original,timer,ready=false
   const peers=new Map(),breaks=new Set()
@@ -86,7 +89,12 @@ export function createRooms({$,open,storage,options,choose,start,home}){
     $('#ready').disabled=host()&&(players.length<2||players.some(p=>!p.ready))
     $('#leave').textContent=host()?'解散房间':'退出房间'
     message(host()?'只把邀请发给朋友。所有人准备后即可开始。':'等待房主发车，保持游戏在前台。')
-    if(host())broadcast({t:'roster',list:blob(),count,skill,traffic,config})
+    if(host())for(const [id,peer] of peers){
+      if(!players.some(p=>p.id===id))continue
+      const list=blob()
+      if(!peer.expanded)for(const p of list)if(p.model>=10)p.model=legacyCar[p.model-10]
+      peer.push({t:'roster',list,count,skill,traffic,config})
+    }
   }
   amount.onchange=difficulty.onchange=density.onchange=()=>{
     if(!host()||race)return
@@ -173,6 +181,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
       let p=players.find(p=>p.id===id)
       if(!p){
         if(race||o.t!=='hello'||players.length>=4||o.v!==version||o.build!==protocol||!validName(o.name)||!safeIndex(o.model,models))return emit('drop',{id})
+        peer.expanded=o.expanded===true
         players.push({id,name:o.name,model:o.model,paint:o.paint,ready:false})
         clearTimeout(peer.timeout)
         peer.push({t:'welcome',build:protocol,id,stage:stage.id,season,weather:options.weather,hour:options.hour,v:version});lobby();return
@@ -183,7 +192,7 @@ export function createRooms({$,open,storage,options,choose,start,home}){
       if(o.t==='car'&&race&&go)server?.ingest(p,o.f,o.ack,performance.now())
       if(o.t==='rail'&&race&&p.frame&&Math.abs((Math.abs(o.key)-1)*2-stage.from-p.frame[0]*stage.dir)<26)breach(o.key)
     }else{
-      if(o.t==='challenge'&&self<0)peer.push({t:'hello',build:protocol,v:version,name:nick(),model:options.model,paint:options.paints?.[options.model]})
+      if(o.t==='challenge'&&self<0)peer.push({t:'hello',build:protocol,expanded:true,v:version,name:nick(),model:options.model,paint:options.paints?.[options.model]})
       if(o.t==='welcome'&&self<0){
         if(!safeIndex(o.stage,stages)||!safeIndex(o.season,seasons)||!Number.isInteger(o.id)||o.id<=0||o.v!==version||o.build!==protocol)return lost('游戏版本或赛段不匹配。')
         options.weather=[0,1,2,3].includes(o.weather)?o.weather:0
@@ -272,12 +281,20 @@ export function createRooms({$,open,storage,options,choose,start,home}){
       // Ordinary traffic is interpolated at render rate. Keep race poses
       // and the contact/acknowledgement path at the normal 50 ms cadence.
       const road=car.traffic&&(!lastTraffic||time>0&&t-lastTraffic>=100)?roadPackets(car.traffic,sequence,at):null
+      let legacy
       if(road)lastTraffic=t
       for(const p of players){
         if(!p.id||p.left)continue
         const peer=peers.get(p.id)
         peer?.push({t:'cars',seq:sequence,at,list,impact:p.impact})
-        if(road)for(const part of road)peer?.push(part)
+        if(road&&peer){
+          if(!peer.expanded)legacy??=road.map(part=>({...part,rows:part.rows.map(row=>{
+            const model=legacyCar[(row[1]>>4)-10]
+            if(model===undefined)return row
+            const copy=row.slice();copy[1]=model*16+(row[1]&15);return copy
+          })}))
+          for(const part of peer.expanded?road:legacy)peer.push(part)
+        }
         p.impact=null
       }
     }

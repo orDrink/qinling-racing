@@ -15,6 +15,14 @@ const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
 const halfLength=a=>a.model.size[0]*.5
 const halfWidth=a=>a.model.size[1]*.5
 const wheelRadius=i=>profiles[i]?.radius??(i===6?.37:i===9?.464:.42)
+// Keep the commercial mix and existing traffic counts unchanged. Do not
+// spawn the 100 km/h city car on an expressway or wide SUVs on narrow lanes.
+const passenger=[0,1,2,3,4,5,10,11,12,13,14,15,16,17,18]
+function passengerCar(seed,motorway,narrow){
+  const id=passenger[Math.floor(fraction(seed)*passenger.length)]
+  if(motorway&&id===12)return 15
+  return narrow&&models[id].size[1]>1.91?(seed%2?12:16):id
+}
 function vehicle(stage,m,k,side){
   const c=stage.course
   const roll=fraction(1237*k+17*stage.id+(side>0?20:0))
@@ -23,7 +31,7 @@ function vehicle(stage,m,k,side){
     if(roll<.22&&c.key!=='song')return 9
     if(roll<.32&&(c.urban||c.key==='ring'))return 8
   }
-  return Math.floor(6*fraction(k*67+13*stage.id))
+  return passengerCar(k*67+13*stage.id,c.motorway,widthAt(m)<2.85)
 }
 
 
@@ -69,7 +77,7 @@ function cruise(a){
   }
   a.aim=driver.bias*a.dir+clamp(.89*preview,-.19,.19)
   if(a.path)a.aim*=ease(((a.path.start-a.m)*a.dir-12)/26)
-  return goal
+  return Math.min(goal,a.model.top*.94)
 }
 function roadPose(a,dt=0){
   const p=a.road=at(a.m)
@@ -88,13 +96,17 @@ function roadPose(a,dt=0){
     // lane on narrow roads and never let a stopped car slide sideways.
     let target=a.aim
     if(!divided){
-      const w=widthAt(a.m),pad=Math.min(w*.5,halfWidth(a)+.12)
+      const w=widthAt(a.m),pad=Math.min(w*.5,Math.max(1.015,halfWidth(a)+.12))
       target=clamp((home+target)*a.dir,pad,w-pad)*a.dir-home
     }
     const scale=Math.min(1,a.u*.32),h=dt*scale
     a.adjust+=h*clamp(4.84*(target-a.drift)-4.4*a.adjust,-1.4,1.4)
     a.drift+=h*a.adjust
     u+=a.drift
+    if(!divided){
+      const edge=widthAt(a.m)-Math.max(.98,halfWidth(a)+.04)
+      u=clamp(u,-edge,edge)
+    }
     sideSpeed=a.adjust*scale
     if(a.pass){
       const other=divided?lane(a.stage,a.m,a.dir,a.pass.target):-home
@@ -413,7 +425,7 @@ function drive(a,dt){
       if(a.stage.course.urban)selectJunction(a,a.network)
     }else turnPose(a)
   }
-  return a.m>1&&a.m<a.stage.course.length-1
+  return a.m>1&&a.m<trafficEnd(a.stage.course)-1
 }
 
 // Integrate the transferred momentum in world space. Rotating the body
@@ -485,6 +497,8 @@ function impact(a,b,racer,onContact){
   else struck(b,result[1])
 }
 
+function trafficEnd(c){return c.key==='xiane'?c.length-24:c.length}
+
 export function trafficFlow(stage,density,drivers,network=[],onContact){
   const {course:c,dir}=stage,city=c.urban,divided=city||c.motorway||c.key==='ring'
   const enabled=[1,2,3].includes(density)
@@ -496,7 +510,7 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
   let id=0,tick=0
   const arrivals=new Map()
   function spawn(m,side,initial,bay=null,entry=null,travel=0){
-    if(m<7||m>c.length-7||cars.length>=limit)return
+    if(m<7||m>trafficEnd(c)-7||cars.length>=limit)return
     if(!entry){
       if(city&&junctions.some(n=>Math.abs(m-n.m)<n.half+11))return
       for(const p of drivers)if(Math.abs(p.m-m)<(initial?26:bay!=null?145:195))return
@@ -509,7 +523,7 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
     const k=++id
     const laneID=entry?1:city?[1,0,1,-1,0,1,0][(k*3+1)%7]:divided?(fraction(k*9)<.63?1:-1):0
     const variant=Math.floor(fraction(k*47+stage.id)*16)
-    const modelIndex=bay!=null?8:entry?Math.floor(fraction(k*13)*6):vehicle(stage,m,k,side)
+    const modelIndex=bay!=null?8:entry?passengerCar(k*13,stage.course.motorway,false):vehicle(stage,m,k,side)
     const model=models[modelIndex]
     const radius=wheelRadius(modelIndex)
     const a={id:k,stage,m,dir:side,lane:laneID,variant,modelIndex,model,front:model.size[0]*.5,radius,network,bay,
@@ -610,7 +624,7 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
       const signal=ramp?(change?((dir>0)!==!!a.entering?1:2):0):turning?(dir===1?1:2):bay?(a.departing?2:1):
         a.pass?.rate?(left===(dir>0||c.key==='ring'||!divided)?2:1):0
       a.blink=(time+.13*a.id)%.78<.39?(a.skid?3:signal):0
-      a.alpha=clamp(Math.min(a.alpha+dt*1.7,a.m/22,(c.length-a.m)/22,
+      a.alpha=clamp(Math.min(a.alpha+dt*1.7,a.m/22,(trafficEnd(c)-a.m)/22,
         ramp&&(a.path.next||a.entering)?1:a.entering?a.travel/16:a.turning?(a.path.length-a.travel)/19:1,a.skid?5.8-a.skid:1),0,1)
       for(const p of drivers)if(time>=protection.get(p).until)impact(a,p,true,onContact)
     }
@@ -633,7 +647,7 @@ export function trafficFlow(stage,density,drivers,network=[],onContact){
 export function trafficSnapshot(flow){
   return flow.cars.map(a=>{
     const pose=trafficPose(a)
-    return [a.id,a.variant+a.modelIndex*16+(a.doors?256:0),a.x*100,pose.y*100,a.z*100,wrap(a.yaw)*1000,
+    return [a.id,a.variant+a.modelIndex*16+(a.doors&&a.modelIndex===8?256:0),a.x*100,pose.y*100,a.z*100,wrap(a.yaw)*1000,
       pose.grade*1000,pose.bank*1000,a.u*100,a.brake*100+(a.blink||0)*128,a.alpha*100,a.steer*1000,a.spin*100].map(Math.round)
   })
 }
@@ -643,13 +657,13 @@ export function readTraffic(rows,flow,stamp=performance.now()){
   const seen=new Set()
   for(const r of rows){
     if(!Array.isArray(r)||r.length!==bounds.length||r.some((v,i)=>!Number.isSafeInteger(v)||Math.abs(v)>bounds[i])||
-        r[0]<1||r[1]<0||(r[1]>>4)===7||(r[1]>=160&&(r[1]>>4)!==24)||r[9]<0||r[9]%128>100||r[10]<0||seen.has(r[0]))return false
+        r[0]<1||r[1]<0||(r[1]>>4)===7||(!models[r[1]>>4]&&(r[1]>>4)!==24)||r[9]<0||r[9]%128>100||r[10]<0||seen.has(r[0]))return false
     seen.add(r[0])
   }
   const previous=new Map(flow.cars.map(a=>[a.id,a]))
   flow.cars=rows.map(r=>{
     const [id,code,x,y,z,yaw,grade,bank,u,brake,alpha,steer,spin]=r
-    const a={id,variant:code&15,modelIndex:(code>>4)&15,doors:code>=256,x:x/100,y:y/100,z:z/100,yaw:yaw/1000,grade:grade/1000,bank:bank/1000,
+    const a={id,variant:code&15,modelIndex:(code>>4)===24?8:code>>4,doors:(code>>4)===24,x:x/100,y:y/100,z:z/100,yaw:yaw/1000,grade:grade/1000,bank:bank/1000,
       u:u/100,brake:(brake%128)/100,blink:brake>>7,alpha:alpha/100,steer:steer/1000,spin:spin/100}
     const last=previous.get(id)?.target
     const from=last&&Math.hypot(a.x-last.x,a.z-last.z)<13?last:a

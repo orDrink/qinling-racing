@@ -219,7 +219,9 @@ export class TrailDeck extends Batch{
         this.pos.push(v.x+v.c*x,v.y+v.bank*x+mm*.001,v.z+v.s*x)
         this.uv.push(u,(i+j/steps)/5)
         // Compacted soil and fine sediment are darker in the hollows.
-        const shade=1+mm*(mm<0?.0058:.0054),lip=(gravel?.[idx]??0)/255
+        const edge=Math.max(0,Math.abs(u-.5)*8-3)
+        const shade=(1+mm*(mm<0?.0058:.0054))*(1-edge*(.16+.084*Math.sin(1.7*(i+j/steps)+u*9)))
+        const lip=(gravel?.[idx]??0)/255
         this.color.push(.784*shade+.445*lip,.799*shade+.387*lip,.855*shade+.301*lip)
         if(prev!=null&&l){
           const a=prev+l-1,b=base+l-1
@@ -304,12 +306,12 @@ function trailEdge(i,p,q,w,ribbon,road,marks,rail,space,ground,season){
     return
   }
   for(const s of sides){
-    const verge=grass[season],soil=season===3?chalk:gravel?col(0x9d907d):dirt
-    const edge=(v,j)=>offset(v,s*((j===i?w:next)+.78+.17*Math.sin(j*.81+s)), -.14-.046*Math.sin(j*2.81))
+    const verge=grass[season].clone().multiplyScalar(season===3?1:.66+.08*Math.sin(i*.226+s)),soil=season===3?chalk:col(gravel?0x8b7d69:0x957c61).multiplyScalar(.93+.09*Math.cos(i*.32+s))
+    const edge=(v,j)=>offset(v,s*((j===i?w:next)+.94+.25*Math.sin(j*.81+s)+.12*Math.cos(j*.35)), -.14-.046*Math.sin(j*2.81))
     const a=edge(p,i),b=edge(q,i+1)
     const u=(w+.32)*s
     if(paved||season===3)ribbon(marks,s*w,u,0,-.035,soil)
-    else ribbon(road,s*w,u,0,-.035,col(0xe3e4e4))
+    else ribbon(road,s*w,u,0,-.035,col(0xcac4b7))
     marks.fade(offset(p,u,-.035),offset(q,s*(next+.32),-.035),b,a,soil,verge)
     vergeFill(marks,i,s,a,b,season,ground,space)
     if(space.gates.has(i*2+(s>0))||space.farmPads?.some(pad=>pad.s===s&&Math.abs(i*2+1-pad.m)<4))continue
@@ -324,7 +326,18 @@ function trailEdge(i,p,q,w,ribbon,road,marks,rail,space,ground,season){
         rail.quad(v(p,i,t),v(q,i+1,t),v(q,i+1,h),v(p,i,h),[grey,concrete,steel][(i+k)%3])
       }
       rail.quad(offset(p,x+s*.11,top(i)-.21),offset(q,end+s*.11,top(i+1)-.21),b,a,soil)
-    }else if(i%((s*p.side<-.11)?3:9)===0){
+    }else if(s*current.points[Math.min(current.points.length-1,Math.floor(i/10)*10+5)].side<-.108){
+      // A single beam on the valley side, following the same width taper
+      // as the deck. Keep the farm accesses and bridge parapets open.
+      const x=(w+.5)*s
+      ribbon(rail,x,x-.06*s,.39,.52,steel)
+      ribbon(rail,x-.06*s,x,.52,.65,zinc)
+      ribbon(rail,x,x+.1*s,.65,.67,chalk)
+      if(i%2===0){
+        cube(rail,p,x+s*.07,-.25,.134,.94,.134,grey)
+        if(i%6===0)cube(rail,p,x,.65,.09,.14,.1,s>0?amber:white)
+      }
+    }else if(i%9===0){
       const x=(w+.55)*s
       cube(rail,p,x,-.27,.285,1.01,.26,chalk)
       cube(rail,p,x,.4,.298,.19,.273,s>0?col(0xb54126):dark)
@@ -370,7 +383,7 @@ function plotTrail(space){
   for(const [m,s,id] of farms[current.key]){
     const r=at(m),u=s*(id===2?15:17)
     const [x,,z]=offset(r,u)
-    const p={...r,x,z,y:r.y+clamp(current.points[Math.round(m/2)].side*u*.49,-2.2,2.2),bank:0}
+    const p={...r,x,z,y:r.y+clamp(current.points[Math.round(m/2)].side*u*.38,-.82,.82),bank:0}
     // Keep the entire plot off the other arm of every tight switchback.
     let blocked=false
     for(let j=0;j<=current.length;j+=4){
@@ -393,11 +406,26 @@ function homestead(b,p,s,id,m,season,lite){
   box(0,-11,0,13,11,18,stone)
   box(0,0,0,13,.1,18,id===2?dirt:concrete)
   // Flare the entrance into the roadside soil and taper both banks.
-  const entry=k=>offset(at(m+k*2),s*(widthAt(m+k*2)+.18),-.009)
-  const gate=k=>V(-6.49,.101,k*1.62)
-  b.quad(entry(-1),entry(1),gate(1),gate(-1),season===3?chalk:dirt)
+  const lane=(k,t)=>{
+    const a=m+k*3,v=at(a),e=offset(v,s*widthAt(a),.014)
+    const g=V(-6.48,.105,k*2.31),r=t*t*(3-2*t)
+    return [e[0]+(g[0]-e[0])*t,e[1]+(g[1]-e[1])*r+.05*Math.sin(t*Math.PI),e[2]+(g[2]-e[2])*t]
+  }
+  const tracks=[-1,-.54,-.25,.25,.54,1]
+  for(let i=0;i<6;i++){
+    const t=i/6,r=t+1/6
+    for(let j=1;j<tracks.length;j++){
+      const a=tracks[j-1],c=tracks[j]
+      const shade=season===3?chalk:j%2?col(0x8b775f):col(0x9b886d)
+      const base=shade.clone().multiplyScalar(.87+.08*Math.cos(i*3.77+j*.729))
+      b.fade(lane(a,t),lane(c,t),lane(c,r),lane(a,r),base,shade)
+    }
+    for(const k of sides){
+      const toe=f=>{const a=lane(1.07*k,f);a[1]-=.39+2.1*f;return a}
+      b.quad(lane(k,t),lane(k,r),toe(r),toe(t),stone)
+    }
+  }
   for(const k of sides){
-    b.quad(entry(k),gate(k),V(-7.13,-2.82,k*3.4),offset(at(m+k*3),s*(widthAt(m+k*3)+.74),-.43),dirt)
     box(-6.29,.08,k*6,.3,.59,5.81,stone)
     box(0,.08,k*8.9,13,.68,.24,stone)
   }
@@ -501,7 +529,8 @@ function exitRoad(scene,space,dir){
       grid.get(id).push(seg)
     }
     space.clear(q,-7,34,9)
-    const band=(b,l,r,h,t,c)=>b.quad(offset(p,l,h),offset(p,r,t),offset(q,r,t),offset(q,l,h),c,0,(j-1)*.4,1,j*.4)
+    const v=(dir>0?current.length/10:0)+dir*j*.4
+    const band=(b,l,r,h,t,c)=>b.quad(offset(p,l,h),offset(p,r,t),offset(q,r,t),offset(q,l,h),c,0,v-dir*.4,1,v)
     for(const u of carriages){
       const side=u?-1:1
       band(road,u-side*4.55,u+side*6.1,0,0,track)
@@ -509,7 +538,12 @@ function exitRoad(scene,space,dir){
       for(const s of sides){
         const edge=u+3.65*side*s,wall=u+side*(s===1?6.1:-4.55)
         band(lines,edge-.08,edge+.08,.02,.02,s>0?white:amber)
-        band(curb,wall,wall+.19*side*s,-.2,.85,concrete)
+        band(curb,wall,wall+.15*side*s,-.2,.36,grey)
+        band(curb,wall+.15*side*s,wall+.19*side*s,.36,.85,concrete)
+        if(j%4===0){
+          cube(curb,q,wall+.26*side*s,.85,.116,.27,.13,steel)
+          cube(curb,q,wall+.26*side*s,1.01,.127,.085,.135,s>0?white:amber)
+        }
         band(curb,wall+.19*side*s,wall+.42*side*s,.85,.85,white)
       }
       const row=flanks[+(side>0)],section=r=>[offset(r,u+6.1*side,-.04),offset(r,u+10.56*side)]

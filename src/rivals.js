@@ -116,7 +116,7 @@ export function opponents(scene,settings,release){
           ctx.fillStyle='#fff';ctx.font='bold 42px sans-serif';ctx.textAlign='center';ctx.fillText((peer.bot?'AI · ':'')+peer.name,194,55,348)
         })
         const name=new T.Sprite(new T.SpriteMaterial({map:tag,depthWrite:false}))
-        name.scale.set(2.65,.55,1);name.position.y=peer.model>=6?4.2:2.18;r.root.add(name);r.label=name
+        name.scale.set(2.65,.55,1);name.position.y=models[peer.model].fleet?4.2:models[peer.model].size[2]+.71;r.root.add(name);r.label=name
         rivals.set(peer.id,r)
       }
       const age=now-peer.poseStamp

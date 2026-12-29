@@ -390,7 +390,7 @@ export function surveyCrossings(space,driving){
     for(const {line,w,under} of roads)if(under&&line[0].taper==null)walkwayAnchors(space,line,w+.49,.12)
   }
   space.buildRoads=(scene,ground)=>{
-    const pavements=[new Batch(),new Batch()]
+    const pavements=[new Batch(),new Batch(),new Batch()]
     const mats=[distanceFade(vc(),space.lite?105:155,space.lite?160:225),distanceFade(vc(),space.lite?260:ring?665:450,space.lite?390:ring?835:630)]
     if(ring)tollPlaza(scene,roads,space)
     for(const road of roads){
@@ -407,7 +407,8 @@ export function surveyCrossings(space,driving){
       }
       if(!over){
         const j=road.fixed||ring&&road.under||road.id===756753535?1:0
-        draw(scene,ground,road,mats[j],space.lite,false,pavements[j])
+        const mesh=draw(scene,ground,road,mats[j],space.lite,!space.mobile&&space.models>=1,pavements[j])
+        masonry(scene,mesh,space,null,false,true)
       }
       else{
         // Locate portals along the whole alignment before splitting it.
@@ -419,8 +420,19 @@ export function surveyCrossings(space,driving){
         for(let i=1;i<line.length-1;i++){
           if(line[i].clearance>19&&line[i-1].covered&&line[i+1].covered)line[i].covered=true
         }
+        // Schedule piers before splitting the deck into visibility cells.
+        // Test the shaft, not a 38 m-wide exclusion centred on the highway.
+        let station=line[0].d+12
+        for(const p of line){
+          if(p.d<station||p.drop<=2.5||p.covered||p.clearance<(ring?16:8.5))continue
+          if(road.fixed&&spaceOnRamp(p))continue
+          if(space.roadConflict(p,3.4,3.4,true))continue
+          p.support=true;station=p.d+26
+        }
         for(let i=0;i<line.length-1;i+=46){
-          draw(scene,ground,{...road,line:line.slice(i,i+47)},mats[1],space.lite,!space.mobile&&space.models>=2)
+          const segment={...road,line:line.slice(i,i+47)}
+          const shell=draw(scene,ground,segment,mats[1],space.lite,!space.mobile&&space.models>=1,pavements[2])
+          masonry(scene,shell,space,null,false,true)
         }
       }
     }
@@ -432,7 +444,7 @@ export function surveyCrossings(space,driving){
       const mesh=b.draw(scene,deck)
       mesh.geometry.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2))
       mesh.name='Branch pavement'
-      ;(space.linkDecks??=[]).push({deck,paved:true,village:key==='xiane'})
+      ;(space.linkDecks??=[]).push({deck,paved:true,village:i!==2&&key==='xiane'})
     }
   }
 }
@@ -647,6 +659,9 @@ function draw(scene,ground,road,mat,lite,fitted=false,deck=null){
       }else if(paintLine&&!open)ribbon(u-k*.39,u-k*.28,.022,.022,paint)
       if(over){
         ribbon(u,u,open?0:.85,-.42,stone)
+        ribbon(u+k*.03,u+k*.03,-.16,-.32,paint)
+        ribbon(u-k*.58,u-k*.67,-1.01,-1.12,iron)
+        if(!open&&i%2===1)cube(b,p,u-k*.07,.83,.13,.31,.14,iron)
         ribbon(u,u-k*1.1,-.42,-1.54,shadow)
         ribbon(u-k*1.1,u-k*1.1,-1.54,-1.93,stone)
         if(open)continue
@@ -683,19 +698,21 @@ function draw(scene,ground,road,mat,lite,fitted=false,deck=null){
     if(over){
       if(p.covered||q.covered)gallery(b,p,q,w,lite,ground)
       ribbon(1.1-w,w-1.1,-1.93,-1.93,shadow)
-      if(p.d>pier&&p.clearance>19&&(!road.fixed||!spaceOnRamp(p))){
+      if(p.support){
         const h=p.y-(ground(p.x,p.z)??p.y)
         if(h>2.5&&fitted)flyoverPier(b,p,-h-2,-1.93,2*w-2.3,2.35,2.38)
         else if(h>2.5){
           cube(b,p,0,-h-2,2.35,h-.15,2.38,stone)
           cube(b,p,0,-3.1,2*w-2.3,1.22,2.9,shadow)
         }
-        pier=p.d+34
+        cube(b,p,0,-1.967,2*w-.64,.13,.31,shadow)
       }
     }else if(Math.max(p.drop,q.drop)>3.9){
       ribbon(-w,w,-.62,-.62,shadow)
-      if(A>1&&p.d>pier&&p.clearance>16){
-        cube(b,p,0,-p.drop-1,1.1,p.drop+.43,1.3,stone)
+      if(A>1&&p.d>pier&&p.drop>1.7&&p.clearance>(ring?16:current.halfWidth+3)){
+        if(fitted&&p.drop>3.6)flyoverPier(b,p,-p.drop-1,-.62,A*1.72,1.15,1.29)
+        else cube(b,p,0,-p.drop-1,1.1,p.drop+.43,1.3,stone)
+        cube(b,p,0,-.96,A*1.69,.35,1.45,stone)
         pier=p.d+14
       }
     }else if(!lite&&!p.gate&&p.taper==null&&p.d>post&&paintLine&&w>3&&(!road.fixed||p.clearance>26&&(!road.merge||q.d<length-140))){
@@ -729,6 +746,7 @@ function draw(scene,ground,road,mat,lite,fitted=false,deck=null){
   const mesh=b.draw(scene,mat,true)
   mesh.name=over?'Motorway crossing':under?'Street below ring':'Side junction'
   mesh.userData.crossing=road
+  return mesh
 }
 
 function spaceOnRamp(p){

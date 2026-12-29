@@ -50,7 +50,8 @@ async function client(mobile){
  await p.click(mobile?'#courseList button[data-course="19"]':'#courseList button[data-course="13"]')
  assert.equal(await p.isHidden('#fieldSetup'),mobile)
  await p.click('#confirmStage')
- if(mobile)await p.click('#models button:nth-child(8)')
+ if(process.argv.includes('--expanded'))await p.click('#models button:nth-child('+(mobile?19:18)+')')
+ else if(mobile)await p.click('#models button:nth-child(8)')
  await p.click('#saveStage')
  await p.waitForSelector('#room')
  await p.fill('#nick',mobile?'安卓车手':'电脑车手')
@@ -72,6 +73,9 @@ try{
    await g.fill('#invite',invitation)
    await g.click('#join')
    await g.waitForSelector('#ready',{timeout:16000})
+   if(process.argv.includes('--expanded'))for(const p of [a,g]){
+     await p.waitForFunction(()=>['蔚来 ES8','问界 M7'].every(v=>document.querySelector('#drivers').textContent.includes(v)))
+   }
    if(withBots){
      await a.selectOption('#roomTraffic','3')
      await g.waitForFunction(()=>document.querySelector('#guestField').textContent.includes('密集'))

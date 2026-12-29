@@ -44,7 +44,7 @@ export class Car {
     const speed=Math.abs(this.u),forward=this.u>=0?1:-1
     const delta=wrap(this.yaw-this.road.yaw)
     const slope=this.road.grade*Math.cos(delta)+this.road.bank*Math.sin(delta)
-    const halfWidth=widthAt(this.m)+cycleRoom(this.m,Math.sign(this.offset),this.stage)+bayWidth(this.m,Math.sign(this.offset),this.stage.course.key),traction=surfaceGrip(this.stage.course,this.weather.traction,this.m)
+    const halfWidth=this.stage.course.motorway?dividedEdge(this.stage.course,Math.sign(this.offset)):widthAt(this.m)+cycleRoom(this.m,Math.sign(this.offset),this.stage)+bayWidth(this.m,Math.sign(this.offset),this.stage.course.key),traction=surfaceGrip(this.stage.course,this.weather.traction,this.m)
     const verge=Math.abs(this.offset)-halfWidth+spec.size[1]/2
     const gravel=verge<=0||accessAt(this.m,Math.sign(this.offset))?0:Math.min(verge*2,1)
     const gas=clamp(Number(key.up||0),0,1),pedal=clamp(Number(key.down||0),0,1)
@@ -66,8 +66,9 @@ export class Car {
     const load=clamp(-this.ax*.5/(wheelbase*g),-.115,.16)
     const mu=(spec.grip-.34*gravel)*traction
     const springs=this.suspension
-    const ff=mass*g*(rear/wheelbase+load)*mu*(1-.13*this.brake)*(spec.fwd?1-.13*this.throttle:1)*springs.frontLoad
-    const fr=mass*g*(front/wheelbase-load)*mu*(1-.80*lock)*(1-.09*this.brake)*(spec.fwd?1:1-.055*this.throttle*lock)*springs.rearLoad
+    const split=spec.split??(spec.fwd?1:0)
+    const ff=mass*g*(rear/wheelbase+load)*mu*(1-.13*this.brake)*(1-.13*split*this.throttle)*springs.frontLoad
+    const fr=mass*g*(front/wheelbase-load)*mu*(1-.80*lock)*(1-.09*this.brake)*(1-(1-split)*.055*this.throttle*lock)*springs.rearLoad
     const denom=Math.max(3.8,speed)
     const fyFront=ff*Math.tanh((forward*angle-Math.atan((this.v+this.r*front)/denom))*84000*scale/ff)
     const fyRear=fr*Math.tanh(-Math.atan((this.v-this.r*rear)/denom)*92000*scale*(1-.7*lock)/fr)
@@ -96,9 +97,9 @@ export class Car {
     this.rpm=mix(this.rpm,clamp(rev,spec.ev?0:930+this.throttle*1100,7700),dt*14)
     const drive=reverse? -3.6*clamp((9-speed)*.65,0,1):
       Math.min(spec.accel,spec.power/Math.max(speed,1))*(this.shift?.35:1)*clamp((spec.top-speed)/2,0,1)
-    const transfer=Math.min(1,spec.fwd?springs.frontLoad:springs.rearLoad)
+    const transfer=Math.min(1,split*springs.frontLoad+(1-split)*springs.rearLoad)
     const force=driveLimit(this.stage.course,spec,traction,drive,this.m)*this.throttle*(1-.75*this.hand)*(1-.26*gravel)*transfer-g*slope
-    const drag=(onLoose(this.stage.course,this.m)?looseResistance:.13)+.00052*speed*speed+gravel*1.4+(1-this.throttle)*speed*(spec.ev?.041:.022)
+    const drag=(onLoose(this.stage.course,this.m)?looseResistance:.13)+.00052*speed*speed+gravel*1.4+(1-this.throttle)*speed*(spec.regen??(spec.ev?.041:.022))
     const loss=drag+springs.drag+(this.brake*spec.brake+this.hand*4.4)*traction*Math.min(1,(springs.frontLoad+springs.rearLoad)*.5)+Math.abs(fyFront*Math.sin(angle))/mass
     let u=approach(this.u+(force+this.r*this.v)*dt,0,loss*dt)
     if(!key.up&&!reverse&&speed<.18)u=0

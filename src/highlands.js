@@ -64,15 +64,50 @@ function danBridge(b,p,space,ground){
     }
   }
 }
+// The road DEM at the two G242 crossings contains a five-metre deep
+// embankment through the channel. Match the bank toe and the water level
+// on the actual river tangent, including the skew crossing at the bend.
+function bridgeChannels(){
+  const cuts=current.bridge.map(([a,b])=>{
+    const center=at((a+b)/2),segments=[]
+    for(const line of current.streams)for(let i=1;i<line.length;i++){
+      const [x,z,y,u,v]=line[i-1]
+      if((x-center.x)**2+(z-center.z)**2>66**2)continue
+      const [X,Z,Y]=line[i],dx=X-x,dz=Z-z
+      segments.push({x,z,y,dx,dz,dy:Y-y,r:Math.hypot(u,v)*riverWidth(current.key,line,i-1),
+        inv:1/Math.max(.01,dx*dx+dz*dz)})
+    }
+    return {center,segments,half:(b-a)/2}
+  })
+  return (x,z,h)=>{
+    for(const {center:p,half,segments} of cuts){
+      const dx=x-p.x,dz=z-p.z
+      if(Math.abs(dx)>59||Math.abs(dz)>59)continue
+      const along=Math.abs(dx*p.s-dz*p.c),across=Math.abs(dx*p.c+dz*p.s)
+      const blend=Math.min(1,(half+1-along+Math.max(0,across-7)*.7)/5,(43-across)/17)
+      if(blend<=0)continue
+      let target=h
+      for(const q of segments){
+        const a=x-q.x,b=z-q.z,t=Math.max(0,Math.min(1,(a*q.dx+b*q.dz)*q.inv))
+        const d=Math.hypot(a-t*q.dx,b-t*q.dz)
+        target=Math.min(target,q.y+q.dy*t-1.23+Math.max(0,d-1.18*q.r)*.94)
+      }
+      h+=(target-h)*blend*blend*(3-2*blend)
+    }
+    return h
+  }
+}
+
 export function valleys(scene,season,space,lite){
   space.banks??=[]
-  const b=new River(),beds=new Batch()
+  const b=new River(),beds=new Batch(),banks=[]
   const key=current.key
+  if(key==='man')space.riverCut=bridgeChannels()
   const fast=['mu','luo','niu'].includes(key),wide=key==='man'||key==='dan'
-  const water=col(wide?0x396955:key==='tian'?0x34745b:fast?0x458275:0x356f60)
-  const gravel=col(season===3?0xd8dfda:fast?0x928677:0xb09b7a)
-  const grass=col([0x819648,0x637d3e,0x9c8044,0xdbe2dd][season])
-  const shallow=water.clone().lerp(gravel,wide?.28:.51)
+  const water=col(wide?0x487461:key==='nan'?0x65977d:key==='tian'?0x447f65:fast?0x548d7c:0x4b826b)
+  const gravel=col(season===3?0xd8dfda:fast?0x827b6b:0x907f66)
+  const grass=col([0x637a40,0x465d30,0x756538,0xdbe2dd][season])
+  const shallow=water.clone().lerp(col(0xadc59c),wide?.29:key==='nan'?.62:.48)
   const wet=gravel.clone().multiplyScalar(.59)
   for(const line of current.streams){
     if(key==='dan'&&line.length>1865){
@@ -120,7 +155,14 @@ export function valleys(scene,season,space,lite){
         const D=j=>pos(j,side*(1.38+.16*Math.sin(j*.32+side)),.65+.13*Math.cos(j*.46))
         beds.fade(A(i),A(i+1),B(i+1),B(i),wet,gravel)
         beds.fade(B(i),B(i+1),D(i+1),D(i),gravel,grass)
-        beds.fade(D(i),D(i+1),pos(i+1,side*1.9,-2.3),pos(i,side*1.9,-2.3),grass,stoneBank)
+        const toe=j=>{
+          const [,,,u,v]=line[j],w=Math.hypot(u,v)
+          // A narrow stream needs a few metres of actual slope, not a
+          // vertical skirt whose length scales down with water width.
+          return pos(j,side*(1.66+Math.min(1.92,4.4/Math.max(.5,w))),-2.3)
+        }
+        banks.push(beds.pos.length+6)
+        beds.fade(D(i),D(i+1),toe(i+1),toe(i),grass,stoneBank)
         if(i%(lite?5:3)===0&&Math.sin(i*.35+side)>.04){
           const a=B(i),d=D(i),[x,y,z]=d.map((v,j)=>v*.72+a[j]*.28)
           if(!space.occupied(x,z))space.banks.push([x,y,z,i%4?3:4])
@@ -156,7 +198,16 @@ export function valleys(scene,season,space,lite){
     }
   }
   b.surface(scene,!wide)
-  if(beds.pos.length)beds.draw(scene,bankMaterial(scene)).name='riverbank'
+  if(beds.pos.length)space.finishBanks=ground=>{
+    const tint=new T.Color(),xyz=beds.pos
+    for(const i of banks)for(const k of [i,i+3]){
+      const y=ground(xyz[k],xyz[k+2],tint)
+      if(y==null)continue
+      xyz[k+1]=Math.min(y-.19,xyz[k+1]+2.76)
+      tint.lerp(grass,.18).toArray(beds.color,k)
+    }
+    beds.draw(scene,bankMaterial(scene)).name='riverbank'
+  }
 }
 
 // The single bore and portal ring use the same banked cross section.

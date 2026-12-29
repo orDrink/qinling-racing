@@ -218,7 +218,7 @@ function buildCar(model,season,environment,compact,detail){
   merge(reverse)
   // Shape the two bumper corners together with their trim. The moving wing
   // and the wheels stay in their own coordinate systems.
-  const noseInset=[.58,.74,.31,.69,.46,.42][model],tailInset=[.39,.54,.42,.57,.48,.42][model]
+  const noseInset=[.58,.74,.31,.69,.46,.42][model]??(shape.nose>.77?.22:.54),tailInset=[.39,.54,.42,.57,.48,.42][model]??(shape.tip>1.6?.105:.4)
   for(const group of [body,reverse])for(const part of group.children){
     if(!part.isMesh)continue
     part.updateMatrix()
@@ -233,7 +233,9 @@ function buildCar(model,season,environment,compact,detail){
       const inset=z<0?noseInset:tailInset
       const upper=Math.max(0,y-(z<0?.51:.62)),lower=Math.max(0,.369-y)
       const end=t*(upper*inset+lower*.53+corner*corner*.74)
-      p.setXYZ(i,x-Math.sign(x)*t*corner*(.138+lower*1.14+upper*.21),y,z-Math.sign(z)*end)
+      // Reserve space within the declared length for the spare or storage case.
+      const insetRear=(model===10||model===11)&&z>0?.132*t:0
+      p.setXYZ(i,x-Math.sign(x)*t*corner*(.138+lower*1.14+upper*.21),y,z-Math.sign(z)*end-insetRear)
     }
     if(part.material===paint||part.material===glass||part.material===alloy){
       // Recalculate after bending the bumpers. Share highlights only
@@ -248,7 +250,7 @@ function buildCar(model,season,environment,compact,detail){
       #include <specularmap_fragment>
       specularStrength*=.055+.945*smoothstep(.02,.28,diffuseColor.g);`)
   }
-  const caliper=mat([0xcf2a0f,0xe6a727,0xdc2416,0x225cf1,0xb91b0c,0x47484c][model])
+  const caliper=mat([0xcf2a0f,0xe6a727,0xdc2416,0x225cf1,0xb91b0c,0x47484c][model]??0x575e64)
   for(const side of [-1,1]){
     const geometry=wheelDesign(model,side,fine,portable,compact)
     for(const z of axles){
@@ -286,12 +288,16 @@ function buildCar(model,season,environment,compact,detail){
     // Keep the falloff soft on WebViews without Canvas filter support.
     ctx.scale(w/2,h/2)
     const g=ctx.createRadialGradient(1,1,.18,1,1,1)
-    g.addColorStop(0,'#000');g.addColorStop(.58,'#000d')
+    g.addColorStop(0,'#000');g.addColorStop(.68,'#000e')
     g.addColorStop(.85,'#0004');g.addColorStop(1,'#0000')
     ctx.fillStyle=g;ctx.fillRect(0,0,2,2)
   })
-  const ao=mesh(new T.PlaneGeometry(2.86,5.66),new T.MeshBasicMaterial({map:shade,transparent:true,opacity:.63,depthWrite:false}),0,.035,0,root)
+  const ao=mesh(new T.PlaneGeometry(spec.size[1]*1.58,spec.size[0]*1.32),new T.MeshBasicMaterial({map:shade,transparent:true,opacity:.71,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),0,.064,0,root)
   ao.rotation.x=-Math.PI/2
+  // A closed, deeply inset hull casts through the gaps between the wheel
+  // wells and the transparent glazing without writing to the colour pass.
+  const hull=box(new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}),0,.431,0,1.68,.392,4.06)
+  hull.castShadow=true
   // Keep the contact shadow out of the light's shadow map.
   root.traverse(o=>{if(o.material?.transparent)o.castShadow=o.receiveShadow=false})
   return {root,body,paint,wheels,uprights,animate,radius,wing,stop,reverse}

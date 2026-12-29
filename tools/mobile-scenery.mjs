@@ -50,4 +50,23 @@ for(const [density,count] of [[.00055,9],[.0025,3],[.0007,9],[.0011,6],[0,12]]){
     assert.deepEqual(overlay.index.array.slice(start,start+count),ground.index.array.slice(start,start+count))
   }
 }
+// Revisit a block at the same buffer offset. The distant index must keep
+// the full perimeter, leave the archive untouched and not leak to mirror.
+const grid=new T.PlaneGeometry(32,32,16,16).rotateX(-Math.PI/2).translate(24,0,-1100)
+const archive=grid.index.array,original=archive.slice(),size=archive.length
+const stream=visibleRelief(grid,92,Infinity,null,true)
+const edges=new Set()
+for(let k=0;k<289;k++)if(k<17||k>=272||k%17===0||k%17===16)edges.add(k)
+for(const [z,rear] of [[0,false],[-940,true],[-940,false],[0,true],[0,false]]){
+  cam.position.set(24,14,z)
+  cam.lookAt(24,0,-1100)
+  cam.updateMatrixWorld()
+  stream(cam,rear)
+  const {start,count}=grid.drawRange
+  const active=grid.index.array.slice(start,start+count)
+  if(z===0)assert.ok(count<size*.92)
+  else assert.equal(count,size)
+  for(const k of edges)assert.ok(active.includes(k))
+  assert.deepEqual(archive,original)
+}
 console.log('Mobile scenery OK: stable vegetation, terrain silhouettes and per-camera weather changes')

@@ -1,3 +1,4 @@
+import {silhouettes} from './lineup.js'
 import * as T from 'three'
 
 // Longitudinal stations in the scaled chassis frame. Glazing is registered
@@ -23,6 +24,8 @@ export const profiles=[
   {shift:.028,radius:.321,nose:.744,tail:.942,waist:.887,haunch:.972,pillar:.186,rake:.066,quarter:.991,tip:1.257,
    roof:[[-1.027,.793,0],[-.548,.743,1.187],[-.207,.688,1.319],[.135,.669,1.386],[.56,.678,1.409],[.827,.695,1.361],[1.256,.74,1.161],[1.523,.793,0]]}
 ]
+// IDs 6–9 belong to commercial vehicles.
+profiles.push(null,null,null,null,...silhouettes)
 export const endZ=(sign,x)=>sign*(2.25-.10*(x/.92)**4)
 const mix=(a,b,t)=>a+(b-a)*t
 const clamp=x=>Math.max(0,Math.min(1,x))
@@ -61,15 +64,15 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
   const {nose,tail,waist,haunch,roof,pillar,rake,quarter,tip}=shape
   const [front,rear]=axles
   const coupe=model===0,su=model===1,sharp=model===2,seal=model===3,limo=model===4,lux=model===5
-  const edge=sharp||limo||seal?alloy:trim,panorama=su||seal
+  const edge=sharp||limo||seal?alloy:trim,panorama=su||seal||shape.panorama
   const yc=radius/sy,rx=(radius+.032)/sz,ry=(radius+.032)/sy
   const base=.808,start=roof[0][0],finish=roof[7][0]
   const step=fine?.112:.256
   // Deck height and fender crown are independent. On the SU7 the rear
   // wheel blisters flare as the glasshouse tucks inwards. The Seal has
   // a pronounced fold above the handles, then a hollow in the door.
-  const rise=[.065,.036,.028,.077,.078,.094][model]
-  const dent=[.054,.036,.025,.066,.044,.032][model]
+  const rise=[.065,.036,.028,.077,.078,.094][model]??(tip>1.6?.038:.062)
+  const dent=[.054,.036,.025,.066,.044,.032][model]??.032
   const section=loft([
     [-2.15,.92,nose,nose-.057],[-1.876,.95,nose+.065,nose+.014],
     [front,.973,waist-(su?.062:.036),Math.max(yc+ry+.081,waist-.093)],
@@ -101,7 +104,7 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
   }
   const hood=section.filter(a=>a[0]<=start),boot=[at(finish),...section.filter(a=>a[0]>finish)]
   const sillHeight=.174
-  const doorStart=start+.113,doorBack=coupe?pillar+.222:[0,1.214,1.162,1.217,1.237,1.093][model]
+  const doorStart=start+.113,doorBack=coupe?pillar+.222:[0,1.214,1.162,1.217,1.237,1.093][model]??quarter+.09
   const left=front+rx+.015,right=rear-rx-.012
   // Full cross-section of the door. Keep the shoulder highlight and the
   // sill crease at different heights along the wheelbase, not parallel.
@@ -188,15 +191,17 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
     // Land the flares on each fender's actual width and close the arch
     // against its liner at both ends. Keep the rotating tyre independent.
     for(const z of axles){
+      const offroad=model===10||model===11
       const flare=Array.from({length:intervals+3},(_,i)=>{
         const t=Math.PI*clamp((i-1)/intervals)
-        return [0,.014,.047].map((r,j)=>{
+        return (offroad?[0,.043,.081]:[0,.014,.047]).map((r,j)=>{
           const p=z-(rx+r)*Math.cos(t),h=(i===0||i===intervals+2)?.174:yc+(ry+r)*Math.sin(t)
           const w=at(p)[1]
+          if(offroad)return [j===2?w+.005:.999-j*.003,h,p]
           return [j===2?w-.006:Math.max(w,.972)+.008-j*.002,h,p]
         })
       })
-      panel(paint,flare)
+      panel(offroad?trim:paint,flare)
       panel(black,flare.map(([p])=>[p,[.715,p[1],p[2]]]))
       panel(black,flare.map(([p])=>[[.715,p[1],p[2]],[.715,.17,p[2]]]))
     }
@@ -399,7 +404,7 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
   box(trim,0,y+.029,z+.008,.397,.022,.022,.008)
   const stop=box(new T.MeshBasicMaterial({color:0xff4838}),0,y+.033,z+.025,.368,.014,.011)
   stop.visible=false
-  if(!su){
+  if(!su&&model<10){
     const [z,,h]=frame[4]
     box(paint,0,h+.042,z-.059,.041,.059,.122,.017).rotation.x=.34
   }

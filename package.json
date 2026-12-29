@@ -1,6 +1,6 @@
 {
   "name": "qinling-racing",
-  "version": "2.12.0",
+  "version": "2.13.0",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
@@ -32,7 +32,7 @@
     "test:cockpit": "node build.mjs --test && node tools/cockpit.mjs",
     "test:gates": "node tools/gates.mjs",
     "test:fold": "node tools/fold.mjs",
-    "test:cars": "node tools/cars.mjs",
+    "test:cars": "node tools/lineup.mjs && node tools/cars.mjs",
     "test:rooms": "node tools/rooms.mjs",
     "test:lan": "node tools/network.mjs",
     "pack": "node tools/pack.mjs"

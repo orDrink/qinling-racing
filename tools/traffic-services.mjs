@@ -53,7 +53,7 @@ assert(stops>=6&&worst>0)
 for(const blocked of [false,true]){
   const stage=stages[116],driver=new Car(stage,6200)
   driver.flight={}
-  const f=trafficFlow(stage,3,[driver]),pair=f.cars.filter(a=>a.dir===1&&a.modelIndex<6)
+  const f=trafficFlow(stage,3,[driver]),pair=f.cars.filter(a=>a.dir===1&&!a.model.fleet)
   f.cars.splice(0,f.cars.length,...pair.slice(0,2))
   const [a,b]=f.cars
   for(const obj of f.cars)Object.assign(obj,{lane:1,m:6200+(obj===b?29:0),u:obj===a?24:16,pace:obj===a?1.08:.64})

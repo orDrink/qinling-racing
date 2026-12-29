@@ -36,7 +36,7 @@ export function villageCreek(scene,space,season){
   space.fitVillage=null
   const stone=col(0x918579),gravel=col(0xa8997c),wet=col(0x5e6056)
   const grass=col([0x728143,0x536936,0x917f48,0xdce1df][season])
-  const deep=col(0x23685d),shallow=col(0x72937a)
+  const deep=col(0x427969),shallow=col(0x95b194)
   const lite=space.mobile||space.modelLite
   const row=z=>{
     const x=creekX(z),h=bedLevel(z)
@@ -44,14 +44,15 @@ export function villageCreek(scene,space,season){
     const banks=[-1,1].map(s=>{
       const r=width(z,s),shelf=3.17+.22*Math.sin(z*.41+s)+.15*Math.cos(z*.73+s)
       const outer=x+s*(7.28+.42*Math.sin(z*.18+s))
-      const bankTop=Math.min(laneLevel(z)-.24,h+1.88+.28*Math.sin(z*.17+s))
+      const land=ground(outer,z)??laneLevel(z)
+      const bankTop=Math.max(h+.46,Math.min(land-.11,laneLevel(z)-.39,h+1.15+.15*Math.sin(z*.17+s)))
       const profile=(u,y)=>[x+s*u,y,z]
       const atBridge=ease(cover(z)/4)
       return [profile(r-.23,h-.087),profile(r+.24,h+.132),
         profile(shelf,h+.39+.089*Math.sin(z*.62+s)),
-        profile(4.4+.24*Math.cos(z*.23+s),mix(h+.67,bankTop-.61,atBridge)),
-        profile(5.41+.25*Math.sin(z*.31),mix(h+.88,bankTop,atBridge)),
-        [outer,Math.min(bankTop+.49,(ground(outer,z)??bankTop)-.24),z]]
+        profile(4.4+.24*Math.cos(z*.23+s),mix(h+.54,bankTop-.22,atBridge)),
+        profile(5.41+.25*Math.sin(z*.31),mix(h+.68,bankTop,atBridge)),
+        [outer,land-.16,z]]
     })
     return {line,banks}
   }
@@ -68,8 +69,9 @@ export function villageCreek(scene,space,season){
       // Place stones and reeds in loose clusters on the interpolated
       // gravel bench. Vary both burial and size along each bank.
       const f=Math.sin(z*.17+k*2)+.71*Math.cos(z*.413-k)
-      if(f>-.31){
-        const t=.31+.28*Math.sin(12.85*z+k)
+      const scatter=Math.sin(z*127.36+k*87.5)
+      if(f>-.74&&scatter<.73){
+        const t=.45+.39*Math.sin(37.85*z+k)
         const [x,y]=b[1].map((v,j)=>mix(v,b[2][j],t))
         space.banks.push([x,y-.019,z,4,.65+.58*Math.abs(Math.sin(z*51.3))])
         if(!lite&&f>.47)for(let m=0;m<5;m++){
@@ -79,7 +81,12 @@ export function villageCreek(scene,space,season){
           bank.quad(p,[p[0]+.044,p[1],p[2]],tip,[tip[0]-.012,tip[1],tip[2]],grass)
         }
       }
-      if(f<-.29&&z%(lite?4:2)===0)space.banks.push([...b[3],3,.61+.68*Math.abs(f)])
+      if(f<.33&&scatter>(lite?.64:.05)){
+        const t=.5+.48*Math.cos(z*14.17+k)
+        const pt=b[3].map((v,j)=>mix(v,b[4][j],t))
+        space.banks.push([...pt,3,.66+.69*Math.abs(f)+.3*scatter])
+      }
+      if(!lite&&f>.44&&scatter<-.23)space.banks.push([...b[4],5,.69+.56*f],[...b[2],4,.54-.3*scatter])
     }
     prev=cur
   }

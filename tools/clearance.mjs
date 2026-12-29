@@ -80,7 +80,10 @@ function inspect(stage,season=2,quality=1){
     }
   }
   // Both directions use the same road. The ring road also mirrors the twin tunnel.
-  for(let m=12;m<=course.length-12;m++){
+  // The Xiane centreline has 24 m of survey padding but the road ends
+  // at S307. Test right through its centre to the far edge of the lane.
+  const last=course.key==='xiane'?Math.max(stage.from,stage.to)+3:course.length-12
+  for(let m=12;m<=last;m++){
     const p=at(m),hw=widthAt(m)-(course.key==='ring'?.56:.16)
     for(const lane of course.loose?[-1,-.5,-.33,0,.33,.5,1]:[-1,-.5,0,.5,1]){
       const [x,y,z]=offset(p,lane*hw,roughHeight(course,m,lane*hw)),k=key(x,z)

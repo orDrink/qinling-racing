@@ -1,3 +1,4 @@
+import {additions} from './lineup.js'
 export const steering=[
  {name:'灵敏',time:.09,return:.059,turn:1.19,damping:.49},
  {name:'均衡',time:.127,return:.071,turn:1.09,damping:.61},
@@ -14,6 +15,7 @@ export const models=[
  {name:'顺丰厢式货车',detail:'城市配送 · 后驱',fleet:'van',paint:0x272a30,mass:4250,base:3.36,front:.52,power:52,accel:3.05,grip:.951,brake:7.8,steer:1,top:34,size:[5.98,2.14,3.14]},
  {name:'半挂牵引车',detail:'秦岭物流 · 铰接式',fleet:'rig',paint:0xbb3926,mass:16400,base:3.6,front:.49,power:42,accel:2.14,grip:.878,brake:6.58,steer:.97,top:27,size:[5.98,2.49,3.66],trailer:{pin:1.58,base:5.57,tail:7.08}},
  {name:'城市公交',detail:'商州 1 路 · 低地板',fleet:'bus',paint:0x008f83,mass:8350,base:4.35,front:.49,power:45,accel:2.45,grip:.913,brake:7.36,steer:.96,top:23,size:[8.1,2.39,3.1]},
- {name:'长途客车',detail:'商洛客运 · 高地板',fleet:'coach',paint:0xcb9956,mass:11300,base:4.98,front:.51,power:51,accel:2.58,grip:.921,brake:7.48,steer:.98,top:31,size:[9.68,2.45,3.46]}
+ {name:'长途客车',detail:'商洛客运 · 高地板',fleet:'coach',paint:0xcb9956,mass:11300,base:4.98,front:.51,power:51,accel:2.58,grip:.921,brake:7.48,steer:.98,top:31,size:[9.68,2.45,3.46]},
+ ...additions
 ]
 export const seasons=['春日','盛夏','金秋','冬雪']

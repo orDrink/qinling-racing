@@ -3,6 +3,7 @@ import * as T from 'three'
 // One indexed mesh per side, shared by both axles. The stationary caliper
 // lives on the upright. All depths run outwards from the wheel centre.
 export function wheelDesign(model,side,fine,portable,compact){
+  if(model>=10)model=[4,0,5,3,1,2,4,1,2][model-10]
   const rim=[.253,.246,.241,.25,.247,.223][model]
   const n=compact?16:portable?22:fine?48:32
   const positions=[],colours=[],indices=[],tau=2*Math.PI

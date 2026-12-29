@@ -24,12 +24,12 @@ try{
     console.log(mode,'mirror refreshes per simulated second',counts)
     assert.deepEqual(counts,[hz,mode==='split'?hz:0])
     if(mode==='desktop'){
-      for(let model=0;model<10;model++){
+      for(let model=0;model<19;model++){
         await page.evaluate(id=>{
-          window.shot(1900+320*id,1,false,0,0,2,id,63,id%2,id%3,0,3)
-          window.advance(8,{up:true,right:true})
+          window.shot(1900+320*id,1,false,0,0,2,id,63,id<10?id%2:0,id<10?id%3:0,0,3)
+          window.advance(8,{up:true,right:id<10})
         },model)
-        if([0,1,7,9].includes(model))await page.screenshot({path:'.build/driver-'+model+'.jpg',quality:95})
+        if(model>=10||[0,1,7,9].includes(model))await page.screenshot({path:'.build/driver-'+model+'.jpg',quality:95})
       }
     }
     await page.close()

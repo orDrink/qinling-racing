@@ -36,11 +36,15 @@ export function continuation(scene,space,dir,p,hw,driving){
     const a=axis[axis.length-1]
     axis.push({x:a.x+deltas[j]*.1,z:a.z+deltas[j+1]*.1,y:a.y+deltas[j+2]*.1})
   }
-  const tex=new Batch(),side=new Batch(),paint=new Batch()
+  const tex=new Batch(),apron=new Batch(),side=new Batch(),paint=new Batch()
   const stone=col(0x888279),zinc=col(0xafb7b8),white=col(0xf6f3df),amber=col(0xffb419)
   const sand=col(0x9b8669),asphalt=col(0xe5e7ee)
   const grid=space.linkGrid??=new Map(),banks=new Map()
   const mid=ring?-4.265*driving:0
+  // Continue the race texture's ten-metre repeat through the finish and
+  // mirror its station direction on the approach to the start line.
+  const phase=dir>0?current.length/10:0
+  const center=col(0x656d72)
   let previous=offset(p,mid)
   for(let j=1;j<axis.length;j++){
     const q=axis[j],last=axis[j-1],next=axis[j+1]||q,dx=next.x-last.x,dz=next.z-last.z
@@ -62,24 +66,37 @@ export function continuation(scene,space,dir,p,hw,driving){
     const strip=(batch,l,r,h,t,c)=>batch.quad(offset(last,l,h),offset(last,r,t),offset(q,r,t),offset(q,l,h),c,0,(j-1)*.4,1,j*.4)
     for(const u of lanes){
       const w=j===1&&ring?hw:half
-      tex.quad(offset(last,u-w),offset(last,u+w),offset(q,u+half),offset(q,u-half),asphalt,0,(j-1)*.4,1,j*.4)
+      tex.quad(offset(last,u-w),offset(last,u+w),offset(q,u+half),offset(q,u-half),asphalt,0,phase+dir*(j-1)*.4,1,phase+dir*j*.4)
       if(!village&&j%3!==0)strip(paint,u-.069,u+.069,.019,.019,ring?white:amber)
       if(hw>5&&j%3!==0)for(const s of [-1,1])strip(paint,3.42*s,3.55*s,.018,.018,white)
       for(const s of [-1,1]){
-        if(!village)strip(paint,u+s*(half-.3),u+s*(half-.17),.019,.019,white)
+        if(!village){
+          const d=current.key==='xiane'?.3:.206
+          strip(paint,u+s*(half-d),u+s*(half-d+(current.key==='xiane'?.09:.132)),.014,.014,white)
+        }
         if(ring&&s*driving*(u? -1:1)<0)continue
         const edge=u+s*half,rail=edge+.51*s,lip=edge+.83*s
-        strip(side,edge,lip,0,-.06,sand)
+        if(village)strip(side,edge,lip,0,-.06,sand)
+        else apron.quad(offset(last,u+s*w),offset(last,lip,-.06),offset(q,lip,-.06),offset(q,edge),col(0xffe4be),
+          s>0?1:0,phase+dir*(j-1)*.4,s>0?.92:.08,phase+dir*j*.4)
         // The shoulder ends in the actual ground, including the outside
         // of a bend visible from the opposite side of a valley.
         const section=a=>[offset(a,lip,-.06),offset(a,lip+s*3.2)]
         if(!banks.has(s))banks.set(s,[section(last)])
         banks.get(s).push(section(q))
         if(east&&j>=84&&j<=111)continue
-        strip(side,rail,rail,.43,.73,zinc)
+        if(j<92&&!space.lite){
+          strip(side,rail,rail-s*.06,.4,.49,zinc)
+          strip(side,rail-s*.06,rail,.49,.57,center)
+          strip(side,rail,rail-s*.06,.57,.66,zinc)
+          strip(side,rail-s*.06,rail,.66,.73,stone)
+        }else strip(side,rail,rail,.4,.73,zinc)
         strip(side,rail,rail+s*.13,.73,.74,white)
-        if(j<58||!(j%2))cube(side,q,rail,-.13,.12,.82,.12,stone)
-        if(j%4===1)cube(side,q,rail,.71,.105,.21,.12,white)
+        if(j<92||!(j%2))cube(side,q,rail+s*.085,-.16,.12,.87,.12,center)
+        if(j%4===1){
+          cube(side,q,rail,.71,.105,.21,.12,white)
+          cube(side,q,rail,.81,.11,.08,.128,amber)
+        }
       }
     }
     if(ring)strip(side,mid-.23,mid+.23,.01,.77,zinc)
@@ -91,10 +108,12 @@ export function continuation(scene,space,dir,p,hw,driving){
   const pavement=tex.draw(scene,deck)
   pavement.userData.continuationDir=dir
   pavement.geometry.setAttribute('uv',new Float32BufferAttribute(tex.uv,2))
-  const meshes=[pavement,side.draw(scene,vc()),paint.draw(scene,marks)].filter(Boolean)
+  const skirt=apron.draw(scene,deck)
+  if(skirt)skirt.geometry.setAttribute('uv',new Float32BufferAttribute(apron.uv,2))
+  const meshes=[pavement,skirt,side.draw(scene,vc()),paint.draw(scene,marks)].filter(Boolean)
   for(const m of meshes){
     m.name='road continuation';m.userData.ways=ways
-    distanceFade(m.material,520,708)
+    if(m!==skirt)distanceFade(m.material,520,708)
   }
 }
 

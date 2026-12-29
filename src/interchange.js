@@ -8,9 +8,14 @@ import data from './avenueData.json'
 const white=col(0xf1eee2),asphalt=col(0x42474b),stone=col(0xb0aea9),metal=col(0x637584)
 const ochre=col(0xffb216),black=col(0x282d2b)
 export const flyWidth=12.6
-const width=4.16,parallel=8,runout=52
+const width=4.92,parallel=8,runout=52
 const ease=t=>t*t*(3-2*t)
-export const taper=d=>width*(1-ease(clamp((d-parallel)/(runout-parallel),0,1)))
+// Constant lateral rate through the middle with eased 9 m end tangents.
+export function taper(d){
+  const length=runout-parallel,t=clamp(d-parallel,0,length),r=9
+  const integral=t<r?t*t/(2*r):t>length-r?length-r-(length-t)**2/(2*r):t-r/2
+  return width*(1-integral/(length-r))
+}
 
 // Both tapers have a station on their parent deck and a signed direction.
 // The ramp runs from the avenue out to the viaduct, irrespective of race
@@ -108,11 +113,12 @@ export function rampPath(entry,space){
   for(let i=0;i<=count;i++){
     const t=i/count,d=t*length,q=curve.getPointAt(t),v=curve.getTangentAt(t)
     const dist=Math.min(d,length-d),blend=ease(clamp(dist/23,0,1))
-    const bias=(entry.exit?.53:-.53)*blend
+    const bias=(entry.exit?1:-1)*(.53*blend+.5*ease(clamp((dist-3)/20,0,1)))
+    const setback=s*ease(clamp((d-3)/13,0,1))*ease(clamp((40-d)/22,0,1))*.63
     const curveEnd=16
     const run=(dist<curveEnd?dist*dist/(2*curveEnd):dist-curveEnd*.5)/(length-curveEnd)
-    const point={x:q.x-bias*v.z,z:q.z+bias*v.x,y:y+rise*(t<.5?run:1-run),
-      bank:0,w:mix(half,entry.width*.5,blend),d}
+    const point={x:q.x-bias*v.z+p.c*setback,z:q.z+bias*v.x+p.s*setback,y:y+rise*(t<.5?run:1-run),
+      bank:0,w:mix(half,Math.max(2.36,entry.width*.5),blend),d}
     positions.push(point)
   }
   for(const [i,q] of positions.entries()){
@@ -235,7 +241,7 @@ function apron(b,p,q,d0,d1,side,upper){
 function delineate(b,r,lite){
   const count=lite?4:6
   for(let j=0;j<=count;j++){
-    const t=j/count,d=17-14*t,p=at(r.m-r.dir*d),e=kerb(r.side)
+    const t=j/count,d=5,p=at(r.m-r.dir*d),e=kerb(r.side)
     const x=.35+(taper(d)-.73)*t
     cone(b,p,e+r.side*x,lite,.012-p.bank*r.side*x)
   }

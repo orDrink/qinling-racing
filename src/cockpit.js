@@ -8,6 +8,18 @@ export const cameraNames=['标准跟车','近距跟车','车头','驾驶位','�
 
 // Metres forward of vehicle origin, left of centre and above the road.
 // Coach and low-floor bus seats are much closer to the nose than a sedan's.
+// Trim, ambient light, cluster, centre screen proportions/height/yaw and wheel.
+const cockpits=[
+ [0xffe2be,0xefab57,.76,1.18,1.24,-.255,-.13,1.03],
+ [0xf4cfb1,0xeb922a,.96,1.08,1.13,-.259,-.09,1.07],
+ [0xffe0b7,0x8de4c0,.58,.68,.81,-.287,-.13,.91],
+ [0xe7eaf0,0x90ceff,0,1.23,1.37,-.268,-.09,.95],
+ [0xfff2d4,0xffd28b,.46,1.01,1.09,-.254,-.04,.97],
+ [0xe3e9f2,0x65c5ec,.99,.91,.93,-.293,-.24,1],
+ [0xff9194,0xf46360,.86,.79,1.69,-.308,-.13,1],
+ [0xe2a6a0,0xe5b895,.71,1.06,1.55,-.29,-.17,1.03],
+ [0xe6c0a4,0xf9c693,.81,1.21,1.19,-.247,-.13,1.02]
+]
 export function driverEye(spec){
   const [len,width]=spec.size
   const [depth,height]=({van:[1.08,1.99],rig:[1.16,2.51],bus:[1.18,2.08],coach:[1.27,2.4]})[spec.fleet]||[len*.45,spec.size[2]*.79]
@@ -78,11 +90,13 @@ export function cabin(){
     soft(x,-.374,-.83,.255,.2,.267,.031,leather)
     soft(x,-.327,-.704,.253,.132,.039,.019,grain)
   }
+  const fascia=upholstery()
   // Sculpted instrument hood, dark recess and bright inner lip.
   soft(-.008,-.299,-.917,.527,.213,.345,.066,leather)
   soft(-.008,-.293,-.761,.466,.18,.058,.026,brushed)
   soft(-.008,-.293,-.755,.455,.172,.059,.023,rubber)
   soft(-.008,-.203,-.809,.471,.032,.222,.015,grain)
+  const cluster=upholstery()
   for(const side of [-1,1]){
     soft(-.008+side*.242,-.284,-.808,.038,.203,.178,.018,leather,side*.205)
     rod(.09*side,-.356,-.616,.255*side,-.335,-.604,.009,rubber)
@@ -115,6 +129,26 @@ export function cabin(){
   soft(-.389,-.333,-.431,.041,.019,.431,.007,metal,.14)
   rod(-.478,-.275,-.878,-.39,-.255,-.23,.018,rubber)
   const dash=upholstery()
+  // Additional dash furniture is built once per view. All mobile variants
+  // use the existing two dynamic displays, even on a twin-panel dashboard.
+  for(const x of [-.37,.325,.502,.856]){
+    const y=x>0&&x<.6?-.436:-.328
+    box(x,y,-.666,.157,.119,.04,grain)
+    ring(x,y,-.635,.05,.008,metal)
+    ring(x,y,-.634,.039,.005,rubber)
+    for(let j=-2;j<=2;j++)box(x,y+j*.013,-.628,.072,.004,.008,brushed)
+  }
+  const round=mesh()
+  soft(.72,-.253,-.731,.341,.184,.036,.014,rubber)
+  box(.72,-.253,-.711,.322,.168,.005,0x172f45)
+  for(let j=0;j<14;j++)box(.602+j*.018,-.256,-.706,.011,.014+.054*Math.sin(j*1.42)**2,.003,0x6bc7da)
+  const passenger=mesh()
+  soft(.409,-.434,-.643,.257,.132,.026,.011,rubber)
+  for(const x of [.331,.482])ring(x,-.429,-.625,.029,.004,metal)
+  const lower=mesh()
+  part(new T.SphereGeometry(.044,14,10),.392,-.128,-.83,rubber)
+  for(const x of [.38,.404])box(x,-.124,-.788,.007,.014,.004,cream)
+  const assistant=mesh()
   for(const [x,width] of [[-.342,.206],[.818,.443]]){
     box(x,-.452,-.673,width,.003,.004,0xffffff)
   }
@@ -199,9 +233,40 @@ export function cabin(){
   soft(0,-.117,.008,.038,.126,.033,.011,leather)
   soft(0,0,.019,.175,.127,.066,.032,leather)
   soft(0,.014,.043,.124,.072,.024,.011,grain)
-  for(const s of [-1,1])box(s*.007,.024,.056,.006,.021,.002,cream,s*.63)
-  box(.017,.024,.056,.005,.021,.002,cream,.63)
   const wheel=upholstery()
+  // Bake hub emblems once. A single masked quad rotates with the wheel.
+  const badge=document.createElement('canvas')
+  badge.width=512;badge.height=640
+  const ink=badge.getContext('2d')
+  for(let i=0;i<=9;i++){
+    ink.save();ink.translate(i%2*256+128,Math.floor(i/2)*128+64)
+    ink.lineJoin='round';ink.lineWidth=8;ink.fillStyle=ink.strokeStyle='#e2e6e7'
+    if(i===5){
+      for(let j=0;j<4;j++){ink.beginPath();ink.arc((j-1.5)*43,0,31,0,Math.PI*2);ink.stroke()}
+    }else if(i===6){
+      ink.fillStyle='#c62e2a';ink.fillRect(-16,-55,32,110);ink.fillStyle='#f4d4a3';ink.fillRect(-1,-54,3,109)
+    }else if(i===7){
+      ink.beginPath();ink.arc(0,12,54,Math.PI+.06,2*Math.PI-.06);ink.stroke()
+      ink.fill(new Path2D('M-55 24L-30 24L0 2L30 24L55 24L0 51Z'))
+    }else if(i===3){
+      ink.fill(new Path2D('M-62 -31 Q0 -51 62 -31 L53 -19 L14 -24 L0 56 L-14 -24 L-53 -19Z'))
+      ink.beginPath();ink.moveTo(-63,-42);ink.quadraticCurveTo(0,-60,63,-42);ink.stroke()
+    }else if(i===2){
+      for(const s of [-1,1]){
+        ink.save();ink.scale(s,1)
+        ink.fill(new Path2D('M-99 -36L-52 -22L-16 37L-60 24Z M-43 -16L-4 -7L-4 31Z'))
+        ink.restore()
+      }
+    }else{
+      ink.textAlign='center';ink.textBaseline='middle';ink.font='bold 54px Arial'
+      ink.fillText(['BAO','TANK','','','Li','','','','AITO','QL'][i],0,1)
+    }
+    ink.restore()
+  }
+  const hubMap=new T.CanvasTexture(badge)
+  hubMap.colorSpace=T.SRGBColorSpace;hubMap.repeat.set(.5,.2)
+  const hub=new T.Mesh(new T.PlaneGeometry(.072,.036),new T.MeshLambertMaterial({map:hubMap,alphaTest:.4}))
+  hub.position.set(0,.024,.057);wheel.add(hub)
   part(new T.TorusGeometry(radius,.0193,14,6,.098),0,0,0,0xffbb32,Math.PI/2-.049)
   const stripe=mesh();wheel.add(stripe)
   return (gl,a,aspect,reflection,clock)=>{
@@ -225,22 +290,38 @@ export function cabin(){
     const bore=transition(tunnelDepth(tunnels(a.stage.course),a.m),-12,8)
     const light=(a.weather?.daylight??1)*(1-.87*bore)
     sky.intensity=.55+light*1.08;sun.intensity=.22+light*1.74
-    dash.material.color.set(ev?0xd2eeff:fleet?0xfff0d4:0xf5f7ff)
-    accent.material.color.set(ev?0x64d9ff:fleet?0xa9c5b4:0xd09554)
+    const id=a.settings.model-10,variant=cockpits[id]
+    const [tint,trim,scale,w,h,cy,tilt,steering]=variant||[0,0,1,ev?1.09:1,ev?1.16:1,ev?-.263:-.278,-.24,fleet?1.063:1]
+    const mark=variant?id:9
+    hubMap.offset.set(mark%2*.5,.8-Math.floor(mark/2)*.2)
+    round.visible=id===1||id===2
+    passenger.visible=id===4;assistant.visible=id===7;lower.visible=id===5
+    cluster.visible=instruments.panel.visible=scale>0
+    cluster.scale.set(scale,scale,1)
+    instruments.panel.scale.set(scale,scale,1)
+    instruments.panel.position.y=-.287*scale-.275*(1-scale)
+    dash.material.color.set(variant?tint:ev?0xd2eeff:fleet?0xfff0d4:0xf5f7ff)
+    fascia.material.color.copy(dash.material.color)
+    wheel.material.color.set(variant?tint:0xffffff)
+    accent.material.color.set(variant?trim:ev?0x64d9ff:fleet?0xa9c5b4:0xd09554)
     accent.material.emissive.copy(accent.material.color).multiplyScalar(.36*(1-light))
-    instruments.update(a,light);nav.update(a,light)
+    if(scale)instruments.update(a,light)
+    nav.update(a,light)
     const drop=(fleet?.021:0)+(1-span)*.021
     dash.position.y=bonnet.position.y=-drop
-    consoleUnit.position.set(.412,(ev?-.263:-.278)-drop,-.717)
-    consoleUnit.scale.set(ev?1.09:1,ev?1.16:1,1)
+    fascia.position.y=round.position.y=passenger.position.y=assistant.position.y=lower.position.y=-drop
+    cluster.position.y=-drop-.275*(1-scale)
+    consoleUnit.position.set(id===4?.381:.412,cy-drop,id===6||id===7?-.653:-.681)
+    consoleUnit.rotation.y=tilt
+    consoleUnit.scale.set(w,h,1)
     const rain=a.weather?.rain||0
     for(const arm of arms){
       arm.rotation.x=fleet?.08:.61
       arm.rotation.z=rain?-.65*(1-Math.cos(clock*(4+rain*3))):0
       arm.position.y=-.351-drop
     }
-    stripe.visible=!ev&&!fleet
-    wheel.scale.setScalar(fleet?1.063:1)
+    stripe.visible=!ev&&!fleet&&!variant
+    wheel.scale.set(steering,steering*(variant&&id!==1&&id!==2?.932:1),steering)
     wheel.position.set(-.003,-.329-drop,-.567)
     wheel.rotation.order='YXZ'
     wheel.rotation.x=fleet?-.52:-.24

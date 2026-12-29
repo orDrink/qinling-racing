@@ -46,7 +46,7 @@ export function woodlandBudget(sections,profile,mobile){
 // Keep vertex positions and normals shared. Once the parcel anchors have been
 // resolved, stream just the visible blocks of the original triangle index.
 // The padding covers camera motion between tests, including fast steering.
-export function visibleRelief(geometry,size=128,fade=Infinity,fog=null){
+export function visibleRelief(geometry,size=128,fade=Infinity,fog=null,distant=false){
   // The archive is reused when changing seasons. Keep its triangle IDs immutable.
   const input=geometry.index.array,src=new input.constructor(input.length*2)
   const index=new T.BufferAttribute(src,1),pos=geometry.attributes.position.array
@@ -93,6 +93,7 @@ export function visibleRelief(geometry,size=128,fade=Infinity,fog=null){
     packed[k]=input[j];packed[k+1]=input[j+1];packed[k+2]=input[j+2]
     cell.count+=3
   }
+  if(distant)simplifyDistantGround(list,pos)
   // Front and rear views own disjoint GPU ranges. Each stores just an
   // offset per visible cell, with -1 indicating it was outside the view.
   const half=input.length
@@ -122,16 +123,84 @@ export function visibleRelief(geometry,size=128,fade=Infinity,fog=null){
         previous[j]=-1
         continue
       }
-      if(previous[j]!==n){
-        previous[j]=n
-        src.set(cell.ids,n)
-        lo=Math.min(lo,n);hi=n+cell.count
+      const low=cell.low&&outside(cell.box,cam.position,750)
+      const key=low?-2-n:n,ids=low?cell.low:cell.ids
+      if(previous[j]!==key){
+        previous[j]=key
+        src.set(ids,n)
+        lo=Math.min(lo,n);hi=n+ids.length
       }
-      n+=cell.count
+      n+=ids.length
     }
     counts[id]=n-base
     geometry.setDrawRange(base,counts[id])
     upload(index,lo,hi)
+  }
+}
+
+// Make an alternate index for distant phone terrain once at load time.
+// Collapse only isolated vertices with a closed fan inside a single cell.
+// No cell border, street cut or open bank can move. Reject face inversions
+// and limit the vertical error against every original triangle plane.
+function simplifyDistantGround(list,pos){
+  const first=new Int32Array(pos.length/3),to=new Int32Array(first.length)
+  // Negative entries mark ownership until that cell is processed. A shared
+  // vertex stays locked even if it belongs to multiple disjoint fans.
+  for(const {ids,id} of list){
+    const owner=-2-id
+    for(let i=0;i<ids.length;i++){
+      const a=ids[i]
+      first[a]=first[a]&&first[a]!==owner?-1:owner
+    }
+  }
+  let next=new Int32Array(0)
+  for(const cell of list){
+    const {ids}=cell
+    if(ids.length<96)continue
+    if(next.length<ids.length)next=new Int32Array(ids.length)
+    for(let i=0;i<ids.length;i++){
+      const a=ids[i]
+      to[a]=a
+      if(first[a]===-1)continue
+      next[i]=first[a];first[a]=i+1
+    }
+    let saved=0
+    for(let i=0;i<ids.length;i++){
+      const a=ids[i]
+      if(first[a]!==i+1)continue
+      const x=pos[3*a],y=pos[3*a+1],z=pos[3*a+2]
+      let best=16,target=-1,border=0
+      for(let k=i;k>=0;k=next[k]-1){
+        const b=ids[k%3===2?k-2:k+1],c=ids[k%3===0?k+2:k-1]
+        if(to[b]!==b||to[c]!==c){target=-1;break}
+        border^=b^c
+        const d=(pos[3*b]-x)**2+(pos[3*b+2]-z)**2
+        if(d<best&&Math.abs(pos[3*b+1]-y)<.75){target=b;best=d}
+      }
+      if(border||target<0)continue
+      const dx=pos[3*target]-x,dy=pos[3*target+1]-y,dz=pos[3*target+2]-z
+      let removed=0
+      for(let k=i;k>=0;k=next[k]-1){
+        const b=ids[k%3===2?k-2:k+1],c=ids[k%3===0?k+2:k-1]
+        if(b===target||c===target){removed++;continue}
+        const u=pos[3*b]-x,v=pos[3*b+2]-z,r=pos[3*c]-x,s=pos[3*c+2]-z
+        const area=u*s-v*r,h=dx*s-dz*r,t=u*dz-v*dx
+        if((area-h-t)*area<=0||Math.abs(dy*area-h*(pos[3*b+1]-y)-t*(pos[3*c+1]-y))>.35*Math.abs(area)){
+          removed=-1;break
+        }
+      }
+      if(removed===2){to[a]=target;saved+=6}
+    }
+    if(saved>ids.length*.08){
+      const low=new ids.constructor(ids.length-saved)
+      let n=0
+      for(let i=0;i<ids.length;i+=3){
+        const a=to[ids[i]],b=to[ids[i+1]],c=to[ids[i+2]]
+        if(a===b||a===c||b===c)continue
+        low[n++]=a;low[n++]=b;low[n++]=c
+      }
+      cell.low=low
+    }
   }
 }
 
@@ -209,6 +278,10 @@ function streetIndex(mesh){
 export function mobileStreets(scene,space){
   const layers=new Set(['Avenue streets','Avenue details','Avenue paving','Danjiang water','roadside parking','Facade details',
     'Traffic signal posts','Traffic signals','Shangyang buildings','Shangyang shops','Shangzhou district'])
+  // Spatially trim the long, shared road batches as well as town blocks.
+  // Only Batch geometry can use the paired front/rear quad index here.
+  if(space.mobile)for(const name of ['Branch pavement','Side junction','Street below ring',
+      'Motorway crossing','road continuation','Xiane tailrace park'])layers.add(name)
   // The Nanqin dam shares its index with the water reflection pass,
   // which needs geometry above and behind the main view.
   if(space.region?.key!=='nan')layers.add('local scenery')

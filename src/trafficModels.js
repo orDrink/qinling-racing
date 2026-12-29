@@ -109,7 +109,7 @@ export function trafficModel(index,lod){
           q(m,n,u,v,i===6?paint:glass)
         }else q(p,t,u,v,glass)
         const mid=k=>[0,k[2]+(k[2]===a[2]||k[2]===b[2]?.019:.035),k[0]]
-        const finish=i<2||i>4||index===1||index===3?glass:paint
+        const finish=i<2||i>4||index===1||index===3||shape.panorama?glass:paint
         if(lod)q(p,t,mid(B),mid(A),finish)
         else if(s>0)q(p,t,[-B[1],B[2],B[0]],[-A[1],A[2],A[0]],finish)
       }
@@ -148,7 +148,25 @@ export function trafficModel(index,lod){
         const height=s>0?h-.139:h-.174
         const lamp=s<0?head:tail
         const lit=(a,b,y1,y2,l=lamp,d=.028)=>end(s,t*a*x,t*b*x,y1,y2,L-d,l)
-        if(index===0&&s>0){
+        if(index>=10){
+          const boxy=index===10||index===11, round=index===12||index===11&&s<0
+          if(round){
+            const point=(k,r)=>[t*x*.714+Math.cos(k*Math.PI/4)*r,height+Math.sin(k*Math.PI/4)*r,s*(L-.022)]
+            for(let k=0;k<8;k+=near?1:2){
+              const u=k+(near?1:2)
+              q(point(k,.139),point(u,.139),point(u,.087),point(k,.087),lamp)
+            }
+          }else if(boxy&&s>0){
+            lit(.74,.89,height-.155,height+.121)
+            if(lod)lit(.772,.866,height-.121,height+.083,0,.017)
+          }else{
+            const bar=[14,18].includes(index)||s>0&&(index===16||index===17)
+            lit(bar?0:.49,.935,height+.024,height+.071)
+            if(index===13&&s>0){lit(.846,.925,height-.048,height+.038);lit(.653,.88,height-.058,height-.028)}
+            if(s<0&&[10,14,16,17,18].includes(index))lit(.672,.867,height-.104,height-.054)
+            if(s>0&&index===17)lit(.88,.936,height-.132,height+.034)
+          }
+        }else if(index===0&&s>0){
           for(const n of [.51,.78]){
             const circle=k=>[t*x*n+Math.cos(k*Math.PI/4)*.096,height+Math.sin(k*Math.PI/4)*.096,L-.027]
             for(let k=1;k<7;k+=2)q(circle(0),circle(k),circle(k+1),circle(k+2),tail)
@@ -206,6 +224,12 @@ export function trafficModel(index,lod){
         if(index===4)end(s,-.49,.49,h-.126,h-.084,L-.013,0,steel)
       }else{
         if(lod)end(s,-.155,.155,h-.046,h-.018,L-.023,stop)
+        if(index===10)end(1,-.504,.504,h-.343,h+.305,L,0,trim)
+        if(index===11){
+          const spare=k=>[Math.sin(k*Math.PI/6)*.363,h+.073+Math.cos(k*Math.PI/6)*.363,L]
+          for(let k=1;k<=9;k+=2)q(spare(0),spare(k),spare(k+1),spare(k+2),0,black)
+          if(lod)end(1,-.138,.138,h-.08,h+.21,L+.004,0,steel)
+        }
         if(index===0&&lod){
           for(const t of both)side(t,.55,L-.31,L-.235,h,h+.165,0)
           q([-.846,h+.165,L-.36],[.846,h+.165,L-.36],[.846,h+.191,L-.136],[-.846,h+.191,L-.136],0)

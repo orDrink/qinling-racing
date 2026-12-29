@@ -111,7 +111,8 @@ export function vergeFill(b,i,side,A,B,season,groundAt,space){
     return C
   }
   const C=foot(i+1),D=foot(i)
-  const grass=col([0x819342,0x617235,0x9a773d,0xe3e8e6][season])
+  const grass=col([0x73823d,0x485930,0x78633d,0xdbe3e8][season])
+  if(current.loose&&season!==3)grass.multiplyScalar(.77+.11*Math.sin(i*.226+side)+.08*Math.sin(i*1.52))
   const depth=(A[1]+B[1]-C[1]-D[1])*.5
   const factor=Math.min(1,Math.max(0,(depth-.36)*.53))
   const bank=grass.clone().lerp(col(season===3?0xb1afa4:0x74604d),factor)
@@ -177,11 +178,18 @@ export function parapet(ribbon,b,p,hw,i,ornamental,ground,lite,[start,end]){
   }
   for(const side of [-1,1]){
     const x=side*(hw+.56)
-    ribbon(b,x,x,-.32,.45,cream)
+    ribbon(b,x,x,-.32,.45,cream,160,248,8)
     ribbon(b,x+side*.08,x+side*.08,-.39,-.29,white)
     ribbon(b,x+side*.08,x-side*.31,-.39,-.53,steel)
-    ribbon(b,x-side*.31,x-side*.31,-.53,bottom,col(0x979689))
+    ribbon(b,x-side*.31,x-side*.31,-.53,bottom,col(0x979689),160,248,8)
     ribbon(b,x,x+side*.08,-.29,-.29,cream)
+    if(!short){
+      // Recessed longitudinal girders and a lower bearing ledge.
+      const inside=side*(hw*.49)
+      ribbon(b,inside,inside,bottom,bottom+.34,col(0x797b78))
+      ribbon(b,x-side*.28,x-side*.56,bottom+.024,bottom+.024,steel)
+      if(!lite&&i%3===0)cube(b,p,x+side*.099,-.36,.06,.49,.087,steel)
+    }
     if(!lite)ribbon(b,x-side*.294,x-side*.294,bottom+.036,bottom+.129,col(0x737468))
     ribbon(b,x-side*.16,x+side*.15,.45,.45,white)
     ribbon(b,x,x,.88,1.05,ornamental?cream:steel)
@@ -260,13 +268,24 @@ function symbols(){
   return new T.MeshBasicMaterial({map,alphaTest:.48})
 }
 
-export function warnings(scene,dir){
+export function warnings(scene,dir,ground){
   const b=new Batch(),boards=new Batch(),hw=current.halfWidth,ring=current.key==='ring'
   const sign=(m,d,id)=>{
     if(current.circuit&&current.tunnel.some(([a,b])=>m>a-12&&m<b+12))return
     if(onHuangsha()&&Math.abs(m-fork)<36)return
-    const p=at(m),u=(widthAt(m)+cycleWidth(m,current.key)+.92)*d
+    let p,u
     const size=ring?1.34:1.11
+    for(const back of [0,4,8,12]){
+      const t=m-d*back
+      if(t<2||t>=current.length-2||points[Math.round(t/2)].side*d>.28)continue
+      const q=at(t),edge=(widthAt(t)+cycleWidth(t,current.key)+.92)*d
+      if([-.5,0,.5].some(k=>{
+        const [x,y,z]=vertex(q,edge+k*size,0,-d*.1)
+        return (ground?.(x,z)??y)>y+1.88
+      }))continue
+      p=q;u=edge;break
+    }
+    if(!p)return
     cube(b,p,u,-.62,.108,3.42,.108,steel)
     for(const s of [1,-1]){
       const k=s===1?id:id<4?6:7

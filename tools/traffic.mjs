@@ -109,7 +109,7 @@ for(const stage of stages.filter(s=>!s.leg&&!s.course.urban)){
 }
 const stage=stages[4],p=new Car(stage,2030),f=trafficFlow(stage,2,[p])
 const incoming=f.cars.find(a=>a.dir<0&&a.m>p.m)
-p.reset(incoming.m-4.31,incoming.offset);p.u=21
+p.reset(incoming.m-(incoming.front+p.model.size[0]*.5-.29),incoming.offset);p.u=21
 f.step(dt,dt)
 assert(p.hit>.1&&incoming.skid>0&&p.u<21)
 for(let j=0;j<770;j++)f.step(dt,dt*j)

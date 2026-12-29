@@ -60,17 +60,18 @@ window.report=models.map((m,i)=>{
 `}})).outputFiles[0].text
 const browser=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader']})
 try{
- const p=await browser.newPage({viewport:{width:1536,height:2340}})
+ const p=await browser.newPage({viewport:{width:1536,height:4446}})
  const errors=[]
  p.on('pageerror',e=>errors.push(e.message))
  p.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
- await p.setContent('<body style="margin:0"><canvas width="1536" height="2340"></canvas></body>')
+ await p.setContent('<body style="margin:0"><canvas width="1536" height="4446"></canvas></body>')
  await p.addScriptTag({content:js})
  const tests=await p.evaluate(()=>window.report)
  console.table(tests)
  fs.mkdirSync('.build',{recursive:true})
  await p.screenshot({path:'.build/lineup.jpg',quality:96})
- assert.equal(tests.length,10)
+ await p.screenshot({path:'.build/new-cars.jpg',quality:96,clip:{x:0,y:2340,width:1536,height:2106}})
+ assert.equal(tests.length,19)
  assert.deepEqual(errors,[])
  assert.ok(tests.every(t=>t.valid&&t.mobile&&t.rival&&t.raised&&t.reversed))
 }finally{await browser.close()}

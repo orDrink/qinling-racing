@@ -30,15 +30,28 @@ T.ShaderChunk.shadowmap_pars_fragment=T.ShaderChunk.shadowmap_pars_fragment.repl
 
 function particles(scene,mobile){
   const spray=wheelSpray(scene,mobile)
-  const texture=canvasMap(64,64,c=>{
-    const g=c.createRadialGradient(32,32,0,32,32,32)
-    g.addColorStop(0,'rgba(220,215,205,0.5)');g.addColorStop(.5,'rgba(220,215,205,0.23)');g.addColorStop(1,'rgba(170,160,145,0)')
-    c.fillStyle=g;c.fillRect(0,0,64,64)
+  const texture=canvasMap(96,96,c=>{
+    // A deterministic, irregular extinction map. No per-frame noise shader.
+    for(let i=0;i<36;i++){
+      const a=i*2.4,d=25*Math.sqrt(i/36),x=48+d*Math.cos(a),y=48+d*Math.sin(a)
+      const g=c.createRadialGradient(x,y,0,x,y,12+8*Math.cos(i*4.7)+5)
+      g.addColorStop(0,'#ffffff5c');g.addColorStop(1,'#ffffff00')
+      c.fillStyle=g;c.fillRect(0,0,96,96)
+    }
   })
-  const smoke=Array.from({length:38},()=>{
-    const o=new T.Sprite(new T.SpriteMaterial({map:texture,transparent:true,depthWrite:false}))
-    scene.add(o);o.visible=false;o.life=0;return o
-  })
+  const smoke=Array.from({length:mobile?26:48},()=>({pos:new T.Vector3(),drift:new T.Vector3(),life:0}))
+  // Billboards share one draw, including their individual opacity and spin.
+  const geo=new T.PlaneGeometry(1,1),mat=new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false})
+  const cloud=new T.InstancedMesh(geo,mat,smoke.length),fades=new T.InstancedBufferAttribute(new Float32Array(smoke.length),1)
+  cloud.frustumCulled=false;cloud.count=0;cloud.visible=false;scene.add(cloud)
+  geo.setAttribute('fade',fades);cloud.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const mote=new T.Object3D(),tint=new T.Color()
+  mat.onBeforeCompile=s=>{
+    s.vertexShader='attribute float fade; varying float opacityV;\n'+s.vertexShader.replace('#include <project_vertex>',
+      'opacityV=fade; vec4 mvPosition=modelViewMatrix*vec4(instanceMatrix[3].xyz,1.); mvPosition.xy+=mat2(instanceMatrix)*position.xy; gl_Position=projectionMatrix*mvPosition;')
+    s.fragmentShader='varying float opacityV;\n'+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.a*=opacityV;')
+  }
+  let timer=0
   const marks=new T.BufferGeometry(),v=new Float32Array(6*3*2*390)
   const tracks=new T.BufferAttribute(v,3).setUsage(T.DynamicDrawUsage)
   marks.setAttribute('position',tracks)
@@ -52,25 +65,38 @@ function particles(scene,mobile){
       v.fill(0);tracks.clearUpdateRanges();tracks.needsUpdate=true;k=0;lastTrack=false
     }
     lines.visible=lastTrack
+    let live=0
     for(const o of smoke){
-      o.life=running&&effects.smoke?o.life-dt:0;o.visible=o.life>0
-      if(o.visible){
-        o.material.opacity=o.life*.8;o.position.y+=dt*.61;o.scale.setScalar(2.3-o.life*1.7)
-      }
+      o.life=running&&effects.smoke?o.life-dt:0
+      if(o.life<=0)continue
+      const t=1-o.life/o.duration,k=.29+o.radius*t
+      mote.position.copy(o.pos.addScaledVector(o.drift,dt))
+      mote.rotation.z=o.angle+t*o.spin
+      mote.scale.set(k*1.24,k,1);mote.updateMatrix()
+      cloud.setMatrixAt(live,mote.matrix)
+      cloud.setColorAt(live,tint.set(o.dust?0xc5ac8b:0xe2e6ec).multiplyScalar(.34+.66*(a.weather?.daylight??1)))
+      fades.setX(live++,o.alpha*Math.min(1,t*9)*(1-t)**1.55)
     }
+    cloud.visible=live>0;cloud.count=live
+    if(live)cloud.instanceColor.needsUpdate=cloud.instanceMatrix.needsUpdate=fades.needsUpdate=true
     const drifting=a.slide>=.34&&!wet
     const dust=!wet&&onLoose(a.stage.course,a.m)&&a.speed>4
     const mark=effects.marks&&drifting
-    const emit=effects.smoke&&(drifting||dust)
+    timer-=dt
+    const emit=effects.smoke&&(drifting||dust)&&timer<=0
+    if(emit)timer=mobile?.069:.04
     if(!running||!mark&&!emit){last=null;return}
     const axle=a.model.trailer?2:a.model.base*(1-a.model.front),tread=a.model.size[1]*.44
     const next=mark?[]:null
     for(const s of [-1,1]){
       if(emit){
         const o=smoke[j++%smoke.length]
-        o.position.set(s*tread,.135,axle).applyQuaternion(car.quaternion).add(car.position)
-        o.life=dust?.23+Math.min(.25,a.speed*.012)+rnd()*.1:.72+rnd()*.26
-        o.material.color.set(dust?0xc3a47a:0xffffff)
+        o.pos.set(s*tread,.135,axle).applyQuaternion(car.quaternion).add(car.position)
+        o.life=o.duration=(dust?.66:.78)+rnd()*.15
+        o.dust=dust;o.angle=rnd()*6;o.spin=(rnd()-.5)*2.6
+        o.drift.set(s*(.27+rnd()*.36)+a.v*.09,.48+rnd()*.51,.55+Math.min(1.6,a.speed*.048)).applyQuaternion(car.quaternion)
+        o.radius=(dust?2.13:1.66)+rnd()*.68
+        o.alpha=dust?Math.min(.43,a.speed*.02):Math.min(.73,.21+a.slide*.47)
       }
       if(!mark)continue
       for(const x of [-.087,.087]){
@@ -293,7 +319,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
     guides[seat](a,!menu&&!a.flight&&settings.guide&&!!a.guide)
     if(!menu&&finish?.stage!==a.stage){
       if(finish)release(finish.group)
-      finish=raceGates(scene,a.stage)
+      finish=raceGates(scene,a.stage,a.surface?.ground)
     }
     finish?.show(a.m,menu)
     const mode=menu||a.coast||a.flight?0:a.settings.camera||0

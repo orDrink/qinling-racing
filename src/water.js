@@ -144,11 +144,15 @@ export function riverMaterial(scene,clear=false,flow=false){
         #else
           float through=bars*.23*smoothstep(.05,.65,face);
         #endif
-        vec3 bottom=mix(vec3(.125,.178,.116),vec3(.273,.221,.146),shoal)*(.36+stones*1.12);
+        vec3 bottom=mix(vec3(.142,.244,.186),vec3(.298,.348,.239),shoal)*(.36+stones*1.12);
         outgoingLight=mix(outgoingLight,bottom*(.065+hydro.x),min(.81,through+shoal*.27*face)*(1.-storm*.8));
         outgoingLight*=.93+.21*bed.b+.07*wave.z;
       #endif
       float light=.058+.942*hydro.x;
+      #ifdef RIVER_FLOW
+        vec3 minerals=mix(vec3(.063,.188,.144),vec3(.268,.375,.274),shoal);
+        outgoingLight=mix(outgoingLight,minerals*light,(.21+.23*shoal)*(1.-storm*.5));
+      #endif
       vec3 reflection=mix(vec3(.105,.182,.173),vec3(.38,.49,.54),sheen)*daylightWater()*light;
       #ifdef BANK_REFLECTION
         vec3 ray=reflect(-eye,normalize(vec3(wave.x*.27,1.,wave.y*.31)));

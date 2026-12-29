@@ -24,19 +24,28 @@ function banner(start){
   })
   return new T.MeshBasicMaterial({map,side:T.DoubleSide})
 }
-function build(stage,start){
+function build(stage,start,ground){
   const root=new T.Group(),dir=stage.dir,station=start?stage.from+dir*10:stage.to
   const shared=!start&&(stage.course.key==='xiane'&&station===stage.course.length-24||stage.course.key==='lake'&&station===10440)
   const p=at(shared?station-8*dir:station),w=widthAt(station)
   const b=new Batch(),lit=new Batch(),face=new Batch()
   for(const side of [-1,1]){
-    const u=side*dir*((dividedEdge(stage.course,side*dir)??w)+.79),base=offset(p,u),post=col(0xb2b9ae)
+    const sign=side*dir,edge=dividedEdge(stage.course,sign)??w
+    const blocked=u=>{
+      const [x,y,z]=offset(p,u*sign)
+      return (ground?.(x,z)??y)>y+.84
+    }
+    // On the cut side, turn the flag inwards above the rail, not into rock.
+    const cut=stage.course.points[Math.round((shared?station-8*dir:station)/2)].side*sign>.16||blocked(edge+.82)||blocked(edge+1.66)
+    const u=sign*(edge+(cut?.52:.79)),base=offset(p,u),post=col(0xb2b9ae)
+    const lift=cut?.68:0
+    base[1]+=lift
     const V=(x,y,d)=>[base[0]+dir*(x*p.c+d*p.s),base[1]+y,base[2]+dir*(x*p.s-d*p.c)]
     cube(b,p,u,-.48,.23,1.53,.28,post)
-    cube(b,p,u,.99,.086,3.64,.086,ivory)
-    const x=side*.44
+    cube(b,p,u,.99,.086,3.64+lift,.086,ivory)
+    const x=side*(cut?.04:.44)
     face.quad(V(x-.44,1.05,0),V(x+.44,1.05,0),V(x+.44,4.57,.13),V(x-.44,4.57,.13),ivory)
-    cube(b,p,u+x*dir,4.56,.93,.044,.052,post,dir*.13)
+    cube(b,p,u+x*dir,4.56+lift,.93,.044,.052,post,dir*.13)
   }
   // Sample the road itself on each side of the paint, including camber.
   const paint=(m,a,d,left,right,color)=>{
@@ -64,9 +73,9 @@ function build(stage,start){
   return {root,station}
 }
 
-export function raceGates(scene,stage){
+export function raceGates(scene,stage,ground){
   const group=new T.Group()
-  const ends=[build(stage,true),build(stage,false)]
+  const ends=[build(stage,true,ground),build(stage,false,ground)]
   for(const {root} of ends)group.add(root)
   scene.add(group)
   return {group,stage,show(m,menu){

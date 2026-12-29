@@ -18,7 +18,7 @@ export function atlas(cards,origins,levels,render,select){
   const map=$('#atlas'),canvas=$('#mapInk'),ctx=canvas.getContext('2d'),pins=$('#mapPins')
   const menu=$('#courseList'),directory=$('#courseMenu'),buttons=[],links=[]
   let model,lines,towns,active,hover=-1,zoom=1,pitch=.78,cx=0,cz=1,scale,w,h,frame,dirty,entries=[]
-  let bearing=0,orbit=false
+  let bearing=0,orbit=false,clustered=true
   const projection=atlasCamera(),{view}=projection
   const stage=i=>stages[groups[i][0]]
   const matches=i=>i!==1&&(!+$('#mapLevel').value||+$('#mapLevel').value===levels[i])
@@ -88,7 +88,7 @@ export function atlas(cards,origins,levels,render,select){
   }
   function layout(){
     const indices=visible(),combined=city.filter(matches)
-    const collapse=combined.length>1&&zoom<(compact()?3.45:2.7)
+    const collapse=combined.length>1&&(clustered=zoom<(compact()?2.68:2.25)+(clustered?.12:-.12))
     const budget=Math.min(indices.length,Math.round((w<500?4:compact()?5:w<1100?7:9)+Math.log2(zoom)*2))
     const margin=compact()?9:20,top=$('#mapHeader').getBoundingClientRect().bottom+5
     const portrait=matchMedia('(max-aspect-ratio:2/3) and (min-height:630px)').matches
@@ -108,8 +108,8 @@ export function atlas(cards,origins,levels,render,select){
       card.querySelector('small').textContent=region
       card.onclick=()=>pick(preview)
     }
-    if(collapse)cluster.innerHTML='<span>'+combined.length+'</span>商州赛道'
-    const order=new Set([active,combined[0],22,24,23,9,17,14,11,7,10,19,13,12,20,2,18,15,16,...city])
+    if(collapse&&cluster.firstChild?.textContent!==String(combined.length))cluster.innerHTML='<span>'+combined.length+'</span>商州赛道'
+    const order=new Set([active,combined[0],22,24,23,9,17,14,11,7,10,19,13,12,20,2,18,15,16,...city,...indices])
     for(const i of order){
       if(!indices.includes(i))continue
       if(collapse&&city.includes(i)&&i!==combined[0])continue
@@ -117,17 +117,32 @@ export function atlas(cards,origins,levels,render,select){
       // Only projected vertices of the highlighted line can own a race pin.
       const path=lines[i].projected
       const [cx,cy]=view(...lines[i].center)
-      let x=-1,y=-1,best=Infinity
+      const previous=entries.find(r=>r.b===b)
+      let x=-1,y=-1,best=Infinity,anchor=0,j=-1
       for(const [u,v] of path){
+        j++
         if(u<1||u>w-1||v<top||v>bottom)continue
         const d=zoom>1?(u-w/2)**2+(v-h/2)**2:(u-cx)**2+(v-cy)**2
-        if(d<best){best=d;x=u;y=v}
+        if(j===previous?.anchor&&u>margin&&u<w-margin&&v>top+9&&v<bottom-9){
+          x=u;y=v;anchor=j;break
+        }
+        if(d<best){best=d;x=u;y=v;anchor=j}
       }
       if(x<0||x>w||y<0||y>h)continue
       used.add(b);b.hidden=false
-      rows.push({b,i,x,y,group})
+      rows.push({b,i,x,y,group,anchor})
     }
     for(const b of [...buttons,cluster])if(b&&!used.has(b))b.hidden=true
+    // In a close view, let the road under the camera take priority. A
+    // small retention radius prevents two neighbouring pins exchanging
+    // places every frame when the user pans along their midpoint.
+    if(zoom>1.55){
+      for(const r of rows){
+        const d=Math.hypot(r.x-w*.5,r.y-(top+bottom)*.5)
+        r.priority=d-(entries.some(q=>q.b===r.b)?32:0)-(r.i===active?28:0)
+      }
+      rows.sort((a,b)=>a.priority-b.priority)
+    }
     // Read the final font metrics together before writing any transforms.
     for(const r of rows){r.width=r.b.offsetWidth;r.height=r.b.offsetHeight}
     const sites=model.sites.filter(s=>s.shown).map(s=>{
@@ -139,16 +154,18 @@ export function atlas(cards,origins,levels,render,select){
     for(const r of rows){
       const {b,i,x,y,width,height}=r
       if(occupied.length>=budget){b.hidden=true;continue}
-      const [side,dy]=r.group?[1,-1]:bearings[i]
+      const old=entries.find(q=>q.b===b)
+      const [side,dy]=r.group?[1,-1]:bearings[i]??[1,0]
       let best
       for(const s of [side,-side])for(let j=0;j<8;j++)for(const k of [0,1]){
         const row=dy+(j%2?-1:1)*Math.ceil(j/2)
         const px=limit(x+s*(width/2+(compact()?11:19)+k*(width*.74)),margin+width/2,w-margin-width/2)
         const py=limit(y+row*(height+5),top+height/2,bottom-height/2)
         const length=Math.hypot(Math.max(0,Math.abs(px-x)-width/2),Math.max(0,Math.abs(py-y)-height/2))
-        if(length>(compact()?40:63)||length<7)continue
+        if(length>(zoom>1.8?(compact()?82:128):(compact()?40:63))||length<7)continue
         let score=length+(s===side?0:13)+j*6+k*12
-        if(sites.some(([a,b,r])=>Math.abs(px-a)<width/2+r&&Math.abs(py-b)<height/2+r))score+=1200
+        if(old)score+=Math.min(96,Math.hypot(px-x-old.px+old.x,py-y-old.py+old.y)*1.72)
+        if(sites.some(([a,b,r])=>Math.abs(px-a)<width/2+r&&Math.abs(py-b)<height/2+r))score+=zoom>=2?145:1200
         if(px+width/2>tools.left-5&&py+height/2>tools.top-5&&py-height/2<tools.bottom+5)score+=10000
         for(const q of occupied){
           if(crosses(x,y,px,py,q.px,q.py,q.width+3,q.height+3))score+=210
@@ -160,8 +177,10 @@ export function atlas(cards,origins,levels,render,select){
       }
       // A small viewport can run out of room. The full directory stays available.
       if(!best||best.score>=1000){b.hidden=true;continue}
+      if(!old&&b.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
+        b.animate([{opacity:.35},{opacity:1}],{duration:128,easing:'ease-out'})
       Object.assign(r,best)
-      b.style.transform='translate('+Math.round(best.px-width/2)+'px,'+Math.round(best.py-height/2)+'px)'
+      b.style.transform='translate3d('+(best.px-width/2).toFixed(2)+'px,'+(best.py-height/2).toFixed(2)+'px,0)'
       occupied.push(r)
     }
     // Place landmark captions last. They are never candidates for a race
@@ -336,10 +355,17 @@ export function atlas(cards,origins,levels,render,select){
     return found
   }
   function nearest(ax,ay){
-    let best=14,found
-    for(const i of visible())for(const [x,y] of lines[i].projected||[]){
-      const d=Math.hypot(ax-x,ay-y)
-      if(d<best){best=d;found=i}
+    let best=compact()?19:13,found
+    for(const i of visible()){
+      let last
+      for(const p of lines[i].projected||[]){
+        if(p[0]===-10000){last=null;continue}
+        const [x,y]=last||p,dx=p[0]-x,dy=p[1]-y
+        const t=limit(((ax-x)*dx+(ay-y)*dy)/(dx*dx+dy*dy||1),0,1)
+        const d=Math.hypot(ax-x-dx*t,ay-y-dy*t)
+        if(d<best){best=d;found=i}
+        last=p
+      }
     }
     return found
   }
@@ -368,7 +394,7 @@ export function atlas(cards,origins,levels,render,select){
   }
   $('#tilt').onclick=()=>{setOrbit(false);bearing=0;pitch=pitch?0:.78;$('#tilt').textContent=pitch?'2D':'3D';request(true)}
   $('#recenter').onclick=reset
-  function reset(){zoom=1;cx=0;cz=1;bearing=0;pitch=.78;setOrbit(false);$('#tilt').textContent='2D';request(true)}
+  function reset(){entries=[];zoom=1;cx=0;cz=1;bearing=0;pitch=.78;setOrbit(false);$('#tilt').textContent='2D';request(true)}
   window.addEventListener('resize',()=>{if(model)request(true)})
   return {
     open(i,level,initial){

@@ -25,7 +25,7 @@ export function onLoose(course,m){return course.loose&&!onPavedLink(m,course)}
 export const looseResistance=.34
 export function driveLimit(course,spec,grip,accel,m){
   if(!onLoose(course,m))return accel*grip
-  const limit=9.81*spec.grip*grip*.73
+  const limit=9.81*spec.grip*grip*(spec.split?.94:.73)
   return clamp(accel,-limit,limit)
 }
 export function surfaceGrip(course,traction,m){

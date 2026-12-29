@@ -57,11 +57,7 @@ export function passSurvey(scene,space){
   }
   if(pass||race||shore){
     const bank=courses[3]
-    branch(bank,shore?7344:6740,bank.length,shore?0:-1,2.25,[7168,7196],'shore')
-    const yard=shift(bank.points.at(-1),shore?0:-1)
-    const [x,y,z]=vertex(yard,0,0,8)
-    space.block({...yard,x,y,z},22,26)
-    roadbed({...yard,x,z},11)
+    branch(bank,shore?7344:6740,bank.length-24,shore?0:-1,2.25,[7168,7196],'shore')
     if(!pass)branch(huangsha,shore?9670:10292,huangsha.length,shore?1:0,3.6,[9778,9824],'pass')
     if(pass){mark(confluence,-1,12);mark(confluence,1,12);mark(10348,-1,54)}
     if(shore)for(const side of [-1,1])mark(bank.length-24,side,12)
@@ -130,9 +126,6 @@ export function passSurvey(scene,space){
       cut(p,w+2.2,3.3,p.y-.56-Math.abs(p.bank)*w,deck?5:22,deck?Infinity:1.05,.64)
     }
     if(pass||race||shore){
-      const pad=shift(courses[3].points.at(-1),shore?0:-1)
-      const [x,,z]=vertex(pad,0,0,8)
-      cut({...pad,x,z},9.5,12,pad.y-.43,23,.34,.46)
       // A broad earth shoulder supports the concrete landings, including
       // both sides of the S307 flare and the downstream hamlet driveway.
       for(const r of roads)if(r.style==='shore')for(const a of r.row){
@@ -189,20 +182,6 @@ export function passSurvey(scene,space){
     if(pass||shore||race)splitter(scene,pavement,568+(shore?dx:0),-1759+(shore?dz:0),space,'下湾村')
     if(pass||shore||race){
       crossing(scene,shift(huangsha.points[confluence/2],shore?1:0),roads.find(r=>r.style==='shore').row,space)
-      const p=shift(courses[3].points.at(-1),shore?0:-1)
-      const b=new Batch()
-      // Short run-out across S307 ends at the village forecourt.
-      cube(b,p,0,-4,15,3.93,16,stone,8)
-      cube(b,p,0,-.07,15,.07,16,col(0xb3b1a6),8)
-      for(const k of [-1,1]){
-        cube(b,p,k*7.4,0,.22,.18,16,rim,8)
-        cube(b,p,k*6.7,.1,1.16,.38,4.1,col(0x546b35),4)
-      }
-      cube(b,p,-2,-6,9,10,6.1,col(0xe1dbcd),12)
-      cube(b,p,-2,4,9.6,.32,6.6,col(0x525c63),12)
-      for(const u of [-5.1,-2,1.1])cube(b,p,u,.1,1.83,2.6,.16,col(0x434c50),8.94)
-      const forecourt=masonry(scene,b.draw(scene,vc(),true),space,p)
-      forecourt.material.userData.outdoor=true;forecourt.name='Lower pass forecourt'
     }
     if(!shore)portal(scene,shift(loop.points[south/2]),-1,race,space)
     if(pass||shore||race)portal(scene,shift(loop.points[north/2],shore?1:0),1,race,space)
@@ -360,7 +339,7 @@ function crossing(scene,p,approach,space){
     const a=huangsha.points[(confluence+m)/2],c=huangsha.points[confluence/2]
     return {...a,x:a.x+p.x-c.x,z:a.z+p.z-c.z}
   }
-  for(const h of [-1,1])for(const k of [-1,1]){
+  for(const h of [-1])for(const k of [-1,1]){
     const a=approach.find(r=>r.m===7364+h*8)
     const stations=[6,8,10,12].map(m=>main(-k*m))
     const corner=(j,u,H)=>{
@@ -388,6 +367,14 @@ function crossing(scene,p,approach,space){
         ;(space.banks??=[]).push([x,y-.27,z,3,.85])
       }
     }
+  }
+  // The lakeside road terminates here. Continue the opposite S307 edge.
+  for(let m=-12;m<12;m+=2){
+    const a=main(m),q=main(m+2)
+    for(const [x,y,h,H,t] of [[3.36,3.49,.019,.019,line],[3.6,4.18,0,-.04,stone],[3.94,3.94,.45,.71,rim]]){
+      b.quad(offset(a,x,h),offset(q,x,h),offset(q,y,H),offset(a,y,H),t)
+    }
+    if(m%4===0)cube(b,a,3.94,-.24,.13,.97,.15,stone)
   }
   const box=(x,h,z,w,H,d,t)=>cube(b,p,x,h,w,H,d,t,z)
   for(const x of [-6.1,6.1])box(x,-2,9,.15,6.9,.15,stone)

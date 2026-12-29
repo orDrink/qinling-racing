@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {endZ} from './coachwork.js'
+import {signature} from './signature.js'
 import {identity} from './fasciaDetails.js'
 
 // A half-contour from the centreline out to the quarter panel and back.
@@ -26,8 +27,8 @@ export function suArc(fine){
 
 export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,alloy,red,lamp,white,model,shape,body,sx,sy},canvasMap){
   const {nose,tail}=shape
-  const frontY=[.359,.39,.426,.386,.386,.412][model]
-  const plateY=[.395,.422,.514,.454,.458,.48][model]
+  const frontY=[.359,.39,.426,.386,.386,.412][model]??.414
+  const plateY=[.395,.422,.514,.454,.458,.48][model]??(model===10||model===11?.392:.492)
   // The bumper rolls into a recessed number plate surround and a raised
   // shoulder above it. Both the inlays and the shell follow this section.
   const stations=[.174,.215,.296,.369,.51,.62]
@@ -186,7 +187,9 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       fin.rotation.x=-.19;fin.rotation.y=s*x*.4
     }
     const lip=(m,y,a,b)=>strip(m,xs.map(x=>[[s*x,y-.022,endZ(1,x)-a],[s*x,y,endZ(1,x)+b]]))
-    if(!model){
+    if(model>=10){
+      signature({model,s,fine,front,back,stroke,jewel,beam,box,cyl,body,shape,paint,trim,black,grey,alloy,white,lamp,red})
+    }else if(!model){
       // Lightweight coupe with paired circular lamps, wing endplates and deep exhausts.
       back(trim,.007,[[0,.523,.785],[.47,.523,.797],[.727,.53,.806],[.84,.55,.801],[.91,.623,.752]])
       for(const x of [.466,.704]){

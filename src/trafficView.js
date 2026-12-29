@@ -271,7 +271,7 @@ function createFleet(scene,lite,environment){
     settings[i+6]=pose.grade??0;settings[i+7]=pose.bank??0
     // The low bit carries brake intensity, then 7 bits for door travel,
     // then two plate bits. This leaves the vertex uniform count unchanged.
-    settings[i+8]=(car.brake??0)+(index>=8?2*doorState(car):0)+256*(car.id&3)
+    settings[i+8]=(car.brake??0)+(index===8?2*doorState(car):0)+256*(car.id&3)
     settings[i+9]=(car.steer??0)+2*(car.blink||0)
     settings[i+10]=Math.cos(car.spin??0);settings[i+11]=Math.sin(car.spin??0)
   }

@@ -8,6 +8,13 @@ const voices=[
  [.087,[.5,1,1.33,2.005,2.67,4.01],[.063,.061,.028,.011,.007,.002],.82],
  [.074,[.5,1,1.501,2.01,3.5,5.01],[.093,.046,.021,.014,.004,.002],.61]
 ]
+// Share oscillator banks, but keep motor pitch and road noise vehicle-specific.
+const tones=[[3,.91,1.14],[2,.84,1.22],[1,1.23,1.26],[1,1.04,.95],[4,1.06,1.04],
+  [2,.958,.84],[2,.994,1.03],[4,.934,.96],[3,.96,1.02]]
+for(const [i,[bank,p,w]] of tones.entries()){
+  const [pitch,ratio,level,wind]=voices[bank]
+  voices[i+10]=[pitch*p,ratio,level,wind*w]
+}
 export class Sound{
   start(){
     if(!window.AudioContext)return
@@ -49,7 +56,7 @@ export class Sound{
     this.master.gain.setTargetAtTime(on?.49:0,t,.048)
     if(!on)return
     const set=(g,v)=>g.gain.setTargetAtTime(v,t,.046)
-    const [pitch,ratio,level,wind]=a.model.fleet?diesel:voices[a.settings.model===5?2:a.settings.model||0]
+    const [pitch,ratio,level,wind]=a.model.fleet?diesel:voices[a.settings.model??0]??voices[a.model.ev?1:2]
     const ev=a.model.ev,load=a.throttle,cut=a.shift?.4:1
     this.bank.forEach(({o,g},i)=>{
       const hz=ev?48+a.rpm*pitch:a.rpm/30*pitch+Math.sin(t*29)*.47
