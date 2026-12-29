@@ -169,16 +169,16 @@ export function fleet(spec,canvasMap,finish,fine=false){
   box(dark,0,.55,0,width-.73,.48,length-.36,.056)
   const axles=[front,rear]
   if(rig)axles.push(rig.base-.56,rig.base+.56)
-  const title=rig?'秦 岭 物 流':coach?'商 洛 客 运':'商 州 公 交'
+  const title=rig?'秦 岭 物 流':coach?'商 州 快 巴':'商 洛 公 交'
   const branding=van?new T.MeshBasicMaterial({alphaTest:.5,map:canvasMap(256,256,c=>{
     c.fillStyle='white';c.beginPath();c.arc(128,128,122,0,Math.PI*2);c.fill()
     c.fillStyle='#202227';c.beginPath();c.arc(128,128,98,0,Math.PI*2);c.fill()
     c.fillStyle='white';c.font='bold italic 123px Arial';c.textAlign='center';c.fillText('SF',119,169,162)
     c.fillStyle='#e0272f';c.beginPath();c.arc(193,128,9,0,Math.PI*2);c.fill()
   })}):badge(title,rig?'#f6f5f0':'#faf8ef','#162433',rig)
-  const destination=bus&&badge(coach?'商洛   ⇄   西安':'1路   商州','#101c20','#ffb831')
+  const destination=bus&&badge(coach?'商州   ⇄   西安':'1路   东龙山','#101c20','#ffb831')
   if(destination)destination.userData.luminous=true
-  const plate=badge('陕H · '+(rig?'96321':van?'56076':coach?'81858':'01026'),van?'#1057a5':'#ffbd28',van?'#ffffff':'#19181a')
+  const plate=badge('陕H · '+(rig?'96321':van?'56076':coach?'81858':'01026'),van?'#1057a5':bus?'#9bce81':'#ffbd28',van?'#ffffff':'#19181a')
   for(const s of [-1,1]){
     for(const [i,z] of axles.entries()){
       const hub=group(i<2?root:hitch,s*(W-.145),radius,z)
@@ -370,8 +370,12 @@ export function fleet(spec,canvasMap,finish,fine=false){
       }
       if(!coach){
         box(dark,s*(W+.019),y-.321,0,.017,.033,length-.545)
-        box(ivory,s*W,belt-.048,0,.014,.054,length-.68)
-        box(dark,s*W,belt-.113,0,.014,.046,length-.685)
+        // Keep the white belt clear of the wheel arches and behind the doors.
+        box(ivory,s*(W+.003),belt-.073,0,.014,.112,length-.68)
+        box(dark,s*(W+.004),belt-.153,0,.014,.027,length-.685)
+        side(ivory,s,W+.014,[[-1.71,.765,.9],[-1.36,.715,.994],
+          [-.19,.715,.994],[.335,.899,.994],[.651,.976,.994]])
+        if(fine)for(let i=0;i<3;i++)side(ivory,s,W+.019,[[2.81+i*.185,.874,1],[2.91+i*.185,.874,1]])
       }
       if(coach){
         for(let i=0;i<3;i++){

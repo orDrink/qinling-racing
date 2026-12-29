@@ -23,12 +23,26 @@ export function signature({model:i,s,fine,front,back,stroke,jewel,beam,box,cyl,b
    box(alloy,s*.988,.197,.018,.031,.009,1.62)
    box(trim,s*.609,1.434,.518,.051,.037,2.19,.013)
    for(const z of [-.44,1.44])box(trim,s*.609,1.408,z,.068,.065,.157,.014)
-   band(0,.516,.841,.255,trim)
-   for(let j=0;j<3;j++)band(0,.565+j*.082,.459,.021,i===11?alloy:grey,.023)
+   if(i===10)band(0,.516,.841,.255,trim)
+   else front(trim,.018,[[0,.481,.795],[.693,.481,.795],[.778,.499,.781],[.823,.547,.733]])
+   for(let j=0;j<3;j++)band(0,.545+j*.088,i===11?.507:.459,.021,grey,.026)
    if(i===11){
-     beam(.639,.65,.129)
-     head(ring(.639,.65,.112,.088),.017,.029)
-     head([[.612,.646],[.899,.646]],.02,.045)
+     // Correct the round reflector for the non-uniform body scale.
+     // The white horizontal bar crosses the lens and wraps round its edge.
+     const hoop=ring(.639,.635,.132,.098)
+     stroke(-1,alloy,.028,.031,hoop)
+     stroke(-1,black,.033,.017,hoop)
+     stroke(-1,white,.039,.009,hoop)
+     for(const y of [.585,.682]){
+       band(.591,y-.013,.097,.028,alloy,.034)
+       band(.605,y-.009,.069,.018,grey,.038)
+     }
+     stroke(-1,alloy,.041,.032,[[.507,.635],[.798,.635],[.899,.649]])
+     stroke(-1,white,.046,.012,[[.526,.635],[.798,.635],[.896,.649]])
+     front(trim,.021,[[0,.218,.467],[.472,.218,.467],[.598,.239,.446],[.887,.279,.46]])
+     band(.574,.289,.224,.096,black,.034)
+     stroke(-1,grey,.039,.014,ring(.662,.338,.053,.039))
+     stroke(-1,alloy,.043,.024,ring(.662,.338,.028,.02))
      rear(ring(.741,.682,.074,.124,.63),.027,.078)
      for(let j=0;j<3;j++)rear([[.72,.624+j*.056],[.762,.624+j*.056]],.014,.024)
      if(s>0){
@@ -53,11 +67,12 @@ export function signature({model:i,s,fine,front,back,stroke,jewel,beam,box,cyl,b
        box(alloy,0,.905,2.384,.242,.017,.006)
      }
    }
-   box(grey,s*.699,.332,-2.195,.334,.109,.118,.03)
+   if(i===10)box(grey,s*.699,.332,-2.195,.334,.109,.118,.03)
+   else box(trim,s*.859,.353,-2.079,.198,.18,.201,.036)
  }else if(i===12){
-   head(ring(.632,.536,.145,.096,.16),.026,.078);beam(.633,.532,.061)
+   head(ring(.632,.536,.145,.096,.16),.017,.065);beam(.633,.532,.051)
    rear(ring(.714,.675,.111,.106,.25),.032,.079)
-   back(trim,.017,[[0,.78,.834],[.543,.78,.834]])
+   back(trim,.017,[[0,.691,.763],[.61,.691,.763]])
    band(.571,.267,.212,.037,alloy)
  }else if(i===13){
    head([[.43,.53],[.518,.555],[.71,.576],[.87,.62]],.015,.076)
@@ -99,6 +114,7 @@ export function signature({model:i,s,fine,front,back,stroke,jewel,beam,box,cyl,b
    if(i===18)for(let j=0;j<5;j++)band(0,.334+j*.041,.515,.022,trim)
    const y=li?.834:nio?.801:.817
    rear([[0,y],[.429,y],[.73,y+.012],[.842,y+.004],[.876,y-.026]],nio?.014:.022,.064)
+   if(li)stroke(1,trim,.014,.005,[[0,.733],[.48,.734],[.802,.75]])
    if(!li)rear(nio?[[.787,y],[.864,y-.048],[.871,y-.168]]:[[.502,y-.016],[.709,y-.064],[.845,y-.047]],.018,.048)
    if(nio)box(trim,s*.578,1.392,-.339,.1,.047,.162,.022)
  }

@@ -17,11 +17,13 @@ function contour(start,segments,fine){
   return pts
 }
 export function suArc(fine){
-  return contour([0,.748],[
-    [.387,.748,.617,.808,.789,.808,18],
-    [.843,.808,.866,.795,.866,.767,8],
-    [.866,.739,.816,.696,.752,.675,8],
-    [.569,.615,.335,.696,0,.696,18]
+  // Only the lower rail spans the boot. The upper arms end on the
+  // outer shoulders, leaving the painted panel around XIAOMI exposed.
+  return contour([0,.698],[
+    [.281,.698,.591,.699,.749,.709,14],
+    [.811,.714,.862,.727,.862,.746,7],
+    [.862,.774,.754,.797,.678,.802,8],
+    [.611,.807,.535,.808,.464,.808,6]
   ],fine)
 }
 
@@ -91,7 +93,7 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
     }
     const led=(width,xy)=>stroke(1,lamp,.029,width,xy)
     const drl=(width,xy)=>stroke(-1,white,.032,width,xy)
-    const tailBand=(m,d,width,xy)=>stroke(1,m,d,width,xy)
+    const tailBand =(m,d,width,xy)=>stroke(1,m,d,width,xy)
     const edge=(m,width,xy,d=.026)=>stroke(-1,m,d,width,xy)
     // Sweep a stepped lens section round a smooth contour. Paired points
     // on the return path span a single smoked reflector behind the optic.
@@ -149,19 +151,22 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
     for(const sign of [-1,1]){
       const h=sign===1?tail:nose
       const lip=sign>0?.052:.057
-      strip(paint,xs.map(x=>{
+      const fascia=xs.map(x=>{
         const offset=x<=.558?.016-.004*x/.558:x<=.808?.012*(.808-x)/.25:
           x<=.882?(.047-lip)*(x-.808)/.074:.047-lip-.047*(x-.882)/.038
         return [[s*x,h+offset,endZ(sign,x)],...stations.map(y=>[s*x,y,face(sign,x,y)]).reverse()]
-      }))
+      })
+      // Keep the reflected halves wound alike at the centre.
+      strip(paint,s===sign?fascia.reverse():fascia)
     }
     // Chin and diffuser shapes follow the plan view, including the corners.
     front(trim,.008,xs.map(x=>[x,.157,.213+(x>.7?.032:0)]))
     back(trim,.007,xs.map(x=>[x,.152,.272+(model===3?.068:0)+.064*x*x]))
     // Recess behind the number plate and the shut line below the boot lid.
     if(model){
-      const seam=model===1?.608:model===2?.585:.627
-      tailBand(grey,.008,.006,[[0,seam-.016],[.426,seam-.016],[.576,seam+.009],[.708,.662]])
+      const seam=model===2?.585:.627
+      tailBand(trim,.01,.006,model===1?[[0,.561],[.462,.562],[.678,.577],[.734,.596]]:
+        [[0,seam-.016],[.426,seam-.016],[.576,seam+.009],[.708,.662]])
       back(paint,.009,[[0,.32,.335],[.307,.32,.335],[.402,.351,.357]])
       for(const x of [.389,.616]){
         cyl(grey,s*x,.441,face(1,x,.441,.006),.013,.008,'z',body,10)
@@ -181,7 +186,7 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
         back(alloy,.034,[[.092,y+h+.021,y+h+.029],[.153,y+h+.021,y+h+.029]])
       }
     }
-    for(const x of [.14,.31,.475]){
+    for(const x of model===1?[.243,.397]:[.14,.31,.475]){
       if(model===4&&x<.3)continue
       const fin=box(black,s*x,.211,2.224,.017,model===3?.166:.114,.133,.006)
       fin.rotation.x=-.19;fin.rotation.y=s*x*.4
@@ -243,10 +248,28 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       tailBand(red,.021,.016,[[.526,.341],[.689,.351],[.814,.405]])
       led(.009,[[.596,.351],[.689,.357],[.8,.404]])
     }else if(model===1){
-      // SU7. One continuous light guide around a curved, smoked housing.
-      lens(1,suArc(fine),lamp,.009)
-      back(black,.014,[[.657,.252,.344],[.766,.298,.403],[.844,.312,.541],[.9,.38,.566]])
-      tailBand(red,.019,.022,[[.694,.305],[.803,.384],[.856,.486]])
+      // Rounded end cap, red double optic and uninterrupted lower light.
+      const arcPath=suArc(fine)
+      back(black,.013,[[0,.676,.719],[.296,.676,.72],[.344,.676,.727],
+        [.384,.677,.745],[.42,.677,.794],[.443,.677,.817],[.467,.677,.827],
+        [.604,.678,.831],[.733,.684,.818],[.818,.697,.797],
+        [.864,.713,.777],[.898,.74,.756]])
+      tailBand(red,.021,.029,arcPath)
+      tailBand(lamp,.032,.012,arcPath)
+      if(fine){
+        const inner=arc([.521,.797],[.644,.796,.803,.78,.839,.749,13])
+        tailBand(red,.023,.008,inner)
+        tailBand(grey,.021,.009,[[.487,.755],[.562,.759],[.655,.761]])
+      }
+      tailBand(trim,.034,.005,[[.488,.915],[.539,.815],[.6,.702],[.656,.577]])
+      // Roll the painted shoulder into an outboard vent and low diffuser.
+      back(trim,.015,[[0,.19,.333],[.285,.19,.333],[.351,.214,.342],[.405,.232,.388]])
+      back(trim,.013,[[.309,.209,.319],[.382,.211,.372],[.45,.22,.394],
+        [.592,.233,.375],[.698,.25,.331],[.786,.292,.316]])
+      back(black,.019,[[.365,.228,.288],[.435,.213,.34],[.556,.236,.346],[.68,.263,.314]])
+      tailBand(red,.027,.024,[[.431,.308],[.503,.312],[.605,.314]])
+      back(trim,.016,[[.682,.418,.429],[.745,.443,.503],[.816,.495,.596],[.86,.554,.6],[.871,.59,.592]])
+      tailBand(grey,.024,.008,[[.692,.418],[.76,.451],[.829,.527],[.86,.571]])
       front(black,.014,[[0,.223,.405],[.397,.223,.393],[.521,.249,.361],[.593,.293,.307]])
       front(grey,.019,[[0,.3,.317],[.434,.299,.313],[.552,.295,.306]])
       front(trim,.014,[[.636,.259,.369],[.795,.28,.465],[.865,.322,.51],[.893,.4,.49]])
@@ -264,7 +287,7 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       edge(grey,.019,[[.676,.284],[.761,.327],[.837,.428],[.871,.49]])
       for(let i=0;i<3;i++)edge(black,.028,[[.05,.249+i*.039],[.407,.253+i*.039],[.522,.289+i*.021]])
       edge(alloy,.009,[[.312,.229],[.481,.248],[.58,.288]])
-      tailBand(grey,.017,.014,[[.11,.255],[.52,.259],[.648,.299],[.782,.366]])
+      tailBand(grey,.019,.01,[[0,.254],[.303,.25],[.369,.276]])
     }else if(model===2){
       // CT5. Faceted trunk, upright light blades and a shield-shaped grille.
       lip(trim,tail+.022,.137,.012)
@@ -416,9 +439,15 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
   }
   if(model===1){
     wing=new T.Group();body.add(wing);wing.position.set(0,.939,1.922)
-    box(paint,0,0,0,1.602,.043,.237,.021,wing)
-    box(trim,0,-.016,.105,1.579,.023,.041,.011,wing)
-    for(const s of [-1,1])box(trim,s*.544,-.086,0,.035,.168,.085,0,wing)
+    // Shaped blade nests into the fastback rather than resting on it.
+    const blade=strip(paint,Array.from({length:fine?21:11},(_,i)=>{
+      const t=2*i/(fine?20:10)-1,x=.761*t,y=.002-.023*t*t,z=-.066*t*t
+      return [[x,y-.013,z-.089],[x,y+.003,z-.08],[x,y+.011,z+.058],
+        [x,y+.014,z+.11],[x,y+.004,z+.115],[x,y-.017,z+.093],[x,y-.013,z-.089]]
+    }))
+    // The folded tips disappear into the rear shoulders at rest.
+    wing.add(blade)
+    for(const s of [-1,1])box(trim,s*.544,-.086,-.025,.035,.168,.085,0,wing)
   }
   identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face})
   return {reverse,wing}

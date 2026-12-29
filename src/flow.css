@@ -105,7 +105,8 @@
 .modelHeading strong{font-size:1.57rem;font-style:italic}
 .paints{margin:.55rem .77rem .75rem;gap:.3rem;flex-wrap:nowrap}
 .paints label{margin:0;white-space:nowrap;letter-spacing:0}
-#swatches{gap:.41rem}
+#swatches{gap:.41rem;min-width:0;overflow-x:auto;padding:5px;scrollbar-width:thin}
+#swatches button{flex:none}
 #swatches button{height:clamp(19px,1.76rem,36px);width:auto;aspect-ratio:1}
 #swatches [aria-pressed=true]{outline:2px solid #ffcb28;outline-offset:2px}
 #models{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.48rem;max-height:57vh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}

@@ -1,20 +1,21 @@
 import {accessAt} from './turnouts.js'
 import {Car,steeringLimit} from './physics.js'
 import {at,surfaceGrip,driveLimit,looseResistance,onLoose,widthAt,clamp,mix,wrap} from './track.js'
-import {steering} from './models.js'
+import {models,steering} from './models.js'
 import {pacePlan} from './guide.js'
 import {resolvePair} from './contact.js'
 
 export const difficulties=['新手','普通','高手','专家']
 export const maxOpponents=6
 const entries=[
-  [1,'青岚',0x35caca],[0,'飞羽',0xef9131],[3,'星河',0x5a83dd],
-  [2,'云舟',0xe5ebed],[4,'赤岩',0xad2247],[5,'松风',0x58ac6e]
+  [1,'青岚',1],[0,'飞羽',3],[3,'星河',1],
+  [2,'云舟',4],[4,'赤岩',0],[5,'松风',2]
 ]
 export function opponentGrid(stage,count,first=10){
   // Seed the quickest entries at the head of the field so a slow front
   // row cannot hold the entire pack on a single-track mountain pass.
-  return entries.slice(0,count).map(([model,name,paint],i)=>{
+  return entries.slice(0,count).map(([model,name,swatch],i)=>{
+    const paint=models[model].swatches[swatch][1]
     const m=stage.from+stage.dir*(first+(count-1-i)*7)
     const lateral=stage.dir*(i%2?-1:1)*Math.min(1.45,widthAt(m,stage.course)-1.23)
     return {model,name,paint,m,lateral}

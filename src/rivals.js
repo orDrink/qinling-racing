@@ -6,7 +6,7 @@ import {at,offset,mix,clamp,wrap} from './track.js'
 import {canvasMap,makeCar} from './car.js'
 import {Batch,col,vc} from './geometry.js'
 import {models} from './models.js'
-import {profiles} from './coachwork.js'
+import {profiles,bonnetHeight} from './coachwork.js'
 
 // A distant saloon is only a few dozen pixels wide. Use the same roof
 // stations, wheelbase and paint in one mesh, with a separate brake strip.
@@ -20,10 +20,10 @@ function distantCar(id,paint){
       body.quad(rows[i-1][j-1],rows[i-1][j],rows[i][j],rows[i][j-1],tint)
     }
   }
-  const deck=[[-2.24,.84,nose],[-1.78,.96,nose+.07],[-.7,.94,waist],[.47,.92,waist+.02],[1.44,haunch,tail],[2.23,.86,tail-.05]]
+  const deck=[[-2.24,.84,nose],[-1.78,.96,profiles[id].hood?bonnetHeight(profiles[id],-1.78):nose+.07],[roof[0][0],.94,waist],[.47,.92,waist+.02],[1.44,haunch,tail],[2.23,.86,tail-.05]]
   for(const s of [-1,1]){
     strip(deck.map(([z,w,h])=>[[0,h,z],[s*(w-.09),h,z],[s*w,h-.13,z],[s*(w-.03),.18,z]]),paint)
-    const canopy=roof.map(([z,w,y])=>[[s*.817,waist-.05,z],[s*w,y||waist,z],[0,(y||waist)+.04,z]])
+    const canopy=roof.map(([z,w,y])=>[[s*.817,waist-.05,z],[s*w,y||waist,z],[0,(y||waist)+(id===11&&z<=roof[2][0]?0:.04),z]])
     strip(canopy,dark)
     strip(canopy.slice(2,6).map(([,a,b])=>[a,b].map(([x,y,z])=>[x,y+.01,z])),paint)
     for(const z of [-base/(2*sz),base/(2*sz)]){

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 const js=(await build({bundle:true,write:false,stdin:{resolveDir:process.cwd(),contents:`
 import * as T from 'three'
 import {makeCar} from './src/car.js'
+import {profiles} from './src/coachwork.js'
 import {models} from './src/models.js'
 const renderer=new T.WebGLRenderer({antialias:true})
 renderer.setSize(512,234)
@@ -17,6 +18,42 @@ scene.add(sun,new T.HemisphereLight(0xfff8f2,0x9da6bd,1.52))
 const cam=new T.PerspectiveCamera(24,512/234,.09,50)
 const sheet=document.querySelector('canvas').getContext('2d')
 const angles=[[4,2.18,6.25],[6.95,1.24,-.55],[3.65,1.83,-6.38]]
+// Sample the final painted mesh after the bumper bend. A fixed-height
+// station used to make short, level SUV bonnets dip over the front axle.
+function checkBonnet(car,m){
+ const shape=profiles[models.indexOf(m)]
+ if(!shape?.hood)return true
+ const [sx,,sz]=m.scale
+ const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0))
+ const skin=car.body.children.filter(o=>o.material===car.paint)
+ for(const x of [-.76,-.28,.28,.76]){
+   let peak=-Infinity
+   for(let j=0;j<=32;j++){
+     const z=-2.015+(shape.roof[0][0]+2.005)*j/32
+     ray.ray.origin.set(x*sx,3,z*sz)
+     const hit=ray.intersectObjects(skin,false)[0]
+     if(!hit||hit.point.y<peak-.004)return false
+     peak=Math.max(peak,hit.point.y)
+   }
+ }
+ return true
+}
+function checkScreen(car,m){
+ if(m!==models[11])return true
+ const glass=car.body.children.find(o=>o.material?.shininess===130)
+ if(!glass)return false
+ const p=glass.geometry.attributes.position
+ const {waist,roof}=profiles[11]
+ const end=roof[2],slope=(end[2]-waist)/(end[0]-roof[0][0])
+ let samples=0
+ for(let i=0;i<p.count;i++){
+   const z=p.getZ(i)
+   if(z>end[0]+.00001||Math.abs(p.getX(i))>.71)continue
+   if(Math.abs(p.getY(i)-waist-(z-roof[0][0])*slope)>.0001)return false
+   samples++
+ }
+ return samples>=12
+}
 function checkGeometry(car,m){
  let valid=true
  car.root.traverse(o=>{
@@ -30,7 +67,7 @@ function checkGeometry(car,m){
  const base=Math.abs(car.wheels[0].getWorldPosition(new T.Vector3()).z-car.wheels[1].getWorldPosition(new T.Vector3()).z)
  if(!m.fleet){
    const box=new T.Box3().setFromObject(car.body,true)
-   valid&&=Math.abs(box.max.z-box.min.z-m.size[0])<.05
+   valid&&=Math.abs(box.max.z-box.min.z-m.size[0])<.05&&checkBonnet(car,m)&&checkScreen(car,m)
    valid&&=car.wheels.every(w=>w.children.length===1)
  }
  return valid&&Math.abs(base-m.base)<.001

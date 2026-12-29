@@ -62,6 +62,10 @@ export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
       if(model===15){
         c.strokeStyle=chrome(277,105);c.lineWidth=9
         for(let j=-1.5;j<2;j++){c.beginPath();c.arc(256+j*72,330,47,0,Math.PI*2);c.stroke()}
+      }else if(model===11){
+        shield([[145,271],[367,271],[367,377],[336,395],[176,395],[145,377]],'#1c2126')
+        c.fillStyle=chrome(286,94)
+        c.fillRect(169,287,174,18);c.fillRect(237,303,38,77)
       }else letters(['豹','T','W','T','Li','','┃','∩','AITO'][id],256,330,110,278,model===16?'#c62922':chrome(279,104))
     }else if(model===2){
       shield([[159,274],[353,274],[338,357],[256,386],[174,357]],'#13171c')
@@ -84,16 +88,17 @@ export function identity({mesh,canvasMap,model,sx,sy,frontY,plateY,face}){
   decal(-1,0,frontY,w,h,.052,0,0,512,160)
   decal(1,0,plateY,w,h,.052,0,0,512,160)
   const logo=(dir,y,d,width,height)=>decal(dir,0,y,width,height,d,60,257,452,402)
-  logo(-1,[.573,.619,.605,.604,.664, .624][model]??(model===12?.582:.608),.043,
+  if(model===11)logo(-1,.635,.048,.216,.133)
+  else logo(-1,[.573,.619,.605,.604,.664, .624][model]??(model===12?.582:.608),.043,
     [.225,.225,.303,.225,.225,.28][model]??.247,[.092,.062,.092,.092,.079,.104][model]??.084)
   if(id>=0){if(id>1)decal(1,0,model===12?.805:.67,.348,.048,.032,0,170,512,252)}
   else if(model===2)logo(1,.805,.025,.246,.081)
-  else decal(1,0,[.666,.842,0,.852,.871,.741][model],[.488,.343,0,.686,.677,.284][model],.051,.025,0,170,512,252)
+  else decal(1,0,[.666,.792,0,.852,.871,.741][model],[.488,.317,0,.686,.677,.284][model],.051,.025,0,170,512,252)
   if(model){
-    const y=[0,.529,.626,.576,.577,.554][model]??.552
+    const y=[0,.623,.626,.576,.577,.554][model]??.552
     for(const side of [-1,1]){
       const l=side>0?0:256
-      decal(1,.57*side,y,model===2?.15:.199,.046,.024,l,410,l+256,494)
+      decal(1,(model===1?.485:.57)*side,y,model===1?.142:model===2?.15:.199,model===1?.036:.046,.024,l,410,l+256,494)
       if(model===2)decal(-1,.87*side,.634,.014,.086,.032,12,272,38,390,side*.2)
       if(model===5){
         decal(-1,.838*side,.646,.051,.022,.033,12,272,38,390,side*.57)

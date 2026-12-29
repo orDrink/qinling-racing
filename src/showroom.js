@@ -42,6 +42,8 @@ export function showroom(options,render){
   function paint(value){
     if(value==null)delete paints[model]
     else paints[model]=value
+    const spec=models[model],name=spec.swatches.find(([,c])=>c===color())?.[0]??'自定义车漆'
+    $('#modelDetail').textContent=spec.detail+'　/　'+spec.mass+' kg　/　'+name
     $('#paint').value=hex(color())
     $('#models .selected i').style.color=hex(color())
     for(const b of $('#swatches').children)b.setAttribute('aria-pressed',b.dataset.color===hex(color()))
@@ -52,7 +54,15 @@ export function showroom(options,render){
     model=i
     const spec=models[i]
     $('#modelName').textContent=spec.name
-    $('#modelDetail').textContent=spec.detail+'　 /　'+spec.mass+' kg'
+    const swatches=$('#swatches')
+    swatches.replaceChildren()
+    for(const [name,value] of spec.swatches){
+      const b=document.createElement('button')
+      b.style.backgroundColor=b.dataset.color=hex(value)
+      b.title=b.ariaLabel=name
+      b.onclick=()=>paint(value)
+      swatches.append(b)
+    }
     for(const [j,b] of [...$('#models').children].entries()){
       b.classList.toggle('selected',j===i);b.setAttribute('aria-pressed',j===i)
       b.querySelector('i').style.color=hex(paints[j]??models[j].paint)
@@ -82,13 +92,6 @@ export function showroom(options,render){
   }
   $('#paint').oninput=e=>paint(parseInt(e.target.value.slice(1),16))
   $('#factory').onclick=()=>paint(null)
-  for(const value of ['#efefeb','#282d35','#c52b1f','#f8b321','#2265c7','#57cec8','#a26bd9']){
-    const b=document.createElement('button')
-    b.style.backgroundColor=b.dataset.color=value
-    b.ariaLabel='车漆 '+value
-    b.onclick=()=>paint(parseInt(value.slice(1),16))
-    $('#swatches').append(b)
-  }
   models.forEach((m,i)=>{
     const b=document.createElement('button')
     b.innerHTML='<i>'+icon('car')+'</i><div>'+m.name+'<small>'+m.detail+'</small></div>'

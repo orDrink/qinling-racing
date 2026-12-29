@@ -5,13 +5,19 @@ const js=await build({stdin:{contents:`
   import {stages} from './src/track.js'
   import {Car} from './src/physics.js'
   import {readTraffic} from './src/traffic.js'
-  import {trafficModel} from './src/trafficModels.js'
+  import {trafficModel,trafficColor} from './src/trafficModels.js'
   import {models} from './src/models.js'
-  globalThis.garage={models,trafficModel,readTraffic,stages,Car}
+  globalThis.garage={models,trafficModel,trafficColor,readTraffic,stages,Car}
 `,resolveDir:process.cwd()},platform:'node',bundle:true,loader:{'.bin':'binary'},write:false})
 new Function(js.outputFiles[0].text)()
-const {models,trafficModel,readTraffic,stages,Car}=globalThis.garage
+const {models,trafficModel,trafficColor,readTraffic,stages,Car}=globalThis.garage
 assert.equal(models.length,19)
+for(const [id,{swatches,paint}] of models.entries()){
+  const colors=new Set(swatches.map(([,c])=>c))
+  assert.equal(colors.size,swatches.length)
+  assert.equal(paint,swatches[0][1])
+  for(let i=0;i<16;i++)assert(colors.has(trafficColor(id,i).getHex()),'Unlisted paint for '+id)
+}
 const air=(id,i)=>[i+1,id*16+15,23,99,70,100,0,0,870,128,100,10,300]
 const indices=[0,1,2,3,4,5,6,8,9,10,11,12,13,14,15,16,17,18,24]
 for(const id of indices){

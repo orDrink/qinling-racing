@@ -26,10 +26,24 @@ export const profiles=[
 ]
 // IDs 6–9 belong to commercial vehicles.
 profiles.push(null,null,null,null,...silhouettes)
+// Shape the rise from the fascia lip to the windscreen, independently
+// of the front axle. Press lines across the bonnet are local relief.
+// Heights and lateral offsets are in the unscaled coachwork frame.
+profiles[10].hood={bow:.18,centre:-.002,rib:.009,span:.115,shoulder:.70} // Ti7
+profiles[11].hood={bow:-.14,centre:.001,rib:.007,span:.086,shoulder:.64} // Tank 300
+profiles[14].hood={bow:-.09,centre:.002,rib:0,span:.19,shoulder:.675}  // i6
+profiles[17].hood={bow:.50,centre:.001,rib:.012,span:.132,shoulder:.715} // ES8
+profiles[18].hood={bow:.26,centre:.002,rib:.004,span:.16,shoulder:.687}  // M7
 export const endZ=(sign,x)=>sign*(2.25-.10*(x/.92)**4)
 const mix=(a,b,t)=>a+(b-a)*t
 const clamp=x=>Math.max(0,Math.min(1,x))
 const ease=x=>{const t=clamp(x);return t*t*(3-2*t)}
+export function bonnetHeight(shape,z,outer=false){
+  const lip=outer?-2.15:-2.25
+  const t=clamp((z-lip)/(shape.roof[0][0]-lip))
+  const a=shape.nose-(outer?.057:0),b=shape.waist-(outer?.048:0)
+  return mix(a,b,t+shape.hood.bow*t*(1-t))
+}
 function sample(list,z){
   const i=list.findIndex(a=>a[0]>=z)
   if(i<=0)return list[i===0?0:list.length-1]
@@ -73,9 +87,11 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
   // a pronounced fold above the handles, then a hollow in the door.
   const rise=[.065,.036,.028,.077,.078,.094][model]??(tip>1.6?.038:.062)
   const dent=[.054,.036,.025,.066,.044,.032][model]??.032
+  const profile=shape.hood
+  const bonnet=(z,w,h,f)=>profile?[z,w,bonnetHeight(shape,z),bonnetHeight(shape,z,true)]:[z,w,h,f]
   const section=loft([
-    [-2.15,.92,nose,nose-.057],[-1.876,.95,nose+.065,nose+.014],
-    [front,.973,waist-(su?.062:.036),Math.max(yc+ry+.081,waist-.093)],
+    bonnet(-2.15,.92,nose,nose-.057),bonnet(-1.876,.95,nose+.065,nose+.014),
+    bonnet(front,.973,waist-(su?.062:.036),Math.max(yc+ry+.081,waist-.093)),
     [start,.949,waist,waist-.048],[-.55,.933,waist+.008,waist-.047],
     [.128,sharp?.942:.925,waist+rise*.29,waist+rise*.29-(seal?.066:.042)],
     [.729,.952,waist+rise*.62,waist+rise*.62-.048],
@@ -85,7 +101,12 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
   const at=z=>sample(section,z)
   const deck=z=>at(z)[2]
   const frame=roof.map(([z,w,y])=>[z,w,y||deck(z)])
-  const cabin=loft(frame,step*.77)
+  const tank=model===11,blackRoof=model===14
+  // The TANK windscreen is a single raked plane. Start the rounded
+  // roof header only after the glass, with no loft tangent in the pane.
+  const cabin=tank?[frame[0],frame[1],...loft(frame.slice(2),step*.77)]:loft(frame,step*.77)
+  const roofMaterial=model===12?new T.MeshPhongMaterial({color:0xe5e6df,shininess:44,side:T.DoubleSide}):
+    panorama?glass:paint
   const stations=[...section.map(([z])=>z),finish]
   const intervals=fine?27:14
   for(const z of axles)for(let i=0;i<=intervals;i++)stations.push(z-rx*Math.cos(i*Math.PI/intervals))
@@ -94,13 +115,24 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
     const d=Math.min(...axles.map(v=>Math.abs(z-v)))
     return d<=rx+.00001?yc+ry*Math.sqrt(Math.max(0,1-(d/rx)**2)):.173
   }
-  const top=(z,w,h,f)=>{
+  const cap=(z,h)=>{
+    if(profile&&z<=start){
+      const t=clamp((z+2.25)/(start+2.25))
+      const relief=4*t*(1-t),dome=profile.centre*relief,rib=profile.rib*relief
+      const crease=mix(.636,profile.shoulder,clamp((z+2.15)/(start+2.15)))
+      return [[0,h+.016+dome,z],[crease-profile.span,h+.013+dome*.83,z],
+        [crease,h+.012+rib,z],[crease+.044,h+.009+rib*.39,z]]
+    }
     const power=ease((z+2.15)/.47)*ease((start-z)/.27)
     const crease=mix(.557,sharp?.656:su?.601:.684,ease((z+2.15)/1.22))
     const crown=(sharp?.039:su?.053:.024)*power
-    return [[0,h+.016,z],[crease-.089,h+.011,z],[crease,h+.012+crown,z],[crease+.04,h+.009+crown*.42,z],
-      [base,h,z],[mix(base,w,.39),mix(h,f,.065),z],[mix(base,w,.74),mix(h,f,.33),z],
-      [mix(base,w,.94),mix(h,f,.66),z],[w,f,z]]
+    return [[0,h+.016,z],[crease-.089,h+.011,z],[crease,h+.012+crown,z],[crease+.04,h+.009+crown*.42,z]]
+  }
+  const top=(z,w,h,f)=>{
+    const row=cap(z,h)
+    row.push([base,h,z],[mix(base,w,.39),mix(h,f,.065),z],[mix(base,w,.74),mix(h,f,.33),z],
+      [mix(base,w,.94),mix(h,f,.66),z],[w,f,z])
+    return row
   }
   const hood=section.filter(a=>a[0]<=start),boot=[at(finish),...section.filter(a=>a[0]>finish)]
   const sillHeight=.174
@@ -134,7 +166,11 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
   for(const s of [-1,1]){
     const reflect=row=>mirror(s,row)
     const panel=(material,rows)=>strip(material,rows.map(reflect))
-    for(const part of [hood,boot])panel(paint,part.map(a=>top(...a).slice(0,5)))
+    // The two halves must face the same way for the paint normals to
+    // blend across the centreline, even when lit from the side.
+    const skinPanel=rows=>panel(paint,profile&&s<0?rows.map(r=>r.reverse()):rows)
+    skinPanel(hood.map(a=>top(...a).slice(0,5)))
+    panel(paint,boot.map(a=>top(...a).slice(0,5)))
     const band=section.filter(a=>a[0]>=start&&a[0]<finish).concat([at(finish)])
     // Both sides of the shoulder share every arch station. T junctions
     // here would give the fender uneven normals and striped reflections.
@@ -157,7 +193,8 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
           x<=.882?(.047-lip)*(x-.808)/.074:.047-lip-.047*(x-.882)/.038
         return [x,h+offset,endZ(sign,x)]
       })
-      panel(paint,[row,join])
+      if(profile&&sign<0)skinPanel([join,row])
+      else panel(paint,[row,join])
     }
     // Cut the arch out of the full panel. Shrinking the whole section
     // above a tyre would bend all of the door character lines upwards.
@@ -195,7 +232,8 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
       const flare=Array.from({length:intervals+3},(_,i)=>{
         const t=Math.PI*clamp((i-1)/intervals)
         return (offroad?[0,.043,.081]:[0,.014,.047]).map((r,j)=>{
-          const p=z-(rx+r)*Math.cos(t),h=(i===0||i===intervals+2)?.174:yc+(ry+r)*Math.sin(t)
+          const corner=v=>tank?Math.sign(v)*Math.abs(v)**(1-j*.225):v
+          const p=z-(rx+r)*corner(Math.cos(t)),h=(i===0||i===intervals+2)?.174:yc+(ry+r)*corner(Math.sin(t))
           const w=at(p)[1]
           if(offroad)return [j===2?w+.005:.999-j*.003,h,p]
           return [j===2?w-.006:Math.max(w,.972)+.008-j*.002,h,p]
@@ -229,7 +267,7 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
     }
     for(const z of coupe?[doorBack-.14]:[pillar-.153,doorBack-.231]){
       const y=at(z)[3]-(seal?.068:su?.092:limo?.069:.075)
-      const conventional=sharp||lux||coupe
+      const conventional=sharp||lux||coupe||tank||model===12||model===15||model===16
       const pull=(mat,width,thickness,depth,dy)=>{
         strip(mat,[-1,-.884,-.67,.49,.81,.96,1].map(t=>{
           const u=z+width*t,cy=y+dy+t*(seal?.011:.005)
@@ -239,7 +277,7 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
         }))
       }
       pull(trim,.103,conventional?.028:.021,.014,-.005)
-      pull(sharp||lux?alloy:paint,.098,conventional?.017:.013,conventional?.027:.021,.004)
+      pull(tank?trim:sharp||lux||model===15||model===16?alloy:paint,.098,conventional?.017:.013,conventional?.027:.021,.004)
       if(fine&&conventional)box(grey,corner(z+.061,y,.041)[0],y+.005,z+.061,.006,.015,.005)
     }
     // Fender vents are individual stampings. Keep them behind the arch
@@ -273,6 +311,10 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
     // Curved front glass, roof and backlight meet at shared vertices.
     // All three are open underneath for the cabin and rear shelf.
     const lid=([z,w,y])=>{
+      if(tank&&z<=frame[2][0]){
+        const a=z===start?base:w
+        return [0,.49,.81,.939,1].map(t=>[t*a,y,z])
+      }
       const taper=ease((z-start)/.26)*ease((finish-z)/.23)
       const skin=(z===start||z===finish)?top(...at(z)).slice(0,5):null
       if(skin)return skin
@@ -280,9 +322,26 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
       return [[0,y+arch,z],[.5*w,y+arch*.87,z],[w-.137,y+arch*.6,z],[w-.065,y+arch*.335,z],[w,y,z]]
     }
     const frontLimit=cabin.indexOf(frame[2]),backLimit=cabin.indexOf(frame[5])
-    panel(glass,cabin.slice(0,frontLimit+1).map(lid))
-    panel(panorama?glass:paint,cabin.slice(frontLimit,backLimit+1).map(lid))
-    panel(glass,cabin.slice(backLimit).map(lid))
+    const glazing=(m,rows)=>panel(m,rows.map(r=>s<0?lid(r).reverse():lid(r)))
+    glazing(glass,cabin.slice(0,frontLimit+1))
+    glazing(roofMaterial,cabin.slice(frontLimit,backLimit+1))
+    glazing(glass,cabin.slice(backLimit))
+    if(tank){
+      const rows=cabin.slice(0,frontLimit+1)
+      // Black ceramic border and two parked wiper blades on the glass.
+      const pane=(x,t,d=.006)=>[x,mix(waist,frame[2][2],t),mix(start,frame[2][0],t)-d]
+      panel(trim,rows.map(([z,w,y])=>{
+        const a=z===start?base:w
+        return [[a-.042,y,z-.004],[a,y,z-.004]]
+      }))
+      for(const [a,b] of [[0,.067],[.946,1]]){
+        panel(trim,[a,b].map(t=>[pane(0,t),pane(mix(base,frame[2][1],t),t)]))
+      }
+      if(fine){
+        panel(black,[[.054,.079],[.652,.101]].map(([x,t])=>[pane(x,t,.014),pane(x,t+.021,.014)]))
+        panel(trim,[[.192,.042],[.402,.089]].map(([x,t])=>[pane(x,t,.016),pane(x,t+.017,.016)]))
+      }
+    }
     for(const i of [frontLimit,backLimit]){
       const row=lid(cabin[i])
       panel(trim,[row.map(([x,y,z])=>[x,y+.003,z-.006]),row.map(([x,y,z])=>[x,y+.003,z+.006])])
@@ -293,7 +352,7 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
       const x=end?base:w,k=clamp((y-deck(z))/.085)
       return [[x,y,z],[x+.016*k,y-.009*k,z],[x+.031*k,y-.034*k,z]]
     })
-    panel(paint,gutter)
+    panel(blackRoof?trim:paint,gutter)
     const glassStart=start+(coupe?.185:su?.226:sharp?.139:seal?.199:.158)
     const half=su?.065:sharp?.056:.061
     const breakpoints=[start,glassStart,glassStart+.084,pillar-half,pillar+half,
@@ -321,10 +380,10 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
       return [[base,h,z],px(y1),px(y2),[w,y,u]]
     }
     const partition=(a,b)=>zs.filter(z=>z>=a&&z<=b).map(span)
-    for(const [a,b] of [[start,glassStart],[tip,finish]])panel(paint,partition(a,b))
+    for(const [a,b] of [[start,glassStart],[tip,finish]])panel(blackRoof?trim:paint,partition(a,b))
     const panes=partition(glassStart,tip)
     panel(paint,panes.map(([a,b])=>[a,b]))
-    panel(edge,panes.map(([,,a,b])=>[a,b]))
+    panel(blackRoof?trim:edge,panes.map(([,,a,b])=>[a,b]))
     for(const [a,b,m] of [[glassStart,pillar-half,glass],[pillar-half,pillar+half,trim],
       [pillar+half,quarter-.015,glass],[quarter-.015,quarter+.015,trim],[quarter+.015,tip,seal?black:glass]]){
       const rows=partition(a,b).map(([,a,b])=>[a,b])
@@ -371,7 +430,7 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
         [x+.57*d,my+dy*k+.016,mz+z],[x+.87*d,my+.79*dy*k+.007,mz+z],
         [b,my+dy*.35,mz+z],[b-.006,my-.017,mz+z]]
     })
-    panel(seal?trim:paint,skin)
+    panel(seal||tank||blackRoof?trim:paint,skin)
     panel(trim,shell.map(([z,x,b,dy])=>[[b-.006,my-.017,mz+z],[(x+b)/2,my-dy*.72,mz+z],[x,my+.009,mz+z]]))
     panel(trim,[skin[0],skin[0].map(()=>[.96,my,mz-.094])])
     const rim=skin.at(-1)
@@ -380,12 +439,18 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
     belly[5]=belly[4]=rim[5]
     panel(trim,[rim,belly])
     panel(alloy,[rim,belly].map(row=>row.map(([x,y,z])=>[mix(.981,x,.87),mix(my+.011,y,.78),z+.002])))
+    if(tank){
+      box(trim,s*.985,my+.017,mz-.016,.238,.158,.146,fine?.032:.012)
+      box(grey,s*.985,my+.018,mz+.058,.201,.123,.009)
+    }
     line(alloy,skin.map((r,i)=>[s*(r[4][0]+.002),my+.007,mz+shell[i][0]]),.008)
     if(fine){
-      line(trim,hood.map(a=>{
+      const gap=hood.map(a=>{
         const [x,y,z]=top(...a)[3]
         return [s*x,y+.002,z]
-      }),.005,[1,0,0])
+      })
+      if(profile)gap[0]=[s*.68,nose+.012*(.808-.68)/.25+.002,endZ(-1,.68)]
+      line(trim,gap,.005,[1,0,0])
       // A shallow seal follows the lower edge of each windscreen.
       for(const z of [start,finish]){
         const row=reflect(top(...at(z)).slice(0,5))

@@ -1,15 +1,14 @@
 import * as T from 'three'
 import {models} from './models.js'
-import {profiles} from './coachwork.js'
+import {profiles,bonnetHeight} from './coachwork.js'
 import {suArc} from './fascias.js'
 import {Batch} from './geometry.js'
 
 const paint=1,glass=2,head=3,tail=4,stop=5,amber=6,label=7,sign=8,door=9
 const black=0x161b21,steel=0xa6afb7,white=0xe7ecea,trim=0x35404a
 const shades=[black,white,0x192e3b,0xfcffe7,0xb61a21,0x82131e,0xe59832,white,white,0x203338]
-const palette=[0x33465d,0xdbdcd7,0x897d73,0x253238,0x4e7d8a,0x314856,0x8a3732,0xb9bdc6,
-  0xbfc6cc,0x556272,0xe4e5df,0x2e4859,0x468081,0x3f4243,0xedece8,0xaea498]
-const tints=models.map(m=>palette.map((c,i)=>new T.Color(m.fleet||i%4===0?m.paint:c)))
+// Resolve paint once per variant, never in the per-frame traffic loop.
+const tints=models.map(m=>Array.from({length:16},(_,i)=>new T.Color(m.swatches[i%m.swatches.length][1])))
 export const trafficColor=(index,variant)=>tints[index][variant&15]
 
 // A single atlas for all liveries, destination displays and plates.
@@ -19,13 +18,13 @@ export function trafficAtlas(lite){
   const c=canvas.getContext('2d')
   if(lite)c.scale(.5,.5)
   const plates=[['D52088','D28160','D50289','D33158'],['32769','69877','85213','70996'],['80519','32618','68391','92167']]
-  const rows=['SF   顺丰速运','商 州 公 交','商 洛 客 运','1 路   商州','商洛  ⇄  西安','','','']
+  const rows=['SF   顺丰速运','商 洛 公 交','商 州 快 巴','1 路  东龙山','商州  ⇄  西安','','','']
   const paper=['#272a30','#f1f4ed','#f1f4ed','#0d151b','#0d151b','#80cc84','#185098','#e7a741']
   c.textAlign='center';c.textBaseline='middle'
   rows.forEach((text,i)=>{
     const x=i%2*512,y=(i>>1)*128
     c.fillStyle=paper[i];c.fillRect(x,y,512,128)
-    c.fillStyle=['#f1f1ee','#08746d','#916437','#ffb83c','#ffb83c','#16281d','#fff','#21222a'][i]
+    c.fillStyle=['#f1f1ee','#16557e','#264c72','#ffb83c','#ffb83c','#16281d','#fff','#21222a'][i]
     c.font='bold 84px "Microsoft YaHei",sans-serif'
     if(i<5)c.fillText(text,x+256,y+64,461)
     else{
@@ -65,7 +64,7 @@ export function trafficModel(index,lod){
     q([s*x,y1,a],[s*x,y1,b],[s*x,y2,b],[s*x,y2,a],part,col,tile,v)
   }
   function plate(s,y){
-    if(lod)end(s,-.224,.224,y,y+.114,L-.002,label,white,spec.fleet?7:spec.ev?5:6)
+    if(lod)end(s,-.224,.224,y,y+.114,L-.002,label,white,spec.fleet==='bus'||spec.ev?5:spec.fleet?7:6)
   }
   const both=[-1,1]
   function sedan(){
@@ -75,17 +74,22 @@ export function trafficModel(index,lod){
     const rails=roof.map(([z,w,h],i)=>[z*sz,w*W/.98,h?h*(H-.035)/peak:(i?deck:waist)*sy])
     if(!lod)rails[3][2]=H
     const a=rails[0],b=rails[7]
-    const rows=[[-L+.052,.85,nose*sy],[-L+.288,.975,(nose+.05)*sy],
-      [front,1,(waist-.025)*sy],[a[0],.976,a[2]],[0,.966,(a[2]+b[2])*.5],
+    if(index===11)rails[1][2]=a[2]+(rails[2][2]-a[2])*(rails[1][0]-a[0])/(rails[2][0]-a[0])
+    const hood=(z,w,h)=>[z,w,(shape.hood?bonnetHeight(shape,z/sz):h)*sy]
+    const rows=[[-L+.052,.85,nose*sy],hood(-L+.288,.975,nose+.05),
+      hood(front,1,waist-.025),[a[0],.976,a[2]],[0,.966,(a[2]+b[2])*.5],
       [b[0],1,b[2]],[L-.28,.987,b[2]],[L-.052,.88,b[2]-.022]]
-    const lightLoop=index===1?suArc(false):null
+    const tailGuide=index===1?suArc(false):null
     for(const s of both){
       for(let i=0;i<rows.length-1;i++){
         const row=([z,w,h])=>[[s*W*w*.944,.155,z],[s*W*w,.51,z],[s*W*w*.957,h-.055,z],
           [s*(i>=3&&i<5?a[1]+(b[1]-a[1])*(z-a[0])/(b[0]-a[0]):W*w*.827),h,z],[0,h+(lod?.019:0),z]]
         const A=row(rows[i]),B=row(rows[i+1])
         // Match inner edges of the hood and trunk to the windscreen.
-        if(i===2)B[3][0]=s*a[1]
+        if(i===2){
+          B[3][0]=s*a[1]
+          if(index===11)B[4][1]=a[2]
+        }
         if(i===5)A[3][0]=s*b[1]
         const stem=i<4?front:rear
         const levels=lod?[0,1,2,3]:[0,3]
@@ -105,13 +109,14 @@ export function trafficModel(index,lod){
         const f=i===0||i===5?.19:.104
         const m=band(p,v,f),n=band(t,u,f)
         if(lod){
-          q(p,t,n,m,paint)
-          q(m,n,u,v,i===6?paint:glass)
+          q(p,t,n,m,index===14?0:paint)
+          q(m,n,u,v,i===6&&index!==14?paint:glass)
         }else q(p,t,u,v,glass)
-        const mid=k=>[0,k[2]+(k[2]===a[2]||k[2]===b[2]?.019:.035),k[0]]
-        const finish=i<2||i>4||index===1||index===3||shape.panorama?glass:paint
-        if(lod)q(p,t,mid(B),mid(A),finish)
-        else if(s>0)q(p,t,[-B[1],B[2],B[0]],[-A[1],A[2],A[0]],finish)
+        const mid=k=>[0,k[2]+(index===11&&k[0]<=rails[2][0]?0:k[2]===a[2]||k[2]===b[2]?.019:.035),k[0]]
+        const finish=i<2||i>4||index===1||index===3||shape.panorama?glass:index===12?0:paint
+        const roofTint=finish===0?white:undefined
+        if(lod)q(p,t,mid(B),mid(A),finish,roofTint)
+        else if(s>0)q(p,t,[-B[1],B[2],B[0]],[-A[1],A[2],A[0]],finish,roofTint)
       }
       if(lod){
         const z=pillar*sz,k=rails.findIndex(e=>e[0]>z),p=rails[k-1],t=rails[k]
@@ -171,24 +176,26 @@ export function trafficModel(index,lod){
             const circle=k=>[t*x*n+Math.cos(k*Math.PI/4)*.096,height+Math.sin(k*Math.PI/4)*.096,L-.027]
             for(let k=1;k<7;k+=2)q(circle(0),circle(k),circle(k+1),circle(k+2),tail)
           }
-        }else if(lightLoop&&s>0){
-          // Trace the same contour as the player car. Keep the two central
-          // tangents and the turn at the tip even in the distance model.
-          const last=lightLoop.length-1
-          const trace=(i,inner)=>{
-            const [u,v]=lightLoop[i]
-            const centre=(lightLoop[last-i][1]+v)*.5
-            return [t*x*u*(inner?1.021:1.072),h-(.931-v)*sy+(inner?(centre-v)*.42:0),L-(inner?.024:.022)]
+        }else if(tailGuide&&s>0){
+          // Keep the short return arms open at every distance. The
+          // perpendicular offset preserves thickness around the bend.
+          const last=tailGuide.length-1
+          const samples=near?[0,3,6,8,9,10,11,12,13,15,17,last]:lod?[0,6,9,11,13,16,last]:[0,8,11,14,last]
+          const trace=(i,k)=>{
+            const [u,v]=tailGuide[i]
+            const p=tailGuide[Math.max(0,i-1)],b=tailGuide[Math.min(last,i+1)]
+            const dx=b[0]-p[0],dy=i?b[1]-p[1]:0
+            const a=k/Math.hypot(dx,dy)
+            return [t*x*(u-dy*a)*1.052,h-(.894-v-dx*a)*sy,L-.022]
           }
-          const knots=near?[0,.13,.24,.33,.43,.5,.57,.67,.76,.87,1]:lod?[0,.27,.4,.5,.63,.8,1]:[0,.33,.5,.67,1]
-          const samples=knots.map(t=>Math.round(t*last))
+          const width=near?.011:lod?.015:.021
           for(let j=1;j<samples.length;j++){
-            const i=samples[j-1],k=samples[j]
-            q(trace(i,false),trace(k,false),trace(k,true),trace(i,true),tail,0xe32a18)
-          }
-          if(lod)for(let j=1;j<=samples.length>>1;j++){
             const a=samples[j-1],b=samples[j]
-            q(trace(a,true),trace(b,true),trace(last-b,true),trace(last-a,true),0,0x420f19)
+            q(trace(a,-width),trace(b,-width),trace(b,width),trace(a,width),tail,0xe32a18)
+          }
+          if(lod){
+            lit(0,.563,h-.227,h-.175,0,.036)
+            lit(.56,.89,h-.205,h-.079,0,.036)
           }
         }else{
           const inner=index===2?.46:index===4?.38:.52
@@ -198,7 +205,7 @@ export function trafficModel(index,lod){
           if(s>0&&spec.ev)lit(0,.62,height-.022,height+.022)
           if(index===3&&lod)for(let j=0;j<3;j++)lit(.61+j*.105,.658+j*.105,height-.126+j*.019,height-.071+j*.019)
         }
-        if(lod)lit(.816,.927,height+.015,height+.061,amber,.014)
+        if(lod&&!(s>0&&tailGuide))lit(.816,.927,height+.015,height+.061,amber,.014)
       }
       plate(s,s<0?.266:.409)
       if(lod)end(s,-x*.77,x*.77,.17,.25,L-.044)
@@ -338,8 +345,8 @@ export function trafficModel(index,lod){
       if(!van){
         side(s,u+.012,l,h,upper,roof-.103,0)
         side(s,u+.01,l,h,B-.422,B-.004,0,0xeff2ed)
-        side(s,u+.015,l,0,B-.532,B-.462,0,coach?0x982f26:0x39c8bd,r,front)
-        side(s,u+.015,0,h,B-.532,B-.462,0,coach?0x982f26:0x39c8bd,r,rear)
+        side(s,u+.015,l,0,B-.532,B-.462,0,coach?0x315c83:0x21557e,r,front)
+        side(s,u+.015,0,h,B-.532,B-.462,0,coach?0x315c83:0x21557e,r,rear)
         const center=s>0?(coach?0:-1.111):0,w=coach?.955:.716
         side(s,u+.024,center-w,center+w,B-.397,B-.021,label,white,coach?2:1)
         const n=coach?8:6
