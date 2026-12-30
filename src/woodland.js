@@ -73,22 +73,29 @@ function foliage(c,w,rich){
       }
       split(128,239,-.08,69,8.5)
     }else if(k===2||k===5){
-      c.strokeStyle='#94948c';stroke(128,238,129,20,k===2?4:8)
-      const layers=k===2?15:24
+      // A single bough up close, a whole pine in the distance. Bake the
+      // dark undersides and warm, upturned needles into both atlas tiles.
+      // Group the highlights so they survive mip filtering on small screens.
+      const bough=k===2,layers=bough?15:24
+      c.strokeStyle='#676968';stroke(128,238,129,20,bough?4:8)
       for(let j=0;j<layers;j++){
         const t=j/layers,y=206-184*t
         for(const s of [-1,1]){
-          const radius=(.7+random()*.34)*103*(k===2?Math.sin((t+.14)*2.63):1-.92*t)
-          const light=118+Math.floor(random()*41+t*43)
-          const drop=(k===2?32:23)*(1-.44*t)
-          stroke(128,y,128+s*radius,y+drop,k===2?2.8:3)
+          const tier=Math.cos(j*2.37+s*.76)
+          const radius=(.69+random()*.29+.12*tier)*104*(bough?Math.sin((t+.13)*2.68):1-.92*t)
+          const light=77+random()*31+37*t+23*tier
+          const drop=(bough?33:27)*(1-.52*t)
+          stroke(128,y,128+s*radius,y+drop*.72,bough?2.8:3)
           for(let n=0;n<35;n++){
-            const f=random(),x=128+s*radius*f,h=y+f*drop-random()*10
-            c.fillStyle=ink(Math.min(255,light+Math.floor(random()*54)))
-            leaf(x,h,k===2?5+random()*9:4+random()*6,s*(random()-.37))
-            if(k===2){
-              c.fillStyle=ink(Math.min(255,light+52))
-              leaf(x+2*s,h-5,4+random()*8,s*(random()-.95))
+            const f=random(),x=128+s*radius*f,top=random()
+            const h=y+f*(1.54-.82*f)*drop-top*11
+            const shade=light+f*58+random()*22
+            c.fillStyle=ink(Math.min(255,Math.floor(shade+top*(bough?33:82))))
+            leaf(x,h,bough?4+random()*8:4+random()*6,s*(random()-.36-.36*f))
+            if(bough){
+              const v=Math.min(255,Math.floor(shade+69+top*38))
+              c.fillStyle='rgb('+Math.min(255,v+17)+' '+v+' '+(v-35)+')'
+              leaf(x+3*s,h-5,3+random()*7,s*(random()-.95-.32*f))
             }
           }
         }
@@ -179,6 +186,21 @@ function tree(type,tier,winter,far=false,richBark=false,details=null){
       const fold=u===v?0:w*bend*.72
       const q=b*slope+fold*rise
       const x=p.x+a*cx-q*sx,z=p.z+a*sx+q*cx,y=p.y+b*rise-fold*slope
+      if(tile===2){
+        // The low edge reaches out of the crown. Give its two corners
+        // different directions so sunlight tracks the branch, not the card.
+        const side=(u-.5)*1.62,radial=v?.42:.86
+        const light=tone*(v?.66:1.38)
+        point(x,y,z,radial*sx+side*cx,v?.27:.48,-radial*cx+side*sx,u,v,tile,
+          [light*(v?.88:1.32),light,light*(v?1.12:.75)])
+        continue
+      }
+      if(tile===5){
+        const light=tone*(v?1.82:.57)
+        point(x,y,z,(u-.5)*cx,.11+v*.12,(u-.5)*sx,u,v,tile,
+          [light*(v?1.28:.85),light,light*(v?.71:1.12)])
+        continue
+      }
       // Shade the inner crown and lower leaf faces, retaining a cool
       // ambient component. Normals belong to the crown, not the cards.
       const light=tone*(v?1.52:.57)*(far?1:.79+.28*p.y)
@@ -269,7 +291,8 @@ function tree(type,tier,winter,far=false,richBark=false,details=null){
         const a=j*2.4+k*tau/branches+.12*Math.cos(k*4+j)
         const r=(.125-.082*f)*(1+.25*Math.sin(a*4.63))
         const p=V(r*Math.cos(a),y+.036*Math.sin(a*3),r*Math.sin(a))
-        spray(p,.429-.249*f,.376-.092*f,a+Math.PI/2,.87-.75*f,2,.87+.35*f)
+        const exposure=1+.21*Math.cos(a*3.1+j)
+        spray(p,.429-.249*f,.376-.092*f,a+Math.PI/2,.87-.75*f,2,(.98+.55*f)*exposure)
         if(rich&&k%2===0){
           if(fine)indices=fine
           limb(V(0,y+.04,0),p,.006,0)

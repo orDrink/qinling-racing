@@ -21,6 +21,28 @@ export function cone(b,p,u,lite,h=.01){
   }
   for(let i=1;i<count-1;i++)b.quad(a[0],a[i],a[i+1],a[0],orange)
 }
+// Short channelizing drums bracket a row of cones. Keep the same base
+// radius on both LODs so lower detail never changes the clear width.
+export function drum(b,p,u,lite,h=0){
+  const n=lite?6:10
+  const ring=(y,r)=>Array.from({length:n},(_,i)=>{
+    const a=2*Math.PI*(i+.5)/n
+    return vertex(p,u+r*Math.cos(a),h+y,r*Math.sin(a))
+  })
+  let lo=ring(-.035,.255)
+  const rows=[[.075,.255,rubber],[.25,.211,orange],[.38,.202,reflector],
+    [.52,.192,orange],[.65,.185,reflector],[.79,.176,orange]]
+  if(!lite)rows.push([.808,.194,orange],[.84,.194,orange],[.855,.171,orange])
+  for(const [y,r,color] of rows){
+    const hi=ring(y,r)
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n
+      b.quad(lo[i],lo[j],hi[j],hi[i],color)
+    }
+    lo=hi
+  }
+  for(let i=1;i<n-1;i++)b.quad(lo[0],lo[i],lo[i+1],lo[0],orange)
+}
 export function closure(b,p,width,lite){
   const wide=width>3.8,span=Math.min(1.6,width*.55)
   for(const s of [-1,1]){

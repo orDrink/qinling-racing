@@ -14,6 +14,7 @@ import {avenue} from './avenue.js'
 import {avenueEnds,boulevard,urbanSection} from './boulevard.js'
 import {asphaltTexture,cementTexture,gravelTexture} from './surface.js'
 import {cycleWidth} from './cycleways.js'
+import {courseMarkers,drawMarkers} from './courseMarkers.js'
 import {surveyCrossings} from './crossroads.js'
 import {benches,gradeBlocks} from './benches.js'
 import {accessAt,turnout} from './turnouts.js'
@@ -25,7 +26,7 @@ import {roadSteps} from './alignment.js'
 import {profileFor,effectsFor,modelsFor,vegetationFor} from './graphics.js'
 import {visibleForest} from './forest.js'
 import {crowns,floorTones,mist,clearBlue,sunTone,autumnIndex} from './seasonLight.js'
-import {lakeside} from './lakeside.js'
+import {lakeside,crestAccess,lakeFringe} from './lakeside.js'
 import {groundSampler} from './ground.js'
 import {fitSlopes} from './embankments.js'
 import {tunnelSlopes} from './tunnelSlopes.js'
@@ -35,7 +36,7 @@ import {distanceFade} from './transition.js'
 import {region,relief,lithology,localSites} from './provinces.js'
 import {mobileStreets,woodlandBudget,visibleRelief,viewWindow} from './mobile.js'
 import {inBore,destinationBoards,gallery,lakeSurface,valleys} from './highlands.js'
-import {junction,mainRoadPaint} from './junction.js'
+import {junction,mainRoadPaint,forkStation} from './junction.js'
 import {districts} from './districts.js'
 import {apartmentMaterials,shopfronts} from './frontages.js'
 import {climate} from './weather.js'
@@ -65,7 +66,7 @@ import xianeLand from './data/xiane/land.bin'
 import xianeTri from './data/xiane/tri.bin'
 import xianeTrees from './data/xiane/trees.bin'
 import xianeWater from './data/xiane/water.bin'
-import xianePool from './data/xiane/pool.bin'
+import {tailSurface,gradeTail,refineTail,plantTail} from './tailrace.js'
 import songLand from './data/song/land.bin'
 import songTri from './data/song/tri.bin'
 import songTrees from './data/song/trees.bin'
@@ -143,7 +144,7 @@ export function atmosphere(scene){
         if(day>0.){
           float sun=clamp(dot(d,sunDir),0.,1.);
           float mist=exp(-e*5.);
-          rgb=mix(zenith,vec3(.448,.664,.862),exp(-5.4*e));
+          rgb=mix(zenith,vec3(.448,.691,.934),exp(-5.4*e));
           rgb+=vec3(.08,.052,.025)*mist+vec3(.29,.245,.174)*pow(sun,9.);
           vec3 cloud=mix(vec3(.389,.49,.63),vec3(1.,.986,.951),smoothstep(.275,.74,billow.r+sun*.15));
           cloud+=vec3(.12,.095,.065)*(1.-cover)*pow(sun,4.);
@@ -230,7 +231,12 @@ function* terrain(scene,grade,space,lite){
   const idx=new U(tri.buffer,tri.byteOffset,tri.byteLength/U.BYTES_PER_ELEMENT)
   const ridges=ridgelines(current.mapKey??current.key,pos,idx,uv,colors,grade,season===3)
   stitchTerrain(ridges.xyz,ridges.uv,ridges.ids,idx.length)
+  if(xiane){
+    const roads=space.refineStreet
+    space.refineStreet=(x,z,l)=>refineTail(x,z,l)||!!roads?.(x,z,l)
+  }
   const landform=fitContinuations(ridges,space)
+  if(xiane)gradeTail(landform.xyz)
   g.setAttribute('position',attr(landform.xyz,3));g.setAttribute('color',attr(landform.color,3))
   g.setIndex(new T.BufferAttribute(landform.ids,1))
   const groundAt=groundSampler(g)
@@ -263,7 +269,8 @@ function* terrain(scene,grade,space,lite){
   valleyShade(g)
   const ground=vc()
   ground.map=natureMap()
-  hillsideMaterial(ground,space.tier>=2&&!space.mobile,scene.userData.waterLight.hydro,season===3)
+  const basin=current.key==='nan'?1:xiane?2:current.key==='lake'||current.circuit?3:0
+  hillsideMaterial(ground,space.tier>=2&&!space.mobile,scene.userData.waterLight.hydro,season===3,basin)
   space.reliefMap=ground.map
   yield 37
   space.groundAt=groundAt
@@ -279,13 +286,14 @@ function* terrain(scene,grade,space,lite){
     shoreline(scene,g,season,xiane)
     const surface=reservoirSurface(g,season,-40.65,waterFrame(scene),current.key),water=surface.material
     if(xiane){
-      for(const [src,level] of [[xianeWater,-40.65],[xianePool,-78.6]]){
-        const data=new Int16Array(src.buffer,src.byteOffset,src.length/2)
-        const verts=[]
-        for(let i=0;i<data.length;i+=2)verts.push(data[i]*.25,level,data[i+1]*.25)
+      const data=new Int16Array(xianeWater.buffer,xianeWater.byteOffset,xianeWater.length/2)
+      const lake=[]
+      for(let i=0;i<data.length;i+=2)lake.push(data[i]*.25,-40.65,data[i+1]*.25)
+      for(const [name,verts] of [['Xiane lake',lake],['Xiane tailrace',tailSurface()]]){
         const patch=new T.BufferGeometry()
         patch.setAttribute('position',attr(verts,3))
-        scene.add(new T.Mesh(patch,water))
+        const mesh=new T.Mesh(patch,water)
+        mesh.name=name;scene.add(mesh)
       }
       return surface
     }
@@ -299,7 +307,8 @@ function cachedMap(key,w,h,paint){
   if(!surfaces.has(key))surfaces.set(key,canvasMap(w,h,paint))
   return surfaces.get(key).clone()
 }
-function roads(scene,space,groundAt,stream){
+function roads(scene,space,groundAt,stream,markers){
+  const fork=forkStation()
   const compact=space.mobile||space.lite
   const base=current.loose?gravelTexture:xiane?cementTexture:asphaltTexture
   const asphalt=new T.MeshLambertMaterial({map:base(cachedMap,compact),vertexColors:true,side:T.DoubleSide})
@@ -311,7 +320,8 @@ function roads(scene,space,groundAt,stream){
   const bores=tunnels(current)
   if(bores.length)asphalt.defines={...asphalt.defines,COVERED_ROAD:1}
   asphalt.userData.asphalt=true
-  const plain=vc(), white=col(0xfaf5df),yellow=col(0xffb419),zinc=col(0xb7bfc1),steel=col(0x697478),dark=col(0x242b2c)
+  const plain=vc(), white=col(0xfaf5df),yellow=col(0xffb419),zinc=col(0xaab6bf),steel=col(0x697478),dark=col(0x242b2c)
+  const rolled=col(0x7b8a96)
   const fitted=!compact&&space.models>=2&&!current.urban&&!current.loose
   if(fitted){
     plain.map=cachedMap('fittings',512,1024,fittingsMap)
@@ -402,6 +412,8 @@ function roads(scene,space,groundAt,stream){
     const slabs=new Batch(),road=current.loose?new TrailDeck():new Batch(),marks=new Batch(),signs=new Batch(),wallFace=new Batch()
     for(let i=start;i<Math.min(start+80,n-1);i++){
       railStart?.push(rail.pos.length/3)
+      const row=markers.get(i)
+      if(row)drawMarkers(rail,row,compact)
       if(current.circuit&&(i<12||i>=n-13))continue
       // The concrete approach and its through crossing are one clipped
       // junction in both the reservoir and mountain coordinate frames.
@@ -441,7 +453,7 @@ function roads(scene,space,groundAt,stream){
       const bore=ring?tunnel(i*2):inBore(i*2),span=ring&&onBridge(i*2)
       const newRoad=current.circuit&&hw>3.751
       const small=crossing(2*i),bridgeDeck=small||span
-      const rural=onConcrete(i*2)||onPavedLink(i*2),mouth=onHuangsha()&&i*2>=fork-8&&i*2<fork+24
+      const rural=onConcrete(i*2)||onPavedLink(i*2),mouth=i*2>=fork-8&&i*2<fork+24
       if(rural){
         const highway=current.key==='taer'
         const tint=col(highway?0xe5e7ee:[0xf9f9f8,0xf1f1ed,0xf5f5f3,0xfffdf8][Math.floor(i/2.5)%4])
@@ -486,7 +498,10 @@ function roads(scene,space,groundAt,stream){
         // Seal the deck beneath the centre barrier between the two bores.
         ribbon(road,-4.12*s,-4.41*s,-.025,-.025,steel)
         ribbon(road,u-4.15,u+4.15,0,0,col(0xd9dde3))
-        for(let edge of [-3.43,3.3])ribbon(marks,u+edge,u+edge+.13,.02,.02,white)
+        for(const edge of [-3.43,3.3]){
+          if(edge*s<0&&space.yangtaiMouths?.has(2*i+(s<0)))continue
+          ribbon(marks,u+edge,u+edge+.13,.02,.02,white)
+        }
         if(i%6<3)ribbon(marks,u-.07,u+.07,.02,.02,white)
         if(!bore){
           if(!space.gates.has(2*i+(s<0))){
@@ -564,6 +579,15 @@ function roads(scene,space,groundAt,stream){
         if(space.junctions?.has(i*2+(side>0))||bayWidth(i*2+1,side,current.key)>0||accessAt(i*2+1,side)){
           const lot=turnout(i*2+1)
           const key=i*2+(side>0)
+          // The side street starts at the outer edge of the banked crossing.
+          if(space.junctions?.has(key)&&!lot&&extra>1.9&&nextExtra>1.9){
+            const far=ring&&side!==driving,w=far?12.68:hw
+            const V=(r,d,t,dy)=>offset(r,side*((far?w:widthAt(d))+t),dy)
+            const strip=(a,b,h,c)=>marks.quad(V(p,i*2,a,h),V(p,i*2,b,h),V(q,i*2+2,b,h),V(q,i*2+2,a,h),c)
+            strip(0,extra,0,col(0x687774))
+            if(i%2)for(const edge of [.09,extra-.21])strip(edge,edge+.12,.016,white)
+            continue
+          }
           if(!space.passGates?.has(key)&&!space.sideMouths?.has(key)){
             if(space.junctions?.has(key)||i%3!==0||lot?.branch&&side===lot.s&&Math.abs(lot.m-i*2-1)>14)
               ribbon(marks,(hw-.206)*side,(hw-.074)*side,.018,.018,white)
@@ -635,7 +659,7 @@ function roads(scene,space,groundAt,stream){
           continue
         }
         if(ring)ribbon(marks,(rim+.82)*side,(rim+.95)*side,-.054,-.95,col(0x776551))
-        else if(!onHuangsha()||i*2<fork-44||i*2>=fork+68){
+        else if(i*2<fork-44||i*2>=fork+68){
           const edge=(p,w,j)=>{
             const v=.93+.16*Math.sin(j*.51+side)+.11*Math.sin(j*1.73)
             return offset(p,(w+.83+v)*side,-.54-.19*v)
@@ -698,9 +722,9 @@ function roads(scene,space,groundAt,stream){
           const first=rail.pos.length
           // Double-wave rolled steel with a folded upper lip.
           const fold=u-.073*side
-          ribbon(rail,u,fold,.427,.505,steel,40,62)
+          ribbon(rail,u,fold,.427,.505,rolled,40,62)
           ribbon(rail,fold,u,.505,.594,zinc,62,84)
-          ribbon(rail,u,fold,.594,.67,steel,84,106)
+          ribbon(rail,u,fold,.594,.67,rolled,84,106)
           ribbon(rail,fold,u,.67,.752,zinc,106,128)
           ribbon(rail,u,u+side*.155,.752,.752,col(0xe3e3de))
           if(i%2===0){
@@ -728,7 +752,7 @@ function roads(scene,space,groundAt,stream){
         }
       }
     }
-    if(onHuangsha()&&start*2<=fork-8&&(start+80)*2>=fork+24)mainRoadPaint(road,space.apron,marks,white,yellow)
+    if(start*2<=fork-8&&(start+80)*2>=fork+24)mainRoadPaint(road,space.apron,marks,white,yellow)
     if(wallFace.pos.length)finishCuts(wallFace,wallFace.draw(group,masonry,true))
     if(slabs.pos.length)slabs.draw(group,cement)
     yield
@@ -804,7 +828,7 @@ function roads(scene,space,groundAt,stream){
     group.visible=false;scene.add(group)
     space.houses?.(tiles.length,group)
     space.drawSlopes?.(tiles.length,group)
-    const junction=onHuangsha()&&start*2<=fork-8&&(start+80)*2>=fork+24
+    const junction=start*2<=fork-8&&(start+80)*2>=fork+24
     const tile={p:points[Math.min(n-1,start+40)],start,group,junction}
     tiles.push(tile)
     if(junction)complete(tile)
@@ -999,6 +1023,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
   // Add small stands to exposed embankments and vacant city parcels.
   // Reuse the streamed forest cells, avoiding new per-tree scene objects.
   if(xiane||ring||current.urban){
+    if(xiane)lakeFringe(space,lite)
     const stride=space.mobile||lite?11:6
     const center=ring?-4.265*driving:current.urban?-7:0
     const trees=space.canopy??=[],low=space.banks??=[]
@@ -1013,10 +1038,36 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
             ring&&riverDistance(x,z)<51||space.nearRiver({x,z,c:1,s:0},1,1))continue
         const y=groundAt(x,z)
         if(y==null||!Number.isFinite(y)||space.roadConflict?.({...p,x,y,z},4,4,true))continue
-        if(xiane&&(y>p.y-.24||y<(z>1336-.15*(x+960)?-78.34:-40.36)||
+        // Follow the ground on both sides of the lake road. Previously the
+        // whole uphill bench lost its tree cover when it rose above the lane.
+        if(xiane&&(y<(z>1336-.15*(x+960)?-78.34:-40.36)||
             z>1280&&z<1410&&Math.abs(x+960)<146))continue
         if(k===0||Math.cos(a*1.6)>.78)low.push([x,y,z,3,1.95+.68*Math.cos(a)])
         else trees.push([x,y,z,current.urban&&k===1?'street':null])
+      }
+    }
+  }
+  // Ring-road cut slopes beyond the mapped roadside tree strip. Seed
+  // staggered patches on the actual surface, including the outer edges
+  // of both tunnel shoulders. Never place a root on an elevated deck.
+  if(ring){
+    const mobile=space.mobile||lite
+    for(let m=16;m<length-6;m+=mobile?11:7){
+      const bore=m>=4310&&m<=5200
+      if(!bore&&onBridge(m))continue
+      const p=at(m)
+      for(const side of [-1,1])for(let k=0;k<(bore?24:6);k++){
+        const seed=m*4.892+k*38.51+side*16.35
+        const u=side*(32+k*8.7+3.8*Math.sin(seed)+Math.max(0,k-12)*5)-4.265*driving
+        const [x,,z]=vertex(p,u,0,Math.sin(seed*2.64)*4.7)
+        const cluster=Math.cos(x*.065)+Math.sin(z*.091)+Math.cos(x*.033-z*.023)
+        if(cluster+Math.sin(seed*22.5)<(bore?-1.9+Math.max(0,k-13)*.27:.08))continue
+        const h=groundAt(x,z)
+        if(h==null||h<p.y+(bore?-1:4)||space.nearLane(x,h,z)||space.occupied(x,z)||
+          space.cultivated(x,z)||space.nearRiver({x,z,c:1,s:0},1,1)||riverDistance(x,z)<51)continue
+        const bucket=section(x,z).buckets
+        const tall=Math.sin(seed*1.74)>.48
+        bucket[+tall].push([x,h-.34,z,(tall?10:7.6)+2.3*Math.sin(seed*.62)+Math.max(0,k-10)*.49,seed,colors[Math.floor(4.8+4.7*Math.cos(seed))]])
       }
     }
   }
@@ -1081,6 +1132,7 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
     }
   }
   profile=woodlandBudget(sections,profile,space.mobile)
+  scene.userData.waterLight.bankCanopy?.(sections)
   if(inspectRoot)for(const tile of sections.values())for(const list of tile.buckets)
     for(const [x,y,z] of list)inspectRoot(x,y,z)
   return visibleForest(scene,sections,size,near,mat,lite,profile,season,cachedMap,rich)
@@ -1092,7 +1144,7 @@ function dam(scene,water,space){
   const origin={x:-960,y:-28.3,z:1336,c:Math.cos(.149),s:-Math.sin(.149),bank:0}
   const vertex=(u,h,d)=>[origin.x+u*origin.c-d*origin.s,origin.y+h,origin.z+u*origin.s+d*origin.c]
   // Sloping masonry wings, recessed central overfall, and crest walkway.
-  for(const [lo,hi,spill] of [[-76,-30,false],[-30,30,true],[30,76,false]]){
+  for(const [lo,hi,spill] of [[-76,-30,false],[-30,30,true],[30,64,false]]){
     const profile=spill?[[0,-63.7],[0,-6.7],[6,-6.7],[10,-9],[14,-16],[37,-47],[45,-50],[46,-63.7]]:
       [[0,-63.7],[0,0],[7,0],[7,-12],[38,-63.7]]
     const count=spill?10:6
@@ -1112,8 +1164,8 @@ function dam(scene,water,space){
   cube(b,origin,0,-1.2,60,1.2,7,concrete,-3.5)
   for(let j=-30;j<=30;j+=10)cube(b,origin,j,-9,1.3,9,8,concrete,-4)
   for(const d of [0,6.9]){
-    cube(b,origin,0,.76,152,.24,.25,cap,-d)
-    for(let u=-76;u<=76;u+=4)cube(b,origin,u,0,.25,.8,.25,cap,-d)
+    cube(b,origin,-6,.76,140,.24,.25,cap,-d)
+    for(let u=-76;u<=64;u+=4)cube(b,origin,u,0,.25,.8,.25,cap,-d)
   }
   for(let u=-65;u<75;u+=22){
     cube(b,origin,u,0,.13,5,.13,steel,-1)
@@ -1125,6 +1177,7 @@ function dam(scene,water,space){
     cube(b,origin,u,3.67,7.45,.45,5.42,steel,-3.56)
   }
   reservoirWorks(scene,origin,b)
+  crestAccess(space,origin,b)
   const deck=finishConcrete(scene,b.draw(scene,vc(),true),space,origin)
   deck.material.userData.outdoor=true
   water.include(deck.geometry)
@@ -1140,8 +1193,14 @@ function homes(scene,space){
   }
   return districts(scene,space,materials,season,shopfronts(cachedMap,space.modelLite))
 }
-function details(scene,range,ground){
+function details(scene,range,ground,space){
   const mat=vc(),posts=new Batch()
+  // At the pass forks, the adjacent deck extends well beyond the edge
+  // of the active road. Reserve the full opening on the affected side.
+  const mouth=(m,d)=>{
+    const key=Math.floor(m/2)*2+(d>0)
+    return space.junctions?.has(key)||space.closedAprons.has(key)
+  }
   const labels=current.circuit?[[86,1,'黄沙岭','翻山方向'],[peak-92,1,'黄沙岭','垭口'],[peak+80,-1,'黄沙岭','草庙沟'],[current.northTurn-98,1,'黄沙岭隧道','前方急转'],[current.tunnel[0][1]+95,-1,'黄沙岭隧道','下湾方向'],[length-130,-1,'草庙沟','穿隧方向']]:
   current.title?destinationBoards():current.key==='song'?[[56,1,'黄沙桥','HUANGSHA'],[1830,1,'黄沙岭','S307'],[fork-112,1,'黄沙岭','垭口'],[fork-20,1,'戴云山','左转上山'],[fork+72,-1,'黄沙桥','右转下山'],[fork+715,1,'林区窄路','减速慢行'],[length-264,1,'电视塔','松朵峰'],[length-74,-1,'黄沙岭','下山慢行']]:
   current.key==='ma'?[[65,1,'麻街岭','老 G312'],[peak-205,1,'麻街岭','连续弯道'],[length-286,1,'麻街镇','减速慢行'],[length-62,-1,'麻街岭','老 G312']]:
@@ -1160,10 +1219,12 @@ function details(scene,range,ground){
     if(bayWidth(m,d,current.key)>0||accessAt(m,d))continue
     // Find a full sign-width bench without moving a route's timing point.
     let p,post
+    const setback=mouth(m,d)?1.72:1.32
     for(const shift of [0,-6,6,-14,14,-22,22]){
       const t=m+shift*d
       if(t<3||t>length-3||bayWidth(t,d,current.key)>0||accessAt(t,d))continue
-      const candidate=at(t),u=(widthAt(t)+cycleWidth(t,current.key)+(kind&&highStreet(t)?2.18:1.32))*d
+      if(mouth(t,d)||mouth(t-2,d)||mouth(t+2,d))continue
+      const candidate=at(t),u=(widthAt(t)+cycleWidth(t,current.key)+(kind&&highStreet(t)?2.18:setback))*d
       if(points[Math.round(t/2)].side*d>.24)continue
       if([-.98,0,.98].some(v=>{
         const [x,y,z]=offset(candidate,u+v)
@@ -1182,7 +1243,9 @@ function details(scene,range,ground){
       c.font='600 49px Microsoft YaHei';c.fillText(cap,256,254,443)
       c.fillRect(32,179,448,5)
     })
-    cube(posts,p,post,-.61,.104,2.6,.104,col(0x858889))
+    const [x,y,z]=offset(p,post)
+    const foot=clamp((ground(x,z)??y)-y-.14,-2,-.61)
+    cube(posts,p,post,foot,.104,1.99-foot,.104,col(0x858889))
     const g=new T.Group()
     const board=new T.Mesh(new T.BoxGeometry(2,.14+1.11,.09),new T.MeshLambertMaterial({color:0x747a7a}))
     const print=new T.Mesh(new T.PlaneGeometry(2,1.25),new T.MeshBasicMaterial({map:tex}))
@@ -1193,7 +1256,7 @@ function details(scene,range,ground){
   }
   for(let i=0;i<n;i+=125){
     const p=points[i]
-    if(reserved(i*2,1)||p.side>.26||ring||xiane&&i*2>length-221)continue
+    if(reserved(i*2,1)||mouth(i*2,1)||p.side>.26||ring||xiane&&i*2>length-221)continue
     cube(posts,p,widthAt(i*2)+cycleWidth(i*2,current.key)+1.02,-.4,.23,1.55,.23,col(0xefe8d6))
     cube(posts,p,widthAt(i*2)+cycleWidth(i*2,current.key)+1.02,.91,.24,.12,.24,col(0xba2315))
   }
@@ -1258,7 +1321,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   seed=beforeCity
   if(xiane)lakeside(scene,space,season)
   summit(scene,season,space)
-  junction(scene,space)
+  junction(scene,space,season)
   localSites(scene,space,season)
   const grade=grading(space,driving)
   const lite=level===0
@@ -1281,12 +1344,18 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   landmarks(scene,season,space,driving,water)
   space.damValley?.(scene,groundAt)
   space.damValley=null
-  if(xiane)dam(scene,water,space)
+  if(xiane){
+    dam(scene,water,space)
+    plantTail(space)
+  }
   settings.inspectActivity?.(activity,groundAt)
   yield 47
   const farms=yield* parcelsAlongRoad(scene,space,season,ground,lite)
+  space.bankPlanting?.()
   yield 64
-  const tiles=roads(scene,space,groundAt,!settings.inspectRoot)
+  const markers=courseMarkers(scene,space,stage)
+  settings.inspectMarkers?.(markers)
+  const tiles=roads(scene,space,groundAt,!settings.inspectRoot,markers)
   for(const {deck,village,paved} of space.linkDecks||[])deck.map=village&&!current.loose?cementTexture(cachedMap,lite||space.mobile):
     paved&&(xiane||current.loose)?asphaltTexture(cachedMap,lite||space.mobile):tiles.asphalt.map
   space.linkGrid=space.linkDecks=space.sourceFaces=null
@@ -1320,7 +1389,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   yield 89
   const life=streetLife(scene,activity,space.modelLite||mobile,space.environment)
   let moving
-  const signs=current.urban||current.motorway||current.loose?[]:details(scene,signRange,groundAt)
+  const signs=current.urban||current.motorway||current.loose?[]:details(scene,signRange,groundAt,space)
   if(probe)tiles.asphalt.addEventListener('dispose',probe.dispose)
   if(strip)tiles.asphalt.addEventListener('dispose',strip.dispose)
   const updateSky=climate(scene,sky,sun,tiles.asphalt,season,ring,tiles.lamps,level,space.lampAt,probe?.uniforms,tiles.paint,tiles.rail,strip?.uniforms)

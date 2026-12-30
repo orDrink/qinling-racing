@@ -209,17 +209,15 @@ export function urbanSection(i,p,q,ribbon,road,marks,rail,space,season,stencil){
     const close=strip.edge&(s>0?1:2)
     if(ramp||close) {
       ribbon(road,edge,outer,0,0,neutral)
-      if(ramp){
-        const d=(ramp.m-m)*ramp.dir
-        // Cycle priority continues over the flush crossover. Keep the
-        // diagonal hatching on the physical island outside this lane.
-        const weave=d>8&&d<46
-        ribbon(marks,edge+.64*s,outer,.009,.009,cycle)
-        if(d===27)stencil(marks,p,s,Math.abs(edge+1.92*s),white)
-        if(!weave||i%2){
-          ribbon(marks,edge-.23*s,edge-.065*s,.019,.019,white)
-          ribbon(marks,outer-.45*s,outer-.34*s,.018,.018,white)
-        }
+      const d=ramp?(ramp.m-m)*ramp.dir:0
+      // Cycle priority continues across flush driveways and ramps.
+      const weave=!ramp||d>8&&d<46
+      ribbon(marks,edge+.64*s,outer,.012,.012,ramp?cycle:col(0x667672))
+      if(d===27)stencil(marks,p,s,Math.abs(edge+1.92*s),white)
+      if(!weave||i%2){
+        const inner=ramp?-.23:.84
+        ribbon(marks,edge+inner*s,edge+(inner+.12)*s,.023,.023,white)
+        ribbon(marks,outer-.45*s,outer-.34*s,.018,.018,white)
       }
     }else{
       curbed(rail,ribbon,edge+.32*s,.32*s,.134,stone)

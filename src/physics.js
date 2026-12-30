@@ -1,4 +1,5 @@
 import {cycleRoom} from './cycleways.js'
+import {roadLimit,reverseLimit} from './roadLimits.js'
 import {accessAt,pavement} from './turnouts.js'
 import {barrierHit,fly,locateCar,contactLot} from './contact.js'
 import {bayWidth} from './bus.js'
@@ -117,8 +118,8 @@ export class Car {
     const road=this.road
     const a=wrap(this.yaw-road.yaw),sa=Math.sin(a),ca=Math.cos(a)
     // The tunnel kerbs and the divided road's median sit inside the painted edge.
-    const ring=this.stage.course.key==='ring',inside=ring&&road.m>4496&&road.m<5032
-    const barrier=dividedEdge(this.stage.course,Math.sign(road.offset))??(inside?3.71:ring&&road.offset*this.stage.dir<0?3.86:widthAt(road.m)+cycleRoom(road.m,Math.sign(road.offset),this.stage)+Math.max(.4,bayWidth(road.m,Math.sign(road.offset),this.stage.course.key)))
+    const ring=this.stage.course.key==='ring'
+    const barrier=roadLimit(this.stage,road.m,Math.sign(road.offset))
     const edge=Math.max(0,barrier-(spec.size[1]*.5*Math.abs(ca)+spec.size[0]*.5*Math.abs(sa)))
     if(Math.abs(road.offset)>edge&&!accessAt(road.m,Math.sign(road.offset))){
       barrierHit(this,edge,Math.sign(road.offset),sa,ca)
@@ -143,8 +144,8 @@ export class Car {
     }
     contactLot(this)
     springs.step(this,dt)
-    if(this.progress < -4){
-      this.reset(this.stage.from-3.9*this.stage.dir,this.offset)
+    if(this.progress < -reverseLimit){
+      this.reset(this.stage.from-(reverseLimit-.1)*this.stage.dir,this.offset)
     }
   }
 }

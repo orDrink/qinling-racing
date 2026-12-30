@@ -2,6 +2,38 @@ import {clamp} from './track.js'
 import {format} from './ui.js'
 import {guideHint} from './guide.js'
 
+const primary={KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',Space:'hand'}
+const alternate={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',ShiftRight:'hand'}
+export function drivingKeys(){
+  // A physical key or touch owns just one action until it is released.
+  // In solo mode more than one source can hold the same action.
+  const held=new Map(),seats=[{},{}]
+  function press(source,seat,name){
+    if(!name)return false
+    if(!held.has(source)){
+      held.set(source,{seat,name})
+      seats[seat][name]=true
+    }
+    return true
+  }
+  return {
+    seats,
+    down(code,duo){
+      if(code==='ShiftRight'&&!duo)return false
+      return primary[code]?press(code,0,primary[code]):press(code,duo?1:0,alternate[code])
+    },
+    touch(id,name){press(id,0,name)},
+    release(source){
+      const binding=held.get(source)
+      if(!binding)return
+      held.delete(source)
+      for(const other of held.values())if(other.seat===binding.seat&&other.name===binding.name)return
+      seats[binding.seat][binding.name]=false
+    },
+    clear(){held.clear();seats[0]={};seats[1]={}}
+  }
+}
+
 const pressure=v=>clamp((v-.035)/.965,0,1)
 export function controls(pad,keys){
   if(!pad)return keys
@@ -12,37 +44,53 @@ export function controls(pad,keys){
   return {axis:digital||axis,hand:keys.hand||value(2)>.25,
     up:keys.up||pressure(value(7)),down:keys.down||pressure(value(6))}
 }
-export function controllers($,options,action){
+export function controllers($,options,action,read=()=>navigator.getGamepads?.()){
   const held=new Map()
-  let connected='',pads=[]
+  const pads=[null,null]
+  let lastDuo=false,lastSeat
   function poll(duo){
     let all=[]
-    try{all=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected&&p.mapping==='standard')}catch{}
-    const status=all.map(p=>p.index+' '+p.id).join(' / ')
-    if(status!==connected){
-      connected=status
-      if(pads.some(p=>!all.some(q=>p.index===q.index)))action('lost')
-      for(const id of held.keys())if(!all.some(p=>p.index===id))held.delete(id)
+    try{all=Array.from(read()||[]).filter(p=>p?.connected&&p.mapping==='standard')}catch{}
+    // Keep surviving controllers in their seats when an index disappears or
+    // a second pad joins. Read fresh Gamepad objects even at unchanged indices.
+    let lost=false
+    for(let i=0;i<2;i++){
+      const old=pads[i]
+      if(!old)continue
+      pads[i]=all.find(p=>p.index===old.index&&p.id===old.id)||null
+      if(!pads[i]){held.delete(old.index);lost=true}
     }
-    pads=all.slice(0,duo?2:1)
-    const solo=duo&&pads.length===1&&options.pad2
-    const label=pads.length?(pads.length===2?'双手柄':solo?'手柄 → 2P':'手柄 → 1P'):'按手柄任意键连接'
+    if(lost)action('lost')
+    if(duo!==lastDuo||(duo&&all.length===1&&lastSeat!==options.pad2)){
+      pads[0]=pads[1]=null
+    }
+    lastDuo=duo;lastSeat=options.pad2
+    for(const pad of all){
+      if(pads.includes(pad))continue
+      const i=duo&&(pads[0]||(all.length===1&&options.pad2))?1:0
+      if(!pads[i])pads[i]=pad
+    }
+    const label=pads[1]?(pads[0]?'双手柄':'手柄 → 2P'):pads[0]?'手柄 → 1P':'按手柄任意键连接'
     if($('#padStatus').textContent!==label)$('#padStatus').textContent=label
+    // Never let a second button immediately undo a pause or resume.
+    let toggled=lost
     for(const [i,pad] of pads.entries()){
+      if(!pad)continue
       const before=held.get(pad.index)??0
       let mask=0
       for(const key of [0,3,8,9]){
         if(!pad.buttons[key]?.pressed)continue
         mask|=1<<key
-        if(!(before&(1<<key)))action(key,solo?1:i)
+        if(before&(1<<key)||toggled)continue
+        if(action(key,i)===true||key===9)toggled=true
       }
       held.set(pad.index,mask)
     }
-    return solo?[null,pads[0]]:pads
+    for(const id of held.keys())if(id!==pads[0]?.index&&id!==pads[1]?.index)held.delete(id)
+    return pads
   }
   return poll
 }
-export const secondKeys={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',ShiftRight:'hand'}
 export function raceHUD(node){
   const seats=[1,2].map(n=>{
     const row=document.createElement('div')

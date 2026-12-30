@@ -29,6 +29,13 @@ export function fittingsMap(c,w,h){
     [.51,'#fff'],[.59,'#e4e8eb'],[.89,'#c9cecf'],[1,'#a6a7a8']])
   for(let k=0;k<2300;k++)
     line(40+87*rnd(),h*rnd(),.4+rnd()*1.1,1+rnd()*31,k%3?'#51575519':'#ffffff59')
+  // Zinc spangles and thin rolled edges. Reuse the atlas and mipmaps
+  // rather than layering another normal or specular texture.
+  for(let i=0;i<3700;i++){
+    const x=41+rnd()*84,y=rnd()*h
+    line(x,y,.65+rnd()*1.75,1+rnd()*5,i%3?'#37546224':'#ffffff78')
+  }
+  for(const x of [61,105])line(x,0,2,h,'#fcffffd4')
   line(40,470,88,6,'#2b322f93')
   line(40,476,88,3,'#ffffffc4')
   for(const x of [53,76,92,115])for(const y of [491,534]){

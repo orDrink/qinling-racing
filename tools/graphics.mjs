@@ -1,7 +1,10 @@
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
-import {profiles,graphicsOptions,renderSize,toneFilter,modelsFor,vegetationFor} from '../src/graphics.js'
+import {profiles,graphicsOptions,renderSize,toneFilter,modelsFor,vegetationFor,macCompact} from '../src/graphics.js'
+import {desktopOptics} from '../src/optics.js'
+import {trackSampleCoverage,fadeFragment} from '../src/transition.js'
+import {PerspectiveCamera,Vector3} from 'three'
 
 for(const [quality,preset] of [1,3,4,5].entries()){
   const g=graphicsOptions({quality},true)
@@ -18,6 +21,49 @@ const retina=renderSize(fine,1470,956,2,false,8192,1,true)
 assert(retina.width*retina.height<=2500000&&retina.width>1800)
 assert.deepEqual(renderSize({...fine,resolution:'native'},1470,956,2,false,8192,1,true),
   {width:2940,height:1912,limited:false})
+const native=graphicsOptions({graphics:{preset:4,resolution:'native'}},false)
+assert.equal(native.dynamic,false)
+assert.equal(macCompact(native),true)
+assert.equal(macCompact({...native,preset:5}),true)
+assert.equal(macCompact({...native,resolution:'p1080'}),false)
+assert.deepEqual(renderSize(native,1280,832,2,false,8192,.7,true),{width:2560,height:1664,limited:false})
+
+// Check the actual targets allocated by the post-processing chain. A resize
+// can cross the AA threshold without rebuilding the world or its materials.
+function checkTargets(compact){
+  let target=null,passes=[]
+  const gl={
+    domElement:{width:2560,height:1664},extensions:{has:()=>true},
+    getContext:()=>({getInternalformatParameter:()=>[4],getContextAttributes:()=>({antialias:true})}),
+    getRenderTarget:()=>target,setRenderTarget:t=>{target=t},
+    render:scene=>passes.push([target?.width,target?.height,target?.samples,
+      shader.uniforms.singleSampleFade.value,scene?.children[0]?.material.uniforms.smoothEdges.value])
+  }
+  trackSampleCoverage(gl)
+  const shader={uniforms:{},fragmentShader:''}
+  assert.match(fadeFragment(shader,gl,'distanceAlpha'),/discard/)
+  const optics=desktopOptics(gl,compact)
+  function draw(pixels){
+    passes=[]
+    optics.draw(null,new PerspectiveCamera(),new Vector3(),null,native.effects,pixels)
+    assert.equal(target,null)
+    assert.equal(shader.uniforms.singleSampleFade.value,false)
+  }
+  draw()
+  assert.deepEqual(passes[0].slice(0,4),[2560,1664,compact?0:4,compact])
+  assert.deepEqual(passes[1].slice(0,2),compact?[854,555]:[1280,832])
+  assert.equal(passes.length,compact?4:5)
+  assert.equal(passes.at(-1)[4],compact)
+  gl.domElement={width:1600,height:1000}
+  draw(2560*1664)
+  assert.equal(passes[0][2],compact?0:4)
+  draw()
+  assert.deepEqual(passes[0].slice(0,4),[1600,1000,4,false])
+  assert.equal(passes.at(-1)[4],false)
+  optics.dispose()
+}
+checkTargets(true)
+checkTargets(false)
 assert.equal(toneFilter(fine),'none')
 const tuned=graphicsOptions({graphics:{...fine,models:1,vegetation:0,contrast:600,saturation:0}},false)
 assert.equal(modelsFor({graphics:tuned}),1)

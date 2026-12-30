@@ -6,15 +6,23 @@ const code=(await build({stdin:{contents:`
   import {stages,activate,at,widthAt,offset} from './src/track.js'
   import {roughHeight} from './src/rough.js'
   import {cycleWidth} from './src/cycleways.js'
+  import {roadLimit} from './src/roadLimits.js'
+  import {accessAt} from './src/turnouts.js'
+  import {bayWidth} from './src/bus.js'
+  import {forkStation} from './src/junction.js'
+  globalThis.testMarkers={roadLimit,accessAt,bayWidth,forkStation}
+  import {ringExit} from './src/continuations.js'
+  globalThis.testRingExit=ringExit
   import {stops,turnout,point,rampHeight,insideLot} from './src/turnouts.js'
   import {vertex} from './src/geometry.js'
   import {groundSampler} from './src/ground.js'
   import {downstream} from './src/nanqin.js'
+  import {tailSection} from './src/tailrace.js'
   import {tunnels} from './src/tunnels.js'
   import {approach,bridgeFrame,west,east,crossingZ,half,lanePoint} from './src/valley.js'
   import {creekX,bedLevel} from './src/creek.js'
   globalThis.villageTest={approach,bridgeFrame,west,east,crossingZ,half,lanePoint,creekX,bedLevel}
-  globalThis.tunnelTest={groundSampler,tunnels,downstream}
+  globalThis.tunnelTest={groundSampler,tunnels,downstream,tailSection}
   globalThis.urbanTest={vertex,stops,turnout,point,rampHeight,insideLot,cycleWidth}
   globalThis.testWorld=[T,world,stages,activate,at,widthAt,offset,roughHeight]
 `,resolveDir:process.cwd()},bundle:true,loader:{'.bin':'binary'},platform:'node',write:false})).outputFiles[0].text
@@ -29,8 +37,8 @@ function inspect(stage,season=2,quality=1){
   const roots=[]
   // Forest meshes now hold only the current view. Capture every placement
   // at generation time so rear-facing and distant roots are checked too.
-  let plots
-  world(scene,{season,quality,inspectPlots:pads=>{plots=pads},inspectRoot:(x,y,z)=>roots.push(x,y,z)},stage)
+  let plots,markers
+  world(scene,{season,quality,inspectPlots:pads=>{plots=pads},inspectMarkers:rows=>{markers=Array.from(rows.values()).flat()},inspectRoot:(x,y,z)=>roots.push(x,y,z)},stage)
   scene.updateMatrixWorld(true)
   const grid=new Map(),issues=new Map(),samples=[]
   const cell=n=>Math.floor(n/8),key=(x,z)=>cell(z)*65536+cell(x)
@@ -38,7 +46,37 @@ function inspect(stage,season=2,quality=1){
     const v=issues.get(tag)??new Map()
     v.set(m,Math.max(v.get(m)||0,delta));issues.set(tag,v)
   }
+  // Compare the actual chords, including the joint. A smoothed normal
+  // can hide a sharp turn, and mobile and desktop step sizes differ.
+  function checkAlignment(line,tag,minRadius){
+    if(line.length<3)throw Error('Missing centreline: '+tag)
+    for(let i=1;i<line.length-1;i++){
+      const a=line[i-1],b=line[i],c=line[i+1]
+      const u=b.x-a.x,v=b.z-a.z,x=c.x-b.x,y=c.z-b.z
+      const step=(Math.hypot(u,v)+Math.hypot(x,y))*.5
+      const bend=Math.abs(Math.atan2(x*v-u*y,x*u+y*v))/step
+      if(!(bend<=1/minRadius))hit(tag,i,bend*180/Math.PI)
+    }
+  }
   const {groundSampler,tunnels,downstream}=globalThis.tunnelTest
+  const {roadLimit,accessAt,bayWidth,forkStation}=globalThis.testMarkers
+  for(const {m,side,u,y,drum} of markers){
+    const margin=side*u-roadLimit(stage,m,side)-(drum?.255:.22)
+    if(!(margin>=0&&margin<.1)||!Number.isFinite(y))hit('misplaced boundary marker',m,margin)
+    if(accessAt(m,side)||bayWidth(m,side,course.key)>0)hit('blocked turnout',m,1)
+    if(course.key==='ring'&&side!==stage.dir)hit('marker beyond median',m,1)
+  }
+  const marked=(station,side,r=9)=>{
+    if(!markers.some(p=>p.side===side&&Math.abs(p.m-station)<r))hit('unmarked closed road',station,1)
+  }
+  if(Number.isFinite(forkStation()))marked(forkStation()+10,course.key==='song'?1:-1)
+  if(['lake','song'].includes(course.key)){marked(1832,1);marked(1888,1)}
+  if(course.circuit){
+    for(const d of [-20,20]){marked(course.southTurn+d,-1);marked(course.northTurn+d,1,14)}
+  }
+  if(course.key==='xiane')for(const side of [-1,1])marked(course.length-24,side)
+  if(course.key==='ring'){marked(stage.dir>0?2488:2406,stage.dir);marked(6530,stage.dir)}
+  if(markers.length)console.log(course.key,markers.length,'boundary markers')
   const bores=tunnels(course)
   if(bores.length){
     const shell=groundSampler(scene.getObjectByName('tunnel hillside').geometry)
@@ -140,6 +178,33 @@ function inspect(stage,season=2,quality=1){
   // Project the visible continuation deck onto the final terrain. A probe
   // at each end of the timed road alone misses embankments around bends.
   const ground=groundSampler(scene.getObjectByName('terrain').geometry)
+  if(course.key==='xiane'){
+    // Check the rendered faces, not just the source river stations.
+    const {tailSection}=globalThis.tunnelTest
+    const {attributes}=scene.getObjectByName('Xiane tailrace').geometry
+    const p=attributes.position
+    const water=groundSampler({attributes,index:{array:Array.from({length:p.count},(_,i)=>i)}})
+    for(let z=1380;z<=4500;z++){
+      const {west,east,level}=tailSection(z),x=(west+east)/2,h=water(x,z)
+      if(!(Math.abs(h-level)<.01&&h>ground(x,z)))hit('dry tailrace',z,1)
+    }
+    // Every side edge of the strip must disappear inside its bank.
+    for(let i=0;i<p.count;i+=6)for(const [a,b] of [[i,i+1],[i+5,i+2]]){
+      const steps=Math.ceil(p.getZ(b)-p.getZ(a))
+      for(let k=0;k<steps;k++){
+        const lerp=(u,v)=>u+(v-u)*k/steps
+        const x=lerp(p.getX(a),p.getX(b)),z=lerp(p.getZ(a),p.getZ(b)),h=lerp(p.getY(a),p.getY(b))
+        if(!(h<ground(x,z)))hit('exposed tailrace edge',Math.round(z),1)
+      }
+    }
+    for(const mesh of scene.children)if(mesh.userData.continuationDir===-1){
+      const deck=mesh.geometry.attributes.position
+      for(let i=0;i<deck.count;i++){
+        const z=deck.getZ(i),h=water(deck.getX(i),z)
+        if(h!=null&&deck.getY(i)<h+.5)hit('flooded access road',Math.round(z),h+.5-deck.getY(i))
+      }
+    }
+  }
   if(['song','lake','hsloop','xiane'].includes(course.key)){
     const islands=scene.children.filter(o=>o.name.startsWith('Splitter island '))
     const expected=['lake','hsloop'].includes(course.key)?2:1
@@ -242,16 +307,16 @@ function inspect(stage,season=2,quality=1){
     const road=mesh.userData.crossing
     if(!road)continue
     const {line,over,under,id,w}=road
-    if(road.peel&&line[0].taper!==0)hit('missing merge taper',id,1)
     if(road.fixed&&!over){
       for(let j=1;j<line.length-1;j++){
         const a=line[j-1],p=line[j],b=line[j+1]
         const x=p.x-a.x,z=p.z-a.z,u=b.x-p.x,v=b.z-p.z
         const kink=Math.abs(Math.atan2(x*v-z*u,x*u+z*v))
         if(kink>.27)hit('ramp horizontal kink',id,kink)
+        if(p.flare!=null&&!(p.flare>=w&&p.flare<=w+8&&p.taper==null))hit('invalid junction flare',id,1)
         if(p.taper!=null&&!(p.taper>=0&&p.taper<=w))hit('invalid ramp taper',id,1)
         for(const k of [-.96,0,.96]){
-          const [x,y,z]=offset(p,k*(p.taper??w)),h=ground(x,z)-y
+          const [x,y,z]=offset(p,k*(p.flare??p.taper??w)),h=ground(x,z)-y
           if(h>.01)hit('terrain over ramp',id,h)
         }
       }
@@ -276,9 +341,62 @@ function inspect(stage,season=2,quality=1){
       }
       if(road.m&&a.d<6)continue
       for(const k of [-.96,-.4,0,.4,.96]){
-        const p=offset(a,(a.taper??w)*k),q=offset(b,(b.taper??w)*k)
+        const p=offset(a,(a.flare??a.taper??w)*k),q=offset(b,(b.flare??b.taper??w)*k)
         addProbe(p,id,'side street')
         addProbe(p.map((v,i)=>(v+q[i])*.5),id,'side street')
+      }
+    }
+  }
+  if(course.key==='ring'){
+    // The exits must use the same edge vertices as the cut kerbs.
+    // Otherwise a visually touching ramp can still run into a wall.
+    const links=scene.children.map(o=>o.userData.crossing).filter(r=>r?.fixed)
+    const north=links.find(r=>r.id===1093721179).line
+    const south=scene.children.map(o=>o.userData.crossing).find(r=>r?.id===1093721179&&!r.fixed).line
+    const a=south[0],b=north[0]
+    if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z,a.c+b.c,a.s+b.s)>.001)hit('G242 seam',0,1)
+    checkAlignment(south.slice().reverse().concat(north.slice(1)).filter(p=>p.z>=-1280&&p.z<=-1100),'G242 bend',150)
+    const exit=globalThis.testRingExit(course.points.at(-1))
+    checkAlignment([course.points.at(-2),...exit.slice(0,69)],'east exit bend',160)
+    for(const id of [756753541,756753545,756753546,756753547,357430945,357430946,357430947,'luhe-local',1093721175]){
+      const host=links.find(r=>r.id===(id===1093721175?1093721179:756753535))
+      const arm=links.find(r=>r.id===id)
+      const join=id===1093721175?arm?.line.at(-1).join:arm?.line[0].join||arm?.line.at(-1).join
+      if(!host||!join)throw Error('Missing interchange connection '+id)
+      for(const [x,y,z] of join){
+        if(!host.line.some((q,i)=>(q.openBefore===1||host.line[i+1]?.openBefore===1)&&
+          Math.hypot(q.x+host.w*q.c-x,q.z+host.w*q.s-z,q.y-y)<.001))
+          hit('interchange seam',id,1)
+      }
+      if(arm.merge&&arm.line[0].taper!==0&&arm.line.at(-1).taper!==0)hit('missing approach taper',id,1)
+    }
+  }
+  if(['ring','lake','song'].includes(course.key)){
+    const links=scene.children.map(o=>o.userData.crossing).filter(r=>r?.fixed)
+    // The two branches share a single Y north of the bridge. Every
+    // corner at the split is a vertex in the common cross-section.
+    const trunk=links.find(r=>r.id===1093721175)
+    const ramps=links.filter(r=>r.yangtai&&r.twoWay)
+    const mouth=trunk?.line[0].join
+    if(!trunk||ramps.length!==2||mouth?.length!==3)throw Error('Missing Yangtai Y')
+    for(const {id,line,w,side,station} of ramps){
+      if(w<3.6||!line[0].join||line.at(-1).join?.length!==2)throw Error('Missing Yangtai arm '+id)
+      checkAlignment(line.filter(p=>line.at(-1).d-p.d<=144),'Yangtai throat '+id,155)
+      const i=side>0?0:1
+      for(const [k,v] of line.at(-1).join.entries()){
+        if(Math.hypot(...v.map((x,a)=>x-mouth[i+k][a]))>.001)hit('Yangtai Y seam',id,1)
+      }
+      if(course.key==='ring'){
+        const half=stage.dir===side?course.halfWidth:12.68
+        for(const [x,y,z] of line[0].join){
+          const attached=Array.from({length:11},(_,j)=>offset(at(station-10+2*j),side*half))
+          if(!attached.some(v=>Math.hypot(x-v[0],y-v[1],z-v[2])<.001))hit('Yangtai deck seam',id,1)
+        }
+        if(side>0){
+          const nearest=line.reduce((a,p)=>a.clearance<p.clearance?a:p)
+          const pass=line.find(p=>p.d>100&&p.clearance<4&&p.roadY-p.y>8)
+          if(!pass||nearest.clearance>2.5)hit('missing Yangtai underpass',id,1)
+        }
       }
     }
   }

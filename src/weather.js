@@ -89,7 +89,9 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
         float across=abs(laneUV.x-.5)*2.;
         float band=1.-smoothstep(.03,.29,abs(across-.79)+.2*(.13-grain));
         vec3 glow=vec3(1.,.69,.4)*(1.-climate.x+climate.y*.24);
-        outgoingLight+=glow*((.006+.036*pool)*(.62+.38*across)
+        // The distant pool is baked in road coordinates. Near point
+        // lights add moving highlights but no longer turn the street on.
+        outgoingLight+=glow*((.009+.075*pool)*(.56+.44*across)
           +wet*fresnel*(.08+.64*pool)*band*(.51+grain*3.));
         outgoingLight+=vec3(.018,.026,.041)*fresnel*(1.-climate.x);
       #endif
@@ -134,6 +136,21 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
   })
   const bulbs=new T.BufferGeometry().setFromPoints(lamps)
   const lamp=new T.Points(bulbs,new T.PointsMaterial({map:tex,size:2.9,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+  if(urban){
+    // Preserve a small luminous core at distance in the same draw call.
+    // Fade by view depth before sub-pixel lights can blink on and off.
+    lamp.material.onBeforeCompile=s=>{
+      s.vertexShader='varying float lampRange;\n'+s.vertexShader.replace('#include <fog_vertex>',`
+        #include <fog_vertex>
+        lampRange=1.-smoothstep(285.,620.,-mvPosition.z);
+        gl_PointSize=max(gl_PointSize,6.*lampRange);
+      `)
+      s.fragmentShader='varying float lampRange;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+        diffuseColor.a*=lampRange;
+        #include <opaque_fragment>
+      `)
+    }
+  }
   scene.add(lamp)
   const colour=new T.Color(),stormNight=new T.Color(0x10192a)
   // Changing the number of visible lights recompiles every lit material.
@@ -200,7 +217,7 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
       // Keep each pool attached to its fixture. Fade out before reusing
       // the light on the other side of the car, including in Smooth mode.
       const reach=enhanced?64:32,dist=(m-a.m)*a.stage.dir
-      const weight=stable?1-transition(Math.abs(dist-16),reach-11,reach):1
+      const weight=stable?1-transition(Math.abs(dist-16),urban?reach*.42:reach-11,reach):1
       o.intensity=(lampDepth>=0?36:active?exterior*(urban?188:135):0)*weight
       const u=lampDepth>=0?0:urban?4.34:motorway?-2.2:a.stage.dir*(widthAt(m)-1.1)
       o.position.set(p.x+p.c*u,p.y+(lampDepth>=0?5.23:urban||motorway?8.48:6.9),p.z+p.s*u)

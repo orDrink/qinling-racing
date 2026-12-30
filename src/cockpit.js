@@ -28,7 +28,7 @@ export function driverEye(spec){
 
 // A separate near pass keeps the steering wheel in focus without reducing
 // the depth precision of the kilometres of scenery beyond the windshield.
-export function cabin(){
+export function cabin(mac=false){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(68,1,.035,8)
   camera.position.set(0,0,0)
   const sky=new T.HemisphereLight(0xe8f2ff,0x82705c,1.1),sun=new T.DirectionalLight(0xffedcb,1.75)
@@ -154,14 +154,14 @@ export function cabin(){
   }
   const accent=mesh()
   dash.add(accent)
-  const instruments=display(768,238,.419,.136)
+  const instruments=display(768,238,.419,.136,mac)
   instruments.panel.position.set(-.008,-.287,-.723);dash.add(instruments.panel)
 
   // Navigation unit leans in towards the driver.
   soft(0,0,0,.33,.18,.04,.017,brushed)
   soft(0,0,.006,.325,.176,.04,.015,rubber)
   box(0,-.083,.026,.069,.002,.002,metal)
-  const consoleUnit=mesh(),nav=display(512,264,.303,.151)
+  const consoleUnit=mesh(),nav=display(512,264,.303,.151,mac)
   nav.panel.position.z=.027;consoleUnit.add(nav.panel)
   consoleUnit.rotation.order='YXZ';consoleUnit.rotation.set(-.17,-.24,0,'YXZ')
   // Weather strips, layered A pillars, visor and the mirror socket.

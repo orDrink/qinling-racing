@@ -102,9 +102,12 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
   const deck=z=>at(z)[2]
   const frame=roof.map(([z,w,y])=>[z,w,y||deck(z)])
   const tank=model===11,blackRoof=model===14
-  // The TANK windscreen is a single raked plane. Start the rounded
-  // roof header only after the glass, with no loft tangent in the pane.
-  const cabin=tank?[frame[0],frame[1],...loft(frame.slice(2),step*.77)]:loft(frame,step*.77)
+  const {frontHeader=2,backHeader=5}=shape
+  // Reserve one ruled span per upright pane. Rounding the roof across a
+  // header creates a second slope part way down the screen at either LOD.
+  const flatFront=tank||frontHeader===1,hatch=backHeader===6
+  const first=flatFront?frontHeader:0,last=hatch?backHeader:7
+  const cabin=[...frame.slice(0,first),...loft(frame.slice(first,last+1),step*.77),...frame.slice(last+1)]
   const roofMaterial=model===12?new T.MeshPhongMaterial({color:0xe5e6df,shininess:44,side:T.DoubleSide}):
     panorama?glass:paint
   const stations=[...section.map(([z])=>z),finish]
@@ -165,11 +168,8 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
   const mirror=(s,row)=>row.map(([x,y,z])=>[s*x,y,z])
   for(const s of [-1,1]){
     const reflect=row=>mirror(s,row)
-    const panel=(material,rows)=>strip(material,rows.map(reflect))
-    // The two halves must face the same way for the paint normals to
-    // blend across the centreline, even when lit from the side.
-    const skinPanel=rows=>panel(paint,profile&&s<0?rows.map(r=>r.reverse()):rows)
-    skinPanel(hood.map(a=>top(...a).slice(0,5)))
+    const panel=(material,rows)=>strip(material,rows.map(reflect),s<0)
+    panel(paint,hood.map(a=>top(...a).slice(0,5)))
     panel(paint,boot.map(a=>top(...a).slice(0,5)))
     const band=section.filter(a=>a[0]>=start&&a[0]<finish).concat([at(finish)])
     // Both sides of the shoulder share every arch station. T junctions
@@ -193,8 +193,7 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
           x<=.882?(.047-lip)*(x-.808)/.074:.047-lip-.047*(x-.882)/.038
         return [x,h+offset,endZ(sign,x)]
       })
-      if(profile&&sign<0)skinPanel([join,row])
-      else panel(paint,[row,join])
+      panel(paint,sign<0?[join,row]:[row,join])
     }
     // Cut the arch out of the full panel. Shrinking the whole section
     // above a tyre would bend all of the door character lines upwards.
@@ -311,7 +310,7 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
     // Curved front glass, roof and backlight meet at shared vertices.
     // All three are open underneath for the cabin and rear shelf.
     const lid=([z,w,y])=>{
-      if(tank&&z<=frame[2][0]){
+      if(flatFront&&z<=frame[frontHeader][0]){
         const a=z===start?base:w
         return [0,.49,.81,.939,1].map(t=>[t*a,y,z])
       }
@@ -321,21 +320,34 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
       const arch=.016+.009*taper
       return [[0,y+arch,z],[.5*w,y+arch*.87,z],[w-.137,y+arch*.6,z],[w-.065,y+arch*.335,z],[w,y,z]]
     }
-    const frontLimit=cabin.indexOf(frame[2]),backLimit=cabin.indexOf(frame[5])
-    const glazing=(m,rows)=>panel(m,rows.map(r=>s<0?lid(r).reverse():lid(r)))
+    const frontLimit=cabin.indexOf(frame[frontHeader]),backLimit=cabin.indexOf(frame[backHeader])
+    const glazing=(m,rows)=>panel(m,rows.map(lid))
     glazing(glass,cabin.slice(0,frontLimit+1))
     glazing(roofMaterial,cabin.slice(frontLimit,backLimit+1))
     glazing(glass,cabin.slice(backLimit))
-    if(tank){
+    if(hatch){
+      // Span the same crowned edge as the glass. The lip tapers into the
+      // rear pillars, so it cannot float clear of the roof corners.
+      const rim=lid(frame[backHeader])
+      const lip=(dy,dz)=>rim.map(([x,y,z])=>{
+        const f=1-.86*(x/frame[backHeader][1])**4
+        return [x,y+dy*f,z+dz*f]
+      })
+      const edge=lip(.001,.106)
+      panel(panorama?trim:roofMaterial,[rim,lip(.012,.034),lip(.009,.096),edge])
+      panel(trim,[edge,lip(-.023,.099),lip(-.027,.017),rim])
+    }
+    if(flatFront){
       const rows=cabin.slice(0,frontLimit+1)
       // Black ceramic border and two parked wiper blades on the glass.
-      const pane=(x,t,d=.006)=>[x,mix(waist,frame[2][2],t),mix(start,frame[2][0],t)-d]
+      const header=frame[frontHeader]
+      const pane=(x,t,d=.006)=>[x,mix(waist,header[2],t),mix(start,header[0],t)-d]
       panel(trim,rows.map(([z,w,y])=>{
         const a=z===start?base:w
         return [[a-.042,y,z-.004],[a,y,z-.004]]
       }))
       for(const [a,b] of [[0,.067],[.946,1]]){
-        panel(trim,[a,b].map(t=>[pane(0,t),pane(mix(base,frame[2][1],t),t)]))
+        panel(trim,[a,b].map(t=>[pane(0,t),pane(mix(base,header[1],t),t)]))
       }
       if(fine){
         panel(black,[[.054,.079],[.652,.101]].map(([x,t])=>[pane(x,t,.014),pane(x,t+.021,.014)]))
@@ -459,19 +471,20 @@ export function coachwork({fine,strip,line,box,paint,trim,black,glass,grey,alloy
     }
   }
   box(black,0,.171,0,1.44,.042,4.26)
-  const screen=t=>sample(cabin,mix(frame[5][0],finish,t))
+  const screen=t=>sample(cabin,mix(frame[backHeader][0],finish,t))
   if(fine)for(let i=1;i<10;i++){
     const [z,w,y]=screen(i/10)
     const row=[-1,-.66,0,.66,1].map(t=>[t*(w-.061),y+.029-.019*t*t,z+.003])
     line(grey,row,.0021,[0,1,.7])
   }
-  const [z,,y]=screen(sharp||lux?.897:.08)
-  box(trim,0,y+.029,z+.008,.397,.022,.022,.008)
-  const stop=box(new T.MeshBasicMaterial({color:0xff4838}),0,y+.033,z+.025,.368,.014,.011)
+  const [z,,y]=screen(hatch?0:sharp||lux?.897:.08)
+  const brakeY=y+(hatch?.012:.029),brakeZ=z+(hatch?.096:.008)
+  box(trim,0,brakeY,brakeZ,.397,.022,.022,.008)
+  const stop=box(new T.MeshBasicMaterial({color:0xff4838}),0,brakeY+.004,brakeZ+.017,.368,.014,.011)
   stop.visible=false
   if(!su&&model<10){
     const [z,,h]=frame[4]
     box(paint,0,h+.042,z-.059,.041,.059,.122,.017).rotation.x=.34
   }
-  return stop
+  return {stop,roofMaterial}
 }

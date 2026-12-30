@@ -94,7 +94,11 @@ export function showroom(options,render){
   $('#factory').onclick=()=>paint(null)
   models.forEach((m,i)=>{
     const b=document.createElement('button')
-    b.innerHTML='<i>'+icon('car')+'</i><div>'+m.name+'<small>'+m.detail+'</small></div>'
+    // Leave full trim names in the selected car's heading and accessible label.
+    const brief=m.detail.replace(/^(\d{4}) · .+ · /,'$1 · ')
+    b.title=m.name+'　'+m.detail
+    b.setAttribute('aria-label',b.title)
+    b.innerHTML='<i>'+icon('car')+'</i><div>'+m.name+'<small>'+brief+'</small></div>'
     b.onclick=()=>select(i)
     $('#models').append(b)
   })

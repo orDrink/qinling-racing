@@ -173,11 +173,14 @@ function buildCar(model,season,environment,compact,detail){
     if(axis==='z')o.rotation.x=Math.PI/2
     return o
   }
-  const strip=(m,rows)=>{
+  const strip=(m,rows,flip=false)=>{
     const a=[]
     for(let i=1;i<rows.length;i++)for(let j=1;j<rows[i].length;j++){
       let p=rows[i-1],q=rows[i]
-      a.push(...p[j-1],...q[j-1],...q[j],...q[j],...p[j],...p[j-1])
+      // A reflection reverses winding. Keep the same diagonal on both
+      // sides so non-planar quads also share identical centreline tangents.
+      if(flip)a.push(...p[j-1],...q[j],...q[j-1],...q[j],...p[j-1],...p[j])
+      else a.push(...p[j-1],...q[j-1],...q[j],...q[j],...p[j],...p[j-1])
     }
     let g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(a,3));g.computeVertexNormals()
@@ -189,7 +192,7 @@ function buildCar(model,season,environment,compact,detail){
     return strip(m,points.map(p=>[p.map((v,i)=>v-d[i]),p.map((v,i)=>v+d[i])]))
   }
   const surface={fine,strip,line,box,cyl,mesh,paint,trim,black,glass,grey,alloy,red,lamp,white,model,shape,body,axles,sx,sy,sz,radius}
-  const stop=coachwork(surface)
+  const {stop,roofMaterial}=coachwork(surface)
   if(!compact){
     glass.transparent=true
     glass.opacity=.49
@@ -237,7 +240,7 @@ function buildCar(model,season,environment,compact,detail){
       const insetRear=(model===10||model===11)&&z>0?.132*t:0
       p.setXYZ(i,x-Math.sign(x)*t*corner*(.138+lower*1.14+upper*.21),y,z-Math.sign(z)*end-insetRear)
     }
-    if(part.material===paint||part.material===glass||part.material===alloy){
+    if(part.material===paint||part.material===glass||part.material===roofMaterial||part.material===alloy){
       // Recalculate after bending the bumpers. Share highlights only
       // across shallow creases, retaining door gaps and lamp recesses.
       part.geometry=toCreasedNormals(g,.86)

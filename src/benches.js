@@ -47,7 +47,9 @@ export function gradeBlocks(lots,ground,cut){
     const {p,w,d}=lot
     const {low,high}=plotRange(p,w+2,d+2,ground,6)
     if(high-low>14||!Number.isFinite(low)){lot.skip=true;continue}
-    p.y=clamp(ground(p.x,p.z)??p.y,low+(high-low)*.28,low+(high-low)*.58)+.18
+    const span=high-low
+    p.y=lot.district?low+Math.min(1.6,span*.33)+.18:
+      clamp(ground(p.x,p.z)??p.y,low+span*.28,low+span*.58)+.18
     cut(p,w/2+2.8,d/2+2.8,p.y-.32,7,2.1)
   }
 }

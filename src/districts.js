@@ -1,5 +1,6 @@
 import {cycleWidth} from './cycleways.js'
 import {foundation} from './benches.js'
+import {junctionBlocks} from './interchangeBlocks.js'
 import * as T from 'three'
 import {at,widthAt,offset,current,clamp} from './track.js'
 import {Batch,vertex,cube,col,vc} from './geometry.js'
@@ -43,7 +44,7 @@ const northRing=[
   // Leave the west bank to the existing OSM footprints, and preserve
   // open slopes between the Dan River, valley crossings and tunnel.
   [998,63,2,31,25,19,2,-.19,hall],
-  [2080,-68,3,25,23,17,3,.14,village],[2130,-117,4,24,27,16,3,.26,village],
+  [2080,-68,2,25,23,17,3,.14,village],
   [2190,47,3,25,19,18,5,-.11,housing],[2184,97,4,32,45,17,7,-.12,housing],
   [2280,57,3,27,29,18,3,-.26,village],
   [2846,110,2,48,53,18,8,-.32,housing],
@@ -109,7 +110,8 @@ export function districts(scene,space,materials,season,shopMap){
       lots.push({m,s,p,w,d,levels,id,type,actor:2200000+lots.length*8})
     }
   }
-  if(ring)space.blocks.push(...lots)
+  junctionBlocks(space,ring,current.points,overlaps,lots)
+  ;(space.blocks??=[]).push(...(ring?lots:lots.filter(l=>l.district)))
   const lanes=ring?[]:townStreets(space)
   return ground=>{
     const h=(p,u,d)=>{
@@ -119,6 +121,12 @@ export function districts(scene,space,materials,season,shopMap){
     for(const lot of lots){
       if(lot.skip)continue
       const {p,m,w,d,type}=lot
+      if(lot.district){
+        const depth=foundation(lot,ground)
+        if(!depth){lot.skip=true;continue}
+        roadsideBlock(group(lot.district),lot,depth,season)
+        continue
+      }
       if(ring){
         const depth=foundation(lot,ground)
         if(!depth){lot.skip=true;continue}
@@ -181,11 +189,20 @@ export function districts(scene,space,materials,season,shopMap){
       street(group(m).base,line,h,space,season)
       walkwayAnchors(space,line,3.83,.1)
     }
-    if(!ring)townWalks(space,group,ground,lanes)
+    if(!ring){
+      townWalks(space,group,ground,lanes)
+      const sites=space.walkwayAnchors??=[]
+      for(let m=670;m<1460;m+=5)for(const k of [-1,1]){
+        const [x,,z]=offset(at(m),k*(widthAt(m)+cycleWidth(m,current.key)+2.22))
+        const y=ground(x,z)
+        if(y!=null&&!space.gates.has(m+(k>0)))sites.push({x,y:y+.08,z})
+      }
+    }
     for(const lot of lots)lot.street=lot.type===shops||lot.type===court
     // On the bend a pavement on the opposite bank may be closer than
     // the one behind the house. Never bridge across the running lanes.
-    linkPremises(space,lots,ground,lot=>group(lot.m).base,(lot,q)=>{
+    linkPremises(space,lots,ground,lot=>group(lot.district??lot.m).base,(lot,q)=>{
+      if(space.onSideLane?.(q))return true
       const start=Math.max(0,Math.floor(lot.m/2)-55)
       const end=Math.min(current.n-1,start+110)
       for(let j=start;j<=end;j+=2){
@@ -197,6 +214,7 @@ export function districts(scene,space,materials,season,shopMap){
       }
       return false
     })
+    space.onSideLane=null
     if(!ring)plantedFronts(space,group,ground,lots,season)
     details?.flush()
     const signs=shopMap&&new T.MeshLambertMaterial({map:shopMap,side:T.DoubleSide})
@@ -208,6 +226,41 @@ export function districts(scene,space,materials,season,shopMap){
       if(signs)panels.draw(scene,signs)
       walls.forEach((batch,i)=>batch.draw(scene,materials[i],true))
     }
+  }
+}
+
+// Keep the skyline and the visible gables in the existing district batches.
+// Reuse the window sheet. No additional actors or per-frame updates.
+function roadsideBlock(g,{p,w,d,id,levels,roof},depth,season){
+  const {base:b,walls,sites}=g,wall=walls[id%2]
+  sites.push({p,w,d})
+  const W=w*.5,D=d*.5,H=3.13*levels
+  const v=(x,y,z)=>vertex(p,x,y,z)
+  const tint=plaster[id%plaster.length]
+  const cap=season===3?snow:roof?col(0x864f46):id%3?col(0x888984):slate
+  // Ground-floor bays continue down a sloping lot. A full-depth concrete
+  // plinth would leave a blank wall up to two storeys tall downhill.
+  const lower=Math.floor((depth+.21)/3.12),base=.46-lower*3.12
+  cube(b,p,0,-depth,w+.28,depth+base,d+.28,stone)
+  cube(b,p,0,-.08,w+.76,.14,d+.76,path)
+  for(const k of [-1,1]){
+    const x=k*W,z=k*D
+    wall.quad(v(-x,base,z),v(x,base,z),v(x,H,z),v(-x,H,z),tint,0,-lower/8,Math.round(w/3.24)/4,levels/8)
+    shadeWall(wall,.7,1)
+    wall.quad(v(x,base,z),v(x,base,-z),v(x,H,-z),v(x,H,z),tint,0,-lower/8,Math.round(d/3.24)/4,levels/8)
+    shadeWall(wall,.63,1)
+  }
+  if(!roof&&id%3===1){
+    for(const k of [-1,1]){
+      const x=k*(W+.51),z=k*(D+.41)
+      b.quad(v(x,H,-z),v(x,H,z),v(0,H+1.4,z),v(0,H+1.4,-z),cap)
+      b.quad(v(W,H,k*D),v(-W,H,k*D),v(0,H+1.4,k*D),v(0,H+1.4,k*D),tint)
+    }
+    cube(b,p,0,H+1.31,.22,.18,d+.95,pale)
+  }else{
+    cube(b,p,0,H-.12,w+.53,.38,d+.53,pale)
+    cube(b,p,0,H+.26,w-.38,.23,d-.38,cap)
+    cube(b,p,W*.43,H+.49,3.46,1.59,3.18,stone,D*.37)
   }
 }
 

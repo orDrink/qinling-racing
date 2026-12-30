@@ -51,9 +51,12 @@ export const rainFilm=`
           vec4 projected=streetVP*vec4(roadPoint,1.);
           vec2 suv=projected.xy/max(.01,projected.w)*.5+.5;
           float offPlane=abs(dot(vec4(roadPoint,1.),streetPlane));
-          float mask=edgeFade(suv)*step(.01,projected.w)*(1.-smoothstep(.21,1.14,offPlane));
           float blur=.0013+(.005+.009*rough)*(1.-standing);
           suv+=(slope+vec2(bed.b,stone)*vec2(.004,.041)*(1.-standing))*(.35+.65*nearFilm);
+          vec2 edge=(suv-.5)/(.5-blur);
+          edge*=edge;
+          float mask=(1.-smoothstep(.18,.98,dot(edge,edge)))*step(.01,projected.w)
+            *(1.-smoothstep(.12,1.14,offPlane));
           vec3 reflected=texture2D(streetImage,suv).rgb*.47;
           reflected+=(texture2D(streetImage,suv+vec2(.0012,blur)).rgb+
             texture2D(streetImage,suv-vec2(.0012,blur)).rgb)*.265;

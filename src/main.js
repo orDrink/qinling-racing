@@ -1,4 +1,4 @@
-import {controllers,controls as mergeControls,raceHUD,secondKeys} from './drivers.js'
+import {controllers,controls as mergeControls,raceHUD,drivingKeys} from './drivers.js'
 import {resolvePair,gridOffset} from './contact.js'
 import {trafficFlow} from './traffic.js'
 import {difficulties,maxOpponents,startField,standings} from './field.js'
@@ -41,7 +41,8 @@ options.byStage??={}
 const baseWeather=weatherOf(options)
 for(const {group} of stages)options.byStage[group]??={...baseWeather}
 let backToRoom=false
-let picker,showGraphics,meter,duo=false,second,pair,pollPads,duoHUD,keys2={},inputs=[{},{}]
+let picker,showGraphics,meter,duo=false,second,pair,pollPads,duoHUD,inputs=[{},{}]
+const keys=drivingKeys()
 const audio=new Sound()
 let poster,rooms,tonePending=false
 let showAngle=0,showTime=0,locationIndex=0
@@ -53,7 +54,7 @@ function nextBackdrop(){
   dirty=true
 }
 let stage,record,mode='home',view,car,panel='',countdown=0,elapsed=0,penalty=0,maximum=0
-let splits=[],phaseBeforePause,keys={},acc=0,notice=0,ticker=0,dirty=true
+let splits=[],phaseBeforePause,acc=0,notice=0,ticker=0,dirty=true
 const dt=1/120
 function preferences(){
   storage.save('options',options)
@@ -136,7 +137,7 @@ function home(){
   clearFlag()
   rooms?.stop()
   $('#updateSettings').hidden=false
-  mode='home';dirty=true;keys={};keys2={};duo=false;second=null;car=null;field=null
+  mode='home';dirty=true;keys.clear();duo=false;second=null;car=null;field=null
   $('#duoHUD').hidden=true;$('#hud').classList.remove('dual')
   $('#home').hidden=false;$('#hud').hidden=true
   open();best()
@@ -154,7 +155,6 @@ function setupRace(){
   field=null
   $('#timer .pb').hidden=!!count
   $('#position').hidden=!count
-  keys2={}
   car=new Car(stage,rooms.active?rooms.spawn:stage.from,rooms.active?rooms.grid:duo?gridOffset(stage,0):soloLane(stage.from),options)
   car.guide=plan(stage,car.model,car.weather.traction,lastStage===stage?lastPlan:null)
   lastStage=stage;lastPlan=car.guide
@@ -197,7 +197,7 @@ function countIn(){
 async function present(s,race=false,local=false){
   const job=loading={race}
   const progress=loadingScreen(s)
-  keys={}
+  keys.clear()
   if(race){
     clearFlag()
     open()
@@ -266,11 +266,11 @@ function pause(){
   $('#recover2').hidden=!duo||mode!=='race'||!!second?.done
   $('#again').hidden=$('#updateSettings').hidden=rooms.active
   $('#quit span').textContent=rooms.active?'退出房间':'返回主菜单'
-  phaseBeforePause=mode;mode='pause';audio.score?.stop();keys={};keys2={};audio.update(car,false);open('paused')
+  phaseBeforePause=mode;mode='pause';audio.score?.stop();keys.clear();audio.update(car,false);open('paused')
 }
 function resume(){
   if(mode!=='pause')return
-  keys={};acc=ticker=0
+  keys.clear();acc=ticker=0
   mode=phaseBeforePause;open()
   // Start the local clock on the first displayed frame after compositing
   // the paused panel. Room timing still comes from the host.
@@ -304,7 +304,7 @@ function reset(seat=0){
   penalty+=3;elapsed+=3;flash('车辆复位  +3.000 s')
 }
 function finish(){
-  mode='results';keys={}
+  mode='results';keys.clear()
   let pb=!record||elapsed<record.time
   if(pb){
     const key=recordKey(),entry={time:elapsed,splits}
@@ -368,7 +368,7 @@ function showPositions(){
 }
 function fieldResults(){
   const order=standings(field.cars),winner=order[0]
-  mode='results';keys={};keys2={};$('#hud').hidden=true
+  mode='results';keys.clear();$('#hud').hidden=true
   $('#record').textContent=duo?winner.name+' 获胜':'第 '+(order.indexOf(car)+1)+' 名　/　'+order.length
   $('#resultTime').textContent=format(duo?winner.time:car.time)
   $('#summary').textContent=stage.course.name+' · '+stage.name+'　AI '+field.bots.length+' 辆 · '+difficulties[options.skill]
@@ -414,7 +414,7 @@ function localStep(){
     }
     return fieldResults()
   }
-  mode='results';keys={};keys2={};$('#hud').hidden=true
+  mode='results';keys.clear();$('#hud').hidden=true
   $('#record').textContent=Math.abs(car.time-second.time)<.0005?'双人平局':(car.time<second.time?'1P':'2P')+' 获胜'
   $('#resultTime').textContent=format(Math.min(car.time,second.time))
   $('#summary').textContent=stage.course.name+' · '+stage.name+'　同屏双人'
@@ -504,7 +504,7 @@ function bind(){
   duoHUD=raceHUD($('#duoHUD'))
   pollPads=controllers($,options,(button,i)=>{
     if(button==='lost'){pause();return}
-    if(panel==='paused'&&(button===0||button===9)){resume();return}
+    if(panel==='paused'&&(button===0||button===9)){resume();return true}
     if(panel||mode==='home')return
     if(button===9)pause()
     if(button===8)reset(i)
@@ -553,13 +553,11 @@ function bind(){
     full.innerHTML=icon(document.fullscreenElement?'restore':'full');dirty=true
   })
   $('#backdrop').onclick=e=>{if(e.target===$('#backdrop')&&panel!=='results')close()}
-  const controls={KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Space:'hand'}
   window.addEventListener('keydown',e=>{
     if(!view||e.ctrlKey||e.altKey||e.metaKey)return
     const k=e.code
     if(loading){
-      if(loading.race&&duo&&secondKeys[k]){e.preventDefault();keys2[secondKeys[k]]=true;return}
-      if(loading.race&&controls[k]){e.preventDefault();keys[controls[k]]=true}
+      if(loading.race&&keys.down(k,duo))e.preventDefault()
       return
     }
     if(roll&&['Escape','Space','Enter'].includes(k)){e.preventDefault();if(!e.repeat)showResult();return}
@@ -575,24 +573,23 @@ function bind(){
       return
     }
     if(mode==='home'){
-      if(!e.repeat&&(k==='Enter'||k==='Space'||controls[k]==='up')){
+      if(!e.repeat&&(k==='Enter'||k==='Space'||k==='KeyW'||k==='ArrowUp')){
         e.preventDefault();actions.route()
       }
       return
     }
-    if(duo&&secondKeys[k]){e.preventDefault();keys2[secondKeys[k]]=true;return}
+    if(keys.down(k,duo)){e.preventDefault();return}
     if(duo&&k==='Backspace'){e.preventDefault();if(!e.repeat)reset(1);return}
-    if(duo&&k==='Slash'){if(!e.repeat)camera2();return}
-    if(controls[k]){e.preventDefault();keys[controls[k]]=true}
+    if(duo&&k==='Slash'){e.preventDefault();if(!e.repeat)camera2();return}
     if(e.repeat)return
     if(k==='KeyR')reset()
     if(k==='KeyC')camera()
     if(k==='KeyP')pause()
   })
-  window.addEventListener('keyup',e=>{if(controls[e.code])keys[controls[e.code]]=false;if(secondKeys[e.code])keys2[secondKeys[e.code]]=false})
+  window.addEventListener('keyup',e=>keys.release(e.code))
   for(const b of document.querySelectorAll('[data-key]')){
-    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('pressed');keys[b.dataset.key]=true}
-    b.onpointerup=b.onlostpointercapture=b.onpointercancel=()=>{b.classList.remove('pressed');keys[b.dataset.key]=false}
+    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('pressed');keys.touch(e.pointerId,b.dataset.key)}
+    b.onpointerup=b.onlostpointercapture=b.onpointercancel=e=>{b.classList.remove('pressed');keys.release(e.pointerId)}
   }
   window.addEventListener('blur',pause)
   document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();audio.score?.stop();audio.update(car,false)}})
@@ -616,8 +613,8 @@ function frame(now){
   if(active){
     if(mode==='race'||countdown<1.6)view.pace(delta)
     if(options.graphics.monitor)meter(now)
-    inputs[0]=mergeControls(pads[0],keys)
-    if(duo)inputs[1]=mergeControls(pads[1],keys2)
+    inputs[0]=mergeControls(pads[0],keys.seats[0])
+    if(duo)inputs[1]=mergeControls(pads[1],keys.seats[1])
     acc+=delta
     while(acc>=dt){step();acc-=dt}
     if(!roll)audio.update(car,options.sound&&mode!=='results')

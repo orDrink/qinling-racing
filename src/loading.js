@@ -1,4 +1,4 @@
-import covers from './data/covers.json'
+import {stageCover} from './covers.js'
 import {$,km,overview} from './ui.js'
 
 // Continue in a task after the rendering opportunity, not a microtask
@@ -13,7 +13,7 @@ const phases=[
 export function loadingScreen(stage){
   const screen=$('#load'),meter=$('.loadMeter i'),step=$('#loadStep'),value=$('#loadValue')
   screen.hidden=false
-  $('#loadPhoto').src=covers[stage.group]
+  $('#loadPhoto').src=stageCover(stage)
   $('#loadRef').textContent=stage.course.ref+'　/　'+stage.name
   $('#loadName').textContent=stage.course.name
   $('#loadRoute').textContent=stage.route

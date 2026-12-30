@@ -3,6 +3,7 @@ import {models as vehicles} from './models.js'
 import {trafficPose} from './suspension.js'
 import {trafficAtlas,trafficColor,trafficModel} from './trafficModels.js'
 import {surroundingGLSL} from './reflections.js'
+import {fadeFragment} from './transition.js'
 
 // Four vec4s per vehicle fit the WebGL 2 vertex uniform budget. The body
 // shader uses the fourth for paint and track width, the ground pass for size.
@@ -77,9 +78,7 @@ function bodyMaterial(poses,day,environment,colors,lite){
     `).replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=frame*dir;')
       .replace('#include <color_vertex>','#include <color_vertex>\nif(carPart.x==1.)vColor.rgb=tint.rgb;')
       .replace('#include <begin_vertex>','vec3 transformed=carPoint;')
-    const fade=renderer.getContext().getContextAttributes()?.antialias?
-      'gl_FragColor.a=signals.z;':
-      'if(signals.z<1.&&signals.z<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;'
+    const fade=fadeFragment(shader,renderer,'signals.z')
     shader.fragmentShader=(environment?surroundingGLSL:'')+`
       varying vec4 signals;
       varying vec3 carPoint;

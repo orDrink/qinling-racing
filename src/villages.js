@@ -2,13 +2,14 @@ import {foundation} from './benches.js'
 import {linkPremises} from './accessPaths.js'
 import {highStreet,reserved} from './streets.js'
 import {channelMask} from './riverbank.js'
-import {terrace} from './embankments.js'
+import {apronFoot,embankment,terrace} from './embankments.js'
 import {valley} from './valley.js'
 import * as T from 'three'
 import {current,widthAt,fork,onHuangsha,points,offset,at} from './track.js'
 import {Batch,col,vertex,vc,cube,roundedBlock} from './geometry.js'
 import {canvasMap} from './car.js'
-import {finish,houseMaterial,wallUV} from './houseMaterials.js'
+import {finish,houseMaterial,wallUV,castSlab} from './houseMaterials.js'
+import {stoneFace,planter as flowerBed,provisions} from './farmyards.js'
 import {paintShopfronts} from './frontages.js'
 import {resident} from './residents.js'
 import {roofCore,shadeWall,planter} from './buildingDetails.js'
@@ -32,7 +33,8 @@ export function clearings(){
       }
       this.clear(p,0,w+4,d+4)
     },
-    gates:new Set(),pads:new Map(),ends:[],
+    gates:new Set(),pads:new Map(),ends:[],closedAprons:new Set(),
+    closedEntry(key){this.gates.add(key);this.closedAprons.add(key)},
     clear(p,u,w,d){
       for(let i=-w/2;i<w/2+2;i+=2)for(let j=-d/2;j<d/2+2;j+=2){
         const [x,,z]=vertex(p,u+i,0,j)
@@ -62,7 +64,7 @@ const clusters={
   arrow:[[3346,17],[3650,-16],[3672,-17],[3714,-18],[3766,-17],[3856,18],[3876,17],[3890,-18],
          [3938,-16],[3966,-17],[4016,-18],[4058,-17],[4284,-18],[9240,-17]],
   lake:[[1314,-17],[1384,-18],[1436,-17],[1468,-16],[1508,-16],[1546,-17],[1582,-13],[1632,-13],
-        [1716,-14],[1882,-15],[1910,-17],[1892,16],[1970,17],[2010,17],[1984,-16],[2082,-18],
+        [1716,-14],[1882,-15],[1910,-17],[1914,16],[1936,15],[1956,-17],[1970,17],[2010,17],[1984,-16],[2082,-18],
         [2056,17],[2192,-16],[2220,-17],[2250,-17]],
   qin:[[2920,17],[2962,16],[3024,17],[3122,17],[3154,17],[3254,16],[3288,16],[3328,16],
        [3534,15],[3560,14],[3598,15],[3630,13],[3668,16],[3710,13],[3748,13],[3930,-13]],
@@ -80,6 +82,7 @@ const lines={
 // short fittings in its index buffer. No distant copies of the geometry.
 class Hamlet extends Batch{
   fittings=[]
+  edges=[]
   detail(start){
     // Batch emits twelve position values and six indices per quad.
     // Merge adjacent fittings before copying the ranges at upload.
@@ -87,7 +90,10 @@ class Hamlet extends Batch{
     if(last>=0&&this.fittings[last]===start/2)this.fittings[last]=this.pos.length/2
     else this.fittings.push(start/2,this.pos.length/2)
   }
-  attach(group,mat,compact){
+  attach(group,mat,compact,ground){
+    // Fit the whole perimeter once the road cuts are known. Keep these
+    // faces in the main tile, never in its short-range furnishings.
+    for(const [a,c] of this.edges)stoneFace(this,a,c,...apronFoot(ground,a,c))
     const mesh=this.draw(group,mat,true)
     if(!mesh||!this.fittings.length)return
     const g=mesh.geometry,index=g.index.array
@@ -142,7 +148,14 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
     if(width*height*depth<.14&&Math.max(width,height,depth)<3)b.detail(start)
   }
   // Level stone plinth, gate and yard on the road-facing side.
-  box(u-s*1.45,-5,0,w+3.8,5,d+1.6,stone)
+  function foundation(x,z,W,D,depth){
+    const at=(k,j,h)=>vertex(p,x+W*.5*k,h,z+D*.5*j)
+    for(const k of [-1,1]){
+      stoneFace(b,at(k,-1,0),at(k,1,0),at(k,1,-depth),at(k,-1,-depth))
+      stoneFace(b,at(-1,k,0),at(1,k,0),at(1,k,-depth),at(-1,k,-depth))
+    }
+  }
+  foundation(u-s*1.45,0,w+3.8,d+1.6,5)
   // Split the actual top of the slab at the facade. No extra coplanar
   // overlay where the paving meets the drive or the parking bay.
   const paving=(a,z,y=.03)=>vertex(p,face-s*a,y,z)
@@ -171,8 +184,13 @@ function farmhouse(b,front,p,s,u,levels,rand,winter,shop,flatRoof=false,lite=fal
   const bay=plot?.parking&&d<9.8
   if(bay){
     const z=d*.5+2.38,x=u-s*1.45
-    box(x,-3.1,z,w+3.78,3.1,3.08,stone)
-    box(x,-.15,z,w+3.92,.18,3.04,mortar)
+    foundation(x,z,w+3.78,3.08,3.1)
+    const corner=(k,j,h=.03)=>vertex(p,x+s*k*(w+3.92)*.5,h,z+j*1.52)
+    castSlab(b,corner(-1,-1),corner(-1,1),corner(1,1),corner(1,-1),col(0xbbb7af),.49,.79,.18,.96)
+    for(const k of [-1,1]){
+      b.quad(corner(k,1),corner(k,-1),corner(k,-1,-.15),corner(k,1,-.15),mortar)
+      b.quad(corner(1,k),corner(-1,k),corner(-1,k,-.15),corner(1,k,-.15),mortar)
+    }
     for(const a of [-1,1])box(x,.031,z+1.41*a,5.86,.012,.073,trim)
     for(const a of [-1,1])box(u+s*2.03,.03,z+a*.68,.19,.13,.56,steel)
     resident(plot.space,plot.id,'car',p,u-s*.94,z,.03,-s*Math.PI/2)
@@ -536,16 +554,21 @@ export function villages(scene,season,space){
   function* candidates(){
     const fixed=current.anchors??clusters[onHuangsha()?'lake':key]??[]
     yield* fixed
+    if(onHuangsha()||current.circuit){
+      for(const [m,u] of [[5466,-15],[5484,-16],[5506,-14],[5498,16],[5474,17]])
+        yield [m-(current.passOffset||0),u,true]
+    }
+    if(key==='lake')yield* [[10472,15,true],[10494,16,true]]
     for(const [lo,hi] of settlements)for(let m=lo;m<hi;m+=22+rand()*18){
       if(!fixed.some(([station])=>Math.abs(station-m)<49))yield [m]
     }
   }
-  for(const [m,anchor] of candidates()){
+  for(const [m,anchor,terraced] of candidates()){
     if(key==='tian'&&Math.abs(m-22672)<62||key==='mu'&&Math.abs(m-5912)<65||key==='man'&&Math.abs(m-15226)<48)continue
     if(current.bridge?.some(([a,b])=>m>a-22&&m<b+22))continue
     const index=Math.floor(m/2),p=points[index]
-    if(onHuangsha()&&(m>5400&&m<5800||m<1100))continue
-    if(Math.abs(p.bend)>.019||Math.abs(p.side)>(key==='xiane'?.38:anchor?.31:.23))continue
+    if(onHuangsha()&&(m>5400&&m<5800&&!anchor||m<1100))continue
+    if(Math.abs(p.bend)>.019||Math.abs(p.side)>(terraced?.46:key==='xiane'?.38:anchor?.31:.23))continue
     let s=anchor?Math.sign(anchor):key==='arrow'&&m>9160?-1:key==='xiane'||key==='lake'&&m>10000?1:rand()>.5?1:-1
     if(reserved(m,s))continue
     const hw=widthAt(index*2)
@@ -576,6 +599,19 @@ export function villages(scene,season,space){
     plots.push({x,z})
     const base={...p,bank:0,y:p.y+s*p.bank*hw+.18}
     const pad={...base,access:u,m:index*2,x:x-p.c*s*1.25,z:z-p.s*s*1.25,w:6,d:7.5}
+    if(terraced){
+      // The surveyed saddle and Xiawan houses sit on cut-and-fill benches,
+      // well above the downhill DEM cell. Keep an actual bank below them.
+      const grade=space.gradeRoads
+      space.gradeRoads=(ground,cut,xyz)=>{
+        grade?.(ground,cut,xyz)
+        cut(pad,6.5,7.8,base.y-.49,7,1.5,.77)
+        for(let j=-6;j<=6;j+=2){
+          const q=points[index+j]
+          cut(q,5,2.75,q.y-.52-4*Math.abs(q.bank),3,Infinity)
+        }
+      }
+    }
     for(let j=index-16;j<=index+16;j++){
       if(!space.pads.has(j))space.pads.set(j,[])
       space.pads.get(j).push(pad)
@@ -583,7 +619,7 @@ export function villages(scene,season,space){
     if(current.title)space.block({...pad,y:pad.y-.86},23,23)
     space.clear(base,u-s*1.3,17,19)
     space.clear(base,u*.55,Math.abs(u),7)
-    const b=groups[Math.floor(m/160)],lane=hw*s
+    const b=groups[Math.floor(m/160)]
     const shop=highStreet(m)&&!['lake','song'].includes(key)&&plots.length%3===1
     const parking=plots.length%4===1&&!shop&&Math.abs(p.side)<.105&&Math.abs(p.bend)<.01&&
       Math.abs(p.grade)<.055&&Math.abs(u)>hw+9.3&&!reserved(m+8,s)&&
@@ -597,36 +633,73 @@ export function villages(scene,season,space){
     }
     const [cx,,cz]=vertex(base,u-s*1.45,0)
     const gap=Math.abs(u)-1.45-yard.w/2-hw
-    terrace(space,{...base,x:cx,z:cz},yard.w,yard.d,2.45,-s,2.25,Math.max(.1,Math.min(1.9,(gap-.55)*.65)),Math.floor(m/160))
-    // Widen the entrance at the shoulder and ease into the level courtyard.
+    const bay=parking&&yard.d<11.4
+    const extension=bay?1.53:0
+    const corners=terrace(space,{...base,x:cx+base.s*extension,z:cz-base.c*extension},yard.w,yard.d+2*extension,
+      3.25,-s,yard.d*.5+extension,Math.max(.1,Math.min(1.9,(gap-.55)*.65)),Math.floor(m/160))
+    // Span the full frontage, including the extra side bay. Short rows
+    // follow the surveyed road and meet the actual edge of the house slab.
+    const half=yard.d*.5+.06,left=-Math.ceil(half/2),right=bay?Math.ceil((half+3.1)/2):-left
+    pad.d=bay?10:7.5
+    space.clear(base,u*.55,Math.abs(u),bay?21:15)
     pad.drive=(j,t)=>{
-      const a=offset(points[index+j],lane,.012),v=t*t*(3-2*t)
-      const z=j*(1.12+.88*(1-t)**3)
-      const x=vertex(base,u-s*(1.45+yard.w/2-.16),.039,z)
-      return [a[0]+t*(x[0]-a[0])+base.s*(z-2*j)*(1-t),
-        a[1]+v*(x[1]-a[1]),a[2]+t*(x[2]-a[2])-base.c*(z-2*j)*(1-t)]
+      const road=points[index+j],a=offset(road,s*widthAt((index+j)*2),.012),v=t*t*(3-2*t)
+      const z=j*(j>0&&bay?(half+3.04)/right:half/(-left))
+      const x=vertex(base,u-s*(1.45+yard.w/2+.06),.03,z)
+      return [a[0]+t*(x[0]-a[0]),a[1]+v*(x[1]-a[1]),a[2]+t*(x[2]-a[2])]
     }
-    const color=t=>col(0x827e74).lerp(mortar,t)
-    for(let j=-2;j<2;j++){
+    const rows=gap>4?3:2
+    for(const j of [left,right]){
+      const side=Math.sign(j),row=[]
+      for(let k=0;k<rows;k++){
+        const t=k/rows,v=pad.drive(j,t),out=2.8*t*side
+        row.push([[v[0],v[1]-.18-.28*t,v[2]],[v[0]+base.s*out,0,v[2]-base.c*out]])
+      }
+      row.push(corners[side])
+      embankment(space,row,Math.floor(m/160))
+    }
+    const U=j=>bay?.1+.57*(j-left)/(right-left):
+      plots.length%2?(j-left)/(right-left):(right-j)/(right-left)
+    for(let j=left;j<right;j++){
       space.gates.add((index+j)*2+(s>0))
-      for(let k=0;k<5;k++){
-        const t=k/5,v=(k+1)/5
+      for(let k=0;k<rows;k++){
+        const t=k/rows,v=(k+1)/rows
         const a=pad.drive(j,t),e=pad.drive(j+1,t),L=pad.drive(j,v),R=pad.drive(j+1,v)
-        b.fade(a,e,R,L,color(t),color(v))
-        if(j===-2||j===1){
-          const P=j<0?a:e,Q=j<0?L:R
-          const toe=(p,t)=>[p[0]+base.s*j*t*.5,p[1]-1.25,p[2]-base.c*j*t*.5]
-          b.fade(P,Q,toe(Q,v),toe(P,t),stone,col(0x69633b))
-        }
+        castSlab(b,a,e,R,L,col(0xd3d0c8),U(j),U(j+1),t,v)
+        if(!k)b.edges.push([a,e])
+        if(k===rows-1)b.edges.push([L,R])
+        if(j===left)b.edges.push([a,L])
+        if(j===right-1)b.edges.push([e,R])
       }
     }
+    if(gap>2.8&&yard.d>10){
+      const f=pad.drive(left+1,.73),pos={...base,x:f[0],y:f[1],z:f[2]}
+      const start=b.pos.length
+      if(plots.length%3!==0||bay)flowerBed(b,pos,0,0,0,.73,1.64,season,index,space.lite||space.mobile)
+      else if(!shop&&Math.abs(p.grade)<.045)provisions(b,pos,0,0,-.03,index,space.lite||space.mobile)
+      if(b.pos.length>start)b.detail(start)
+    }
+  }
+  for(const {p,u,focus} of space.passHomes||[]){
+    const b=groups[Math.floor(focus/160)],s=Math.sign(u)
+    const q={...p,y:p.y+s*p.bank*p.width+.15,bank:0}
+    const pad=farmhouse(b,front,q,s,u,1,rand,season===3,false,false,true)
+    const center=u-s*1.45,[x,y,z]=offset(q,center),h=pad.d*.5
+    const base={...q,x,y:y-.18,z,city:true}
+    space.block(base,pad.w+2,pad.d+1)
+    terrace(space,base,pad.w,pad.d,3,-s,h,1,Math.floor(focus/160))
+    const fore=center-s*pad.w*.5
+    const a=vertex(p,s*p.width,.015,-h),c=vertex(p,s*p.width,.015,h)
+    const v=vertex(q,fore,.03,-h),w=vertex(q,fore,.03,h)
+    castSlab(b,a,c,w,v,col(0xccc9be),0,1,0,1)
+    b.edges.push([a,c],[a,v],[c,w],[v,w])
   }
   if(key==='arrow')valley(groups[Math.floor(9490/160)],front,space,season,farmhouse,rand)
   for(const span of lines[key]??settlements.filter(([a,b])=>b-a>265).map(([a,b])=>[a,b,1]))powerLine(groups,...span,space)
   details?.flush()
   const mat=houseMaterial(space)
   mat.userData.outdoor=true
-  space.houses=(i,g)=>groups[i].attach(g,mat,space.lite||space.mobile)
+  space.houses=(i,g)=>groups[i].attach(g,mat,space.lite||space.mobile,space.groundAt)
   if(front.pos.length){
     const local=({qin:'黑龙口豆腐干',man:'漫川茶楼',arrow:'山货供销',tian:'法官农家菜',ma:'麻街面馆',nan:'乡村便民店',niu:'山里人家',wen:'汽车服务',mang:'绿道客栈',dan:'丹江鱼庄',ji:'红岩客栈'})[key]||'乡村小店'
     const names=[local,'便民商店','秦岭山货','农家面馆','茶舍客栈','果蔬铺']

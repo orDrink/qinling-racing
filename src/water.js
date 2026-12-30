@@ -144,22 +144,30 @@ export function riverMaterial(scene,clear=false,flow=false){
         #else
           float through=bars*.23*smoothstep(.05,.65,face);
         #endif
-        vec3 bottom=mix(vec3(.142,.244,.186),vec3(.298,.348,.239),shoal)*(.36+stones*1.12);
+        vec3 bottom=mix(vec3(.18,.266,.129),vec3(.323,.356,.216),shoal)*(.36+stones*1.12);
         outgoingLight=mix(outgoingLight,bottom*(.065+hydro.x),min(.81,through+shoal*.27*face)*(1.-storm*.8));
         outgoingLight*=.93+.21*bed.b+.07*wave.z;
       #endif
       float light=.058+.942*hydro.x;
+      // Suspended sediment softens the blue contribution of the sky light.
+      // Retain bridge shadows and the river-specific depth gradient.
+      outgoingLight*=vec3(1.19,1.01,.68);
+      vec3 minerals=mix(vec3(.154,.289,.155),vec3(.304,.413,.23),shoal);
+      outgoingLight=mix(outgoingLight,minerals*light,(.29+.18*shoal)*(1.-storm*.49));
+      vec3 reflection=mix(vec3(.145,.227,.155),vec3(.45,.53,.49),sheen)*daylightWater()*light;
       #ifdef RIVER_FLOW
-        vec3 minerals=mix(vec3(.063,.188,.144),vec3(.268,.375,.274),shoal);
-        outgoingLight=mix(outgoingLight,minerals*light,(.21+.23*shoal)*(1.-storm*.5));
+        // The waterline is already in the strip UVs. Distort its reflected
+        // silhouette by the same waves used for the specular highlight.
+        float shade=smoothstep(.62,.93,bank+.22*wave.y+.09*wave.x+.19*sheen);
+        reflection=mix(reflection,vec3(.042,.093,.048)*light,.86*shade);
       #endif
-      vec3 reflection=mix(vec3(.105,.182,.173),vec3(.38,.49,.54),sheen)*daylightWater()*light;
       #ifdef BANK_REFLECTION
-        vec3 ray=reflect(-eye,normalize(vec3(wave.x*.27,1.,wave.y*.31)));
-        reflection=surround(reflection,waterPos,ray,.86*(1.-smoothstep(38.,145.,d)));
+        vec3 ray=reflect(-eye,normalize(vec3(wave.x*.16,1.,wave.y*.19)));
+        reflection=surround(reflection,waterPos,ray,.95*(1.-smoothstep(43.,145.,d)));
+        reflection*=vec3(1.,1.,.86);
       #endif
-      outgoingLight=mix(outgoingLight,reflection,(.117+.54*sheen)*(1.-storm*.38));
-      outgoingLight=mix(outgoingLight,vec3(.57,.69,.67)*light,.52*riffle);
+      outgoingLight=mix(outgoingLight,reflection,(.17+.51*sheen)*(1.-storm*.38));
+      outgoingLight=mix(outgoingLight,vec3(.65,.72,.64)*light,.52*riffle);
       outgoingLight+=light*vec3(.085,.124,.091)*wave.y;
       outgoingLight+=sunGlitter(eye,wave.xy)*vec3(1.,.88,.69)*(.65+.35*sheen);
       #include <opaque_fragment>`)

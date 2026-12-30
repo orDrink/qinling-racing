@@ -1,15 +1,15 @@
 import * as T from 'three'
 import {Batch,col,vc,cube,vertex} from './geometry.js'
 import {flyoverPier} from './spans.js'
-import {at,current,offset,mix,clamp,locate} from './track.js'
+import {at,current,offset,mix,clamp,locate,dividedEdge} from './track.js'
 import {facades,shops,banner,building,footway} from './avenueFronts.js'
 import {facadeDetails} from './closeFacades.js'
 import {streetLife,shelters,kerb as edge} from './avenueLife.js'
-import {junctionActivity,mouth} from './signals.js'
+import {junctionActivity,junctions,mouth} from './signals.js'
 import {walkwayAnchors,linkPremises} from './accessPaths.js'
 import {riverMaterial} from './water.js'
 import {distanceFade} from './transition.js'
-import {closure} from './markers.js'
+import {cone} from './markers.js'
 import {flyPose,flyWidth,rampPath,approachAt,streetTaper,deckTaper,trafficIslands,walkWidths} from './interchange.js'
 import data from './avenueData.json'
 
@@ -113,6 +113,20 @@ export function avenue(scene,space,season){
   const end=current.length
   const streets=intersections.map(o=>sideRoad(o,space)),widths=walkWidths(streets)
   const closures=new Batch()
+  // Mirror the physical kerb on both carriageways. The cone feet stay
+  // outside the driving envelope, just inside the dashed bicycle line.
+  // Sample each foot on the road itself, including curved intersections.
+  const simple=lite||space.mobile
+  function closeGap(m,span,u){
+    const n=Math.ceil(2*span/(simple?2.9:2.35))
+    for(let j=0;j<=n;j++)cone(closures,at(m+span*(2*j/n-1)),u,simple,.015)
+  }
+  for(const entry of intersections)if(!entry.ramp){
+    const s=entry.side,center=s>0?0:-14
+    closeGap(entry.m,mouth(entry)-.65,center+s*(dividedEdge(current,1)+.26))
+  }
+  // A four-way junction has two arms but only one break in the median.
+  for(const node of junctions)closeGap(node.m,node.half-.52,-dividedEdge(current,-1)-.26)
   // Use the same sampled road edge as the carriageway. Flatten the outer
   // walking surface and drop the kerb on both sides of each opening.
   for(let m=0;m<end;m+=2){
@@ -209,7 +223,7 @@ export function avenue(scene,space,season){
   space.clear(at(4220),-70,84,108)
   // Keep the paved central avenue out of procedural settlement placement.
   return ground=>{
-    for(const road of streets)street(group(road.entry.m),road,ground,lite,closures,streets,space)
+    for(const road of streets)street(group(road.entry.m),road,ground,lite,streets,space)
     space.closures=closures.draw(scene,detail,true)
     junctionActivity(space,streets)
     for(const chunk of riverChunks)show(chunk,ripple,false,'Danjiang water')
@@ -287,7 +301,7 @@ function sideRoad(entry,space){
   }
   return {entry,positions,start,length}
 }
-function street(g,road,ground,lite,closures,streets,space){
+function street(g,road,ground,lite,streets,space){
   const {entry,positions:line,start,length}=road,{m,side:s,ramp}=entry,b=g.base
   // Keep the parapet in the bridge silhouette. On mobile its narrow
   // handrail and fasteners use the existing street-furniture fade.
@@ -413,11 +427,7 @@ function street(g,road,ground,lite,closures,streets,space){
     }
     if(sign>0)return
   }
-  if(!ramp){
-    // Set back behind both the cycle lane and pedestrian crossing.
-    closure(closures,line.find(p=>p.d>=13)||line[6],entry.width/2,lite)
-    return
-  }
+  if(!ramp)return
   // A no-entry disc on the outside parapet faces the avenue. Keeping it
   // off the splitter leaves the striped impact marker unobstructed.
   const f=g.detail,p=line[road.headEnd],u=s*road.slip.dir*(p.w+.13)

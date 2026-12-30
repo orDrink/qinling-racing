@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {current,loop,huangsha,courses,points,at,offset,locate,widthAt} from './track.js'
 import {confluence,registration} from './passLoop.js'
+import {southJunction,northJunction} from './passLinks.js'
 import {Batch,vc,vertex,cube,col} from './geometry.js'
 import {distanceFade} from './transition.js'
 import {canvasMap} from './car.js'
@@ -35,15 +36,33 @@ export function passSurvey(scene,space){
   function branch(src,lo,hi,s,w,bridge,style){
     const row=[]
     for(let m=lo;m<=hi;m+=2){
-      const p=shift(src.points[m/2],s)
+      const p={...src.points[m/2]}
       p.deck=bridge&&m>=bridge[0]&&m<=bridge[1]
       p.m=m;p.width=src===loop?widthAt(m,src):w
       if(style==='shore'){
         const d=Math.abs(m-(src.length-24))
         p.width+=3.45*Math.max(0,1-Math.max(0,d-3)/10)**2
       }
-      if(m%4===0)roadbed(p,p.width,p.deck)
       row.push(p)
+    }
+    if(style==='north')northJunction(row,loop,huangsha)
+    if(style==='south'){
+      const turn=southJunction(row,loop,huangsha,false)
+      roads.push({row:turn,w:3.06,style:'upper',connector:true})
+      for(const p of turn)roadbed(p,p.width)
+    }
+    for(const [i,p] of row.entries()){
+      p.x+=dx*s;p.z+=dz*s
+      if(i%2===0)roadbed(p,p.width,p.deck)
+    }
+    if(style==='pass'||style==='town'){
+      // Keep the same frontage visible from the lakeside and loop maps.
+      const lots=style==='town'?[[1882,-15],[1936,15]]:[[10472,15],[10494,16]]
+      const focus=style==='town'?loop.southTurn:shore?7340:loop.northTurn
+      for(const [m,u] of lots){
+        const p=row[(m-lo)/2]
+        ;(space.passHomes??=[]).push({p,u,focus})
+      }
     }
     roads.push({row,w,style})
   }
@@ -59,10 +78,10 @@ export function passSurvey(scene,space){
     const bank=courses[3]
     branch(bank,shore?7344:6740,bank.length-24,shore?0:-1,2.25,[7168,7196],'shore')
     if(!pass)branch(huangsha,shore?9670:10292,huangsha.length,shore?1:0,3.6,[9778,9824],'pass')
-    if(pass){mark(confluence,-1,12);mark(confluence,1,12);mark(10348,-1,54)}
+    if(pass){mark(confluence,1,12);mark(10408,-1,50)}
     if(shore)for(const side of [-1,1])mark(bank.length-24,side,12)
     if(!race)branch(loop,loop.northTurn-32,north,shore?1:0,3.6,loop.bridge[1],'north')
-    else mark(loop.northTurn,1,38)
+    else mark(loop.northTurn,1,54)
   }
   if(!shore){
     if(!race){
@@ -73,41 +92,20 @@ export function passSurvey(scene,space){
       mark(loop.southTurn,-1,66)
     }
   }
-  // Complete the third movement at each fork. Both tangent rays are
-  // sampled on the real roads, not on an offset parallel to the hairpin.
-  function connector(top){
-    const left=top?10406:1788,right=top?loop.northTurn+32:loop.southTurn-108
-    const a=huangsha.points[left/2],b=loop.points[right/2],dir=top?1:-1
-    const d=Math.hypot(a.x-b.x,a.z-b.z),h=d*(top?.37:.36)
-    const A={x:a.x-dir*a.s*h,z:a.z+dir*a.c*h},B={x:b.x-dir*b.s*h,z:b.z+dir*b.c*h}
-    const row=[],count=Math.ceil(d/1.6)
-    for(let i=0;i<=count;i++){
-      const t=i/count,r=1-t
-      const f=k=>a[k]*r**3+3*A[k]*r*r*t+3*B[k]*r*t*t+b[k]*t**3
-      const g=k=>r*r*(A[k]-a[k])+2*r*t*(B[k]-A[k])+t*t*(b[k]-B[k])
-      const scale=Math.hypot(g('x'),g('z'))
-      const p=shift({x:f('x'),z:f('z'),s:g('x')/scale,c:-g('z')/scale,bank:0,
-        y:a.y+(b.y-a.y)*t*t*(3-2*t)-dir*h*3*t*r*(a.grade*r+b.grade*t),width:3.65,m:t},shore?1:0)
-      row.push(p)
-      if(!(i%2))roadbed(p,4.2)
-    }
-    roads.push({row,w:3.65,style:top?'lower':'upper',connector:true})
+  if(race){
+    // Complete the through movements outside the two timed hairpins.
+    // Both use the same image-derived highway edges as the open stages.
+    const northRow=northJunction(null,loop,huangsha)
+    const southRow=southJunction(null,loop,huangsha,true)
+    roads.push({row:northRow,w:4.2,style:'lower',connector:true})
+    roads.push({row:southRow,w:4.2,style:'upper',connector:true})
+    for(const row of [northRow,southRow])for(const p of row)roadbed(p,p.width,p.deck)
   }
-  if(pass||race||shore)connector(true)
-  if(!shore)connector(false)
   const refine=space.refineStreet,grade=space.gradeRoads
   space.refineStreet=(x,z,l)=>plots.has(cell(x,z))||!!refine?.(x,z,l)
   space.gradeRoads=(ground,cut,xyz)=>{
     grade?.(ground,cut,xyz)
-    // At Xiawan, a low DEM cell cut off by the eastern edge of the lake
-    // plane used to leave a rectangular patch of water under the viaduct.
-    if(pass||race)for(let i=0;i<xyz.length;i+=3){
-      const x=xyz[i],z=xyz[i+2]
-      if(x<445||x>605||z< -1850||z> -1570)continue
-      const r=Math.hypot((x-528)/81,(z+1710)/133),t=Math.max(0,Math.min(1,(1-r)*3))
-      const bed=-37.35+1.21*Math.sin(.12*x+.05*z)+.88*Math.sin(.09*z)
-      xyz[i+1]+=Math.max(0,bed-xyz[i+1])*t*t*(3-2*t)
-    }
+    if(pass||race||shore)xiawanBench(xyz,shore?dx:0,shore?dz:0)
     if(race){
       space.passProfiles={}
       for(const [m,dir] of [[north,1],[south,-1]]){
@@ -178,13 +176,47 @@ export function passSurvey(scene,space){
       mesh.name='Pass junction pavement'
       mesh.userData.junctionDeck=true
     }
-    if(!shore)splitter(scene,pavement,-840,2096,space,'草庙沟')
-    if(pass||shore||race)splitter(scene,pavement,568+(shore?dx:0),-1759+(shore?dz:0),space,'下湾村')
+    // The loop cuts across the southeast corner of the old island.
+    // Centre its board and both feet in the remaining planted triangle.
+    if(!shore)splitter(scene,pavement,race?-842:-840,race?2091.5:2089,space,'草庙沟')
+    if(race)splitter(scene,pavement,568,-1759,space,'下湾村')
+    else if(pass||shore)bridgeNose(scene,space,roads.find(r=>r.style==='north').row,shore?dx:0,shore?dz:0)
     if(pass||shore||race){
-      crossing(scene,shift(huangsha.points[confluence/2],shore?1:0),roads.find(r=>r.style==='shore').row,space)
+      bankScrub(space,ground,shore?dx:0,shore?dz:0)
+      crossing(scene,shift(huangsha.points[confluence/2],shore?1:0),roads.find(r=>r.style==='shore').row,
+        roads.find(r=>r.style==='north'||r.style==='lower').row,space)
     }
     if(!shore)portal(scene,shift(loop.points[south/2]),-1,race,space)
     if(pass||shore||race)portal(scene,shift(loop.points[north/2],shore?1:0),1,race,space)
+  }
+}
+
+// The road to the reservoir crosses the creek southwest of the junction.
+// Keep the bridge opening and lake level; build up just the low terrace
+// between the crossing and the foot of the hill in both route frames.
+function xiawanBench(xyz,dx,dz){
+  for(let i=0;i<xyz.length;i+=3){
+    const x=xyz[i]-dx,z=xyz[i+2]-dz
+    if(x<355||x>615||z< -1975||z> -1565)continue
+    const shelf=Math.hypot((x-480)/122,(z+1824)/149)
+    const foot=Math.hypot((x-528)/83,(z+1710)/141)
+    const t=Math.max(0,Math.min(1,(1-Math.min(foot,shelf))*3.7))
+    const rise=.67*Math.sin(.083*x+.04*z)+.44*Math.sin(.074*z)
+    const bed=-37.36+rise+Math.max(0,1-shelf)*6.55
+    xyz[i+1]+=Math.max(0,bed-xyz[i+1])*t*t*(3-2*t)
+  }
+}
+
+function bankScrub(space,ground,dx,dz){
+  const compact=space.mobile||space.lite
+  for(let i=0;i<(compact?55:105);i++){
+    const a=i*2.39996,r=Math.sqrt((i*.61803)%1)
+    const x=dx+448+61*r*Math.cos(a),z=dz-1825+85*r*Math.sin(a)
+    if(space.occupied(x,z)||space.nearLane(x,null,z))continue
+    const y=ground(x,z)
+    if(y==null||y< -40.28||y> -27.5)continue
+    if(i%4===1&&x<dx+466)(space.canopy??=[]).push([x,y,z])
+    else (space.banks??=[]).push([x,y,z,3,1.35+.64*Math.cos(a*6)])
   }
 }
 
@@ -231,7 +263,7 @@ function drawBranch(scene,{row,w,style,connector,order},ground,space,net,deck){
     }
     distance+=step
     const joint=(style==='pass'&&Math.abs(p.m-confluence)<10)||Math.min(gap(p),gap(q))<2.8
-    if(!joint&&w>3){
+    if(!joint&&w>3&&!(style==='upper'&&row.at(-1).m<58)){
       if(p.width>5.7){
         for(const k of [-1,1])strip(.056*k,.17*k,.019,.019,col(0xe8b434))
       }else if(i%6<3)strip(-.065,.065,.019,.019,col(0xe8b434))
@@ -246,7 +278,11 @@ function drawBranch(scene,{row,w,style,connector,order},ground,space,net,deck){
       if(join<.08)continue
       if(p.width>5.7&&!joint)strip(k*(w-.14),k*(w-.06),.02,.02,rim)
       if(p.deck){
-        strip(u,u,.7,-1.48,stone);strip(u,u-k*.31,.7,.7,rim)
+        // The final narrowing triangle lies inside the driving deck's
+        // shoulder. Do not run the bridge parapet across the merge.
+        if(style!=='lower'||!joint&&join>1.1){
+          strip(u,u,.7,-1.48,stone);strip(u,u-k*.31,.7,.7,rim)
+        }else strip(u,u,-.05,-1.48,stone)
         strip(0,u,-1.48,-1.48,stone)
         continue
       }
@@ -328,9 +364,52 @@ function splitter(scene,net,x,z,space,name){
   mesh.material.userData.outdoor=true;mesh.name='Splitter island '+name
 }
 
+// The bridge approach widens away from the diagonal old road. The point
+// between them is open to the village at the far end, not an enclosed
+// roundabout. Contour the bank between the roads below the rail viaduct.
+function bridgeNose(scene,space,bridge,dx,dz){
+  const b=new Batch(),green=col(0x586a37),pale=col(0xb9b6a6)
+  const old=huangsha.points.slice(5170,5226).reverse().map(p=>{
+    const [x,y,z]=offset(p,-3.6)
+    return [x+dx,y,z+dz]
+  })
+  // Intersect both sampled kerbs with the same eastings. Following the
+  // actual deck edges avoids a floating point at the widening gore.
+  const branch=bridge.map(p=>offset(p,-p.width))
+  const hit=(list,x)=>{
+    const i=list.findIndex(p=>p[0]>=x),a=list[i-1],c=list[i]
+    const t=(x-a[0])/(c[0]-a[0])
+    return a.map((v,k)=>v+(c[k]-v)*t)
+  }
+  const rows=[]
+  for(let x=519;x<=546;x++){
+    const a=hit(branch,x+dx),c=hit(old,x+dx)
+    if(a[2]-c[2]>.38)rows.push([a,c])
+  }
+  const v=([a,c],t,h)=>[a[0],a[1]+(c[1]-a[1])*t+h,a[2]+(c[2]-a[2])*t]
+  for(let i=1;i<rows.length;i++){
+
+    const a=rows[i-1],c=rows[i]
+    const strip=(s,t,h,H,ink)=>b.quad(v(a,s,h),v(c,s,h),v(c,t,H),v(a,t,H),ink)
+    for(const k of [0,1]){
+      const n=1-2*k
+      strip(k,k,-.45,.14,stone)
+      strip(k,k+n*.046,.14,.14,pale)
+      strip(k+n*.046,k+n*.5,.14,.31,green)
+    }
+    if(i>3&&i%3===1){
+      const [x,y,z]=v(c,.53,.23)
+      ;(space.banks??=[]).push([x,y,z,3,.39+i*.032])
+    }
+  }
+  for(const row of [rows[0],rows.at(-1)])b.quad(v(row,0,-2),v(row,1,-2),v(row,1,.14),v(row,0,.14),stone)
+  const mesh=b.draw(scene,vc(),true)
+  mesh.name='Splitter island 下湾村';mesh.material.userData.outdoor=true
+}
+
 // Directional fingerboards and stop bars identify the same three arms
 // in both map frames. The fourth arm goes to the tunnel bridge.
-function crossing(scene,p,approach,space){
+function crossing(scene,p,approach,bridge,space){
   const b=new Batch()
   // Follow the four actual kerb returns instead of terminating the
   // sidewalk at the last full-width concrete slab. The final two
@@ -341,13 +420,15 @@ function crossing(scene,p,approach,space){
   }
   for(const h of [-1])for(const k of [-1,1]){
     const a=approach.find(r=>r.m===7364+h*8)
-    const stations=[6,8,10,12].map(m=>main(-k*m))
+    const ontoBridge=k===1&&bridge
+    const stations=ontoBridge?bridge.slice(16,20):[6,8,10,12].map(m=>main(-k*m))
+    const edge=(r,u,H=0)=>offset(r,ontoBridge?r.width+u:h*(3.6+u),H)
     const corner=(j,u,H)=>{
-      const A=offset(a,k*(a.width+u)),B=offset(stations[0],h*(3.6+u))
-      const C=vertex(p,h*(3.95+u),0,-k*(4.9+u))
+      const A=offset(a,k*(a.width+u)),B=edge(stations[0],u)
+      const C=ontoBridge?vertex(a,k*(a.width+u),0,4.6-u):vertex(p,h*(3.95+u),0,-k*(4.9+u))
       if(j>=6){
         const r=stations[j-6]
-        return offset(r,h*(3.6+u),H)
+        return edge(r,u,H)
       }
       const t=j/6,r=1-t
       return [0,1,2].map(i=>A[i]*r*r+2*C[i]*r*t+B[i]*t*t+(i===1?H:0))

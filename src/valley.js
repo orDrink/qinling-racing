@@ -171,7 +171,7 @@ export function valley(b,front,space,season,farmhouse,rand){
   space.clear(basis(3354,1826),0,86,105)
   space.clear(basis(3316,1789),0,36,51)
   for(let m=9502;m<9512;m+=2){
-    space.gates.add(m+1)
+    space.closedEntry(m+1)
     for(let j=0;j<6;j++){
       const a=approach(m,j/6),c=approach(m+2,j/6)
       const d=approach(m+2,(j+1)/6),e=approach(m,(j+1)/6)

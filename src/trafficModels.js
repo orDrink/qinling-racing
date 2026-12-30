@@ -50,7 +50,7 @@ export function trafficModel(index,lod){
   const r=shape?.radius??(van?.37:coach?.464:.42)
   const front=shape?shape.shift*spec.scale[2]-spec.base*.5:-spec.front*spec.base
   const rear=front+spec.base,near=lod===2
-  const batch=new Batch(),tags=[],c=new T.Color()
+  const batch=new Batch(),tags=[],c=new T.Color(),crowns=[]
   function q(a,b,d,e,part=0,col=shades[part],u=0,v=0){
     batch.quad(a,b,d,e,c.setHex(col))
     tags.push(part,u,v)
@@ -96,12 +96,14 @@ export function trafficModel(index,lod){
         if(i<3||i>=5)levels.push(4)
         for(let j=1;j<levels.length;j++){
           const low=levels[j-1],high=levels[j]
+          if(high===4&&lod)crowns.push(batch.pos.length/3+2)
           q(A[low],B[low],B[high],A[high],paint,white,r,stem)
         }
       }
       const edge=([z,w,h])=>[s*w,h,z]
       const base=z=>[s*(a[1]+(b[1]-a[1])*(z-a[0])/(b[0]-a[0])),a[2]+(b[2]-a[2])*(z-a[0])/(b[0]-a[0]),z]
-      const stations=lod?[0,1,2,3,4,5,6,7]:[0,2,3,5,7]
+      const {frontHeader=2,backHeader=5}=shape
+      const stations=lod?[0,1,2,3,4,5,6,7]:[0,frontHeader,3,backHeader,7]
       for(let j=0;j+1<stations.length;j++){
         const i=stations[j],A=rails[i],B=rails[stations[j+1]]
         const p=edge(A),t=edge(B),v=base(A[0]),u=base(B[0])
@@ -113,10 +115,12 @@ export function trafficModel(index,lod){
           q(m,n,u,v,i===6&&index!==14?paint:glass)
         }else q(p,t,u,v,glass)
         const mid=k=>[0,k[2]+(index===11&&k[0]<=rails[2][0]?0:k[2]===a[2]||k[2]===b[2]?.019:.035),k[0]]
-        const finish=i<2||i>4||index===1||index===3||shape.panorama?glass:index===12?0:paint
+        const finish=i<frontHeader||i>=backHeader||index===1||index===3||shape.panorama?glass:index===12?0:paint
         const roofTint=finish===0?white:undefined
-        if(lod)q(p,t,mid(B),mid(A),finish,roofTint)
-        else if(s>0)q(p,t,[-B[1],B[2],B[0]],[-A[1],A[2],A[0]],finish,roofTint)
+        if(lod){
+          crowns.push(batch.pos.length/3+2)
+          q(p,t,mid(B),mid(A),finish,roofTint)
+        }else if(s>0)q(p,t,[-B[1],B[2],B[0]],[-A[1],A[2],A[0]],finish,roofTint)
       }
       if(lod){
         const z=pillar*sz,k=rails.findIndex(e=>e[0]>z),p=rails[k-1],t=rails[k]
@@ -233,9 +237,9 @@ export function trafficModel(index,lod){
         if(lod)end(s,-.155,.155,h-.046,h-.018,L-.023,stop)
         if(index===10)end(1,-.504,.504,h-.343,h+.305,L,0,trim)
         if(index===11){
-          const spare=k=>[Math.sin(k*Math.PI/6)*.363,h+.073+Math.cos(k*Math.PI/6)*.363,L]
+          const spare=k=>[Math.sin(k*Math.PI/6)*r,.874*sy+Math.cos(k*Math.PI/6)*r,L]
           for(let k=1;k<=9;k+=2)q(spare(0),spare(k),spare(k+1),spare(k+2),0,black)
-          if(lod)end(1,-.138,.138,h-.08,h+.21,L+.004,0,steel)
+          if(lod)end(1,-.138,.138,.874*sy-.138,.874*sy+.138,L+.004,0,steel)
         }
         if(index===0&&lod){
           for(const t of both)side(t,.55,L-.31,L-.235,h,h+.165,0)
@@ -428,5 +432,13 @@ export function trafficModel(index,lod){
   const material=new T.MeshBasicMaterial()
   const g=batch.draw(new T.Group(),material).geometry
   material.dispose()
+  // Batch keeps quads flat. Only blend the two inner corners of each
+  // mirrored deck or screen, leaving the pillar and header edges sharp.
+  // Its two sides have opposite winding, so keep each normal's YZ sign.
+  const n=g.attributes.normal
+  for(const start of crowns)for(let i=start;i<start+2;i++){
+    const y=n.getY(i),z=n.getZ(i),len=Math.hypot(y,z)
+    if(len)n.setXYZ(i,0,y/len,z/len)
+  }
   return {attributes:g.attributes,tags,count:g.attributes.position.count}
 }

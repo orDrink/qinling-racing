@@ -4,6 +4,7 @@ import {cropDetails} from './cropDetails.js'
 import {Batch,col,vc,cube} from './geometry.js'
 import {contours} from './contours.js'
 import {visibleRelief} from './mobile.js'
+import {distanceFade} from './transition.js'
 import {current,points} from './track.js'
 import {canvasMap} from './car.js'
 import parcels from './data/parcels.json'
@@ -215,6 +216,10 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
       const slope=Math.hypot(ab[1]*ac[2]-ac[1]*ab[2],ab[0]*ac[1]-ac[0]*ab[1])/norm
       if(slope>.87)continue
       const x=(A[0]+B[0]+C[0])/3,z=(A[2]+B[2]+C[2])/3
+      // The strip between the Luhedong ramps and the houses is a planted
+      // verge. Clipping the old field to the new ramps left an isolated
+      // triangular crop row in the middle of this bank.
+      if(current.key==='ring'&&x>2780&&x<2910&&z>1440&&z<1560)continue
       if(space.occupied(x,z)||space.nearRiver({x,z,c:1,s:0},1,1))continue
       for(let j=0;j<3;j++){
         const a=v[j],b=v[(j+1)%3],u=node(a),w=node(b)
@@ -252,13 +257,18 @@ export function* parcelsAlongRoad(scene,space,season,ground,lite){
       g.setAttribute(name,new T.Float32BufferAttribute(data,n))
     g.setIndex(indices)
     g.computeVertexNormals()
-    const beds=indices.length>9000?visibleRelief(g,64,Infinity,scene.fog):null
+    // A winding valley can put several kilometres of terraces inside
+    // one frustum. Fade the overlay into its underlying surveyed slope
+    // before dropping the cell. Mirrors retain their own index range.
+    const reach=space.mobile&&indices.length>9000?[1050,1420,1840,2150][space.tier]:Infinity
+    const beds=indices.length>9000?visibleRelief(g,64,reach,scene.fog):null
     const plants=cropDetails(scene,space,season,positions,uv,cultivation,indices,tints,margins)
     cull=plants?(cam,rear)=>{beds?.(cam,rear);plants(cam,rear)}:beds
     const material=vc()
     g.setAttribute('cultivation',new T.BufferAttribute(new Uint8Array(cultivation),3))
     g.setAttribute('fieldMargin',new T.BufferAttribute(new Uint8Array(margins),1,true))
     crops(material,season,!space.mobile&&space.tier>=2)
+    if(Number.isFinite(reach))distanceFade(material,Math.round(reach*.64),reach)
     // At grazing angles a slope-scaled bias can pull a distant contour
     // through the one in front of it. Only separate depth quantisation ties.
     material.polygonOffset=true;material.polygonOffsetFactor=0;material.polygonOffsetUnits=-2

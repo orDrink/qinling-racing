@@ -6,8 +6,46 @@ import {models} from './models.js'
 import {activate,stages,courses,at,widthAt,offset} from './track.js'
 import {plan} from './guide.js'
 import {applyImpulse,contact,resolvePair} from './contact.js'
-import {controls} from './drivers.js'
+import {controls,controllers,drivingKeys} from './drivers.js'
 export function test(assert){
+  const keys=drivingKeys()
+  for(const [one,two,name] of [['KeyW','ArrowUp','up'],['KeyS','ArrowDown','down'],['KeyA','ArrowLeft','left'],['KeyD','ArrowRight','right'],['Space','ShiftRight','hand']]){
+    for(const [first,second] of [[one,two],[two,one]]){
+      keys.down(first,true);keys.down(second,true);keys.down(first,true)
+      assert(keys.seats[0][name]&&keys.seats[1][name])
+      keys.release(second)
+      assert(keys.seats[first===one?0:1][name]&&!keys.seats[second===one?0:1][name])
+      keys.release(first)
+      assert(!keys.seats[0][name]&&!keys.seats[1][name])
+    }
+  }
+  keys.down('KeyW',false);keys.down('ArrowUp',false);keys.release('KeyW')
+  assert(keys.seats[0].up&&!keys.seats[1].up)
+  keys.touch(7,'up');keys.release('ArrowUp')
+  assert(keys.seats[0].up);keys.release(7);assert(!keys.seats[0].up)
+  keys.down('ArrowUp',true);keys.down('KeyW',true);keys.clear()
+  assert(!keys.seats[0].up&&!keys.seats[1].up)
+  const fake=index=>({index,id:'standard',mapping:'standard',connected:true,buttons:[],axes:[0]})
+  const pads=[fake(0)],events=[],options={pad2:true},label={}
+  const poll=controllers(()=>label,options,(...args)=>events.push(args),()=>pads)
+  assert.equal(poll(true)[1],pads[0])
+  pads.push(fake(1))
+  assert.deepEqual(poll(true),[pads[1],pads[0]])
+  for(const p of pads)p.buttons[9]={pressed:true}
+  poll(true);poll(true)
+  assert.deepEqual(events.splice(0),[[9,0]])
+  pads.pop();pads[0].buttons[0]={pressed:true}
+  assert.deepEqual(poll(true),[null,pads[0]])
+  assert.deepEqual(events.splice(0),[['lost']])
+  pads[0].buttons[3]={pressed:true}
+  poll(true);poll(true)
+  assert.deepEqual(events.splice(0),[[3,1]])
+  options.pad2=false
+  assert.deepEqual(poll(true),[pads[0],null])
+  pads.push(fake(1));poll(true);pads[0]=null
+  assert.deepEqual(poll(true),[null,pads[1]])
+  assert.deepEqual(poll(false),[pads[1],null])
+  console.log('Independent keys, overlapping sources, controller seats and pause edges OK')
   const stage=stages[0],a=new Car(stage,1600),b=new Car(stage,1600)
   a.yaw=b.yaw=0;a.z=0;b.z=-4.5;a.u=22;b.u=4
   const impulse=contact(a,b)

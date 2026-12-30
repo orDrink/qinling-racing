@@ -64,11 +64,14 @@ export const rainUniforms=`
     vec4 projected=rainVP*vec4(sampleAt,1.);
     vec2 sceneUV=projected.xy/max(.01,projected.w)*.5+.5;
     vec2 uv=sceneUV*rainCrop.xy+rainCrop.zw;
-    vec2 safe=min(uv,1.-uv);
-    float mask=smoothstep(.01,.14,min(safe.x,safe.y))*step(.01,projected.w);
     uv+=slope*vec2(.63,1.2);
-    vec3 image=texture2D(rainStrip,uv).rgb;
     vec2 spread=vec2(.002,.005+.024*film);
+    // Evaluate support AFTER distortion, including both blur taps. A
+    // rounded footprint blends into the sky without rectangular corners.
+    vec2 edge=(uv-.5)/(.5-spread);
+    edge*=edge;
+    float mask=(1.-smoothstep(.14,.98,dot(edge,edge)))*step(.01,projected.w);
+    vec3 image=texture2D(rainStrip,uv).rgb;
     image=.54*image+.23*(texture2D(rainStrip,uv-spread).rgb+texture2D(rainStrip,uv+spread).rgb);
     return mix(cloud,image*image*vec3(.81,.87,.92),rainMix*mask*(1.-smoothstep(57.,112.,dist)));
   }

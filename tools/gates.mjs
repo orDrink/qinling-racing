@@ -5,7 +5,8 @@ const js=(await build({stdin:{resolveDir:process.cwd(),contents:`
 import * as T from 'three'
 import {stages,activate,at,widthAt,offset} from './src/track.js'
 import {raceGates} from './src/gates.js'
-globalThis.testGates={T,stages,activate,at,widthAt,offset,raceGates}
+import {roadLimit,reverseLimit} from './src/roadLimits.js'
+globalThis.testGates={T,stages,activate,at,widthAt,offset,raceGates,roadLimit,reverseLimit}
 `},bundle:true,loader:{'.bin':'binary'},platform:'node',write:false})).outputFiles[0].text
 new Function(js)()
 const {T,stages,activate,at,widthAt,offset,raceGates}=globalThis.testGates
@@ -18,6 +19,15 @@ for(const stage of stages){
   activate(stage.course)
   const scene=new T.Scene(),{group}=raceGates(scene,stage)
   scene.updateMatrixWorld()
+  const {roadLimit,reverseLimit}=globalThis.testGates
+  const m=stage.from-stage.dir*reverseLimit
+  const shared=stage.course.key==='xiane'&&stage.from===stage.course.length-24
+  for(const side of [-1,1]){
+    ray.ray.origin.set(...offset(at(m),side*(roadLimit(stage,m,side)-.28),.09))
+    assert.equal(ray.intersectObjects(group.children[0].children,false).length>0,!shared,'Grid drum '+stage.id)
+    ray.ray.origin.set(...offset(at(m),side*.92,.09))
+    assert.equal(ray.intersectObjects(group.children[0].children,false).length,0,'Blocked start '+stage.id)
+  }
   for(const mesh of group.children.flatMap(o=>o.children))
     assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
   for(const start of [true,false]){

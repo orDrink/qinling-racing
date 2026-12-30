@@ -29,7 +29,9 @@ export function cabinDetails({model,shape,box,trim,black,grey,mesh,alloy,fine},p
     box(trim,-.391,waist+.02,z+.2,.299,.056,.048,.012)
     box(black,0,waist+.092,z+.102,model===3?.318:.247,.152,.027,.012).rotation.x=-.19
     box(grey,0,waist+.092,z+.118,.223,.118,.006).rotation.x=-.19
-    const [pillarZ,,height]=roof[1]
+    const [pillarZ,,mount]=roof[1]
+    // On the MINIEV this station is already at the roof header.
+    const height=shape.frontHeader===1?mount-.051:mount
     box(trim,0,height-.02,pillarZ+.124,.219,.061,.046,.013)
     box(black,0,height+.013,pillarZ+.072,.024,.066,.093).rotation.x=-.24
   }

@@ -3,6 +3,8 @@ import {at,offset,widthAt,dividedEdge} from './track.js'
 import {Batch,cube,vertex,col,vc} from './geometry.js'
 import {distanceFade} from './transition.js'
 import {canvasMap} from './car.js'
+import {drum} from './markers.js'
+import {roadLimit,reverseLimit} from './roadLimits.js'
 
 const ivory=col(0xfff9e8),gold=col(0xffbf47),black=col(0x293b3d)
 
@@ -53,6 +55,20 @@ function build(stage,start,ground){
     lit.quad(q(a,left),q(a,right),q(d,right),q(d,left),color)
   }
   const mark=start?stage.from:station,edgeLine=widthAt(mark)-.32
+  // The reset plane is behind the grid and moves with the selected leg.
+  // Bracket it at the shoulders. A transverse barricade here would cut
+  // through long trailers, oncoming traffic and the shared loop finish.
+  // At the lakeside T the two terminal drums already flank the grid.
+  // A second pair four metres back would stand on the opposite rail.
+  const sharedGrid=stage.course.key==='xiane'&&stage.from===stage.course.length-24
+  if(start&&!sharedGrid){
+    const m=stage.from-dir*reverseLimit,r=at(m)
+    for(const side of [-1,1]){
+      const u=roadLimit(stage,m,side)-.28
+      drum(b,r,side*u,true)
+      paint(m,-.075,.075,side*dir*(u-.28),side*dir*(u-.98),gold)
+    }
+  }
   for(const k of [-1,1]){
     paint(mark,k*.49-.055,k*.49+.055,-edgeLine,edgeLine,gold)
     if(start){

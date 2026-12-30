@@ -39,20 +39,55 @@ function checkBonnet(car,m){
  return true
 }
 function checkScreen(car,m){
- if(m!==models[11])return true
+ const shape=profiles[models.indexOf(m)]
+ if(shape.backHeader!==6)return true
  const glass=car.body.children.find(o=>o.material?.shininess===130)
  if(!glass)return false
  const p=glass.geometry.attributes.position
- const {waist,roof}=profiles[11]
- const end=roof[2],slope=(end[2]-waist)/(end[0]-roof[0][0])
+ const {waist,roof,frontHeader}=shape
+ const end=roof[frontHeader],slope=(end[2]-waist)/(end[0]-roof[0][0])
+ const rear=new Map()
  let samples=0
  for(let i=0;i<p.count;i++){
    const z=p.getZ(i)
+   if(z>0&&Math.abs(p.getX(i))<.0001)rear.set(z,p.getY(i))
    if(z>end[0]+.00001||Math.abs(p.getX(i))>.71)continue
-   if(Math.abs(p.getY(i)-waist-(z-roof[0][0])*slope)>.0001)return false
+   if((m===models[11]||m===models[12])&&Math.abs(p.getY(i)-waist-(z-roof[0][0])*slope)>.0001)return false
    samples++
  }
- return samples>=12
+ // Between the last two centreline stations there must be one full
+ // backlight. Any loft points here would bend the pane into the roof.
+ const rows=[...rear].sort((a,b)=>a[0]-b[0])
+ return samples>=12&&rows.length>=2&&rows.at(-2)[1]-rows.at(-1)[1]>.35
+}
+function checkSpare(car,m){
+ if(m!==models[11])return true
+ const [sx,sy]=m.scale
+ const p=car.body.children.find(o=>o.material?.color?.getHex()===0x08090c).geometry.attributes.position
+ const radius=profiles[11].radius
+ let x=0,y=0
+ for(let i=0;i<p.count;i++){
+   if(p.getZ(i)<2.14||Math.abs(p.getX(i))>.45||p.getY(i)<.55)continue
+   const u=Math.abs(p.getX(i))*sx,v=Math.abs(p.getY(i)-.874)*sy
+   if(Math.hypot(u,v)>radius+.001)return false
+   x=Math.max(x,u);y=Math.max(y,v)
+ }
+ return Math.abs(x-radius)<.001&&Math.abs(y-radius)<.001
+}
+// With mirrored triangles wound consistently, normals on the common
+// centreline lie in the YZ plane, including on two-tone painted roofs.
+function checkCentreline(car){
+ let samples=0
+ for(const o of car.body.children){
+   if(o.material!==car.paint&&![44,130].includes(o.material?.shininess))continue
+   const {position:p,normal:n}=o.geometry.attributes
+   for(let i=0;i<p.count;i++){
+     if(p.getX(i)!==0||p.getY(i)<.51)continue
+     if(Math.abs(n.getX(i))>1e-5)return false
+     samples++
+   }
+ }
+ return samples>0
 }
 function checkGeometry(car,m){
  let valid=true
@@ -67,8 +102,8 @@ function checkGeometry(car,m){
  const base=Math.abs(car.wheels[0].getWorldPosition(new T.Vector3()).z-car.wheels[1].getWorldPosition(new T.Vector3()).z)
  if(!m.fleet){
    const box=new T.Box3().setFromObject(car.body,true)
-   valid&&=Math.abs(box.max.z-box.min.z-m.size[0])<.05&&checkBonnet(car,m)&&checkScreen(car,m)
-   valid&&=car.wheels.every(w=>w.children.length===1)
+   valid&&=Math.abs(box.max.z-box.min.z-m.size[0])<.05&&checkBonnet(car,m)&&checkScreen(car,m)&&checkSpare(car,m)
+   valid&&=checkCentreline(car)&&car.wheels.every(w=>w.children.length===1)
  }
  return valid&&Math.abs(base-m.base)<.001
 }

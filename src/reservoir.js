@@ -1,10 +1,18 @@
 import {waterUniforms,waves} from './water.js'
 import * as T from 'three'
+import {tailLevel} from './tailrace.js'
 import {Batch,col,vc} from './geometry.js'
 import {downstream} from './nanqin.js'
 
 // Trace the intersection of the *rendered* relief with each water level. This
 // keeps reeds rooted on the bank even as the shore winds away from the road.
+function shingle(shore,x,h,z,w,c){
+  const v=(a,y,b)=>[x+w*a,h+y*w,z+b*w]
+  const v1=v(-1,-.33,0),v2=v(.2,-.35,1),v3=v(1.17,-.35,-.2),v4=v(-.1,-.34,-1)
+  const l=v(-.32,.39,.1),r=v(.49,.26,-.15)
+  shore.quad(v1,v2,r,l,c);shore.quad(l,r,v3,v4,c)
+  shore.quad(v1,l,v4,v4,c);shore.quad(v2,v3,r,r,c)
+}
 export function shoreline(scene,geo,season,xiane,nan=false){
   const pos=geo.attributes.position.array,idx=geo.index.array
   const shore=new Batch()
@@ -25,6 +33,25 @@ export function shoreline(scene,geo,season,xiane,nan=false){
       if(!A){A=[X,Z];continue}
       const dx=A[0]-X,dz=A[1]-Z,d=Math.hypot(dx,dz)
       if(d<.2||d>22||rand()>.64)break
+      // A few exposed groups of larger stones on the falling waterline.
+      // Interpolate towards the highest vertex of this very triangle so
+      // their roots always meet the bank, even at a steep reservoir inlet.
+      if(scene.userData.waterLight?.fine&&d>1.6&&Math.sin(X*.71-Z*.43)>.18){
+        let top=a
+        for(let q=1;q<3;q++){
+          const n=idx[j+q]*3
+          if(pos[n+1]>pos[top+1])top=n
+        }
+        for(let r=0;r<4;r++){
+          const t=.46+.39*Math.cos(j+r*4.12),s=.55+.45*Math.sin(r*8.7+X*1.36)
+          const startX=X+t*dx,startZ=Z+t*dz,rise=pos[top+1]-h
+          const f=Math.min(.78,(.22+1.49*s)/Math.max(.01,rise))
+          const x=startX+(pos[top]-startX)*f,z=startZ+(pos[top+2]-startZ)*f
+          if(nan&&downstream(x,z)>-11)continue
+          const tint=col(season===3?0xd3d7d4:r%2?0x9d8b6a:0x918373)
+          shingle(shore,x,h+rise*f,z,.27+.61*s,tint.multiplyScalar(.67+.42*t))
+        }
+      }
       for(let t=rand()*.65;t<d;t+=(nan?1.55:.58)+rand()*1.5){
         const x=X+t*dx/d,z=Z+t*dz/d
         if(nan&&downstream(x,z)>-11)continue
@@ -38,11 +65,7 @@ export function shoreline(scene,geo,season,xiane,nan=false){
         }else{
           const w=.24+rand()*.88
           const c=col(season===3?0xd0d7d8:0x9f937e).multiplyScalar(.49+rand()*.69)
-          const v=(a,y,b)=>[x+w*a,h+y*w,z+b*w]
-          const v1=v(-1,-.33,0),v2=v(.2,-.35,1),v3=v(1.17,-.35,-.2),v4=v(-.1,-.34,-1)
-          const l=v(-.32,.39,.1),r=v(.49,.26,-.15)
-          shore.quad(v1,v2,r,l,c);shore.quad(l,r,v3,v4,c)
-          shore.quad(v1,l,v4,v4,c);shore.quad(v2,v3,r,r,c)
+          shingle(shore,x,h,z,w,c)
         }
       }
     }
@@ -56,8 +79,9 @@ export function shoreline(scene,geo,season,xiane,nan=false){
 // their own water levels, even though they share one texture.
 function depthMap(land,key,level,compact){
   const nan=key==='nan',two=key==='xiane'
-  const [x0,z0,dx,dz]=nan?[40,-6520,2270,1620]:two?[-5070,-2500,7030,4340]:[-5180,-3660,5850,2400]
+  const [x0,z0,dx,dz]=nan?[40,-6520,2270,1620]:two?[-5070,-2500,7030,4940]:[-5180,-3660,5850,2400]
   const w=compact?256:512,h=compact?144:288,sx=w/dx,sz=h/dz
+  const rowLevel=two?Array.from({length:h},(_,j)=>tailLevel(z0+(j+.5)/sz)):null
   const depth=new Uint8Array(w*h).fill(255)
   const p=land.attributes.position.array,ii=land.index.array
   for(let k=0;k<ii.length;k+=3){
@@ -74,7 +98,7 @@ function depthMap(land,key,level,compact){
       const u=((i-ax)*vz-(j-az)*vx)/det,v=((j-az)*ux-(i-ax)*uz)/det
       if(u<0||v<0||u+v>1)continue
       const elevation=p[a+1]*(1-u-v)+p[b+1]*u+p[c+1]*v
-      const surface=two&&z0+(j+.5)/sz>1336-.15*(x0+(i+.5)/sx+960)?-78.6:level
+      const surface=two&&z0+(j+.5)/sz>1336-.15*(x0+(i+.5)/sx+960)?rowLevel[j]:level
       depth[i+j*w]=Math.min(255,Math.max(0,(surface-elevation)*19))
     }
   }
@@ -128,13 +152,50 @@ export function reservoirSurface(land,season,level,frame,key){
     basin.setIndex(ids)
   }
   include(basin||land)
+  // A low bank of real tree silhouettes in the existing reflection pass.
+  // Do not retain the forest, render leaves or allocate a second target.
+  let crowns
+  if(frame.fine)frame.bankCanopy=sections=>{
+    frame.bankCanopy=null
+    const b=new Batch(),box=uniforms.bounds.value,shade=new T.Color()
+    const {data,width,height}=uniforms.bed.value.image
+    // Only include a cell if a neighbouring texel of the existing depth
+    // map is submerged. This also culls low inland valleys behind the dam.
+    const besideWater=(x,z)=>{
+      const i=Math.floor((x-box.x)*box.z*width),j=Math.floor((z-box.y)*box.w*height)
+      const reach=Math.ceil(107*box.z*width)
+      for(let v=Math.max(0,j-reach);v<=Math.min(height-1,j+reach);v+=2)
+        for(let u=Math.max(0,i-reach);u<=Math.min(width-1,i+reach);u+=2)
+          if(data[v*width+u]>3)return true
+      return false
+    }
+    for(const tile of sections.values()){
+      if(tile.x<box.x-120||tile.x>box.x+1/box.z+120||
+          tile.z<box.y-120||tile.z>box.y+1/box.w+120||!besideWater(tile.x,tile.z))continue
+      for(const kind of [0,1,5,6])for(const [x,y,z,h,angle,tint] of tile.buckets[kind]){
+        const local=key==='xiane'&&z>1336-.15*(x+960)?tailLevel(z):level
+        if(y<local-.7||y>local+24||h<2.5)continue
+        const r=h*(kind===1?.24:.34),dx=r*Math.cos(angle),dz=r*Math.sin(angle)
+        shade.copy(tint).multiplyScalar(season===3?.68:.34)
+        const crown=(a,c)=>b.quad([x,y+.13*h,z],[x+a,y+.51*h,z+c],
+          [x,y+h,z],[x-a,y+.51*h,z-c],shade)
+        crown(dx,dz)
+        crown(-dz,dx)
+      }
+    }
+    if(b.pos.length){
+      crowns=b.draw(mirror,reflected)
+      // The reflection shader moves them below the water plane.
+      crowns.frustumCulled=false
+    }
+  }
   const views=[]
   const uniforms={...waterUniforms(frame),haze:frame.haze,...depthMap(land,key,level,frame.mobile||frame.tier===0),
     mirrorVP:{value:new T.Matrix4()},level:plane,hasMirror:{value:false},reflection:{value:null},
-    deep:{value:col(season===3?0x395f59:nan?0x195841:0x1d604f)},
-    shoal:{value:col(season===3?0x778b7e:nan?0x80995f:0x719573)}}
+    deep:{value:col(season===3?0x48675c:nan?0x447652:0x467558)},
+    shoal:{value:col(season===3?0x879a87:nan?0x9bae74:0x93ad7d)}}
   const material=new T.ShaderMaterial({
-    uniforms,side:T.DoubleSide,defines:frame.fine?{FINE_WATER:1}:{},
+    uniforms,side:T.DoubleSide,defines:{...frame.fine&&{FINE_WATER:1},...key==='xiane'&&{TAILRACE:1}},
     vertexShader:`varying vec3 wp;
       void main(){
         wp=(modelMatrix*vec4(position,1.)).xyz;
@@ -157,7 +218,12 @@ export function reservoirSurface(land,season,level,frame,key){
         float f=clamp(abs(eye.y)+wave.x*.125+wave.y*.075,0.,1.);
         float storm=hydro.z+hydro.w;
         float light=.049+.951*hydro.x;
-        float depth=texture2D(bed,(q-bounds.xy)*bounds.zw).r;
+        vec2 bedUV=(q-bounds.xy)*bounds.zw;
+        float depth=texture2D(bed,bedUV).r;
+        #ifdef TAILRACE
+          // Avoid stretching the last shallow-water texels down the valley.
+          depth=mix(depth,.55,smoothstep(.956,1.,bedUV.y));
+        #endif
         float path=depth/(.68+.32*f);
         float clarity=exp(-3.1*path)*(1.-.76*storm);
         vec3 bottom=shoal;
@@ -169,16 +235,17 @@ export function reservoirSurface(land,season,level,frame,key){
         #endif
         vec3 body=mix(deep,bottom,clarity);
         body=mix(body,vec3(.093,.144,.097),hydro.z*.43);
-        vec3 sky=mix(vec3(.205,.328,.318),vec3(.47,.505,.48),storm);
-        if(hasMirror&&abs(wp.y-level)<.5){
+        vec3 sky=mix(vec3(.232,.343,.289),vec3(.47,.505,.48),storm);
+        float mirrorGap=abs(wp.y-level);
+        if(hasMirror&&mirrorGap<2.){
           vec4 old=mirrorVP*vec4(wp,1.);
           vec2 uv=(old.xy/max(.001,old.w))*.5+.5;
-          vec2 shift=wave.xy*vec2(.026,.056);
+          vec2 shift=wave.xy*vec2(.019,.039);
           vec3 hill=texture2D(reflection,clamp(uv+shift,vec2(.001),vec2(.999))).rgb;
           float valid=1.-smoothstep(.415,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
-          sky=mix(sky,hill*vec3(.78,.89,.79),valid*.90);
+          sky=mix(sky,hill*vec3(.78,.89,.79),valid*.90*(1.-smoothstep(.03,2.,mirrorGap)));
         }
-        float fresnel=.055+.58*pow(1.-f,4.6);
+        float fresnel=.087+.59*pow(1.-f,4.3);
         vec3 water=mix(body,sky,fresnel*(1.-.28*storm));
         water+=vec3(.045,.094,.081)*(wave.y+.19*wave.z);
         water*=daylightWater()*light*(1.-.18*storm);
@@ -193,13 +260,14 @@ export function reservoirSurface(land,season,level,frame,key){
   material.addEventListener('dispose',()=>{
     for(const v of views)v?.target.dispose()
     uniforms.bed.value.dispose();uniforms.waterNoise.value.dispose()
+    crowns?.geometry.dispose()
     basin.dispose();reflected.dispose()
   })
   return {material,include,draw(gl,cam,car,t,quality,seat=0){
     const near=car.stage.course.key==='nan'?car.m<3400:car.stage.course.key==='xiane'||car.m>8200
     uniforms.hasMirror.value=!!(quality&&near)
     if(!uniforms.hasMirror.value)return
-    plane.value=car.z>1336&&car.stage.course.key==='xiane'?-78.6:level
+    plane.value=car.stage.course.key==='xiane'&&car.z>1336-.15*(car.x+960)?-78.6:level
     if(frame.mobile||car.other)quality=1
     const width=quality>=3?960:quality>=2?640:nan?288:384
     const view=views[seat]??={target:new T.WebGLRenderTarget(width,width*9/16),last:-Infinity,matrix:new T.Matrix4()}

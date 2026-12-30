@@ -33,9 +33,10 @@ export function surfaceCover(scene,climate,map,paint,rail,covered,{strip,probe,c
     if(!mat||mat.userData.precipitation)return
     const roof=mat.userData.roof,ground=kind==='ground'
     const reflect=!ground&&kind!=='trim'
+    const galvanized=mat===rail&&!!mat.map
     const original=mat.onBeforeCompile,key=mat.customProgramCacheKey()
     mat.userData.precipitation=true
-    mat.customProgramCacheKey=()=>[key,'cover',kind,station,!!roof,!!strip,!!probe,compact].join(':')
+    mat.customProgramCacheKey=()=>[key,'cover',kind,station,!!roof,!!strip,!!probe,compact,galvanized].join(':')
     mat.onBeforeCompile=function(s,renderer){
       original.call(this,s,renderer)
       lightPavement(s,localPool,'outdoor')
@@ -121,6 +122,18 @@ export function surfaceCover(scene,climate,map,paint,rail,covered,{strip,probe,c
           outgoingLight*=1.+water*(stone*.54-.17*standing);
           ${rainFilm}
         }`:''}
+        ${galvanized?`
+          // Rolled steel occupies a dedicated strip of the fitting atlas.
+          // Its facets reflect the sky at grazing angles and darker earth
+          // below. Retain local illumination in shade and inside tunnels.
+          if(vMapUv.x>.075&&vMapUv.x<.253){
+            vec3 eyeDir=normalize(vViewPosition);
+            float sheen=1.-abs(dot(eyeDir,normal));
+            float sky=smoothstep(-.27,.52,inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix).y);
+            outgoingLight*=vec3(.94,.981,1.)+vec3(.25,.31,.36)*sky
+              +vec3(.38,.42,.49)*sheen*sheen*(1.-snowLayer);
+          }
+        `:''}
         outgoingLight/=1.+max(outgoingLight-.53,vec3(0.))*snowLayer;
         #include <opaque_fragment>
       `)

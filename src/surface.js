@@ -267,7 +267,7 @@ export const pavementGLSL=`
   #ifdef LOOSE_SURFACE
     // Rain collects first in deep hollows. The sediment tint encodes the
     // depression already, so this needs no additional map or reflection pass.
-    float hollow=smoothstep(.14,.295,.784-vColor.r+delta*.31);
+    float hollow=smoothstep(.14,.295,.784-vColor.r+delta*.31)*(1.-smoothstep(.40,.5,rut));
     outgoingLight*=mix(vec3(1.),vec3(.73,.675,.664),hollow);
     float pool=climate.z*laneUV.z*hollow;
     outgoingLight*=mix(vec3(1.),vec3(.60,.531,.463),wet);

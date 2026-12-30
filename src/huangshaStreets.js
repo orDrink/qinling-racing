@@ -87,7 +87,7 @@ export function townMouth(b,q,lite){
   const s=q.side
   // Snap every inner vertex to the actual banked road edge. The outer
   // section agrees with the flat side-street pavement and its raised kerbs.
-  const inside=d=>offset(at(cross+d),s*widthAt(cross+d))
+  const inside=d=>offset(at(cross+d),s*(widthAt(cross+d)+2.35))
   const outside=(d,h=0)=>offset(q,d,h)
   const split=[-walk,-kerb,-1,1,kerb,walk]
   for(let i=0;i<5;i++){

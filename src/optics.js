@@ -118,9 +118,32 @@ const finishMask=common+`
     gl_FragColor=result;
   }`
 const composite=common+`
+  #ifdef COMPACT_OPTICS
+    uniform bool smoothEdges;
+    // Resolve high contrast diagonals along their tangent in the existing
+    // composite. No extra full-size copy, no filter on low-contrast asphalt.
+    vec3 edgeColor(vec3 c){
+      vec2 d=pixel*.5;
+      const vec3 luma=vec3(.25,.5,.25);
+      float nw=dot(texture2D(picture,tex+vec2(-d.x,d.y)).rgb,luma);
+      float ne=dot(texture2D(picture,tex+d).rgb,luma);
+      float sw=dot(texture2D(picture,tex-d).rgb,luma);
+      float se=dot(texture2D(picture,tex+vec2(d.x,-d.y)).rgb,luma);
+      float hi=max(max(nw,ne),max(sw,se)),lo=min(min(nw,ne),min(sw,se));
+      float range=hi-lo;
+      if(range<max(.016,hi*.16))return c;
+      vec2 axis=vec2(sw+se-nw-ne,ne+se-nw-sw);
+      vec2 stepUV=axis*(pixel*.95)/max(.01,max(abs(axis.x),abs(axis.y)));
+      vec3 pairColor=.5*(texture2D(picture,tex+stepUV).rgb+texture2D(picture,tex-stepUV).rgb);
+      float delta=abs(dot(pairColor-c,luma));
+      return mix(c,pairColor,.62*(1.-smoothstep(.72*range,1.4*range,delta)));
+    }
+  #endif
   void main(){
     vec3 c=texture2D(picture,tex).rgb;
-    #ifndef COMPACT_OPTICS
+    #ifdef COMPACT_OPTICS
+      if(smoothEdges)c=edgeColor(c);
+    #else
       vec4 filtered=texture2D(mask,tex);
     #endif
     if(contact){
@@ -152,8 +175,8 @@ const composite=common+`
 
 export function desktopOptics(gl,compact=false){
   const ctx=gl.getContext()
-  // Keep multisample coverage for foliage, glass, traffic and streaming
-  // transitions. A context without multisampled targets uses direct draw.
+  // Smaller targets retain multisample coverage. A context without
+  // compatible multisampled targets falls back to direct drawing.
   const samples=type=>Array.from(ctx.getInternalformatParameter(ctx.RENDERBUFFER,type,ctx.SAMPLES)||[])
   const depth=samples(ctx.DEPTH_COMPONENT24)
   const formats=samples(ctx.RGBA8).filter(n=>depth.includes(n)&&n>=2)
@@ -163,7 +186,8 @@ export function desktopOptics(gl,compact=false){
   const uniforms=Object.fromEntries([
     tex('picture',null),tex('zBuffer',null),tex('mask',null),tex('glare',null),
     tex('pixel',new T.Vector2()),tex('limits',new T.Vector2()),tex('focal',new T.Vector2()),
-    tex('contact',true),tex('scatter',true),tex('sun',new T.Vector4()),tex('weather',new T.Vector3())
+    tex('contact',true),tex('scatter',true),tex('sun',new T.Vector4()),tex('weather',new T.Vector3()),
+    tex('smoothEdges',false)
   ])
   const screen=new T.Scene(),eye=new T.Camera(),light=new T.Vector3()
   const geo=new T.BufferGeometry()
@@ -181,15 +205,23 @@ export function desktopOptics(gl,compact=false){
     frame=mask=glare=filtered=null
     uniforms.picture.value=uniforms.mask.value=uniforms.glare.value=uniforms.zBuffer.value=null
   }
-  function resize(w,h){
-    if(frame?.width===w&&frame?.height===h)return
+  function resize(w,h,outputPixels){
+    // Never switch back to expensive MSAA or a wider colour format when
+    // dynamic resolution steps down under load on a large Retina display.
+    const area=compact&&outputPixels?outputPixels:w*h
+    const single=compact&&area>=3000000
+    const hdr=floats.length&&area<=4800000
+    if(frame?.width===w&&frame?.height===h&&uniforms.smoothEdges.value===single&&
+       (frame.texture.type===T.HalfFloatType)===!!hdr)return
     clear()
-    const hdr=floats.length&&w*h<=4800000
+    // A Retina-sized MSAA world requires both multisample colour/depth
+    // attachments and resolved textures. Sample the original textures directly.
+    uniforms.smoothEdges.value=single
     frame=new T.WebGLRenderTarget(w,h,{
       type:hdr?T.HalfFloatType:T.UnsignedByteType,
       colorSpace:hdr?T.LinearSRGBColorSpace:T.SRGBColorSpace,
       depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType),
-      samples:Math.min(...(hdr?floats:formats))
+      samples:single?0:Math.min(...(hdr?floats:formats))
     })
     mask=new T.WebGLRenderTarget(Math.ceil(w/divisor),Math.ceil(h/divisor),{depthBuffer:false})
     glare=new T.WebGLRenderTarget(Math.ceil(mask.width/2),Math.ceil(mask.height/2),{depthBuffer:false})
@@ -203,8 +235,8 @@ export function desktopOptics(gl,compact=false){
     gl.setRenderTarget(target)
     gl.render(screen,eye)
   }
-  function draw(scene,cam,sky,weather,effects){
-    resize(gl.domElement.width,gl.domElement.height)
+  function draw(scene,cam,sky,weather,effects,outputPixels){
+    resize(gl.domElement.width,gl.domElement.height,outputPixels)
     uniforms.contact.value=!!effects.occlusion
     uniforms.scatter.value=!!effects.atmosphere
     const {daylight=1,dusk=0,rain=0,snow=0}=weather||{}

@@ -68,7 +68,7 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
           band.push([y,...hinges.map(v=>Math.max(y,Math.min(v,h))),h].map(v=>[s*w,v,face(dir,w,v,depth)]))
         }
       }
-      strip(m,band)
+      strip(m,band,s!==dir)
     }
     const front=(...args)=>patch(-1,...args),back=(...args)=>patch(1,...args)
     function stroke(dir,m,d,width,xy){
@@ -89,7 +89,7 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
           return [s*u,v,face(dir,u,v,d)]
         }))
       }
-      strip(m,rows)
+      strip(m,rows,s!==dir)
     }
     const led=(width,xy)=>stroke(1,lamp,.029,width,xy)
     const drl=(width,xy)=>stroke(-1,white,.032,width,xy)
@@ -157,7 +157,7 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
         return [[s*x,h+offset,endZ(sign,x)],...stations.map(y=>[s*x,y,face(sign,x,y)]).reverse()]
       })
       // Keep the reflected halves wound alike at the centre.
-      strip(paint,s===sign?fascia.reverse():fascia)
+      strip(paint,fascia,s===sign)
     }
     // Chin and diffuser shapes follow the plan view, including the corners.
     front(trim,.008,xs.map(x=>[x,.157,.213+(x>.7?.032:0)]))
@@ -191,7 +191,7 @@ export function fascias({fine,strip,line,box,cyl,mesh,paint,trim,black,grey,allo
       const fin=box(black,s*x,.211,2.224,.017,model===3?.166:.114,.133,.006)
       fin.rotation.x=-.19;fin.rotation.y=s*x*.4
     }
-    const lip=(m,y,a,b)=>strip(m,xs.map(x=>[[s*x,y-.022,endZ(1,x)-a],[s*x,y,endZ(1,x)+b]]))
+    const lip=(m,y,a,b)=>strip(m,xs.map(x=>[[s*x,y-.022,endZ(1,x)-a],[s*x,y,endZ(1,x)+b]]),s<0)
     if(model>=10){
       signature({model,s,fine,front,back,stroke,jewel,beam,box,cyl,body,shape,paint,trim,black,grey,alloy,white,lamp,red})
     }else if(!model){

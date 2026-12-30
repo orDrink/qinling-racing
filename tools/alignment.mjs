@@ -27,6 +27,19 @@ function reference(key,n){
       points[i]={x,z}
     }
   }
+  if(key==='xiane'){
+    // The two surveys have different origins (tools/courses.py, tools/bake.py).
+    // Register the last 310 m to the surveyed S307 crossing, independently
+    // of the runtime spline. The 24 m run-out inherits the full translation.
+    const crossing=reference('lake',huangsha.n)[10440/2],finish=n-1-24/2
+    const dx=crossing.x+.014*92484-points[finish].x
+    const dz=crossing.z+.003*110921-points[finish].z
+    assert.equal(stages[8].to,2*finish)
+    for(let i=finish-310/2;i<n;i++){
+      const t=Math.min(1,1+(i-finish)*2/310),weight=t*t*(3-2*t)
+      points[i].x+=weight*dx;points[i].z+=weight*dz
+    }
+  }
   return points
 }
 function roughness(points){

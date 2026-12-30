@@ -3,10 +3,13 @@ import {at,clamp} from './track.js'
 
 // The cluster and navigation screen have separate refresh budgets. Neither
 // draws a second map scene or reads pixels back from the WebGL context.
-export function display(width,height,w,h){
+export function display(width,height,w,h,mac=false){
   const canvas=document.createElement('canvas')
   canvas.width=width;canvas.height=height
-  const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas)
+  // Each refresh uploads the entire small, opaque display. Prefer a CPU
+  // canvas on Mac so this upload need not wait on another GPU drawing queue.
+  const ctx=canvas.getContext('2d',mac?{willReadFrequently:true,alpha:false}:undefined)
+  const texture=new T.CanvasTexture(canvas)
   texture.colorSpace=T.SRGBColorSpace
   texture.generateMipmaps=false;texture.minFilter=T.LinearFilter
   const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:texture}))

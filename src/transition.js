@@ -1,3 +1,22 @@
+// The same material can be rendered into the antialiased canvas and a
+// single-sample offscreen target. Shader compilation may precede both.
+const singleSample=new WeakMap()
+export function trackSampleCoverage(renderer){
+  singleSample.set(renderer,{
+    get value(){return renderer.getRenderTarget()?.samples===0}
+  })
+}
+export function fadeFragment(shader,renderer,alpha){
+  const dither=`if(${alpha}<1. && ${alpha}<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;`
+  if(!renderer.getContext().getContextAttributes()?.antialias)return dither
+  const coverage=`gl_FragColor.a=${alpha};`
+  const mode=singleSample.get(renderer)
+  if(!mode)return coverage
+  shader.uniforms.singleSampleFade=mode
+  shader.fragmentShader='uniform bool singleSampleFade;\n'+shader.fragmentShader
+  return `if(singleSampleFade){${dither}}else{${coverage}}`
+}
+
 // Fade on the GPU, between CPU culling updates. Use sample coverage so
 // overlapping foliage and guardrails still write depth in the opaque pass.
 export function distanceFade(mat,start,end,instances=false,enter=0){
@@ -17,12 +36,10 @@ export function distanceFade(mat,start,end,instances=false,enter=0){
     // Tree cutouts already use an alpha test. Applying a second fractional
     // alpha to every overlapping crown turns distant stands pale. Keep the
     // surviving samples opaque and thin the whole stand with a fixed mask.
-    const coverage=!instances&&renderer.getContext().getContextAttributes()?.antialias
-    const cut=coverage?'gl_FragColor.a = distanceAlpha;':`
-      // A fixed pattern for foliage and non-multisampled WebViews.
+    const cut=instances?`
       if(distanceAlpha < 1. && distanceAlpha <= fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;
-      ${instances?'gl_FragColor.a = 1.;':''}
-    `
+      gl_FragColor.a = 1.;
+    `:fadeFragment(shader,renderer,'distanceAlpha')
     shader.fragmentShader='varying float distanceAlpha;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\n'+cut)
   }
   return mat

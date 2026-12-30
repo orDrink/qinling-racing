@@ -57,6 +57,7 @@ export function villageCreek(scene,space,season){
     return {line,banks}
   }
   const tints=[wet,wet,gravel,stone,grass,grass]
+  const trees=space.canopy??=[],lastStem=[0,0]
   let prev=row(1566)
   const step=lite?2:1
   for(let z=1566+step;z<=1890;z+=step){
@@ -70,6 +71,17 @@ export function villageCreek(scene,space,season){
       // gravel bench. Vary both burial and size along each bank.
       const f=Math.sin(z*.17+k*2)+.71*Math.cos(z*.413-k)
       const scatter=Math.sin(z*127.36+k*87.5)
+      // The village reservation extends across this dry inner lip. Use
+      // the actual bank vertices where the terrain beneath is submerged.
+      if(z<1762&&z>1580&&scatter>(lite?.58:.47)&&f>-.92){
+        const [x,y]=b[4]
+        const side=k?1:-1
+        const last=lastStem[k]
+        if(z-last>(lite?7:4.5)&&!space.nearLane(x+side*2.1,null,z)){
+          trees.push([x,Math.max(y,ground(x,z)??y),z])
+          lastStem[k]=z
+        }
+      }
       if(f>-.74&&scatter<.73){
         const t=.45+.39*Math.sin(37.85*z+k)
         const [x,y]=b[1].map((v,j)=>mix(v,b[2][j],t))
@@ -92,4 +104,31 @@ export function villageCreek(scene,space,season){
   }
   surface.surface(scene,true)
   bank.draw(scene,bankMaterial(scene)).name='riverbank'
+  // The channel clearance includes the channel itself, so sample the dry
+  // terrace separately. Stop before the village crossing and leave gaps
+  // on alternate banks instead of planting two parallel rows.
+  for(const side of [-1,1])for(let j=0;j<(lite?26:40);j++){
+    const n=j*21.94+side*5.1
+    const z=1578+j*(lite?6.8:4.45)+1.73*Math.cos(n)
+    const patch=Math.sin(z*.104+side*2.26)+.6*Math.cos(.172*z)
+    if(patch<-.88)continue
+    for(let k=0;k<(!lite&&patch>.27?2:1);k++){
+      const d=z+k*2.64,x=creekX(d)+side*(10.45+2.61*Math.sin(n)+5.68*k)
+      const y=ground(x,d)
+      if(y==null||y<bedLevel(d)+.14||space.occupied(x,d)||space.nearLane(x,null,d)||
+          space.roadConflict?.({x,y,z:d,c:1,s:0},5,5,true))continue
+      trees.push([x,y,d])
+      if(!lite){
+        const X=x-side*1.58,h=ground(X,d)
+        if(h!=null&&h>bedLevel(d)+.23&&!space.nearLane(X,h,d))space.banks.push([X,h,d,3,1.1+.56*Math.cos(n)])
+      }
+    }
+  }
+  // Plant the two unoccupied terraces immediately downstream of the bridge.
+  // Keep the bridge sight triangle and garage access unobstructed.
+  for(const [s,z,r] of [[-1,1757,8.4],[1,1758,9.3],[1,1749,14],[-1,1746,12]]){
+    const x=creekX(z)+s*r,y=ground(x,z)
+    if(y!=null&&y>bedLevel(z)+.23&&!space.nearLane(x+s*2.3,null,z)&&
+       !space.roadConflict?.({x,y,z,c:1,s:0},4,4,true))trees.push([x,y,z])
+  }
 }

@@ -1,7 +1,8 @@
 import {cycleRoom} from './cycleways.js'
 import {turnout,pavement,insideLot} from './turnouts.js'
 import {desktopOptics} from './optics.js'
-import {effectsFor,graphicsOptions,renderSize,modelsFor,vegetationFor,macFine,toneFilter} from './graphics.js'
+import {effectsFor,graphicsOptions,renderSize,modelsFor,vegetationFor,macCompact,macFine,toneFilter} from './graphics.js'
+import {trackSampleCoverage} from './transition.js'
 import {cabin,driverEye} from './cockpit.js'
 import {bayWidth} from './bus.js'
 import {trailerPose} from './trailer.js'
@@ -123,7 +124,8 @@ export function createView(canvas,settings,mobile=false,mac=false){
   const gl=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const context=gl.getContext()
   const limit=Math.min(gl.capabilities.maxTextureSize,context.getParameter(context.MAX_RENDERBUFFER_SIZE),...context.getParameter(context.MAX_VIEWPORT_DIMS))
-  const compactMac=()=>mac&&!mobile&&macFine(settings.graphics)
+  const compactMac=()=>mac&&!mobile&&macCompact(settings.graphics)
+  if(mac&&!mobile)trackSampleCoverage(gl)
   const size=(config,scale)=>renderSize(config,innerWidth,innerHeight,devicePixelRatio,mobile,limit,scale,mac)
   gl.info.autoReset=false
   gl.shadowMap.type=T.PCFSoftShadowMap
@@ -165,7 +167,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
       ghost=ghostView(scene,release)
       drawPeers=opponents(scene,settings,release)
       drawField=localOpponents(scene,settings,release)
-      const shadowLimit=Math.min(mobile||compactMac()?2048:4096,limit)
+      const shadowLimit=Math.min(mobile?2048:compactMac()?(settings.graphics.preset===5?2560:2048):4096,limit)
       drawWorld=yield* worldSteps(scene,settings,a.stage,a,shadowLimit,mobile)
       finish=null;guides=[makeGuide(scene)];fx=particles(scene,mobile)
       layout=key;car=null
@@ -211,11 +213,12 @@ export function createView(canvas,settings,mobile=false,mac=false){
     }
     return eye.mirror.texture
   }
-  let optics,compactPass,clock=0
+  let optics,compactPass,outputPixels,clock=0
   const chase=[{dir:0,lean:0},{dir:0,lean:0}]
   let scale=1,seconds=0,samples=0,late=0,smooth=0
   function buffer(){
     const {width,height}=size(settings.graphics??graphicsOptions(settings,mobile),scale)
+    if(scale===1)outputPixels=width*height
     if(canvas.width!==width||canvas.height!==height)gl.setDrawingBufferSize(width,height,1)
   }
   // Only adjust the 3D surface for sustained pressure. Ignore pauses and
@@ -227,7 +230,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
     dt=Math.min(dt,.12)
     seconds+=dt;samples++
     if(dt>.022)late++
-    const retina=compactMac()
+    const retina=mac&&!mobile&&macFine(settings.graphics)
     if(seconds<(retina?1:1.5))return
     smooth=late<samples*.08?smooth+1:0
     const next=late>samples*.4?Math.max(retina?.7:.8,scale-.1):smooth>=5?Math.min(1,scale+.1):scale
@@ -436,10 +439,10 @@ export function createView(canvas,settings,mobile=false,mac=false){
     const compact=compactMac()
     if(!enabled||compact!==compactPass){optics?.dispose();optics=undefined;compactPass=compact}
     if(enabled&&optics===undefined)optics=desktopOptics(gl,compact)
-    if(enabled&&optics)optics.draw(scene,cam,drawWorld.solar,a.weather,effects)
+    if(enabled&&optics)optics.draw(scene,cam,drawWorld.solar,a.weather,effects,outputPixels)
     else gl.render(scene,cam)
     drawWorld.captureRain?.(gl,cam,a)
-    if(driver){drawCabin??=cabin();drawCabin(gl,driver,cam.aspect,glass,clock)}
+    if(driver){drawCabin??=cabin(mac&&!mobile);drawCabin(gl,driver,cam.aspect,glass,clock)}
     cold=false
     if(retired.size){
       for(const material of retired)material.dispose()

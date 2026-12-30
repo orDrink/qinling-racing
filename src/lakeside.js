@@ -1,9 +1,79 @@
 import {Float32BufferAttribute} from 'three'
 import {at,offset,widthAt} from './track.js'
+import {roadSteps} from './alignment.js'
 import {Batch,cube,vc,col,vertex} from './geometry.js'
 import {canvasMap} from './car.js'
 import {distanceFade} from './transition.js'
 import {masonry} from './masonry.js'
+import {apronFoot} from './embankments.js'
+
+// Interlock mixed woodland and low scrub on the broad banks upstream.
+// Keep the low points open for sight lines to the water. Reuse the existing
+// streamed forest rather than allocating a separate mesh for each grove.
+export function lakeFringe(space,lite){
+  const trees=space.canopy??=[],low=space.banks??=[]
+  const compact=lite||space.mobile
+  for(const [lo,hi] of [[1560,3690],[4120,5300]])for(let m=lo;m<hi;m+=compact?16:9){
+    const p=at(m),seed=m*3.71
+    const gap=Math.sin(m*.042)+.61*Math.cos(m*.076)
+    if(gap< -1.24)continue
+    for(let k=0;k<(compact?4:7);k++){
+      const q=seed+k*11.21
+      const u=-(k<2?13.4+3.7*Math.sin(q):15+6.7*Math.cos(3*q))
+      const [x,,z]=vertex(p,u,0,5.7*Math.cos(q*3.48))
+      const y=space.groundAt(x,z)
+      if(y==null||y<p.y-1.5||y>p.y+12||space.nearLane(x,null,z)||space.occupied(x,z)||
+         space.cultivated(x,z)||space.roadConflict?.({...p,x,y,z},5,5,true))continue
+      if(k===0||k===1&&!compact&&gap>.18)trees.push([x,y,z])
+      else if(k===3&&Math.sin(q)<-.34)low.push([x,y,z,4,1.15+.82*Math.abs(Math.cos(q))])
+      else low.push([x,y,z,3,1.9+.97*Math.cos(q*1.34)])
+    }
+  }
+}
+
+// The service deck meets the outside of a banked curve, a metre below
+// the crest. Fan the last twelve metres into the actual shoulder stations.
+export function crestAccess(space,origin,b){
+  const stone=col(0xb0ab9f),paving=col(0xc6c0b1),cap=col(0xe1ddcf)
+  const point=(i,t)=>{
+    const m=710+i*2,f=i/7
+    const a=vertex(origin,64,0,-7+7*f)
+    const q=offset(at(m),-widthAt(m)-.83,-.06)
+    const along=(q[0]-a[0])*origin.c+(q[2]-a[2])*origin.s
+    const turn=((q[0]-a[0])*origin.s-(q[2]-a[2])*origin.c)*t*t
+    return vertex(origin,64+along*t,(q[1]-a[1])*t,-7+7*f+turn)
+  }
+  const shift=(v,h,s=0)=>[v[0]+origin.s*s,v[1]+h,v[2]-origin.c*s]
+  const edge=[0]
+  for(let i=0;i<7;i++){
+    const m=710+i*2
+    space.closedEntry(m)
+    const steps=roadSteps(at(m),at(m+2),widthAt(m))
+    for(let k=1;k<=steps;k++)edge.push(i+k/steps)
+  }
+  for(let j=0;j<5;j++){
+    const t=j*.2,u=(j+1)*.2
+    for(let i=1;i<edge.length;i++)
+      b.quad(point(edge[i-1],t),point(edge[i],t),point(edge[i],u),point(edge[i-1],u),j%2?stone:paving)
+    for(const i of [0,7]){
+      const a=point(i,t),c=point(i,u),s=i?1:-1
+      b.quad(a,c,shift(c,-17),shift(a,-17),stone)
+      for(const [lo,hi] of [[.18,.01],[.49,.41],[1,.79]]){
+        for(const sign of [-1,1]){
+          const k=.1*sign
+          b.quad(shift(a,lo,k),shift(c,lo,k),shift(c,hi,k),shift(a,hi,k),cap)
+        }
+        b.quad(shift(a,lo,-.1),shift(c,lo,-.1),shift(c,lo,.1),shift(a,lo,.1),cap)
+      }
+      const [x,y,z]=shift(c,0,.04*s)
+      cube(b,{...origin,x,y,z},0,-.08,.21,1.09,.26,cap)
+    }
+  }
+  // Retain the service-only restriction without a guardrail across the junction.
+  const red=col(0xb23c26)
+  for(const side of [-1,1])cube(b,origin,64.12,0,.38,1.17,.38,red,-3.5+side*2.89)
+  for(let i=0;i<12;i++)cube(b,origin,64.12,.81,.12,.14,.48,i%2?red:cap,-.86-i*.48)
+}
 
 // Tailrace district. Stations are measured from the reservoir end in both
 // directions. Grade the lots before scattering the trees and buildings.
@@ -20,20 +90,38 @@ export function lakeside(scene,space,season){
     cube(b,p,0,0,w,.13,d,wall)
     return p
   }
+  const sides=[]
   const entry=(m,s,p,u,w)=>{
+    // Start at the actual outer edge of the paved shoulder. On the downhill
+    // side a ramp starting at the lane line would cut through the shoulder.
+    const curb=k=>offset(at(m+k),s*(widthAt(m+k)+.83),-.06)
+    const step=k=>vertex(p,u,.13,k*.83)
+    // Round the crest and toe of the longer descent to the turbine hall.
+    const rows=Math.abs(step(0)[1]-curb(0)[1])>1?5:1
+    const ramp=(j,t)=>{
+      const a=curb(j),b=step(j),h=t+.65*t*(1-t)*(2*t-1)
+      return [a[0]+t*(b[0]-a[0]),a[1]+h*(b[1]-a[1]),a[2]+t*(b[2]-a[2])]
+    }
     for(let j=-w;j<w;j+=2){
-      const curb=k=>offset(at(m+k),s*(widthAt(m+k)+.08),.012)
-      const step=k=>vertex(p,u,.14,k*.83)
-      b.quad(curb(j),curb(j+2),step(j+2),step(j),stone)
+      const n=roadSteps(at(m+j),at(m+j+2),widthAt(m+j))
+      for(let i=0;i<n;i++){
+        const a=j+2*i/n,c=j+2*(i+1)/n
+        for(let k=0;k<rows;k++){
+          const t=k/rows,v=(k+1)/rows
+          b.quad(ramp(a,t),ramp(c,t),ramp(c,v),ramp(a,v),stone)
+        }
+        sides.push([curb(a),curb(c)])
+      }
       space.gates.add(m+j+(s>0))
     }
+    for(const j of [-w,w])for(let k=0;k<rows;k++)sides.push([ramp(j,k/rows),ramp(j,(k+1)/rows)])
   }
   for(const [i,m] of [20,42,66,88].entries()){
     const p=lot(m,14,13,17,.32),eave=i%3===1?9.7:6.7
     const box=(x,y,z,w,h,l,c)=>cube(b,p,x,y,w,h,l,c,z)
     box(1.4,.13,0,8.4,eave,13,[wall,trim,col(0xd4b28b),wall][i])
     box(1.4,.16,0,8.52,.63,13.14,stone)
-    entry(m,1,p,-6.46,4)
+    entry(m,1,p,-6.5,4)
     for(let y=.85;y<eave;y+=3){
       box(-2.89,y+1.89,0,.45,.15,13.3,trim)
       for(let j=-2;j<=2;j++){
@@ -72,7 +160,7 @@ export function lakeside(scene,space,season){
   // Terraced footpath with gaps between the trees for views of the water.
   for(let m=10;m<61;m+=10){
     const p=lot(m,-11,9,10.03,-.5)
-    if(m===10||m===50)entry(m,-1,p,4.48,2)
+    if(m===10||m===50)entry(m,-1,p,4.5,2)
     cube(b,p,-4.26,.13,.36,.41,10.02,stone)
     cube(b,p,-4.26,.54,.41,.1,10.03,trim)
     cube(b,p,-1.76,.13,2.12,.26,2.12,stone,2.5)
@@ -99,14 +187,20 @@ export function lakeside(scene,space,season){
     plant(-1,1.21,s*12.05,9.8,5.71,.17,glass)
     for(let j=0;j<4;j++)plant(-4+2*j,1.21,s*12.18,.19,5.76,.19,trim)
   }
-  entry(86,-1,hall,9.46,4)
+  entry(86,-1,hall,9.5,4)
   for(let j=0;j<3;j++){
     plant(-11,-6,j*5-5,9,6,4.4,stone)
     plant(-11,-.04,j*5-5,9,.21,4.6,metal)
     plant(-15.45,-5,j*5-5,.26,4.69,3.72,tile)
   }
-  const group=masonry(scene,b.draw(scene,distanceFade(vc(),compact?172:262,compact?244:356),true),space,hall,false,true)
-  group.name='Xiane tailrace park'
+  // Delay this batch until the terrain cuts for the buildings are complete.
+  const finish=space.finishBanks
+  space.finishBanks=ground=>{
+    finish?.(ground)
+    for(const [a,c] of sides)b.fade(a,c,...apronFoot(ground,a,c),stone,wood)
+    const group=masonry(scene,b.draw(scene,distanceFade(vc(),compact?172:262,compact?244:356),true),space,hall,false,true)
+    group.name='Xiane tailrace park'
+  }
   const mat=distanceFade(vc(),105,173)
   mat.map=canvasMap(512,320,(c,w,h)=>{
     c.fillStyle='#532c21';c.fillRect(0,0,w,h)

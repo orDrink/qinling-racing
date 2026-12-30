@@ -22,6 +22,35 @@ export function ringExit(p){
     const f=clamp((d-555)/110,0,1)
     axis.push({x:a.x+deltas[i]*.1,z:a.z+deltas[i+1]*.1,y:y+(raw-y)*f*f*(3-2*f)})
   }
+  // Quantised 4 m survey deltas turn the normals on the roadside ramps
+  // into a sawtooth. Low-pass the measured corridor before fitting it.
+  const rawAxis=axis.slice()
+  for(let i=1;i<axis.length-1;i++){
+    const n=Math.min(16,i,axis.length-i-1)
+    let x=0,z=0,weight=0
+    for(let j=-n;j<=n;j++){
+      const a=rawAxis[i+j],f=1+Math.cos(Math.PI*j/(n+1))
+      x+=a.x*f;z+=a.z*f;weight+=f
+    }
+    axis[i]={x:x/weight,z:z/weight,y:axis[i].y}
+  }
+  // Splice the straight bridge into the first steady bend in the survey.
+  // A short cross-fade between two positions steers past the target then
+  // steers back. A quintic matches position, tangent and curvature at
+  // both ends. Only the un-timed section beyond the finish is replaced.
+  const end=68,a=axis[end-1],b=axis[end],c=axis[end+1]
+  const span=Math.hypot(b.x-p.x,b.z-p.z)
+  function splice(k,slope,curvature){
+    const v=slope*span,w=curvature*span*span
+    const R=b[k]-p[k]-v-.5*w,Q=.5*end*(c[k]-a[k])-v-w,P=end*end*(a[k]+c[k]-2*b[k])-w
+    const h=10*R-4*Q+.5*P,j=-15*R+7*Q-P,l=6*R-3*Q+.5*P
+    for(let i=1;i<end;i++){
+      const t=i/end
+      axis[i][k]=p[k]+t*(v+t*(.5*w+t*(h+t*(j+t*l))))
+    }
+  }
+  splice('x',p.s,p.bend*p.c)
+  splice('z',-p.c,p.bend*p.s)
   return axis
 }
 
@@ -41,10 +70,18 @@ export function continuation(scene,space,dir,p,hw,driving){
   const sand=col(0x9b8669),asphalt=col(0xe5e7ee)
   const grid=space.linkGrid??=new Map(),banks=new Map()
   const mid=ring?-4.265*driving:0
+  // Match both unequal bridge decks at the timing line. The far deck is
+  // 8.30 m wide and the active one uses the course width. Bring paint,
+  // shoulders and rails out to the paired 8.53 m section over 80 m.
+  const transition=i=>{
+    if(!east||i>=20)return 0
+    const t=i/20
+    return 1-t*t*(3-2*t)
+  }
   // Continue the race texture's ten-metre repeat through the finish and
   // mirror its station direction on the approach to the start line.
   const phase=dir>0?current.length/10:0
-  const center=col(0x656d72)
+  const center=col(0x656d72),screen=col(0x356345),concrete=col(0x949387)
   let previous=offset(p,mid)
   for(let j=1;j<axis.length;j++){
     const q=axis[j],last=axis[j-1],next=axis[j+1]||q,dx=next.x-last.x,dz=next.z-last.z
@@ -63,35 +100,49 @@ export function continuation(scene,space,dir,p,hw,driving){
       grid.get(key).push(seg)
     }
     previous=[x,y,z]
-    const strip=(batch,l,r,h,t,c)=>batch.quad(offset(last,l,h),offset(last,r,t),offset(q,r,t),offset(q,l,h),c,0,(j-1)*.4,1,j*.4)
+    const strip=(batch,l,r,h,t,c,shift=0)=>batch.quad(offset(last,l+shift,h),offset(last,r+shift,t),offset(q,r,t),offset(q,l,h),c,0,(j-1)*.4,1,j*.4)
+    const prev=transition(j-1),nextWeight=transition(j)
     for(const u of lanes){
-      const w=j===1&&ring?hw:half
-      tex.quad(offset(last,u-w),offset(last,u+w),offset(q,u+half),offset(q,u-half),asphalt,0,phase+dir*(j-1)*.4,1,phase+dir*j*.4)
+      const dw=(u?4.15:hw)-half
+      const w=!east&&j===1&&ring?hw:half+dw*prev,endWidth=half+dw*nextWeight
+      tex.quad(offset(last,u-w),offset(last,u+w),offset(q,u+endWidth),offset(q,u-endWidth),asphalt,0,phase+dir*(j-1)*.4,1,phase+dir*j*.4)
       if(!village&&j%3!==0)strip(paint,u-.069,u+.069,.019,.019,ring?white:amber)
       if(hw>5&&j%3!==0)for(const s of [-1,1])strip(paint,3.42*s,3.55*s,.018,.018,white)
       for(const s of [-1,1]){
         if(!village){
           const d=current.key==='xiane'?.3:.206
-          strip(paint,u+s*(half-d),u+s*(half-d+(current.key==='xiane'?.09:.132)),.014,.014,white)
+          const shift=u?3.30-(half-d):dw,base=half-d+shift*nextWeight
+          strip(paint,u+s*base,u+s*(base+(current.key==='xiane'?.09:.132)),.014,.014,white,s*shift*(prev-nextWeight))
         }
         if(ring&&s*driving*(u? -1:1)<0)continue
-        const edge=u+s*half,rail=edge+.51*s,lip=edge+.83*s
+        const edge=u+s*endWidth,railDelta=(u?4.02:hw+.49)-(half+.51)
+        const rail=u+s*(half+.51+railDelta*nextWeight),railShift=s*railDelta*(prev-nextWeight)
+        const lip=edge+.83*s,lipIn=east?u+s*(w+.83):lip
+        if(east&&j===82){embankment(space,banks.get(s));banks.delete(s)}
+        if(east&&j>81&&j<=108)continue
         if(village)strip(side,edge,lip,0,-.06,sand)
-        else apron.quad(offset(last,u+s*w),offset(last,lip,-.06),offset(q,lip,-.06),offset(q,edge),col(0xffe4be),
+        else apron.quad(offset(last,u+s*w),offset(last,lipIn,-.06),offset(q,lip,-.06),offset(q,edge),col(0xffe4be),
           s>0?1:0,phase+dir*(j-1)*.4,s>0?.92:.08,phase+dir*j*.4)
         // The shoulder ends in the actual ground, including the outside
         // of a bend visible from the opposite side of a valley.
-        const section=a=>[offset(a,lip,-.06),offset(a,lip+s*3.2)]
+        const section=a=>{const x=a===last?lipIn:lip;return [offset(a,x,-.06),offset(a,x+s*3.2)]}
         if(!banks.has(s))banks.set(s,[section(last)])
         banks.get(s).push(section(q))
-        if(east&&j>=84&&j<=111)continue
+        if(east&&j>=81&&j<=108)continue
+        // The opposite side of the bridge has a concrete parapet, not
+        // a corrugated rail. Run it up to the merge opening.
+        if(east&&u&&j<81){
+          strip(side,rail,rail,-.2,1.07,zinc,railShift)
+          strip(side,rail,rail+.20*s,1.07,1.07,white,railShift)
+          continue
+        }
         if(j<92&&!space.lite){
-          strip(side,rail,rail-s*.06,.4,.49,zinc)
-          strip(side,rail-s*.06,rail,.49,.57,center)
-          strip(side,rail,rail-s*.06,.57,.66,zinc)
-          strip(side,rail-s*.06,rail,.66,.73,stone)
-        }else strip(side,rail,rail,.4,.73,zinc)
-        strip(side,rail,rail+s*.13,.73,.74,white)
+          strip(side,rail,rail-s*.06,.4,.49,zinc,railShift)
+          strip(side,rail-s*.06,rail,.49,.57,center,railShift)
+          strip(side,rail,rail-s*.06,.57,.66,zinc,railShift)
+          strip(side,rail-s*.06,rail,.66,.73,stone,railShift)
+        }else strip(side,rail,rail,.4,.73,zinc,railShift)
+        strip(side,rail,rail+s*.13,.73,.74,white,railShift)
         if(j<92||!(j%2))cube(side,q,rail+s*.085,-.16,.12,.87,.12,center)
         if(j%4===1){
           cube(side,q,rail,.71,.105,.21,.12,white)
@@ -99,7 +150,18 @@ export function continuation(scene,space,dir,p,hw,driving){
         }
       }
     }
-    if(ring)strip(side,mid-.23,mid+.23,.01,.77,zinc)
+    if(east){
+      if(prev)strip(side,mid-.63,mid+.63,-.025,-.025,center)
+      // Match the solid central barrier and its crown at the last joint.
+      const left=-4.13*driving,right=-4.43*driving
+      strip(side,left,left,-.12,1.01,concrete)
+      strip(side,right,right,-.12,1.01,concrete)
+      strip(side,left,right,1.01,1.01,white)
+      if(j<60){
+        cube(side,last,-4.25*driving,1,.12,.63,.4,screen)
+        if(j%5===0)cube(side,last,-4.095*driving,.75,.095,.18,.22,amber)
+      }
+    }else if(ring)strip(side,mid-.23,mid+.23,.01,.77,zinc)
   }
   for(const row of banks.values())embankment(space,row)
   const deck=vc(),marks=vc()

@@ -13,6 +13,79 @@ export function finish(batch,slot,a,b,c,d,tint=white){
   batch.quad(a,b,c,d,tint,u+.004,v+.004,u+1/3-.004,v+1/3-.004)
 }
 
+// One continuous UV field over the whole drive, independent of how many
+// rows were needed to follow a grade or a bend. T=0 is the road edge.
+export function castSlab(b,a,c,d,e,tint,u,v,t,T){
+  b.quad(a,c,d,e,tint,2.004+.658*u,1.003+.244*t,2.004+.658*v,1.003+.244*T)
+}
+
+// The lower strip of the same sheet holds battered masonry and worn
+// concrete. Repeated slabs used to restart the tyre marks at each joint.
+function yardSheet(ctx,rand){
+  ctx.save()
+  ctx.translate(0,768)
+  const rect=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+  const shade=(x,y,X,Y,colors)=>{
+    const g=ctx.createLinearGradient(x,y,X,Y)
+    colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v))
+    return g
+  }
+  const stroke=(x,y,X,Y,w,c)=>{
+    ctx.strokeStyle=c;ctx.lineWidth=w
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.stroke()
+  }
+  // Light steel-trowelled concrete. Leave the centre of each bay clear,
+  // with most of the colour change confined to the last few cm at the lip.
+  rect(0,0,512,256,shade(0,0,0,256,['#dededb','#ededeb','#eeeeed','#ebebe9','#e9e8e5','#dedcd5']))
+  for(let i=0;i<44;i++){
+    const x=rand()*512,y=rand()*256,r=24+rand()*47
+    const g=ctx.createRadialGradient(x,y,0,x,y,r)
+    g.addColorStop(0,i%2?'#7679780b':'#ffffff3a');g.addColorStop(1,'#dededb00')
+    rect(x-r,y-r,2*r,2*r,g)
+  }
+  // Faint broom strokes and a bevel along each saw cut.
+  for(let j=0;j<215;j++)rect(rand()*122,j*1.22,296+rand()*161,.49,j%3?'#6466630e':'#ffffff14')
+  for(const y of [83,165]){
+    rect(0,y,512,.92,'#56595668');rect(0,y+.92,512,.93,'#ffffffbd')
+  }
+  for(let i=1;i<6;i++){
+    const x=86*i-2
+    rect(x,0,1.04,256,'#585a5a69');rect(x+1.04,0,.9,256,'#ffffffca')
+  }
+  // Subtle tyre burnishing dies out at the first pair of slabs.
+  for(const pair of [1,-1])for(let i=0;i<17;i++){
+    const x=322+pair*27+(rand()-.5)*8
+    const f=d=>x-83*d*d+8*d
+    for(let j=0;j<12;j++){
+      const t=j*.032
+      if(rand()>.83)continue
+      stroke(f(t),256-281*t,f(t+.032),247-281*t,.82,j<5?'#5559570a':'#55595705')
+    }
+  }
+  for(let i=0;i<3500;i++)rect(rand()*512,rand()*256,.64+rand(),.82,i%2?'#59615b17':'#ffffff48')
+  for(let i=0;i<240;i++)rect(rand()*512,255-8*rand()**2,.9+rand()*2,.9+rand(),'#8d80712b')
+  // Split stone faces with an uneven bed, chipped corners and mortar.
+  rect(512,0,256,256,'#736e63')
+  for(let row=0;row<9;row++){
+    const y=1+row*29
+    for(let x=513;x<764;){
+      const w=Math.min(768-x,19+rand()*47),h=26+rand()*2
+      const r=Math.min(w*.26,2+rand()*6)
+      const grey=143+Math.floor(rand()*96),cast=Math.round(rand()*16)
+      ctx.fillStyle='rgb('+grey+','+(grey-3)+','+(grey-cast-2)+')'
+      ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y+rand()*2)
+      ctx.lineTo(x+w-1,y+r);ctx.lineTo(x+w-2,y+h-r)
+      ctx.lineTo(x+w-r,y+h);ctx.lineTo(x+r,y+h-1)
+      ctx.lineTo(x,y+h-r);ctx.lineTo(x+1,y+r);ctx.closePath();ctx.fill()
+      stroke(x+r,y+1,x+w-r,y+2,2,'#fffbe6ac')
+      stroke(x+r,y+h-1,x+w-r,y+h-1,2,'#493c2a73')
+      for(let j=0;j<23;j++)rect(x+rand()*w,y+rand()*h,1+rand()*5,.5+rand()*2,j%3?'#5b53462b':'#fffff455')
+      x+=w
+    }
+  }
+  ctx.restore()
+}
+
 // Each corner in roundedBlock contributes one bevel, or two bevels and
 // a top lip in detailed mode. Paint the four existing long wall quads.
 export function wallUV(b,shell,slot,lite){
@@ -123,14 +196,23 @@ function paint(ctx,size){
       rect(0,185,256,71,wash(0,185,0,256,'#61493300','#4a33275c'))
       for(let i=0;i<1140;i++)rect(rand()*256,rand()*256,rand()*1.5,rand()*3,'#4c38181a')
     }
+    if(tile===3){
+      let grain=401
+      const jitter=()=>((grain=Math.imul(grain,1664525)+1013904223>>>0)/4294967296)
+      for(let j=0;j<2900;j++)rect(jitter()*256,jitter()*256,1+jitter()*2,1.3,j%2?'#fffefbb0':'#63574623')
+      for(let i=0;i<128;i++)rect(0,55+i,256,.66,i%3?'#887e6f0c':'#fffdf24c')
+      for(const x of [3,252])rect(x,56,1.6,124,'#534e4661')
+      for(const y of [56,177])rect(2,y,252,1.2,'#544f4661')
+    }
     ctx.restore()
   }
+  yardSheet(ctx,rand)
 }
 
 export function houseMaterial(space){
   const mat=vc(),size=space.lite||space.mobile?384:768
   const night=space.paneLight??={value:0}
-  mat.map=canvasMap(size,size,paint)
+  mat.map=canvasMap(size,size*4/3,paint)
   mat.map.anisotropy=size===384?2:4
   mat.onBeforeCompile=shader=>{
     shader.uniforms.paneLight=night
@@ -138,7 +220,9 @@ export function houseMaterial(space){
       .replace('#include <map_fragment>',`
         float pane=0.;
         if(vMapUv.x>1.5){
-          vec3 finishColor=texture2D(map,fract(vMapUv)).rgb;
+          vec2 tile=fract(vMapUv);
+          if(vMapUv.y<=1.)tile.y=.25+.75*tile.y;
+          vec3 finishColor=texture2D(map,tile).rgb;
           diffuseColor.rgb*=finishColor;
           if(vMapUv.y<.333)
             pane=smoothstep(.018,.074,finishColor.b-finishColor.r);

@@ -1,5 +1,6 @@
 import {turnout} from './turnouts.js'
 import {masonry} from './masonry.js'
+import {bankMaterial} from './water.js'
 import {entrance,inscription,carvedName} from './entrance.js'
 import {terrace} from './embankments.js'
 import {bridgePier} from './spans.js'
@@ -54,7 +55,8 @@ export function viaducts(scene,space){
     }
     if(current.key==='song'&&coords[0][1]<0)continue
     const flyover=type==='road'&&coords[0][1]>2000
-    if(flyover&&coords[0][0]>-1200)continue
+    // Huangsha and Songduo share the actual ring-road viaduct and ramps.
+    if(flyover&&(onHuangsha()||coords[0][0]>-1200))continue
     const rail=type==='rail',w=flyover?10.4:rail?3:5.25
     const path=coords.map(([x,z,y],i)=>{
       const [X,Z]=coords[Math.max(0,i-1)],[a,h]=coords[Math.min(i+1,coords.length-1)]
@@ -178,7 +180,7 @@ export function reservoirWorks(scene,origin,b){
     box(u,1.13,4,3.22,1.42,7.6,steel)
     box(u,3.24,4,3.8,.38,8.16,concrete)
   }
-  for(let u=-76;u<76;u+=2)for(const d of [.04,6.9])box(u,.43,d,2,.08,.08,cap)
+  for(let u=-76;u<64;u+=2)for(const d of [.04,6.9])box(u,.43,d,2,.08,.08,cap)
   for(let j=0;j<28;j++)box(32,-49+j*1.46,8+Math.max(0,39-j*1.46)*.6,.95,.75,.45,j%2?cap:col(0xb23125))
   const p={...origin,yaw:Math.atan2(origin.s,origin.c)}
   box(0,.93,6.9,22,3,.32,cap)
@@ -242,7 +244,7 @@ function transmitter(scene,space){
   // Short access apron to the transmitter behind the finish approach.
   for(let j=-2;j<2;j++){
     const m=current.length-42+j*2
-    space.gates.add(m+1)
+    space.closedEntry(m+1)
     const A=offset(at(m),current.halfWidth,.012),B=offset(at(m+2),current.halfWidth,.012)
     const foot=i=>vertex(q,-9.92,.23,i*1.55)
     const C=foot(j+1),D=foot(j)
@@ -457,10 +459,133 @@ function wayside(scene,space,season,m,side,title){
   box(3,5.72,0,.28,.2,10,roof)
   finish()
 }
+// Escarpments are short, irregular bands of bedrock rooted in the finished
+// slope. Their backs and toes are buried, so there are no floating blocks.
+function summitLedges(scene,space,season){
+  const p={...at(current.length-24),bank:0},b=new Batch()
+  const lite=space.mobile||space.modelLite
+  const top=col(season===3?0xe0e4e1:0x968c76),face=col(0x766e63),base=col(0x49463c)
+  const ledges=[[-15,38,7,2.3], [12,46,5,3.4],[-18,59,9,4.8],[-7,69,8,4.3],
+    [17,79,8,6.6],[-20,95,14,7.3],[2,109,11,6.4],[14,132,12,9.5]]
+  for(const [u,a,width,height] of ledges){
+    const n=lite?5:10
+    let prev
+    for(let j=0;j<=n;j++){
+      const f=j*2/n-1,k=j*17.13+a,dx=width*f
+      const d=a+Math.sin(k)*1.11+Math.cos(dx*.28)*1.44+.22*dx
+      const [x,,z]=vertex(p,u+dx,0,d)
+      const h=(space.groundAt(x,z)??p.y)-p.y
+      const r=height*(.83+.13*Math.sin(k*.46)+.14*Math.cos(k*.58))*(1-f*f)
+      const v=(t,y)=>vertex(p,u+dx+y*.29,h+y,d+t)
+      const row=[v(0,-2.2),v(.35+.48*Math.cos(k),r*(.44+.17*Math.sin(k))),
+        v(1.4+.75*Math.sin(k),r*.92),v(2.1,r+.11),v(4.38,-1.8)]
+      if(prev){
+        const tone=face.clone().multiplyScalar(.91+.18*Math.sin(k))
+        const seams=[base,tone,tone,top,face]
+        for(let i=0;i<4;i++)
+          b.fade(prev[i],row[i],row[i+1],prev[i+1],seams[i],seams[i+1])
+      }
+      prev=row
+    }
+  }
+  const out=b.draw(scene,bankMaterial(scene))
+  out.name='Xianshenzhai escarpment'
+  out.receiveShadow=true
+  const shrubs=space.banks??=[],trees=space.canopy??=[]
+  for(let j=0;j<(lite?96:185);j++){
+    const u=43*Math.sin(j*2.215),d=29+88*((j*.618)%1)**2
+    const [x,,z]=vertex(p,u,0,d),y=space.groundAt(x,z)
+    if(y==null||space.occupied(x,z)||space.nearLane(x,y,z))continue
+    const patch=space.region.scree(x,z)
+    if(patch<.27&&j%3===0)trees.push([x,y,z])
+    else if(patch<.76||j%4===0)shrubs.push([x,y,z,3,1.1+.89*Math.cos(x)+.5*Math.abs(Math.sin(z*.17))])
+  }
+}
+
+// Four-sided timber lookout. Build the hips, upturned eaves, brackets and
+// round posts in the plaza batch. Omit individual tile ribs on mobile.
+function lookout(b,p,compact,winter){
+  const granite=col(0xa29b8e),lip=col(0xd3ccba),wood=col(0x853b24),red=col(0x9c3824)
+  const edge=col(0x4b2c22),jade=col(0x285448),gold=col(0xc49451)
+  const tile=col(winter?0xe0e7e6:0x354149),ridge=col(winter?0xbfcaca:0x536069)
+  const box=(x,d,y,w,l,h,c)=>cube(b,p,-12+x,y,w,h,l,c,6+d)
+  const v=(x,d,y)=>vertex(p,-12+x,y,6+d)
+  const turn=(k,u,r,h)=>k===0?v(u,r,h):k===1?v(r,-u,h):k===2?v(-u,-r,h):v(-r,u,h)
+  function drum(x,d,y,r,h,c,top=r){
+    const n=compact?8:14
+    const point=(i,r,h)=>v(x+r*Math.cos(i*2*Math.PI/n),d+r*Math.sin(i*2*Math.PI/n),h)
+    for(let i=0;i<n;i++)
+      b.quad(point(i,r,y),point(i,top,y+h),point(i+1,top,y+h),point(i+1,r,y),c)
+  }
+  box(0,0,-.07,8.02,8.02,.26,granite)
+  box(0,0,.19,7.72,7.72,.17,lip)
+  box(0,0,.36,7.53,7.53,.086,granite)
+  for(const [z,h] of [[-4.52,.145],[-4.16,.288]])box(0,z,-.02,4.48,.38,h+.02,lip)
+  for(const x of [-2.91,2.91])for(const d of [-2.91,2.91]){
+    box(x,d,.44,.84,.84,.17,granite)
+    drum(x,d,.61,.42,.22,lip,.29)
+    drum(x,d,.83,.281,3.12,red,.229)
+    for(const y of [.84,3.53])drum(x,d,y,.286,.098,edge)
+    box(x,d,3.73,.79,.79,.18,edge)
+    box(x,d,3.91,1.03,.57,.23,jade)
+    box(x,d,4.14,.61,1.38,.19,wood)
+    box(x,d,4.33,1.36,.85,.16,gold)
+  }
+  for(let k=0;k<4;k++){
+    const beam=(x,d,y,w,l,h,c)=>k%2?box(d,x,y,l,w,h,c):box(x,d,y,w,l,h,c)
+    const s=k<2?1:-1
+    beam(0,s*2.91,3.66,5.71,.32,.37,wood)
+    beam(0,s*2.91,4.03,6.55,.45,.21,edge)
+    beam(0,s*2.91,4.24,7.15,.39,.16,jade)
+    beam(0,s*3.09,3.77,5.41,.04,.056,gold)
+    for(const sign of [-1,1]){
+      const a=(u,y)=>turn(k,u*sign,3.04,y)
+      b.quad(a(2.85,3.01),a(2.85,3.28),a(2.01,3.87),a(1.67,3.86),wood)
+    }
+    if(k!==2){
+      beam(0,s*2.92,.86,5.41,.49,.14,wood)
+      beam(0,s*3.09,1.48,5.42,.14,.12,edge)
+      for(let i=-4;i<=4;i++){
+        if(i%3===0)beam(i*.54,s*2.92,.44,.17,.31,.45,edge)
+        beam(i*.54,s*3.09,.98,.086,.084,.51,wood)
+      }
+    }
+    // Each roof surface is radial. Match corner positions exactly on
+    // both adjacent faces, so the rising ridge has no gaps at the hips.
+    const roof=(t,u,h=0)=>turn(k,4.57*t*u,4.57*t,7.35-4.19*t+1.09*t*t+.54*u**4*t**3+h)
+    const m=compact?8:20,n=compact?4:7
+    for(let j=0;j<m;j++){
+      const a=2*j/m-1,c=2*(j+1)/m-1
+      for(let i=0;i<n;i++){
+        const l=i/n,r=(i+1)/n
+        b.quad(roof(l,a),roof(l,c),roof(r,c),roof(r,a),j%2?tile:ridge)
+        if(!compact&&j>0){
+          b.quad(roof(l,a-.009,.025),roof(r,a-.009,.025),roof(r,a+.009,.025),roof(l,a+.009,.025),ridge)
+        }
+      }
+      b.quad(roof(1,a),roof(1,c),roof(1,c,-.17),roof(1,a,-.17),ridge)
+      b.quad(roof(1,a,-.17),roof(1,c,-.17),roof(1,c,-.30),roof(1,a,-.30),edge)
+      b.quad(roof(1,a,-.30),roof(1,c,-.30),roof(.7,c,-.51),roof(.7,a,-.51),j%2?wood:edge)
+    }
+    for(let i=0;i<n;i++){
+      const l=i/n,r=(i+1)/n
+      for(const side of [-1,1]){
+        const hip=t=>turn(k,4.57*t+.088*side,4.57*t-.088*side,7.45-4.19*t+1.09*t*t+.73*t**3)
+        b.quad(roof(l,1),roof(r,1),hip(r),hip(l),ridge)
+      }
+    }
+  }
+  box(0,0,4.38,6.65,6.65,.19,edge)
+  for(let j=-3;j<=3;j++)box(.81*j,0,4.27,.13,6.42,.12,wood)
+  drum(0,0,7.23,.31,.34,ridge,.27)
+  drum(0,0,7.57,.27,.21,gold,.13)
+  drum(0,0,7.78,.14,.29,ridge,.006)
+}
+
 // The last paved clearing is the timing point. The higher scree is on foot.
 function square(scene,season,space){
   const finish=current.length-24,p={...at(finish),bank:0},b=new Batch()
-  const stone=col(0x918878),wood=col(0x834027),roof=season===3?cap:col(0x424942)
+  const stone=col(0x918878),roof=season===3?cap:col(0x424942)
   const box=(u,z,y,w,d,h,t)=>cube(b,p,u,y,w,h,d,t,z)
   space.block({...p,y:p.y-.7},51,58)
   terrace(space,{...p,c:p.s,s:-p.c},47,39,6,-1,6)
@@ -468,11 +593,13 @@ function square(scene,season,space){
   for(const side of [-1,1]){
     for(let m=-26;m<24;m+=2){
       const section=d=>{
-        const lip=offset(at(finish+d),side*2.4)
+        const lip=offset(at(finish+d),side*widthAt(finish+d))
         return [lip,vertex(p,side*(19.5-16*Math.max(0,(-d-18)/8)**2),-.018,d)]
       }
       const [a,c]=section(m),[b1,d]=section(m+2)
-      b.quad(a,b1,d,c,col((m+26)%6===0?0xb6b1a5:0xbab6ac))
+      const slab=col(0xc3bfb4)
+      if(side>0)b.quad(a,c,d,b1,slab)
+      else b.quad(a,b1,d,c,slab)
     }
     for(let j=-4;j<=5;j++){
       box(19*side,4*j,-.17,.35,.38,1.18,cap)
@@ -482,17 +609,7 @@ function square(scene,season,space){
     for(let k=0;k<=4;k++)box(side*(9+k*2.2),-10,.024,.1,5.9,.025,cap)
     box(12*side,21,.03,14,.5,.77,stone)
   }
-  // Open timber lookout facing back down the concrete lane.
-  for(const s of [-1,1])for(const j of [-1,1]){
-    box(-12+s*2.9,6+j*2.9,0,.42,.42,4.25,wood)
-    box(-12+s*2.9,6+j*2.9,0,.69,.69,.55,stone)
-    const v=(x,z,h)=>vertex(p,-12+x*s,h,6+z*j)
-    b.quad(v(0,0,6.7),v(4.3,0,4.17),v(4.3,4.3,4.65),v(0,4.3,4.17),roof)
-    b.quad(v(0,0,6.84),v(4.3,4.3,4.73),v(4.2,4.1,4.38),v(0,0,6.56),stone)
-  }
-  box(-12,6,.01,7.8,7.8,.28,stone)
-  box(-12,6,3.92,6.43,6.43,.38,wood)
-  box(-12,6,6.55,.4,.4,.84,stone)
+  lookout(b,p,space.mobile||space.modelLite,season===3)
   box(11,6,0,9,2.8,.39,stone)
   box(11,6,.39,8.1,2.18,.25,cap)
   box(11,6,.64,7.6,1.62,2.84,roof)
@@ -504,7 +621,7 @@ function square(scene,season,space){
     box(j*1.95,19,0,.37,.37,.64,dark)
     box(j*1.95,19,.64,.39,.39,.08,col(0xd1af65))
   }
-  b.draw(scene,vc(),true).name='summit square'
+  masonry(scene,b.draw(scene,vc(),true),space,p).name='summit square'
 }
 
 export function summit(scene,season,space){
@@ -517,6 +634,7 @@ export function summit(scene,season,space){
   if(current.key==='song')transmitter(scene,space)
 }
 export function landmarks(scene,season,space,driving,water){
+  if(current.key==='xiong')summitLedges(scene,space,season)
   if(space.gateTrees){
     space.canopy??=[]
     for(const [x,,z] of space.gateTrees){

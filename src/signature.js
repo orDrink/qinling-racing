@@ -46,12 +46,20 @@ export function signature({model:i,s,fine,front,back,stroke,jewel,beam,box,cyl,b
      rear(ring(.741,.682,.074,.124,.63),.027,.078)
      for(let j=0;j<3;j++)rear([[.72,.624+j*.056],[.762,.624+j*.056]],.014,.024)
      if(s>0){
-       cyl(black,0,.874,2.252,.367,.222,'z',body,fine?36:20)
-       cyl(trim,0,.874,2.37,.298,.026,'z')
-       cyl(grey,0,.874,2.39,.209,.022,'z')
+       // The chassis scales width and height independently. Build the
+       // spare, rim and spokes in metres and cancel both scales before
+       // batching. A Z-facing cylinder's radial axes are local X and Z.
+       const {x:sx,y:sy}=body.scale
+       const disc=(mat,z,r,d)=>{
+         cyl(mat,0,.874,z,r,d,'z',body,fine?36:20).scale.set(1/sx,1,1/sy)
+       }
+       disc(black,2.252,shape.radius,.222)
+       disc(trim,2.37,.295,.026)
+       disc(grey,2.39,.21,.022)
        for(let j=0;j<6;j++){
          const a=j*Math.PI/3
-         box(black,.132*Math.cos(a),.874+.132*Math.sin(a),2.406,.103,.072,.018,.016).rotation.z=a
+         const slot=box(black,.132*Math.cos(a)/sx,.874+.132*Math.sin(a)/sy,2.406,.103,.072,.018,fine?.016:0)
+         slot.geometry.rotateZ(a).scale(1/sx,1/sy,1)
        }
      }
    }else{
@@ -120,6 +128,5 @@ export function signature({model:i,s,fine,front,back,stroke,jewel,beam,box,cyl,b
  }
  if(s>0&&[10,14,17,18].includes(i))
    box(trim,0,shape.roof[2][2]+.042,shape.roof[2][0]+.079,.183,.065,.191,.026)
- if(s>0&&shape.tip>1.6)box(trim,0,shape.roof[5][2]+.006,shape.roof[5][0]+.087,1.47,.037,.172,.017)
  back(red,.017,[[.612,.303,.323],[.82,.318,.339]])
 }

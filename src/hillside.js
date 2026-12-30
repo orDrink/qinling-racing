@@ -68,8 +68,9 @@ function rockNormals(shader){
     normal=normalize(normal-tilt*(sign(det)/limit));`)
 }
 
-export function hillsideMaterial(ground,fine,weather,winter){
+export function hillsideMaterial(ground,fine,weather,winter,reservoir=0){
   ground.defines={...ground.defines,...fine&&{FINE_RELIEF:1},AIR_WINTER:+winter}
+  if(reservoir)ground.defines.SHORE_BASIN=reservoir
   ground.onBeforeCompile=shader=>{
     terrainSamples(shader)
     const vary='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'
@@ -139,7 +140,53 @@ export function hillsideMaterial(ground,fine,weather,winter){
         diffuseColor.rgb*=mix(vec3(1.),stoneTint(mass,flakes,span,stone),exposed);
         heightField+=stone*exposed;
       }
-      heightField*=1.-smoothstep(1000.,28000.,distance2);`)
+      #ifdef SHORE_BASIN
+        vec4 gravelBank=vec4(0.);
+        // Paint the actual bank, not a horizontal strip. The same elevation
+        // interval exposes a wide fan on a gravel bar and a thin seam on rock.
+        #if SHORE_BASIN == 1
+          float beach=p.y+30.;
+          bool basin=p.x>100.&&p.x<2200.&&p.z> -6440.&&p.z< -5010.&&
+            dot(p.xz-vec2(2112.5,-5625.5),vec2(.507,.862))< -3.;
+        #elif SHORE_BASIN == 2
+          float beach=p.y+40.65;
+          bool basin=p.x> -1180.&&p.z<1336.-.15*(p.x+960.)&&p.z> -2500.;
+          if(p.z>1360.&&p.z<2742.&&p.x> -1400.&&p.x< -866.){
+            beach=p.y+78.6+.0155*clamp(p.z-1675.,0.,378.)+.0025*max(0.,p.z-2053.);
+            basin=true;
+          }
+        #else
+          float beach=p.y+40.65;
+          bool basin=p.x> -5100.&&p.x<540.&&p.z> -3590.&&p.z< -1450.;
+        #endif
+        if(basin&&beach>-.8&&beach<7.){
+          // Damp pebbles at the water's edge, ochre gravel above, then
+          // isolated patches of silt. Reuse the existing filtered grain.
+          float scatter=flakes.g-.43+.62*(flakes.a-.5);
+          float bar=sin(.049*p.x+.117*p.z)+.72*sin(.072*p.x-.083*p.z);
+          float fan=clamp(3.48+1.08*bar+4.6*moss+2.75*grain+.76*scatter-1.05*steepness,1.1,5.4);
+          float dry=smoothstep(.02,.89,beach+.44*scatter);
+          float margin=1.-smoothstep(fan-.93,fan+.94,beach);
+          #if SHORE_BASIN == 2
+            // Only the wet toe of the low alluvial bench exposes gravel.
+            // Fade before the far river turns beyond the detailed survey.
+            if(p.z>1360.)margin*=(1.-smoothstep(.12,.71,beach))*(1.-smoothstep(2140.,2700.,p.z));
+          #endif
+          vec3 sand=mix(vec3(.114,.084,.047),vec3(.426,.294,.13),dry);
+          sand=mix(sand,vec3(.286,.229,.143),.42*steepness+.52*smoothstep(.45,.76,turf.b));
+          sand*=clamp(.95+.72*scatter+.7*grain,.46,1.47);
+          #if AIR_WINTER
+            margin*=1.-.74*smoothstep(.13,2.52,beach);
+          #endif
+          gravelBank=vec4(sand,.85*margin);
+          heightField+=margin*scatter*.021;
+        }
+      #endif
+      heightField*=1.-smoothstep(1000.,28000.,distance2);`).replace('#include <color_fragment>',`
+      #include <color_fragment>
+      #ifdef SHORE_BASIN
+        diffuseColor.rgb=mix(diffuseColor.rgb,gravelBank.rgb,gravelBank.a);
+      #endif`)
     if(fine)rockNormals(shader)
     mountainAir(shader,weather,winter)
   }

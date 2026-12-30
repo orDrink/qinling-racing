@@ -103,7 +103,9 @@ export function tunnelSlopes(scene,space,groundAt,ground,season,dir){
         const k=pos.length/3
         pos.push(...v);uv.push(v[0]/26,v[2]/26);colors.push(pt.color.r,pt.color.g,pt.color.b)
         if(i&&j)indices.push(k-stride-1,k-stride,k,k-stride-1,k,k-1)
-        if((depth>5||r>half+6)&&v[1]>natural+.8&&r<width*.96&&Math.sin(v[0]*1.71+v[2]*.94)>.05)
+        const ring=current.key==='ring'
+        if((depth>5||r>half+6)&&v[1]>natural+(ring?-.06:.8)&&r<width*.96&&
+          Math.sin(v[0]*1.71+v[2]*.94)>(ring?(space.mobile?-.13:-.55):.05))
           space.canopy.push(v)
         if(depth===0&&j&&Math.abs((row[j-1].u+u)/2)>half){
           const a=row[j-1].v

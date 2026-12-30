@@ -42,8 +42,14 @@ export function region(){
   const scree=summit?(x,z)=>{
     const dx=x-summit.x,dz=z-summit.z
     const a=dx*summit.s-dz*summit.c,u=dx*summit.c+dz*summit.s
-    const shoulder=clamp((Math.abs(u)-21)/21,0,1)*clamp((a+66)/34,0,1)
-    return Math.max(shoulder,clamp((a-18)/27,0,1))*clamp((185-Math.abs(u+20*Math.sin(a*.03)))/115,0,1)
+    // Two craggy spurs with vegetated gullies. Leave trees on the lower
+    // shoulders, with a smaller fan of talus at the foot of each cliff.
+    if(a< -38||a>275||Math.abs(u)>128)return 0
+    const scrub=.237+.071*Math.sin(a*.072+u*.025)+.052*Math.cos(.057*u-.015*a)
+    const w=u+5*Math.sin(a*.12)+4*Math.sin(u*.23+a*.13)
+    const rock=Math.max(1-Math.abs(w+16)/28,1-Math.abs(w-14)/17,
+      .72-Math.abs(w+52)/20)
+    return Math.max(scrub,clamp(rock*1.41,0,1)*clamp((a-21)/15,0,1)*clamp((248-a)/88,0,1))
   }:null
   return {key,pine,height,patch,scree,tint:col(tint),rock:col(rock),fields:['xiong','nan','tian'].includes(key)}
 }
@@ -51,6 +57,16 @@ export function region(){
 // Change the continuous terrain before grading yards and computing normals.
 // Leave the road corridor and the stream bed at their surveyed elevations.
 export function relief(region){
+  if(region?.key==='xiong'){
+    const p=at(current.length-24)
+    return (x,z,y)=>{
+      const dx=x-p.x,dz=z-p.z,u=dx*p.c+dz*p.s,a=dx*p.s-dz*p.c
+      if(a<29||a>242||Math.abs(u)>100)return y
+      const strength=clamp(Math.min(a-29,242-a,100-Math.abs(u))/23,0,1)
+      const rib=Math.sin(.121*u+.044*a)+.58*Math.sin(.232*u-.105*a)+.28*Math.cos(.19*a-.137*u)
+      return y+strength*(2.26*region.scree(x,z)*rib+Math.sin(.031*a+.051*u))
+    }
+  }
   if(region?.key!=='wen')return null
   const ease=v=>v<=0?0:v>=1?1:v*v*(3-2*v)
   return (x,z,y,d)=>{
@@ -84,9 +100,11 @@ export function lithology(ground,land,region,season,space){
     if(region?.scree){
       const f=region.scree(x,z)
       c.lerp(slate,f*.88).multiplyScalar(1+f*.19*wobble)
-      if(f>.25&&d<350&&!space.occupied(x,z)&&i%2===0){
+      if(f>.35&&d<240&&!space.occupied(x,z)&&i%(space.mobile||space.modelLite?5:3)===0){
         space.banks??=[]
-        space.banks.push([x,y,z,4,2.5+f*(3.2+1.35*wobble)])
+        const jitter=Math.sin(37.69*x+12.49*z)
+        if(jitter>.55&&f<.78)space.banks.push([x,y,z,3,.84+jitter])
+        else space.banks.push([x,y,z,4,.72+f*(1.24+.57*wobble)+.41*jitter])
       }
     }
     if(season===3)c.lerp(snow,.52*(1-slope))
@@ -116,7 +134,7 @@ function plot(m,u,y=0){
 function access(b,space,m,side,extent,target){
   const v=j=>offset(at(m+j),widthAt(m+j)*side,.017)
   for(let i=-extent;i<extent;i+=2){
-    space.gates.add(m+i+(side>0))
+    space.closedEntry(m+i+(side>0))
     b.quad(v(i),v(i+2),target(i+2),target(i),stone)
   }
   for(const i of [-extent,extent]){

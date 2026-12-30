@@ -55,7 +55,18 @@ export function grading(space,driving){
     if(index!=null){
       const p=points[index],dx=x-p.x,dz=z-p.z,along=p.s*dx-p.c*dz
       const u=p.c*dx+p.s*dz,m=index*2+along,y=p.y+p.grade*along+p.bank*u
+      // The final road tangent used to cut a trench through the summit
+      // for another 55 m beyond the plaza. This is a footpath, not a road.
+      if(current.key==='xiong'&&m>length+2)return h
       const edge=widthAt(m)+cycleWidth(m,current.key)+bayWidth(m,Math.sign(u),current.key)
+      if(current.key==='xiane'&&m>560&&m<7060&&dist<42*42&&h>y-.3){
+        // The coarse shore DEM can rise eight metres over the first four
+        // metres behind the wall. Cut back the toe, feathering the bench
+        // into the natural hillside. Never lift the downhill water's edge.
+        const t=clamp(Math.max((Math.sqrt(dist)-14)/28,(660-m)/100,(m-7000)/60),0,1)
+        const toe=y-.31+.82*Math.max(0,Math.abs(u)-edge-3.5)
+        h=mix(Math.min(h,toe),h,t*t*(3-2*t))
+      }
       if(wide&&h>y-.4&&Math.abs(u)>edge&&dist<31*31){
         // Leave the stream bed alone. Grade the high bank back in three
         // dimensions, with a shallow toe and a smooth return to the DEM.
@@ -105,8 +116,8 @@ export function grading(space,driving){
           // Cut a shallow apron right back to the shoulder even for long drives.
           const across=(dx*pad.c+dz*pad.s)*Math.sign(pad.access)
           const along=Math.abs(dx*pad.s-dz*pad.c)
-          if(across<0&&across> -Math.abs(pad.access)&&along<7){
-            ceiling=Math.min(ceiling,pad.y-.64+Math.max(0,along-5))
+          if(across<0&&across> -Math.abs(pad.access)&&along<pad.d+1.5){
+            ceiling=Math.min(ceiling,pad.y-.64+Math.max(0,along-pad.d))
           }
           // A single coarse DEM face extends beyond the corners of a plot.
           if(f<29){

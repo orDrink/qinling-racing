@@ -36,12 +36,19 @@ function coast(model,offset){
   car.step({},1/120)
   return car.u
 }
-for(let model=10;model<models.length;model++){
+for(let model=0;model<models.length;model++){
+  if(models[model].fleet)continue
   for(let lod=0;lod<3;lod++){
     const {attributes,count}=trafficModel(model,lod)
     assert(count>0&&count<=(lod===2?1440:960))
     assert(attributes.position.array.every(Number.isFinite))
+    const {position:p,normal:n}=attributes
+    for(let i=0;i<count;i++){
+      if(p.getX(i)!==0||p.getY(i)<.6)continue
+      assert(Math.abs(n.getX(i))<1e-5,'Traffic centreline '+model+' at LOD '+lod)
+    }
   }
+  if(model<10)continue
   const car=new Car(stage,6200,0,{model})
   for(let i=0;i<300;i++)car.step({up:true},1/120)
   const speed=car.speed

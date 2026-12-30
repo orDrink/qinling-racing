@@ -103,30 +103,51 @@ export function finishCuts(b,mesh){
 
 // A low skirt connects a fill to the terrain on the downhill side. Clusters
 // sit on the actual bank surface and share vertices with the road tile.
-export function vergeFill(b,i,side,A,B,season,groundAt,space){
+export function vergeFill(b,i,side,A,B,season,groundAt,space,edgeTint,trail){
+  const sample=edgeTint?col(0):null
   const foot=j=>{
     const p=points[j],t=3.54+.43*Math.sin(j*.28+side)+.35*Math.sin(j*.045)
     const C=vertex(p,(widthAt(j*2)+t)*side,-1.12)
-    C[1]=(groundAt(C[0],C[2])??C[1])-.16
+    C[1]=(groundAt(C[0],C[2],sample)??C[1])-(trail?.056:.16)
     return C
   }
-  const C=foot(i+1),D=foot(i)
+  const C=foot(i+1),farTint=trail?sample.clone():null,D=foot(i)
   const grass=col([0x73823d,0x485930,0x78633d,0xdbe3e8][season])
   if(current.loose&&season!==3)grass.multiplyScalar(.77+.11*Math.sin(i*.226+side)+.08*Math.sin(i*1.52))
   const depth=(A[1]+B[1]-C[1]-D[1])*.5
   const factor=Math.min(1,Math.max(0,(depth-.36)*.53))
   const bank=grass.clone().lerp(col(season===3?0xb1afa4:0x74604d),factor)
-  b.fade(A,B,C,D,grass,bank)
+  if(trail){
+    trail.bank(i,side,D,C,bank.clone().lerp(sample,.96),bank.lerp(farTint,.96))
+  }else if(edgeTint&&season!==3){
+    const blend=.75+.19*Math.cos(i*.089+side)
+    b.fade(A,B,C,D,edgeTint,bank.lerp(sample,blend))
+  }else b.fade(A,B,C,D,grass,bank)
   const wave=Math.sin(i*.083+side)+Math.sin(i*.347)+Math.sin(i*2.31)
   if(season===3||depth>2.8||depth<-.72||wave<.36||space.occupied(A[0],A[2])||space.cultivated?.(A[0],A[2]))return
   const tint=col([0xb5c76d,0x92aa52,0xd2ad5f][season]).multiplyScalar(.86+.09*wave)
   const dark=col([0x536930,0x394f27,0x765731][season])
   // Each root interpolates on the A-B-C triangle, independent of the DEM.
-  for(let k=0;k<3;k++){
-    const u=.12+.24*k+.074*Math.sin(i*22+k),v=.04+.08*(1+Math.sin(k*24+i))
+  for(let k=0;k<(trail?1:3);k++){
+    const u=trail?.29+.25*Math.sin(i*4.71):.12+.24*k+.074*Math.sin(i*22+k)
+    const v=trail?.19+.12*Math.sin(i*2.15):.04+.08*(1+Math.sin(k*24+i))
     const h=.32+.108*Math.sin(i*4.2+k)+.075*wave
     const x=A[0]+u*(B[0]-A[0])+v*(C[0]-A[0]),z=A[2]+u*(B[2]-A[2])+v*(C[2]-A[2])
-    const y=A[1]+u*(B[1]-A[1])+v*(C[1]-A[1])-.08
+    const bankY=A[1]+u*(B[1]-A[1])+v*(C[1]-A[1])
+    if(trail){
+      // Six tapered leaves share one buried root and the old six-quad
+      // budget. Turning each blade keeps the tufts visible from above.
+      const root=Math.max(bankY,groundAt(x,z)??bankY)-.079
+      for(let leaf=0;leaf<6;leaf++){
+        const a=leaf*2.39+i*1.87,dx=Math.sin(a),dz=Math.cos(a)
+        const width=.018+.011*Math.sin(leaf*1.17+i),reach=.052+.024*leaf
+        const lift=h*(1.05-.081*leaf+.12*Math.cos(i+leaf))
+        const blade=(t,d)=>[x+reach*t*dx-dz*d,root+lift*t,z+reach*t*dz+dx*d]
+        b.fade(blade(.04,-width),blade(.04,width),blade(.87,width*.39),blade(1.03,-.002),dark,tint)
+      }
+      continue
+    }
+    const y=bankY-.08
     const p=points[i],width=.046+.013*Math.cos(i*3.7+k),dx=p.s*width,dz=-p.c*width
     for(const sign of [-1,1]){
       const lift=h*(1+.21*Math.sin(i*2.24+sign+k)),lean=lift*(.27+.11*wave)

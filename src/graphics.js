@@ -26,6 +26,10 @@ const tier=(settings,key)=>{
 export const modelsFor=settings=>tier(settings,'models')
 export const vegetationFor=settings=>tier(settings,'vegetation')
 export const macFine=config=>config?.preset===4&&config.resolution==='auto'&&config.dynamic
+// Auxiliary buffers have a separate budget from the driver's selected output.
+// Keep this stable across resizes. It is also part of the world cache key.
+export const macCompact=config=>macFine(config)||config?.resolution==='native'||
+  config?.resolution==='supersample'||config?.resolution==='p1440'||config?.resolution==='p2160'
 export const toneRanges={brightness:[80,120],contrast:[75,135],saturation:[0,160]}
 export function toneFilter(config){
   return Object.keys(toneRanges).filter(key=>Number.isFinite(config?.[key])&&config[key]!==100)

@@ -12,7 +12,7 @@ import {profiles,bonnetHeight} from './coachwork.js'
 // stations, wheelbase and paint in one mesh, with a separate brake strip.
 function distantCar(id,paint){
   const {scale:[sx,sy,sz],base}=models[id]
-  const {roof,waist,nose,tail,haunch}=profiles[id]
+  const {roof,waist,nose,tail,haunch,frontHeader=2,backHeader=5,radius}=profiles[id]
   const dark=col(0x18242c),ink=col(0x16191c),white=col(0xf9f0dc)
   const body=new Batch(),lamps=new Batch(),root=new T.Group()
   const strip=(rows,tint)=>{
@@ -25,7 +25,7 @@ function distantCar(id,paint){
     strip(deck.map(([z,w,h])=>[[0,h,z],[s*(w-.09),h,z],[s*w,h-.13,z],[s*(w-.03),.18,z]]),paint)
     const canopy=roof.map(([z,w,y])=>[[s*.817,waist-.05,z],[s*w,y||waist,z],[0,(y||waist)+(id===11&&z<=roof[2][0]?0:.04),z]])
     strip(canopy,dark)
-    strip(canopy.slice(2,6).map(([,a,b])=>[a,b].map(([x,y,z])=>[x,y+.01,z])),paint)
+    strip(canopy.slice(frontHeader,backHeader+1).map(([,a,b])=>[a,b].map(([x,y,z])=>[x,y+.01,z])),paint)
     for(const z of [-base/(2*sz),base/(2*sz)]){
       for(let j=0;j<8;j++){
         const wheel=t=>[s*.987,.34+.34*Math.cos(t),z+.34*Math.sin(t)]
@@ -38,6 +38,10 @@ function distantCar(id,paint){
       const x=.81*side,u=.31*side,v=z+s*.014
       ;(s<0?body:lamps).quad([x,h-.2,v],[u,h-.2,v],[u,h-.096,v],[x,h-.096,v],white)
     }
+  }
+  if(id===11){
+    const tire=k=>[Math.sin(k*Math.PI/6)*radius/sx,.874+Math.cos(k*Math.PI/6)*radius/sy,2.25]
+    for(let k=1;k<=9;k+=2)body.quad(tire(0),tire(k),tire(k+1),tire(k+2),ink)
   }
   const shell=body.draw(root,vc()),lamp=lamps.draw(root,new T.MeshBasicMaterial({color:0xb61711,side:T.DoubleSide}))
   root.scale.set(sx,sy,sz)

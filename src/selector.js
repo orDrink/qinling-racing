@@ -4,7 +4,7 @@ import {stages,groups} from './track.js'
 import {seasons,models} from './models.js'
 import {skies,times} from './weather.js'
 import {$,overview,km} from './ui.js'
-import covers from './data/covers.json'
+import {stageCover} from './covers.js'
 import {showroom} from './showroom.js'
 import {maxOpponents,difficulties} from './field.js'
 
@@ -171,8 +171,9 @@ export function selector(options,apply,render,desktop){
     set('#stageKm',km(stage))
     set('#stageRise',(rise<0?'净下降 ':'净爬升 ')+Math.abs(rise)+' m')
     const img=$('#cover')
-    if(img.getAttribute('src')!==covers[stage.group]){
-      img.src=covers[stage.group];img.alt=name+'实机画面'
+    const photo=stageCover(stage)
+    if(img.getAttribute('src')!==photo){
+      img.src=photo;img.alt=name+'实机画面'
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)img.animate([{opacity:.45,transform:'scale(1.035)'},{opacity:1,transform:'scale(1)'}],{duration:240})
     }
     const trace=$('#trace')

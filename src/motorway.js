@@ -165,8 +165,10 @@ export function planMotorway(space){
       // Keep these outside the streamed road tiles. A change of traffic
       // settings must also affect tiles built after the race has started.
       const closure=new Batch()
-      for(const {m,side,dir} of paths)for(let d=space.lite?8:6;d<125;d+=space.lite?8:6)
-        cone(closure,at(m-dir*d),side>0?5.94:-19.94,space.lite)
+      // The 44 cm bases clear the player's full 6.10 m shoulder and
+      // stop before the narrowing parapet would cut the last cone.
+      for(const {m,side,dir} of paths)for(let d=space.lite?8:6;d<118;d+=space.lite?8:6)
+        cone(closure,at(m-dir*d),side>0?6.36:-20.36,space.lite)
       const cones=closure.draw(scene,distanceFade(vc(),155,210))
       cones.name='G4015 race closure'
       barriers.push(cones)

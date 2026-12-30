@@ -33,6 +33,15 @@ try{
    if(width>=720&&width<844)await shot('cars-'+width)
    const box=await p.locator('#start').boundingBox()
    const room=await p.locator('#saveStage').boundingBox()
+   const fits=await p.locator('#models').evaluate(list=>{
+     const range=document.createRange()
+     return list.scrollWidth===list.clientWidth&&[...list.children].every(button=>{
+       const box=button.getBoundingClientRect()
+       range.selectNodeContents(button.querySelector('div'))
+       return [...range.getClientRects()].every(r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)
+     })
+   })
+   assert.ok(fits,'car selection text outside card at '+width)
    assert.ok(Math.abs(box.width-room.width)<1,'unequal start buttons at '+width)
    assert.ok(box.y+box.height<=height&&box.x>=0,'start outside display at '+width)
  }

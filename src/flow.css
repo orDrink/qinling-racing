@@ -109,9 +109,10 @@
 #swatches button{flex:none}
 #swatches button{height:clamp(19px,1.76rem,36px);width:auto;aspect-ratio:1}
 #swatches [aria-pressed=true]{outline:2px solid #ffcb28;outline-offset:2px}
-#models{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.48rem;max-height:57vh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#models{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.48rem;max-height:57vh;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;container-type:inline-size}
 #models button{gap:.7rem;padding:0 .9rem;height:clamp(50px,9.6vh,5.2rem);min-width:0;font-size:max(12px,.97rem)}
-#models small{white-space:nowrap;font-size:max(10px,.79rem)}
+#models button>div{min-width:0;white-space:nowrap;line-height:1.32}
+#models small{font-size:max(10px,.79rem)}
 #models i{font-size:1.65rem}
 #models button.selected{box-shadow:inset 3px 0 var(--gold)}
 #stagePanel #models button.selected{background:#fbc93114}
@@ -134,9 +135,12 @@
   .modelHeading{padding:.6rem 1.05rem 0}
   .paints{margin:.26rem .4rem .33rem}
 }
+@container (max-width:24rem){
+  #models i{display:none}
+  #stagePanel #models button{padding-inline:.8em}
+}
 @media(max-width:740px){
   #models i{display:none}
-  #stagePanel #models button{padding-left:1em}
   #swatches{gap:4px}
   #stagePanel .picks button{font-size:11px}
 }
