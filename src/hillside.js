@@ -73,11 +73,17 @@ export function hillsideMaterial(ground,fine,weather,winter,reservoir=0){
   if(reservoir)ground.defines.SHORE_BASIN=reservoir
   ground.onBeforeCompile=shader=>{
     terrainSamples(shader)
-    const vary='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'
+    const vary='centroid varying vec3 reliefPoint; centroid varying float steepness;\n'+
+      (fine?'centroid varying float crossBed;\n':'')
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       reliefPoint=position;
-      steepness=smoothstep(.095,.405,1.-abs(normal.y));`)
+      steepness=smoothstep(.095,.405,1.-abs(normal.y));
+      #ifdef FINE_RELIEF
+        // The first bedding projection collapses as its horizontal axis
+        // approaches the face normal. Blend in its perpendicular section.
+        crossBed=smoothstep(.39,.89,abs(dot(normal.xz,vec2(.853,-.523))));
+      #endif`)
     shader.fragmentShader=vary+weathering+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
       #include <clipping_planes_fragment>
       #ifdef FOG_EXP2
@@ -115,7 +121,17 @@ export function hillsideMaterial(ground,fine,weather,winter,reservoir=0){
         flakes=mix(detail,turf,.42);
         vec2 bed=beds(p)+(broad.rb-.5)*.32;
         vec2 du=dFdx(bed),dv=dFdy(bed);
-        if(exposed>.015)mass=textureGrad(map,bed,du,dv);
+        vec2 sideBed=vec2(.019*p.x+.031*p.z-.006*p.y,.086*p.y-.009*p.x+.016*p.z)+(broad.br-.5)*.28;
+        vec2 sx=dFdx(sideBed),sy=dFdy(sideBed);
+        if(exposed>.015){
+          mass=textureGrad(map,bed,du,dv);
+          float blend=crossBed*(1.-smoothstep(14400.,78400.,distance2));
+          if(blend>.01){
+            vec4 crossRock=textureGrad(map,sideBed,sx,sy);
+            mass=mix(mass,crossRock,blend);
+            flakes=mix(flakes,crossRock,.46*blend);
+          }
+        }
         heightField=.008*grit+.025*(turf.b-.5);
         // One extra sample only at arm's length from a cut or verge.
         // The shared tile stores gravel boundaries, mineral variation

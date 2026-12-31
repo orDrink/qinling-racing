@@ -82,6 +82,44 @@ for(const [tier,mobile] of [[0,true],[3,true],[0,false],[3,false]]){
   river.dispose()
   assert.equal(freed,3)
 }
+// Use the actual water footprint in either racing direction. A fast turn
+// must refresh the mirror without waiting for the low-rate timer.
+{
+  const lake=reservoirSurface(land,1,-30,waterFrame(new T.Scene(),2,false),'nan')
+  const water=new T.BufferGeometry()
+  water.setAttribute('position',new T.Float32BufferAttribute([-12,-30,-105,12,-30,-105,0,-30,-85],3))
+  lake.register(water)
+  const cam=new T.PerspectiveCamera(60,1,.1,8300)
+  const car={m:3800,stage:{course:{key:'nan'}},settings:{camera:0}}
+  let calls=0
+  const gl={getRenderTarget(){},setRenderTarget(){},render(){calls++}}
+  lake.draw(gl,cam,car,1,2)
+  assert.equal(calls,1)
+  cam.rotation.y=.13
+  lake.draw(gl,cam,car,1.01,2)
+  assert.equal(calls,2)
+  cam.rotation.y=Math.PI
+  lake.draw(gl,cam,car,2,2)
+  assert.equal(calls,2)
+  assert.equal(lake.material.uniforms.hasMirror.value,false)
+  cam.rotation.y=0
+  cam.position.z=1900
+  lake.draw(gl,cam,car,3,2)
+  assert.equal(calls,2)
+  cam.position.z=600
+  lake.material.uniforms.hydro.value.w=1
+  lake.draw(gl,cam,car,4,3)
+  lake.draw(gl,cam,car,4.05,3)
+  assert.equal(calls,3)
+  cam.position.z-=9
+  lake.draw(gl,cam,car,4.06,3)
+  assert.equal(calls,4)
+  lake.material.uniforms.hydro.value.w=0
+  lake.draw(gl,cam,car,4.11,3)
+  assert.equal(calls,5)
+  lake.material.dispose()
+  water.dispose()
+}
 // At the curved approach both sides of the abutment are north of the
 // old fixed-Z threshold. The correct mirror plane follows the oblique crest.
 {

@@ -35,6 +35,13 @@ export function test(assert){
     move(12)
     assert(drops.visible&&tracks.visible)
     assert(drops.geometry.instanceCount<=(mobile?88:248))
+    // On a flat test surface the height used for particle feathering
+    // must equal the world Y, including the lift of the expanding mist.
+    const centres=drops.geometry.attributes.center
+    assert.equal(centres.itemSize,4)
+    for(let i=0;i<drops.geometry.instanceCount;i++){
+      assert(centres.getW(i)>0&&Math.abs(centres.getW(i)-centres.getY(i))<1e-5)
+    }
     a.u=a.speed=0
     move(60)
     assert(!drops.visible)

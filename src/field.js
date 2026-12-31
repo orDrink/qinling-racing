@@ -8,13 +8,19 @@ import {resolvePair} from './contact.js'
 export const difficulties=['新手','普通','高手','专家']
 export const maxOpponents=6
 const entries=[
-  [1,'青岚',1],[0,'飞羽',3],[3,'星河',1],
+  [1,'青岚',1],[13,'飞羽',3],[3,'星河',1],
   [2,'云舟',4],[4,'赤岩',0],[5,'松风',2]
 ]
+// Both the host and guests build this grid before their first simulation
+// tick. On wide, fast courses seed the longer-geared GT first and bring
+// the quicker production cars from the garage into the chasing pack.
+const fastEntries=[[0,'飞羽',3],[17,'星河',1],entries[0],[13,'赤岩',4],entries[3],[15,'松风',2]]
+const fastRoad=c=>c.motorway||c.urban||c.key==='ring'
 export function opponentGrid(stage,count,first=10){
   // Seed the quickest entries at the head of the field so a slow front
   // row cannot hold the entire pack on a single-track mountain pass.
-  return entries.slice(0,count).map(([model,name,swatch],i)=>{
+  const grid=fastRoad(stage.course)?fastEntries:entries
+  return grid.slice(0,count).map(([model,name,swatch],i)=>{
     const paint=models[model].swatches[swatch][1]
     const m=stage.from+stage.dir*(first+(count-1-i)*7)
     const lateral=stage.dir*(i%2?-1:1)*Math.min(1.45,widthAt(m,stage.course)-1.23)
@@ -94,7 +100,7 @@ function traffic(a,cars,desired,pace,room,bend,grip){
 function pilot(a,cars){
   const {stage,ai,guide,model}=a,dir=stage.dir,speed=Math.max(0,a.u)
   const grip=surfaceGrip(stage.course,a.weather.traction,a.m)
-  const ahead=clamp(3.4+speed*(.51-.055*ai.attack),4,24)
+  const ahead=clamp(3.4+speed*(.51-.02*ai.attack),4,24)
   const m=clamp(a.m+dir*ahead,Math.min(stage.from,stage.to),Math.max(stage.from,stage.to))
   const q=at(a.m+dir*ahead),j=m*.5,i=Math.floor(j)
   const line=mix(guide.line[i],guide.line[i+1],j-i)
@@ -111,7 +117,9 @@ function pilot(a,cars){
     target=Math.min(target,Math.sqrt(v*v+Math.max(0,2*k-speed*(.18-.038*ai.attack))*(12+1.1*ai.attack)*grip))
   }
   room=Math.min(room,stage.course.key==='ring'?3.62:5)-half(a)-.24
-  let wanted=traffic(a,cars,line*(.86-.18*ai.attack),target,room,bend,grip)
+  // The speed profile assumes a wide entry and a late apex. An expert
+  // should actually use that room instead of hugging the centre line.
+  let wanted=traffic(a,cars,line*(.86+.09*ai.attack),target,room,bend,grip)
   // A parallel route has less room to correct for slip than the racing
   // line. Keep a margin for lateral grip during the manoeuvre.
   if(ai.engaged&&bend>.009)wanted=Math.min(wanted,Math.sqrt((5.3+.74*ai.attack)*grip/bend))
@@ -121,17 +129,31 @@ function pilot(a,cars){
   ai.offset=clamp(ai.offset,-room,room)
   const offset=ai.engaged?ai.lane:mix(ai.offset,ai.lane,.58)
   const dx=q.x+q.c*offset-a.x,dz=a.z-q.z-q.s*offset
-  // Follow the velocity vector at racing speed to damp outward drift.
-  const angle=wrap(Math.atan2(dx,dz)-a.yaw-ai.attack*Math.atan2(a.v,Math.max(5,speed))*.95)
+  // Follow small slips. Once the rear swings out, retaining the full
+  // correction would keep steering into the bend well past its exit.
+  const slip=clamp(Math.atan2(a.v,Math.max(5,speed)),-.065,.065)
+  const angle=wrap(Math.atan2(dx,dz)-a.yaw-ai.attack*slip*.95)
   const distance=Math.max(2,Math.hypot(dx,dz))
   const steer=Math.atan2(2*model.base*Math.sin(angle),distance)
   const limit=steeringLimit(model,Math.abs(a.u),steering[0])
-  const delta=Math.min(wanted,Math.abs(heading(a))>.65?6:Infinity)-speed
   const key=ai.key
   // Straighten the front tyres before pulling away. At full lock the
   // lateral tyre force can otherwise stall a hill start indefinitely.
   const lock=clamp(.12+.28*speed,.12,1)
-  key.axis=clamp(steer*(1+Math.min(.31,speed*.011)+ai.attack*Math.min(.74,speed*.018))/limit,-lock,lock)
+  const gain=(1+.08*ai.attack)*(1+Math.min(.31,speed*.011)+ai.attack*Math.min(.74,speed*.018))
+  key.axis=clamp(steer*gain/limit,-lock,lock)
+  // If steering saturates and the car is still sliding towards the
+  // outside edge, give up some speed before the tyre meets the rail.
+  // Velocity and offset must both be measured in the survey frame.
+  const h=heading(a)
+  if(speed>5&&Math.abs(key.axis)>.85){
+    const drift=dir*(a.u*Math.sin(h)+a.v*Math.cos(h))
+    if(a.offset*drift>0){
+      const excess=Math.abs(a.offset+.69*drift)-room
+      wanted-=clamp(3.5*excess,0,3)
+    }
+  }
+  const delta=Math.min(wanted,Math.abs(h)>.65?6:Infinity)-speed
   // Keep enough tractive effort for a snowy uphill restart on all levels.
   const load=dir*a.road.grade*9.81+(onLoose(stage.course,a.m)?looseResistance:0)
   const climb=clamp(load/driveLimit(stage.course,model,grip,model.accel,a.m),0,1)
@@ -150,7 +172,7 @@ export function startField(players,count,level,{firstRow,onContact}={}){
   const bots=[],cars=players.slice(),pairs=[],profiles=new Map()
   const settings={season:first.settings.season,weather:first.settings.weather,hour:first.settings.hour}
   const skill=difficulties[level]?level:1
-  const attack=[0,.21,.58,1][skill]
+  const attack=[0,.33,.76,1][skill]
   let ticks=0
   function profile(model,traction){
     const prev=profiles.get(model)
@@ -164,8 +186,12 @@ export function startField(players,count,level,{firstRow,onContact}={}){
     const a=new Car(stage,m,lateral,{...settings,model})
     a.name=name;a.paint=paint;a.penalty=0;a.damage=first.damage
     a.guide=profile(a.model,a.weather.traction)
-    a.ai={offset:lateral,key:{},attack,pace:[.58,.755,.89,1][skill]*(1-i*(.017-.012*attack)),
-      gas:[.55,.76,.93,1][skill]*(1-i*(.028-.023*attack)),headway:[1.1,.91,.75,.58][skill],stalled:0}
+    // The long straights on fast courses already reach the car's top speed.
+    // These are pilot targets only. All cars still use normal pedal limits,
+    // gear shifts, grip, aerodynamic drag and collisions in Car.step.
+    const expert=fastRoad(stage.course)?1:1.025
+    a.ai={offset:lateral,key:{},attack,pace:[.58,.825,.92,expert][skill]*(1-i*(.017-.014*attack)),
+      gas:[.55,.86,.98,1][skill]*(1-i*(.028-.026*attack)),headway:[1.1,.83,.66,.53][skill],stalled:0}
     bots.push(a);cars.push(a)
   }
   for(let i=0;i<cars.length;i++){

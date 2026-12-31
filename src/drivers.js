@@ -1,6 +1,6 @@
 import {clamp} from './track.js'
 import {format} from './ui.js'
-import {guideHint} from './guide.js'
+import {guideHint,guideVisible} from './guide.js'
 
 const primary={KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',Space:'hand'}
 const alternate={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',ShiftRight:'hand'}
@@ -100,15 +100,18 @@ export function raceHUD(node){
   })
   function set(el,value){if(el.textContent!==value)el.textContent=value}
   return (a,i)=>{
-    const [time,left,kph,gear,hint,message,rank]=seats[i],{speed,action}=guideHint(a)
+    const [time,left,kph,gear,hint,message,rank]=seats[i]
     set(time,format(a.time))
     set(left,a.done?'已冲线':Math.max(0,(a.stage.len-a.progress)/1000).toFixed(2)+' km')
     set(kph,String(Math.round(a.speed*3.6)))
     set(gear,'km/h　'+(a.gear<0?'R':a.model.ev?'D':a.gear))
     if(rank.hidden===!!a.position)rank.hidden=!a.position
     set(rank,a.position||'')
-    hint.style.color=['#6adcff','#8ff8bb','#ff9788'][action]
-    set(hint,a.settings.guide&&!a.done?['加速','保持','减速'][action]+' '+Math.round(speed*3.6):'')
+    if(guideVisible(a)){
+      const {speed,action}=guideHint(a)
+      hint.style.color=['#6adcff','#8ff8bb','#ff9788'][action]
+      set(hint,['加速','保持','减速'][action]+' '+Math.round(speed*3.6))
+    }else set(hint,'')
     set(message,a.done?'完赛  '+format(a.time):a.flight?'冲出赛道':a.flashUntil>a.time?'车辆复位  +3 s':'')
   }
 }

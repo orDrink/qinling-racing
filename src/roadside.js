@@ -123,15 +123,17 @@ export function vergeFill(b,i,side,A,B,season,groundAt,space,edgeTint,trail){
     const blend=.75+.19*Math.cos(i*.089+side)
     b.fade(A,B,C,D,edgeTint,bank.lerp(sample,blend))
   }else b.fade(A,B,C,D,grass,bank)
-  const wave=Math.sin(i*.083+side)+Math.sin(i*.347)+Math.sin(i*2.31)
+  const wave=trail?Math.sin(i*.18+side*2.6)+Math.sin(i*.87+side)+.47*Math.sin(i*1.73+side*4):
+    Math.sin(i*.083+side)+Math.sin(i*.347)+Math.sin(i*2.31)
   if(season===3||depth>2.8||depth<-.72||wave<.36||space.occupied(A[0],A[2])||space.cultivated?.(A[0],A[2]))return
   const tint=col([0xb5c76d,0x92aa52,0xd2ad5f][season]).multiplyScalar(.86+.09*wave)
   const dark=col([0x536930,0x394f27,0x765731][season])
   // Each root interpolates on the A-B-C triangle, independent of the DEM.
-  for(let k=0;k<(trail?1:3);k++){
-    const u=trail?.29+.25*Math.sin(i*4.71):.12+.24*k+.074*Math.sin(i*22+k)
-    const v=trail?.19+.12*Math.sin(i*2.15):.04+.08*(1+Math.sin(k*24+i))
-    const h=.32+.108*Math.sin(i*4.2+k)+.075*wave
+  const clumps=trail?(wave>1.5&&!space.mobile?2:1):3
+  for(let k=0;k<clumps;k++){
+    const v=trail?.28+.23*Math.sin(i*2.15+side*3.7+1.9*k):.04+.08*(1+Math.sin(k*24+i))
+    const u=trail?(.49+.4*Math.sin(i*4.71+side*1.2+3*k))*(1-v):.12+.24*k+.074*Math.sin(i*22+k)
+    const h=(.32+.108*Math.sin(i*4.2+k)+.075*wave)*(trail?.82+.29*Math.cos(i*1.61+side+k):1)
     const x=A[0]+u*(B[0]-A[0])+v*(C[0]-A[0]),z=A[2]+u*(B[2]-A[2])+v*(C[2]-A[2])
     const bankY=A[1]+u*(B[1]-A[1])+v*(C[1]-A[1])
     if(trail){

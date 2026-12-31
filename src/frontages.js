@@ -13,6 +13,7 @@ function apartments(c,width,style){
   const wall=['#e6e1d7','#e8cfba','#9ba6a8','#f4ecdc'][style]
   const trim=['#acaba1','#914e38','#5d6160','#a17e5d'][style]
   const glass=['#78929e','#506976','#adc3c8','#769199','#668697','#97aab2']
+  const fabric=['#e9dfcc','#9b8773','#88796f','#ada796','#e6d6c4']
   for(let j=0;j<8;j++)for(let k=0;k<4;k++){
     const id=(j*47+k*37+j*k*7+style*61)%103
     const balcony=style===0&&(k===1||k===2)||style===1&&k===3
@@ -48,7 +49,9 @@ function apartments(c,width,style){
     fill(x,y,w,h,ramp(y,h,'#35454e',glass[id%6],'#314856'))
     // Reflect the valley skyline in each lower sash. The higher strip
     // remains sky coloured above the darker kitchen and stair windows.
-    const ridge=y+h*(.48+.024*(id%7))
+    // Upper floors carry a broader strip of sky. Break up adjacent identical
+    // silhouettes without changing the night-window mask or atlas dimensions.
+    const ridge=y+h*(.64-.035*j+.027*(id%6))
     for(let i=0;i<w;i+=3){
       const top=ridge+Math.sin((i+x+id*6)*.12)*3+Math.sin(i*.29)*1.2
       fill(x+i,top,Math.min(w-i,3),y+h-top,'#13263282')
@@ -60,7 +63,21 @@ function apartments(c,width,style){
     }
     fill(x+3,y+3,w-6,8,glass[(id+1)%6])
     const split=Math.round(w*(curtain?.5:balcony?.64:.41))
-    if(!curtain&&id%4!==0){
+    if(!curtain&&id%7===0){
+      // Drawn blinds and a shadow beneath the rail.
+      const drop=Math.min(h-18,16+(id*31)%33)
+      fill(x+2,y+15,w-4,drop,ramp(y+15,drop,'#655f53',fabric[id%5]))
+      fill(x+2,y+15+drop,w-4,3,'#29272396')
+      for(let t=1;t<drop;t+=4)fill(x+2,y+15+t,w-4,1,'#f3ecde7a')
+    }else if(!curtain&&id%5===3){
+      // Paired drapes leave irregular slits of reflective glass. Keep the
+      // warm opaque fabric out of the blue-channel glazing mask.
+      const span=(.27+.038*(id%6))*w
+      for(const side of [x+1,x+w-span-1]){
+        fill(side,y+15,span,h-16,fabric[(id+style)%5])
+        for(let t=2;t<span;t+=5)fill(side+t,y+15,2,h-16,'#392d2347')
+      }
+    }else if(!curtain&&id%4!==0){
       const side=id%3?x+2:x+split+2
       const shade=side===x+2?split-4:w-split-4
       if(id%5===1){
@@ -83,6 +100,14 @@ function apartments(c,width,style){
       if(id%3===1){
         fill(16,72,19,8,'#9e5036')
         for(let i=0;i<7;i++)fill(13+i*3,63+(i*5)%9,6,7,i%2?'#546135':'#829048')
+      }
+      if(id%3===2){
+        fill(7,49,82,1.4,'#47433d')
+        for(let t=0;t<3;t++){
+          const u=14+t*23
+          fill(u,49,15,10+(id+t*7)%13,['#c7b9ac','#9e5950','#e3ddd3'][(id+t)%3])
+          fill(u+1,50,2,11,'#32291f41')
+        }
       }
       fill(2,60,92,3,'#46433a')
       for(let i=5;i<94;i+=9)fill(i,63,1.6,19,'#55544c')

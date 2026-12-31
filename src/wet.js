@@ -10,18 +10,24 @@ export const rainFilm=`
       #endif
       #if defined(FINE_SURFACE) || defined(RAIN_VIEW) || defined(PAVED_SURFACE)
         if(climate.z>.01&&nearFilm>0.){
-          // Expanding short-lived wave fronts. Their phase alone moves.
+          // Offset adjacent rows. Each impact gets its own radius, quiet
+          // interval and strength, with a second front only in deeper pools.
           vec2 drops=roadPoint.xz*2.45;
+          drops.x+=.417*floor(drops.y);
           vec2 tile=floor(drops);
           vec3 seed=fract(vec3(tile.xyx)*vec3(.1031,.103,.0973));
           seed+=dot(seed,seed.yzx+33.33);
           seed=fract((seed.xxy+seed.yzz)*seed.zyx);
-          vec2 d=fract(drops)-(.30+.40*seed.xy);
-          float tick=fract(filmClock.x*(1.55+.72*seed.x)+seed.z);
-          float wave=length(d)-tick*.29;
-          float ring=(1.-smoothstep(.004,.052,abs(wave)))*(1.-tick)*nearFilm;
-          ring+=.42*(1.-smoothstep(.003,.034,abs(wave+.079)))*(1.-tick)*nearFilm;
-          ripple=ring*(.11+.89*standing);
+          float radius=.123+.142*seed.z;
+          vec2 d=fract(drops)-(.5+(.88-2.*radius)*(seed.xy-.5));
+          float tick=fract(filmClock.x*(.95+.65*seed.x)+seed.z)*(1.08+.83*seed.y);
+          float wave=length(d)-tick*radius+.021*bed.g;
+          float ring=1.-smoothstep(.003,.039,abs(wave));
+          #ifndef COMPACT_ROAD
+            ring+=.34*standing*(1.-smoothstep(.003,.028,abs(wave+.073)));
+          #endif
+          ring*=nearFilm*max(0.,1.-tick)*(.45+.55*seed.z);
+          ripple=ring*(.067+.933*standing);
           slope+=d*wave*ring*(8.+16.*standing);
         }
       #endif
@@ -162,16 +168,23 @@ export const weatherSurface=`
     if(snow>.001){
       // Each tyre tends to follow the existing grooves with some drift.
       // Displaced snow builds a low lip either side of the polished strip.
-      float wander=.021*sin(laneUV.y*2.31)+.032*(laneUV.w-.5)+.028*bed.r;
       #if defined(LOOSE_SURFACE) || defined(CEMENT_SURFACE)
-        float gap=abs(abs(laneUV.x-.5+wander)-.16)*1.38;
+        float lane=0.;
+        float line=(laneUV.x-.5)*1.38;
       #else
-        float gap=abs(abs(fract(laneUV.x*lanes+wander)-.5)-.229);
+        float lane=floor(laneUV.x*lanes);
+        float line=fract(laneUV.x*lanes)-.5;
       #endif
+      // Traffic settles into separate paths per lane. Use continuous
+      // station and packed runoff values so the tracks cross tile seams.
+      float drift=sin(laneUV.y*.89+lane*2.39);
+      float wander=.045*drift+.061*(laneUV.w-.5)+.029*bed.r;
+      float gap=abs(abs(line+wander)-(.226+.018*(laneUV.w-.5)));
+      float drifted=clamp(.50+.28*drift+.56*bed.r+.62*(laneUV.w-.5),0.,1.);
       // Sorted snow grains, compacted tracks and a refrozen edge.
       // Use existing mineral and runoff channels, with no extra samplers.
       float grains=clamp(.52*bed.a+.36*bed.b+.58*stone,-.47,.47)*nearFilm;
-      float ragged=gap+.049*speck+.034*bed.r+.023*grains;
+      float ragged=gap+.057*speck+.034*bed.r+.023*grains+.046*(drifted-.5);
       float rutTop=smoothstep(.035,.126,ragged);
       float compactSnow=smoothstep(.013,.064,ragged);
       float lip=smoothstep(.075,.113,ragged)*(1.-smoothstep(.113,.164,ragged));
@@ -181,7 +194,7 @@ export const weatherSurface=`
         // Busier lanes have churned slush between the tyre paths.
         fill-=.28*(1.-shoulder);
       #endif
-      float layer=smoothstep(.24,.92,fill-.71*(1.-rutTop))*smoothstep(0.,.31,snow);
+      float layer=smoothstep(.24,.92,fill-(.90-.43*drifted)*(1.-rutTop))*smoothstep(0.,.31,snow);
       float ridge=(.87+.14*lip+.23*bed.g+.26*stone+.12*bed.b)*(.8+.2*rutTop);
       // Recover incident irradiance so headlamps, light pools and tree
       // shadows still model the snow surface, even during a night stage.

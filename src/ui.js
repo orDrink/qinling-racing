@@ -1,7 +1,7 @@
 import {parkingArea} from './turnouts.js'
 import {previewLine} from './alignment.js'
 import {widthAt,points,fork,climbing,huangsha,onHuangsha,clamp,wrap,n,current} from './track.js'
-import {guideHint} from './guide.js'
+import {guideHint,guideVisible} from './guide.js'
 export const $=s=>document.querySelector(s)
 const icons={
  left:'<path stroke-width="3.2" d="m14 5-7 7 7 7"/><path opacity=".55" d="m20 5-7 7 7 7"/>',
@@ -246,7 +246,7 @@ export function hud(a,time){
   const lot=parkingArea(a)
   const wrong=!lot&&Math.cos(a.yaw-a.road.yaw)*d<-.25
   const advice=$('#advice')
-  advice.hidden=!!lot||!a.settings.guide||wrong||a.gear<0
+  advice.hidden=!guideVisible(a,!!lot)
   if(!advice.hidden){
     const hint=guideHint(a)
     advice.className=['blue','green','red'][hint.action]

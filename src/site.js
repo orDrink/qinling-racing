@@ -37,6 +37,27 @@ export function grading(space,driving){
     }
     return false
   }
+  // Room for a crown, measured from the finished outer edge rather than
+  // the road centreline. Include both limbs of switchbacks and any bus
+  // bay. A tree high on a cut or deep under a viaduct can keep its spread.
+  space.crownRoom=(x,y,z,h)=>{
+    const list=grid.get(key(x,z))
+    if(!list)return Infinity
+    let room=Infinity
+    for(const i of list){
+      const p=points[i],dx=x-p.x,dz=z-p.z,along=dx*p.s-dz*p.c
+      if(Math.abs(along)>4.5)continue
+      const offset=dx*p.c+dz*p.s
+      const level=p.y+p.grade*along+p.bank*offset
+      if(y>level+3.8||y+1.23*h<level-.65)continue
+      const m=i*2+along,side=Math.sign(offset)
+      const edge=divided?Math.abs(offset+7)-(current.urban?18:15.5):
+        ring?Math.abs(offset+4.265*driving)-8.53-cycleWidth(m,current.key):
+        Math.abs(offset)-widthAt(m)-cycleWidth(m,current.key)
+      room=Math.min(room,edge-.68-bayWidth(m,side,current.key))
+    }
+    return room
+  }
   return (x,z,h)=>{
     if(current.key==='arrow'&&x>3292&&x<3338&&z>1758&&z<1815){
       const blend=clamp(Math.min(x-3292,3338-x,z-1758,1815-z)/7,0,1)

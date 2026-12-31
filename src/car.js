@@ -195,8 +195,10 @@ function buildCar(model,season,environment,compact,detail){
   const {stop,roofMaterial}=coachwork(surface)
   if(!compact){
     glass.transparent=true
-    glass.opacity=.49
-    glass.depthWrite=false
+    glass.opacity=.43
+    // The opaque cabin has already rendered. Let the glazing occlude
+    // later transparent road cues, including the view through the roof.
+    glass.depthWrite=true
     glass.forceSinglePass=true
     glass.defines={CABIN_GLASS:1}
     cabinDetails(surface,portable)

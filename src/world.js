@@ -24,7 +24,7 @@ import {valleyShade,hillsideMaterial,cuttingMaterial} from './hillside.js'
 import {ridgelines,fitContinuations} from './continuations.js'
 import {roadSteps} from './alignment.js'
 import {profileFor,effectsFor,modelsFor,vegetationFor} from './graphics.js'
-import {visibleForest} from './forest.js'
+import {visibleForest,trimForest} from './forest.js'
 import {crowns,floorTones,mist,clearBlue,sunTone,autumnIndex} from './seasonLight.js'
 import {lakeside,crestAccess,lakeFringe} from './lakeside.js'
 import {groundSampler} from './ground.js'
@@ -210,7 +210,13 @@ function* terrain(scene,grade,space,lite){
     if((current.key==='mang'||current.key==='wen')&&d>5&&d<23&&season!==3)
       c.lerp(grass,.38+.16*Math.sin(x*.09+z*.06))
     if(ring&&d<16)c.set(0x747570)
-    if(xiane&&y< -36&&y> -42&&d>5)c.lerp(col(0x9d9273),.75)
+    if(xiane&&y< -34&&y> -43&&d>5){
+      // Local bands of washed gravel and darker wet fines follow the bank.
+      const rise=y+40.65,bar=Math.sin(x*.11+z*.14)*.7+Math.sin(z*.39-x*.08)*.34
+      const exposed=clamp((5.2+bar-rise)*.42,0,1)
+      c.lerp(season===3?snow:sand,exposed*.74)
+      c.multiplyScalar(1+exposed*(.21*bar+.18-.53*clamp(1.25-rise,0,1)))
+    }
     if(space.dam&&z< -4990&&x<2300&&d>6&&y< -24){
       const p=space.dam,dx=x-p.x,dz=z-p.z
       const v=dx*p.s-dz*p.c,u=dx*p.c+dz*p.s
@@ -292,6 +298,7 @@ function* terrain(scene,grade,space,lite){
       for(const [name,verts] of [['Xiane lake',lake],['Xiane tailrace',tailSurface()]]){
         const patch=new T.BufferGeometry()
         patch.setAttribute('position',attr(verts,3))
+        surface.register(patch)
         const mesh=new T.Mesh(patch,water)
         mesh.name=name;scene.add(mesh)
       }
@@ -866,8 +873,8 @@ function roads(scene,space,groundAt,stream,markers){
       while(!advance(tile))yield 68
     }
   }
-  tiles.update=(a,range,view,quality,cam,rear,shadows)=>{
-    streetView?.begin(cam,rear,shadows)
+  tiles.update=(a,range,view,quality,cam,rear,shadows,seat)=>{
+    streetView?.begin(cam,rear,shadows,seat)
     let next,nearest=(range+340)**2
     for(const tile of tiles){
       const d=distance(tile,a)
@@ -989,15 +996,22 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
     const pine=bio?clamp(bio.pine+(y-410)/2650,.035,.62):current.key==='song'&&z<0?.64:clamp(.07+(y-70)/1420,.035,.48)
     const conifer=idx>=8||rnd()<pine+.19*grove
     const poplar=!conifer&&y<48&&idx%3===0
-    const vigour=clamp(1+.23*grove+.063*stand,.65,1.3)
+    // Break up regular rows on the far slope with contiguous stands and
+    // lower, lighter scrub along their margins. Never reseed the anchors.
+    const reach=clamp((d-38)/91,0,1)
+    const opening=clamp(.36-.34*stand-.39*grove,0,1)*reach
+    const vigour=clamp(1+.23*grove+.063*stand,.65,1.3)*(1-.46*opening)
     const h=(bio?.height??1)*(conifer?6+rnd()*7:poplar?7+rnd()*6:4.8+rnd()*5.5)*clamp(.63+d*.006,.78,1.91)*vigour
     const shade=season===2&&!conifer?autumnIndex(idx,x,y,z,stand,grove,autumn):
       season===0&&(y>215||idx<2&&x%5<2)?Math.max(2,idx):idx
     const color=(conifer?colors[8+Math.floor(rnd()*3)]:colors[shade]).clone().multiplyScalar(.77+rnd()*.44)
     color.lerp(woodlandTint,conifer?.036:season===2?.065:.1)
     if(bio&&!winter)color.lerp(bio.tint,season===2?.048:.076)
+    const angle=rnd()*tau
+    if(opening>.72&&Math.abs(Math.sin(x*21.37-z*8.16))<(opening-.72)*2.55)continue
+    if(opening>0)color.multiplyScalar(1+.18*opening)
     const tile=section(x,z)
-    tile.buckets[poplar?5:+conifer].push([x,y,z,h,rnd()*tau,color])
+    tile.buckets[poplar?5:+conifer].push([x,y,z,h,angle,color])
     if(cast)contactShade(x,y,z,Math.min(7,1.45+h*.49))
     if(bio?.key==='niu'&&d<20&&idx%4===0){
       const root=groundAt(x+.65,z)
@@ -1131,6 +1145,8 @@ function* forest(scene,space,groundAt,lite,inspectRoot,profile){
       tile.buckets=tile.buckets.map(list=>list.filter(([x,y,z])=>!(roof(x,z)>y+.8)))
     }
   }
+  trimForest(sections,space.crownRoom)
+  space.crownRoom=null
   profile=woodlandBudget(sections,profile,space.mobile)
   scene.userData.waterLight.bankCanopy?.(sections)
   if(inspectRoot)for(const tile of sections.values())for(const list of tile.buckets)
@@ -1424,7 +1440,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
       const dx=x-clamp(x,min.x,max.x),dz=z-clamp(z,min.z,max.z)
       mesh.visible=dx*dx+dz*dz<squared
     }
-    for(const update of streams)update(cam,rear)
+    for(const update of streams)update(cam,rear,seat)
     space.avenueView?.(cam,rear)
     const flow=car.traffic,day=car.weather?.daylight??1
     space.signals?.(flow?.time??0,!!flow?.enabled)
@@ -1456,11 +1472,14 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     }
     sun.target.position.copy(follow);sun.position.copy(follow).add(aim)
     for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<signRange**2
-    tiles.update(car,range,roadView(cam),quality,cam,rear,effects.shadows)
+    tiles.update(car,range,roadView(cam),quality,cam,rear,effects.shadows,seat)
     probe?.draw(gl,cam,car,t,!rear&&effects.reflections)
     strip?.prepare(gl,cam,car,t,effects.wetRoad,rear)
   }
   draw.solar=solar.value
+  // A hidden village tile can otherwise compile its custom window shader
+  // and upload the entire atlas during the first approach to a tunnel.
+  draw.village=[...tiles.scenery].find(mat=>mat.userData.village)
   draw.probe=probe
   draw.captureRain=strip?.capture
   draw.streetNetwork=space.trafficRoads??[]

@@ -4,6 +4,24 @@ import {at,clamp} from './track.js'
 // The cluster and navigation screen have separate refresh budgets. Neither
 // draws a second map scene or reads pixels back from the WebGL context.
 export function display(width,height,w,h,mac=false){
+  // Keep the cabin geometry shared, but never overwrite the other driver's
+  // canvas between the two draws. Allocate the second screen only on demand.
+  const first=screen(width,height,mac)
+  const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:first.texture}))
+  let second
+  return {panel,update(a,light,seat,clock){
+    const active=seat?(second??=screen(width,height,mac)):first
+    panel.material.map=active.texture
+    panel.material.color.setScalar(.45+.55*light)
+    active.update(a,seat,clock)
+  },dropSecond(){
+    panel.material.map=first.texture
+    first.reset()
+    second?.texture.dispose()
+    second=null
+  }}
+}
+function screen(width,height,mac){
   const canvas=document.createElement('canvas')
   canvas.width=width;canvas.height=height
   // Each refresh uploads the entire small, opaque display. Prefer a CPU
@@ -12,7 +30,6 @@ export function display(width,height,w,h,mac=false){
   const texture=new T.CanvasTexture(canvas)
   texture.colorSpace=T.SRGBColorSpace
   texture.generateMipmaps=false;texture.minFilter=T.LinearFilter
-  const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:texture}))
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin=ctx.lineCap='round'
   function label(txt,x,y,size,color,weight=600){
     ctx.font=weight+' '+size+'px Arial, "Microsoft YaHei", sans-serif'
@@ -20,11 +37,18 @@ export function display(width,height,w,h,mac=false){
   }
   function stroke(color,width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
   const road=width===512
-  let last
-  function update(a,light){
-    panel.material.color.setScalar(.45+.55*light)
-    const speed=Math.round(a.speed*3.6),ev=a.model.ev,fleet=a.model.fleet
+  let last,slot,previousGear,owner
+  function update(a,seat,clock){
+    const ev=a.model.ev,fleet=a.model.fleet
     const gear=a.gear<0?'R':ev?'D':a.gear
+    // Split-screen instruments are small. Interleave their canvas uploads
+    // at 30 Hz per driver, without delaying a shift or a new race.
+    if(a.other){
+      const tick=Math.floor(clock*30+seat*.5+1e-6)
+      if(owner===a&&slot===tick&&previousGear===gear)return
+      slot=tick;previousGear=gear;owner=a
+    }else owner=null
+    const speed=Math.round(a.speed*3.6)
     const value=ev?Math.round(100*(a.throttle-a.brake)):Math.round(a.rpm/100)
     const key=(road?[a.stage.id,Math.round(a.m/4),Math.round(a.yaw*30),a.settings.model===13?speed:0]:[speed,value,gear]).concat(a.settings.model).join('/')
     if(key===last)return
@@ -96,5 +120,5 @@ export function display(width,height,w,h,mac=false){
     label(speed,384,107,101,white,700);label('KM/H',384,170,21,soft)
     label(ev?'ELECTRIC':fleet?'DIESEL':'SPORT',384,31,19,accent,700)
   }
-  return {panel,update}
+  return {texture,update,reset(){owner=null}}
 }

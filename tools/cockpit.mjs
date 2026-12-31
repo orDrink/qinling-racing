@@ -17,8 +17,12 @@ try{
     const counts=await page.evaluate(()=>{
       window.shot(540,1,false,0,0,2,0,55,0,0,0,3)
       const base=window.advance(0,{},0).mirrors
-      let last
-      for(let i=0;i<60;i++)last=window.advance(2,{up:true},1/60).mirrors
+      let last=base
+      for(let i=0;i<60;i++){
+        const next=window.advance(2,{up:true},1/60).mirrors
+        if(next[0]>last[0]&&next[1]>last[1])throw new Error('Both mirrors updated during the same step')
+        last=next
+      }
       return last.map((n,i)=>n-base[i])
     })
     console.log(mode,'mirror refreshes per simulated second',counts)

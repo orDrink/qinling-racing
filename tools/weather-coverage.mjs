@@ -77,6 +77,20 @@ for(const key of keys){
   let result
   do result=steps.next();while(!result.done)
   const draw=result.value,bores=tunnels(stage.course)
+  // The same lamp material is reused by the rear mirror and main camera.
+  // The mirror needs its own pixel budget, and the forward view must recover.
+  const lamp=scene.getObjectByName('street lamp glow')
+  const shaderLamp={...T.ShaderLib.points,uniforms:{}}
+  lamp.material.onBeforeCompile(shaderLamp)
+  function halo(w,h,fov){
+    lamp.onBeforeRender({getCurrentViewport:v=>v.set(0,0,w,h)},scene,new T.PerspectiveCamera(fov,w/h))
+    const {x,y,z}=shaderLamp.uniforms.lampPixels.value
+    assert(x>0&&y>0&&y<=z)
+    return z
+  }
+  const full=halo(2560,1440,45)
+  assert(full>24&&halo(448,112,19)<6&&halo(112,220,54)<6)
+  assert.equal(halo(2560,1440,45),full)
   const mats=new Map(),paved=new Set(),counts={bay:0,lot:0,crossing:0,continuation:0}
   let road,inside=0,outside=0
   scene.traverse(o=>{

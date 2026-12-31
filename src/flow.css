@@ -76,6 +76,11 @@
 .stepBar b{color:var(--gold);border-bottom:.17rem solid;padding:.37rem 0}
 .stepBar button{margin-right:auto!important;width:auto;height:2.6rem;min-height:31px;padding:0 .84rem;color:#ffe084}
 .stageLayout{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:1.42rem}
+@media(min-width:1250px) and (min-height:740px){
+ #backdrop:not(.exploring) article.selecting:has(#cars:not([hidden])){width:min(88rem,92vw)}
+ #cars .stageLayout{grid-template-columns:minmax(0,1.38fr) minmax(0,1fr)}
+ #cars #models button{height:clamp(60px,8vh,6.15rem)}
+}
 .stagePhoto{min-height:0;touch-action:auto}
 .stagePhoto:after{background:linear-gradient(0deg,#03101cfa,#06132196 38%,transparent 67%,#0a162766)}
 .stageDetails{gap:.73rem;min-width:0}

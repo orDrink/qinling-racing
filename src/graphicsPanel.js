@@ -102,7 +102,9 @@ export function graphicsPanel($,options,mobile,measure,apply,close,redraw){
     const {width,height,limited}=measure(draft)
     $('#pixelSize').textContent=width+' × '+height
     $('#pixelMode').textContent=limited?'受限':draft.dynamic?'动态上限':'固定'
+    const ratio=width*height/(innerWidth*innerHeight*devicePixelRatio**2)
     $('#resolutionHint').textContent=limited?'已按设备像素预算限制分辨率。':
+      ratio>1.15?'渲染像素约为原生的 '+ratio.toFixed(1)+' 倍。掉帧时可先改为原生 100%。':
       draft.dynamic?'帧率持续下降时降低分辨率，流畅后逐步恢复。':'仅影响 3D 画面，仪表和按钮保持原尺寸。'
   }
   window.addEventListener('resize',()=>{if(!$('#graphics').hidden&&draft)refresh()})

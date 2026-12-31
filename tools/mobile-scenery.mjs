@@ -38,6 +38,32 @@ const geometry=()=>{
 const cam=new T.PerspectiveCamera(56,2.4,.45,8300)
 const fog=new T.FogExp2(0xffffff,.00055),ground=geometry(),overlay=geometry()
 const terrain=visibleRelief(ground),fields=visibleRelief(overlay,64,Infinity,fog)
+// The reflection projects the uphill triangles below the water plane.
+// Check both seats and a change of water level with a stationary camera.
+{
+  const mirror=new T.BufferGeometry(),level={value:0},eye=new T.PerspectiveCamera(40,1,.1,2000)
+  mirror.setAttribute('position',new T.Float32BufferAttribute([
+    0,130,-140, 2,130,-140, 0,132,-140,
+    0,0,-220, 2,0,-220, 0,2,-220
+  ],3))
+  mirror.setIndex([0,1,2,3,4,5])
+  const show=visibleRelief(mirror,60,Infinity,null,false,level)
+  const drawn=()=>Array.from(mirror.index.array.slice(mirror.drawRange.start,mirror.drawRange.start+mirror.drawRange.count))
+  eye.position.y=-130
+  show(eye)
+  assert.deepEqual(drawn(),[0,1,2])
+  eye.position.y=0
+  show(eye,false,1)
+  assert.deepEqual(drawn(),[3,4,5])
+  level.value=65
+  show(eye,false,1)
+  assert.deepEqual(drawn(),[0,1,2])
+  level.value=0
+  eye.position.y=-130
+  show(eye)
+  assert.deepEqual(drawn(),[0,1,2])
+  mirror.dispose()
+}
 for(const [density,count] of [[.00055,9],[.0025,3],[.0007,9],[.0011,6],[0,12]]){
   fog.density=density
   for(const rear of [false,true]){
@@ -49,6 +75,16 @@ for(const [density,count] of [[.00055,9],[.0025,3],[.0007,9],[.0011,6],[0,12]]){
     assert.equal(overlay.drawRange.count,count)
     assert.deepEqual(overlay.index.array.slice(start,start+count),ground.index.array.slice(start,start+count))
   }
+}
+// Two wide split views overlap in the same half-buffer. Neither seat can
+// keep using its old offsets, even when its own camera is stationary.
+const second=cam.clone()
+second.position.z=-300
+for(const rear of [true,false])for(const seat of [0,1,0,1,0]){
+  terrain(seat?second:cam,rear,seat)
+  const {start,count}=ground.drawRange
+  const expected=Array.from({length:seat?9:12},(_,i)=>i+seat*3)
+  assert.deepEqual([...ground.index.array.slice(start,start+count)],expected)
 }
 // Revisit a block at the same buffer offset. The distant index must keep
 // the full perimeter, leave the archive untouched and not leak to mirror.

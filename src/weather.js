@@ -131,25 +131,35 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
   })
   const tex=canvasMap(64,64,c=>{
     const g=c.createRadialGradient(32,32,0,32,32,32)
-    g.addColorStop(0,'white');g.addColorStop(.19,'#ffeaafab');g.addColorStop(1,'#ffbb6500')
+    g.addColorStop(0,'white');g.addColorStop(.085,'#fff5d6de')
+    g.addColorStop(.22,'#ffe5ad60');g.addColorStop(.48,'#ffd19220')
+    g.addColorStop(.74,'#ffc48008');g.addColorStop(1,'#ffbb6500')
     c.fillStyle=g;c.fillRect(0,0,64,64)
   })
   const bulbs=new T.BufferGeometry().setFromPoints(lamps)
-  const lamp=new T.Points(bulbs,new T.PointsMaterial({map:tex,size:2.9,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
-  if(urban){
-    // Preserve a small luminous core at distance in the same draw call.
-    // Fade by view depth before sub-pixel lights can blink on and off.
-    lamp.material.onBeforeCompile=s=>{
-      s.vertexShader='varying float lampRange;\n'+s.vertexShader.replace('#include <fog_vertex>',`
-        #include <fog_vertex>
-        lampRange=1.-smoothstep(285.,620.,-mvPosition.z);
-        gl_PointSize=max(gl_PointSize,6.*lampRange);
-      `)
-      s.fragmentShader='varying float lampRange;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-        diffuseColor.a*=lampRange;
-        #include <opaque_fragment>
-      `)
-    }
+  const lamp=new T.Points(bulbs,new T.PointsMaterial({map:tex,sizeAttenuation:false,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+  lamp.name='street lamp glow'
+  // PointsMaterial normally uses the main canvas height even when drawing
+  // a 320 x 80 mirror. Size the glow for the active viewport and lens.
+  const viewport=new T.Vector4(),lampPixels={value:new T.Vector3()}
+  lamp.onBeforeRender=(gl,_,cam)=>{
+    gl.getCurrentViewport(viewport)
+    const h=viewport.w,short=Math.min(h,viewport.z)
+    lampPixels.value.set(.38*h*cam.projectionMatrix.elements[5],
+      clamp(short*.0036,1.6,5.4),clamp(short*.041,3.5,72))
+  }
+  lamp.material.onBeforeCompile=s=>{
+    s.uniforms.lampPixels=lampPixels
+    s.vertexShader='uniform vec3 lampPixels; varying float lampRange;\n'+s.vertexShader.replace('#include <fog_vertex>',`
+      #include <fog_vertex>
+      float diameter=lampPixels.x/max(1.,-mvPosition.z);
+      gl_PointSize=clamp(diameter,lampPixels.y,lampPixels.z);
+      lampRange=(1.-smoothstep(260.,590.,-mvPosition.z))*smoothstep(.18,1.,diameter/lampPixels.y);
+    `)
+    s.fragmentShader='varying float lampRange;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      diffuseColor.a*=lampRange;
+      #include <opaque_fragment>
+    `)
   }
   scene.add(lamp)
   const colour=new T.Color(),stormNight=new T.Color(0x10192a)

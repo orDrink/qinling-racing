@@ -1,8 +1,10 @@
 import {waterUniforms,waves} from './water.js'
+import {visibleRelief} from './mobile.js'
 import * as T from 'three'
 import {tailLevel} from './tailrace.js'
 import {Batch,col,vc} from './geometry.js'
 import {downstream} from './nanqin.js'
+import {tunnels,tunnelDepth} from './tunnels.js'
 
 // Trace the intersection of the *rendered* relief with each water level. This
 // keeps reeds rooted on the bank even as the shore winds away from the road.
@@ -151,7 +153,9 @@ export function reservoirSurface(land,season,level,frame,key){
     }
     basin.setIndex(ids)
   }
-  include(basin||land)
+  include(basin)
+  // Build during loading, not on the first approach to the lake.
+  const basinView=basin.index.count>12000?visibleRelief(basin,168,Infinity,null,false,plane):null
   // A low bank of real tree silhouettes in the existing reflection pass.
   // Do not retain the forest, render leaves or allocate a second target.
   let crowns
@@ -189,11 +193,38 @@ export function reservoirSurface(land,season,level,frame,key){
       crowns.frustumCulled=false
     }
   }
+  // Bin actual water triangles once. This deliberately overestimates the
+  // visible area at bends, so a turn can't uncover a stale reflection.
+  const pools=[],clip=new T.Matrix4(),frustum=new T.Frustum()
+  function register(g){
+    const cells=new Map(),p=g.attributes.position,v=new T.Vector3()
+    for(let i=0;i<p.count;i+=3){
+      const k=Math.floor(p.getX(i)/112)+8192*Math.floor(p.getZ(i)/112)
+      let box=cells.get(k)
+      if(!box){box=new T.Box3();cells.set(k,box);pools.push(box)}
+      for(let j=i;j<i+3;j++)box.expandByPoint(v.fromBufferAttribute(p,j))
+    }
+    for(const box of cells.values())box.expandByScalar(9)
+  }
   const views=[]
+  const horizon=frame.mobile?1050:1650
   const uniforms={...waterUniforms(frame),haze:frame.haze,...depthMap(land,key,level,frame.mobile||frame.tier===0),
-    mirrorVP:{value:new T.Matrix4()},level:plane,hasMirror:{value:false},reflection:{value:null},
+    mirrorVP:{value:new T.Matrix4()},level:plane,hasMirror:{value:false},reflection:{value:null},mirrorRange:{value:horizon},
     deep:{value:col(season===3?0x48675c:nan?0x447652:0x467558)},
     shoal:{value:col(season===3?0x879a87:nan?0x9bae74:0x93ad7d)}}
+  // Huangsha's plane is much larger than its exposed surface. Reuse the
+  // submerged cells from the depth bake rather than guessing from mileage.
+  if(!nan&&key!=='xiane'){
+    const {width,height,data}=uniforms.bed.value.image,b=uniforms.bounds.value
+    const dx=1/(b.z*width),dz=1/(b.w*height)
+    for(let j=0;j<height;j+=12)for(let i=0;i<width;i+=12){
+      let wet=false
+      for(let v=j;v<Math.min(j+12,height)&&!wet;v++)
+        for(let u=i;u<Math.min(i+12,width);u++)if(data[v*width+u]){wet=true;break}
+      if(wet)pools.push(new T.Box3(new T.Vector3(b.x+i*dx,level,b.y+j*dz),
+        new T.Vector3(b.x+(i+12)*dx,level,b.y+(j+12)*dz)).expandByScalar(25))
+    }
+  }
   const material=new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,defines:{...frame.fine&&{FINE_WATER:1},...key==='xiane'&&{TAILRACE:1}},
     vertexShader:`varying vec3 wp;
@@ -205,6 +236,7 @@ export function reservoirSurface(land,season,level,frame,key){
       uniform float level;
       uniform mat4 mirrorVP;
       uniform bool hasMirror;
+      uniform float mirrorRange;
       uniform sampler2D reflection,bed;
       uniform vec4 bounds;
       uniform vec3 deep,shoal,haze;
@@ -243,6 +275,7 @@ export function reservoirSurface(land,season,level,frame,key){
           vec2 shift=wave.xy*vec2(.019,.039);
           vec3 hill=texture2D(reflection,clamp(uv+shift,vec2(.001),vec2(.999))).rgb;
           float valid=1.-smoothstep(.415,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
+          valid*=1.-smoothstep(mirrorRange*.62,mirrorRange,d);
           sky=mix(sky,hill*vec3(.78,.89,.79),valid*.90*(1.-smoothstep(.03,2.,mirrorGap)));
         }
         float fresnel=.087+.59*pow(1.-f,4.3);
@@ -263,22 +296,37 @@ export function reservoirSurface(land,season,level,frame,key){
     crowns?.geometry.dispose()
     basin.dispose();reflected.dispose()
   })
-  return {material,include,draw(gl,cam,car,t,quality,seat=0){
-    const near=car.stage.course.key==='nan'?car.m<3400:car.stage.course.key==='xiane'||car.m>8200
-    uniforms.hasMirror.value=!!(quality&&near)
-    if(!uniforms.hasMirror.value)return
+  return {material,include,register,draw(gl,cam,car,t,quality,seat=0){
+    uniforms.hasMirror.value=false
+    if(!quality||tunnelDepth(tunnels(car.stage.course),car.m)>120)return
+    cam.updateMatrixWorld()
+    let nearest=Infinity
+    if(pools.length){
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+      for(const box of pools)if(frustum.intersectsBox(box))
+        nearest=Math.min(nearest,box.distanceToPoint(cam.position))
+      if(nearest>=horizon)return
+    }
+    uniforms.hasMirror.value=true
     plane.value=car.stage.course.key==='xiane'&&car.z>1336-.15*(car.x+960)?-78.6:level
     if(frame.mobile||car.other)quality=1
     const width=quality>=3?960:quality>=2?640:nan?288:384
-    const view=views[seat]??={target:new T.WebGLRenderTarget(width,width*9/16),last:-Infinity,matrix:new T.Matrix4()}
+    const view=views[seat]??={target:new T.WebGLRenderTarget(width,width*9/16),last:-Infinity,matrix:new T.Matrix4(),angle:new T.Quaternion(),position:new T.Vector3()}
     uniforms.mirrorVP.value=view.matrix
     uniforms.reflection.value=view.target.texture
     const period=frame.mobile?1/12:car.other?1/16:quality>=3?1/48:quality>=2?1/32:nan?1/16:1/24
-    if(view.car===car&&view.camera===car.settings.camera&&view.target.width===width&&t>=view.last&&t-view.last<period&&view.level===plane.value)return
+    // Reproject static shores through the saved matrix. In falling snow
+    // their contrast is already attenuated by the water shader's mist.
+    // A turn, camera cut, change of pool or 8 m of motion still wins.
+    const snow=frame.hydro.value.w
+    const interval=period*(pools.length&&nearest>380?2+2*snow:1)
+    if(view.car===car&&view.camera===car.settings.camera&&view.target.width===width&&t>=view.last&&t-view.last<interval&&view.level===plane.value&&
+       Math.abs(view.angle.dot(cam.quaternion))>.99905&&view.position.distanceToSquared(cam.position)<64)return
     view.target.setSize(width,width*9/16)
     view.car=car;view.camera=car.settings.camera;view.last=t;view.level=plane.value
-    cam.updateMatrixWorld()
+    view.angle.copy(cam.quaternion);view.position.copy(cam.position)
     uniforms.mirrorVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+    basinView?.(cam,false,seat)
     const previous=gl.getRenderTarget()
     gl.setRenderTarget(view.target)
     try{gl.render(mirror,cam)}finally{gl.setRenderTarget(previous)}

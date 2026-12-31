@@ -19,6 +19,7 @@ export function lakeSurface(scene,g,season,attr){
   if(hillside)surface.include(hillside.geometry)
   const geom=new T.BufferGeometry()
   geom.setAttribute('position',attr(basinTriangles(lake.verts,lake.level),3))
+  surface.register(geom)
   const basin=new T.Mesh(geom,surface.material)
   basin.name='Nanqin pool'
   scene.add(basin)

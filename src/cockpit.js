@@ -269,7 +269,7 @@ export function cabin(mac=false){
   hub.position.set(0,.024,.057);wheel.add(hub)
   part(new T.TorusGeometry(radius,.0193,14,6,.098),0,0,0,0xffbb32,Math.PI/2-.049)
   const stripe=mesh();wheel.add(stripe)
-  return (gl,a,aspect,reflection,clock)=>{
+  function draw(gl,a,aspect,reflection,clock,seat){
     const fleet=!!a.model.fleet,ev=!!a.model.ev
     const span=Math.min(1,aspect/.94)
     camera.aspect=aspect;camera.fov=68+Math.max(0,1-aspect)*21;camera.updateProjectionMatrix()
@@ -305,8 +305,8 @@ export function cabin(mac=false){
     wheel.material.color.set(variant?tint:0xffffff)
     accent.material.color.set(variant?trim:ev?0x64d9ff:fleet?0xa9c5b4:0xd09554)
     accent.material.emissive.copy(accent.material.color).multiplyScalar(.36*(1-light))
-    if(scale)instruments.update(a,light)
-    nav.update(a,light)
+    if(scale)instruments.update(a,light,seat,clock)
+    nav.update(a,light,seat,clock)
     const drop=(fleet?.021:0)+(1-span)*.021
     dash.position.y=bonnet.position.y=-drop
     fascia.position.y=round.position.y=passenger.position.y=assistant.position.y=lower.position.y=-drop
@@ -329,4 +329,6 @@ export function cabin(mac=false){
     const auto=gl.autoClear
     gl.autoClear=false;gl.clearDepth();gl.render(scene,camera);gl.autoClear=auto
   }
+  draw.dropSecond=()=>{instruments.dropSecond();nav.dropSecond()}
+  return draw
 }

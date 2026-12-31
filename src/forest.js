@@ -7,14 +7,40 @@ import {woodland} from './woodland.js'
 // entire forest as CPU-side cells, without a pair of GPU meshes per cell.
 // The two rotation coefficients already include the crown width.
 const stride=9
+// Conservative horizontal extent of the cutout corners, including the
+// close shoots and their rotation. Columnar trees use a narrower far card.
+const crownRadius=[.52,.43,0,.87,0,.39]
+export function trimForest(sections,roomAt){
+  for(const {buckets} of sections.values()){
+    // Street trees have their own raised crown and surveyed planting strip.
+    for(const kind of [0,1,3,5]){
+      const list=buckets[kind]
+      let count=0
+      for(const item of list){
+        const [x,y,z,h]=item
+        const room=roomAt(x,y,z,h)
+        if(room<.52)continue
+        const cap=room/crownRadius[kind]
+        if(cap<h*(kind<2?1.35:1)){
+          // Keep the trunk rooted. Constrain height as well as spread to
+          // avoid turning a large tree into a thin column at the verge.
+          item[3]=Math.min(h,1.38*cap)
+          item[6]=cap
+        }
+        list[count++]=item
+      }
+      list.length=count
+    }
+  }
+}
 function pack(list,type,season){
   const data=new Float32Array(list.length*stride)
   const green=type!==4&&(season===1?1:season===0?.56:season===2?.22:0)
   let j=0
-  for(const [x,y,z,h,a,color] of list){
+  for(const [x,y,z,h,a,color,cap=Infinity] of list){
     // A stand mixes different ages, columnar and spreading crowns. Keep
     // the underlying root and the same width through both levels of detail.
-    const w=type<2?h*(1.11+.237*Math.cos(5*a)):type===6?h*(1.01+.098*Math.cos(a*4)):h
+    const w=Math.min(cap,type<2?h*(1.11+.237*Math.cos(5*a)):type===6?h*(1.01+.098*Math.cos(a*4)):h)
     data[j++]=x;data[j++]=y;data[j++]=z;data[j++]=h
     data[j++]=Math.cos(a)*w;data[j++]=Math.sin(a)*w
     // Apply the same summer palette once to both tree LODs, including
@@ -36,7 +62,7 @@ function pack(list,type,season){
 // orthographic light box can move between repacks (dusk, seat changes,
 // snapped texels). Only shorten a shadow draw if all its corners are
 // inside both padded slabs used when packing. No second instance upload.
-function shadowWindow(sun){
+function shadowWindow(sun,mask){
   const anchor=new T.Vector3(),x=new T.Vector3(),y=new T.Vector3(),z=new T.Vector3()
   const box=new T.Matrix4()
   let extent=0
@@ -46,6 +72,7 @@ function shadowWindow(sun){
     return projection(12)+projection(0)+projection(4)+projection(8)<=extent
   }
   return {
+    mask,
     update(cam){
       anchor.copy(cam.position)
       z.subVectors(sun.position,sun.target.position).normalize()
@@ -87,10 +114,14 @@ function stream(scene,geo,material,shadow,canopy,receive=shadow,window=null){
     mesh.frustumCulled=false
     mesh.castShadow=shadow;mesh.receiveShadow=receive
     if(window){
-      mesh.onBeforeShadow=(_gl,o,_view,camera)=>{
+      mesh.onBeforeShadow=(_gl,o,_view,camera,_geo,depth)=>{
         if(casters<total&&window.covers(camera))o.count=casters
+        if(window.mask)depth.map=window.mask
       }
-      mesh.onAfterShadow=()=>{mesh.count=total}
+      mesh.onAfterShadow=(_gl,o,_view,_camera,_geo,depth)=>{
+        o.count=total
+        if(window.mask)depth.map=material.map
+      }
     }
     if(old){
       mesh.instanceMatrix.array.set(old.instanceMatrix.array)
@@ -134,6 +165,16 @@ export function visibleForest(scene,sections,size,near,material,lite,{detail,rad
   const details=rich?[]:null
   const reach={value:0}
   const far=woodland(near,material,tier,season,cachedMap,rich,details,scene.userData.waterLight?.hydro,reach)
+  // The orthographic depth pass needs only the cutout alpha of bare
+  // winter branches. Keep the same source, mip chain and alpha threshold.
+  // Reserve sRGB and anisotropic filtering for the visible colour pass.
+  let mask
+  if(rich&&season===3&&!lite){
+    mask=material.map.clone()
+    mask.colorSpace=T.NoColorSpace
+    mask.anisotropy=1
+    material.map.addEventListener('dispose',()=>mask.dispose())
+  }
   for(const cell of sections.values()){
     cell.buckets=cell.buckets.map((list,i)=>list.length?pack(list,i,season):null)
     // One conservative test rejects entire cells outside the camera.
@@ -170,7 +211,7 @@ export function visibleForest(scene,sections,size,near,material,lite,{detail,rad
       const rear=id>=3
       const distance=rear?32:id?Math.max(45,Math.round(detail*.68)):detail
       group.updateForest=forestStream(group,sections,size,near,far,mat,lite||rear,distance,rear?Math.min(345,radius):radius,id>0,
-        id===0?details:null,tier===3?45:34,sun,scene.fog)
+        id===0?details:null,tier===3?45:34,sun,scene.fog,mask)
       scene.add(group);groups[id]=group
     }
     if(active)active.visible=false
@@ -178,7 +219,7 @@ export function visibleForest(scene,sections,size,near,material,lite,{detail,rad
     active.updateForest(cam)
   }
 }
-function forestStream(scene,sections,size,near,far,material,lite,detail,radius,split,details,leafRange,sun,fog){
+function forestStream(scene,sections,size,near,far,material,lite,detail,radius,split,details,leafRange,sun,fog,mask){
   // Leave only the maximum camera travel between culling updates outside
   // each fade. Fully invisible instances still cost vertex processing.
   const pad=lite?5:6
@@ -200,7 +241,7 @@ function forestStream(scene,sections,size,near,far,material,lite,detail,radius,s
   }
   distanceFade(material,detail-14,detail+6,true)
   distanceFade(farMaterial,radius-(lite?100:170),radius,true,detail-27)
-  const shadow=sun&&!lite&&detail>90?shadowWindow(sun):null
+  const shadow=sun&&!lite&&detail>90?shadowWindow(sun,mask):null
   const models=near.map((g,j)=>stream(scene,g,material,!lite,j<2||j>4,!lite,shadow))
   const distant=far.map(g=>stream(scene,g,farMaterial,false,true))
   const update=viewWindow(lite?4:5),sphere=new T.Sphere(),cells=[]

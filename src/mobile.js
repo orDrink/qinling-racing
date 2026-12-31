@@ -6,12 +6,13 @@ import * as T from 'three'
 // motion, weather and quality changes do not move the retained trees.
 export function woodlandBudget(sections,profile,mobile){
   const {detail,radius,tier}=profile
-  if(!mobile&&tier===3)return profile
   const sparse=tier===0
-  const spacing=mobile?(sparse?6:4.8):[5.4,4.5,3.6][tier]
+  const spacing=mobile?(sparse?6:4.8):[5.4,4.5,3.6,3.1][tier]
+  const full=!mobile&&tier===3
+  const kinds=full?[0,1]:[0,1,2,4]
   const occupied=new Map()
   for(const {buckets} of sections.values()){
-    for(const kind of [0,1,2,4]){
+    for(const kind of kinds){
       const list=buckets[kind]
       if(list.length<4)continue
       const trees=kind<2,step=trees?spacing:(kind===2?2.8:2)*(mobile?1:spacing/5.4)
@@ -22,7 +23,7 @@ export function woodlandBudget(sections,profile,mobile){
         const i=occupied.get(key)
         if(i!=null){
           const old=list[i],high=Math.max(h,old[3])
-          const reach=trees?.33*high:step
+          const reach=trees?(full?.25:.33)*high:step
           if(Math.abs(old[1]-y)<(trees?high*.29:.74)&&
               (old[0]-x)**2+(old[2]-z)**2<reach*reach){
             if(h>old[3])list[i]=item
@@ -37,8 +38,10 @@ export function woodlandBudget(sections,profile,mobile){
   }
   // Reuse the existing cross-fade between crown meshes and distant
   // impostors. Shrub and scree distances follow the same fading window.
-  if(!mobile)return {...profile,detail:Math.min(detail,[62,103,124][tier]),
-    radius:Math.min(radius,[475,692,842][tier])}
+  // At Ultra retain the complete distant tree line and close shoots. Only
+  // transfer the extra branch geometry to the crown cards a little sooner.
+  if(!mobile)return {...profile,detail:Math.min(detail,[62,103,124,148][tier]),
+    radius:Math.min(radius,[475,692,842,1120][tier])}
   return {...profile,detail:Math.max(44,Math.round(detail*(sparse?.86:.8))),
     radius:Math.round(radius*(sparse?.86:.83))}
 }
@@ -46,9 +49,12 @@ export function woodlandBudget(sections,profile,mobile){
 // Keep vertex positions and normals shared. Once the parcel anchors have been
 // resolved, stream just the visible blocks of the original triangle index.
 // The padding covers camera motion between tests, including fast steering.
-export function visibleRelief(geometry,size=128,fade=Infinity,fog=null,distant=false){
+export function visibleRelief(geometry,size=128,fade=Infinity,fog=null,distant=false,mirror=null){
   // The archive is reused when changing seasons. Keep its triangle IDs immutable.
-  const input=geometry.index.array,src=new input.constructor(input.length*2)
+  const input=geometry.index.array
+  // The lake owns a private index and is never captured in rear views.
+  // Repack it in place once the original triangles have been binned.
+  const src=mirror?input:new input.constructor(input.length*2)
   const index=new T.BufferAttribute(src,1),pos=geometry.attributes.position.array
   geometry.setIndex(index)
   // Count first and then pack into one typed array. This avoids growing a
@@ -97,43 +103,63 @@ export function visibleRelief(geometry,size=128,fade=Infinity,fog=null,distant=f
   // Front and rear views own disjoint GPU ranges. Each stores just an
   // offset per visible cell, with -1 indicating it was outside the view.
   const half=input.length
-  const offsets=[new Int32Array(list.length).fill(-1),new Int32Array(list.length).fill(-1)]
-  const update=[viewWindow(8),viewWindow(8)],counts=[0,0]
+  const offsets=[],update=[],counts=[0,0,0,0],levels=[]
   index.setUsage(T.DynamicDrawUsage)
-  return (cam,rear=false)=>{
-    const id=rear?1:0,base=id*half
-    geometry.setDrawRange(base,counts[id])
+  return (cam,rear=false,seat=0)=>{
+    // Build from opposite ends of each existing front/rear range. In a
+    // sparse view both players can retain their indices between frames.
+    const id=(rear?1:0)+2*seat,base=(rear?half:0)+seat*half
+    geometry.setDrawRange(base-seat*counts[id],counts[id])
     // Only ground overlays use a fog bound. Three's exponential fog uses
     // camera-space depth, not radial distance. At 2.5 optical depths less
     // than half a colour step remains. Round outwards and invalidate the
     // cached frustum when fog clears, including while the car is stopped.
     const depth=fog?Math.min(cam.far,Math.ceil(2.5/(fog.density*64))*64):cam.far
-    const frustum=update[id](cam,depth)
+    if(mirror&&levels[id]!==mirror.value){
+      levels[id]=mirror.value
+      update[id]=null
+    }
+    const frustum=(update[id]??=viewWindow(8))(cam,depth)
     if(!frustum)return
     // Between culls the optical axis may rotate by almost two degrees.
     // The widened side planes alone cannot protect a ridge at a far
     // corner, where that rotation can shift the far plane by hundreds
     // of metres. Keep the swept depth for this cached frustum only.
     padDepth(frustum,cam,depth)
+    // The mirror shader maps y to 2*level-y. Transform the six planes
+    // instead of every cell, retaining the same conservative view padding.
+    if(mirror)for(const p of frustum.planes){
+      p.constant+=2*mirror.value*p.normal.y
+      p.normal.y*=-1
+    }
     let n=base,lo=src.length,hi=0
-    const previous=offsets[id]
-    for(let j=0;j<list.length;j++){
+    const previous=offsets[id]??=new Int32Array(list.length).fill(-1)
+    for(let i=0;i<list.length;i++){
+      const j=seat?list.length-1-i:i
       const cell=list[j]
-      if(!frustum.intersectsBox(cell.box)||fade!==Infinity&&outside(cell.box,cam.position,fade)){
+      if(mirror&&cell.box.max.y<mirror.value||!frustum.intersectsBox(cell.box)||fade!==Infinity&&outside(cell.box,cam.position,fade)){
         previous[j]=-1
         continue
       }
       const low=cell.low&&outside(cell.box,cam.position,750)
-      const key=low?-2-n:n,ids=low?cell.low:cell.ids
+      const ids=low?cell.low:cell.ids
+      if(seat)n-=ids.length
+      const key=low?-2-n:n
       if(previous[j]!==key){
         previous[j]=key
         src.set(ids,n)
-        lo=Math.min(lo,n);hi=n+ids.length
+        lo=Math.min(lo,n);hi=Math.max(hi,n+ids.length)
       }
-      n+=ids.length
+      if(!seat)n+=ids.length
     }
-    counts[id]=n-base
-    geometry.setDrawRange(base,counts[id])
+    counts[id]=Math.abs(n-base)
+    const other=id^2
+    if(counts[id]+counts[other]>half){
+      // A wide view can occupy the entire buffer. Rebuild the evicted
+      // view before its next draw, even if its camera hasn't moved.
+      counts[other]=0;offsets[other].fill(-1);update[other]=null
+    }
+    geometry.setDrawRange(Math.min(base,n),counts[id])
     upload(index,lo,hi)
   }
 }
@@ -243,36 +269,43 @@ function streetIndex(mesh){
       i+=6
       if(max.x-min.x>22||max.z-min.z>22)break
     }
-    ranges.push({box:box.expandByScalar(9),ids:src.subarray(start,i),at:[-1,-1]})
+    ranges.push({box:box.expandByScalar(9),ids:src.subarray(start,i),at:[-1,-1,-1,-1]})
   }
   g.setIndex(index.setUsage(T.DynamicDrawUsage))
-  const epochs=[-1,-1],counts=[0,0]
+  const epochs=[-1,-1,-1,-1],counts=[0,0,0,0]
   return ({eye,stamp,frustum,position,shadow,reflection})=>{
-    const base=eye*src.length
-    if(epochs[eye]===stamp){g.setDrawRange(base,counts[eye]);return counts[eye]>0}
+    const seat=eye>>1,base=((eye&1)+seat)*src.length
+    if(epochs[eye]===stamp){g.setDrawRange(base-seat*counts[eye],counts[eye]);return counts[eye]>0}
     epochs[eye]=stamp
     const end=mesh.material.userData.fadeEnd,keep=mesh.castShadow&&shadow||reflection
     let n=base,lo=dst.length,hi=0
-    for(const r of ranges){
+    for(let i=0;i<ranges.length;i++){
+      const r=ranges[seat?ranges.length-1-i:i]
       if((!frustum.intersectsBox(r.box)||end&&outside(r.box,position,end))&&
          !(keep&&!outside(r.box,position,132))){
         r.at[eye]=-1
         continue
       }
+      if(seat)n-=r.ids.length
       if(r.at[eye]!==n){
         dst.set(r.ids,n);r.at[eye]=n
-        lo=Math.min(lo,n);hi=n+r.ids.length
+        lo=Math.min(lo,n);hi=Math.max(hi,n+r.ids.length)
       }
-      n+=r.ids.length
+      if(!seat)n+=r.ids.length
     }
-    counts[eye]=n-base
-    g.setDrawRange(base,counts[eye])
+    counts[eye]=Math.abs(n-base)
+    const other=eye^2
+    if(counts[eye]+counts[other]>src.length){
+      counts[other]=0;epochs[other]=-1
+      for(const r of ranges)r.at[other]=-1
+    }
+    g.setDrawRange(Math.min(base,n),counts[eye])
     upload(index,lo,hi)
     return counts[eye]>0
   }
 }
 
-// The two camera histories are independent. Only the front view renders
+// Each seat has independent camera histories. Only the front view renders
 // shadows and desktop reflections. Retain nearby objects in all directions
 // for that pass, including those behind the player reflected in the car.
 export function mobileStreets(scene,space){
@@ -285,7 +318,7 @@ export function mobileStreets(scene,space){
   // The Nanqin dam shares its index with the water reflection pass,
   // which needs geometry above and behind the main view.
   if(space.region?.key!=='nan')layers.add('local scenery')
-  const city=[],cameras=[0,1].map(eye=>({eye,stamp:0,window:viewWindow(5),position:new T.Vector3()}))
+  const city=[],cameras=[0,1,2,3].map(eye=>({eye,stamp:0,window:viewWindow(5),position:new T.Vector3()}))
   for(const mesh of scene.children){
     const closure=mesh===space.closures||mesh.name==='G4015 race closure'
     if(!layers.has(mesh.name)&&!closure)continue
@@ -302,8 +335,8 @@ export function mobileStreets(scene,space){
       for(const mesh of group.children)if(mesh.isMesh&&mesh.geometry.index.count>=1600)draw.push({mesh,update:streetIndex(mesh)})
       sections.set(group,draw)
     },
-    begin(cam,rear,shadows){
-      view=cameras[+rear]
+    begin(cam,rear,shadows,seat=0){
+      view=cameras[+rear+2*seat]
       view.reflection=!!space.environment&&!rear
       const frustum=view.window(cam),shadow=shadows&&!rear
       if(frustum||shadow!==view.shadow)view.stamp++

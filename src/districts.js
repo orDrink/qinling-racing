@@ -124,7 +124,7 @@ export function districts(scene,space,materials,season,shopMap){
       if(lot.district){
         const depth=foundation(lot,ground)
         if(!depth){lot.skip=true;continue}
-        roadsideBlock(group(lot.district),lot,depth,season)
+        roadsideBlock(group(lot.district),lot,depth,season,space)
         continue
       }
       if(ring){
@@ -214,6 +214,9 @@ export function districts(scene,space,materials,season,shopMap){
       }
       return false
     })
+    // Reserve courtyard trees after the footpaths, before fields and the
+    // forest are seeded. Both respect the same occupied-cell mask.
+    if(ring)for(const lot of lots)if(lot.district&&!lot.skip)compoundPlanting(lot,space,ground)
     space.onSideLane=null
     if(!ring)plantedFronts(space,group,ground,lots,season)
     details?.flush()
@@ -231,8 +234,8 @@ export function districts(scene,space,materials,season,shopMap){
 
 // Keep the skyline and the visible gables in the existing district batches.
 // Reuse the window sheet. No additional actors or per-frame updates.
-function roadsideBlock(g,{p,w,d,id,levels,roof},depth,season){
-  const {base:b,walls,sites}=g,wall=walls[id%2]
+function roadsideBlock(g,{p,w,d,id,levels,roof},depth,season,space){
+  const {base:b,walls,sites}=g,wall=walls[[0,1,3,0,3,1,0][id%7]]
   sites.push({p,w,d})
   const W=w*.5,D=d*.5,H=3.13*levels
   const v=(x,y,z)=>vertex(p,x,y,z)
@@ -242,13 +245,32 @@ function roadsideBlock(g,{p,w,d,id,levels,roof},depth,season){
   // plinth would leave a blank wall up to two storeys tall downhill.
   const lower=Math.floor((depth+.21)/3.12),base=.46-lower*3.12
   cube(b,p,0,-depth,w+.28,depth+base,d+.28,stone)
-  cube(b,p,0,-.08,w+.76,.14,d+.76,path)
+  // Embed the edge of the raised footway all the way down to the grade.
+  // The old thin slab showed daylight along its downhill lip.
+  const edge=trim[id%4],lite=space.mobile||space.modelLite
+  const u=(id%4)*.25,t=((id*3+1)%8)*.125
+  cube(b,p,0,-depth,w+1.53,depth+.012,d+1.53,stone)
+  cube(b,p,0,.012,w+1.66,.048,d+1.66,path)
   for(const k of [-1,1]){
     const x=k*W,z=k*D
-    wall.quad(v(-x,base,z),v(x,base,z),v(x,H,z),v(-x,H,z),tint,0,-lower/8,Math.round(w/3.24)/4,levels/8)
+    wall.quad(v(-x,base,z),v(x,base,z),v(x,H,z),v(-x,H,z),tint,u,t-lower/8,u+Math.round(w/3.24)/4,t+levels/8)
     shadeWall(wall,.7,1)
-    wall.quad(v(x,base,z),v(x,base,-z),v(x,H,-z),v(x,H,z),tint,0,-lower/8,Math.round(d/3.24)/4,levels/8)
+    wall.quad(v(x,base,z),v(x,base,-z),v(x,H,-z),v(x,H,z),tint,u,t-lower/8,u+Math.round(d/3.24)/4,t+levels/8)
     shadeWall(wall,.63,1)
+    const long=w>=d
+    const box=(a,y,along,width,h,depth,c)=>long?
+      cube(b,p,along,y,width,h,depth,c,k*(D+a)):
+      cube(b,p,k*(W+a),y,depth,h,width,c,along)
+    // A stairwell and inset lobby break up the long repetitive elevation.
+    box(.12,.06,0,3.14,H-.15,.48,edge)
+    box(.36,.07,0,2.26,H-.68,.065,glass)
+    box(.57,2.65,0,3.67,.21,1.33,pale)
+    if(!lite){
+      box(.41,.07,0,.13,2.59,.08,stone)
+      for(let j=1;j<levels;j++)box(.41,j*3.13,0,2.39,.27,.11,edge)
+      const span=Math.max(W,D)
+      for(const s of [-1,1])box(0,.061,s*(span-.32),.36,H-.13,.49,pale)
+    }
   }
   if(!roof&&id%3===1){
     for(const k of [-1,1]){
@@ -261,6 +283,25 @@ function roadsideBlock(g,{p,w,d,id,levels,roof},depth,season){
     cube(b,p,0,H-.12,w+.53,.38,d+.53,pale)
     cube(b,p,0,H+.26,w-.38,.23,d-.38,cap)
     cube(b,p,W*.43,H+.49,3.46,1.59,3.18,stone,D*.37)
+  }
+}
+
+function compoundPlanting({p,w,d,id},space,ground){
+  const low=space.banks??=[],n=space.mobile||space.modelLite?3:6
+  for(const s of [-1,1])for(let j=0;j<n;j++){
+    const phase=id*72+j*31.71+s*4.2
+    const along=((j+.5+.19*Math.sin(phase))/n-.5)*Math.max(w,d)
+    if(Math.abs(along)<3)continue
+    const cross=s*(Math.min(w,d)/2+6.2+1.71*Math.cos(phase))
+    const [x,,z]=w>d?vertex(p,along,0,cross):vertex(p,cross,0,along)
+    const q={...p,x,z}
+    if(space.occupied(x,z)||space.nearLane(x,null,z)||space.nearRiver(q,5,5)||
+        space.roadConflict?.(q,5,5))continue
+    const y=ground(x,z)
+    if(!Number.isFinite(y)||Math.abs(y-p.y)>6)continue
+    if((id+j)%3===0)low.push([x,y,z,3,2.18+.46*Math.sin(phase)])
+    else space.canopy.push([x,y,z,'street'])
+    space.clear(q,0,3.2,3.2)
   }
 }
 
@@ -340,6 +381,8 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season,details)
   const V=(x,y,z)=>vertex(p,x,y,z)
   const box=(x,y,z,a,v,l,c)=>cube(b,p,x,y,a,v,l,c,z)
   const batch=walls[high&&id%3!==0?2:shed?0:short?(id%2?0:1):[0,1,3,0][id%4]]
+  const slot=(Math.floor(m/18)+(s>0?3:0))%8
+  const compact=space.mobile||space.modelLite
   const basement=shop?0:Math.max(0,Math.floor((depth-1.3)/3.12)*3.12)
   box(0,-depth,0,w+.34,depth+.43-basement,d+.34,stone)
   if(!space.mobile&&!space.modelLite&&!shed){
@@ -391,7 +434,7 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season,details)
     shadeWall(batch,.66,1)
     batch.quad(V(x,-basement,z),V(x,-basement,-z),V(x,H,-z),V(x,H,z),wall,u,v-basement/24.96,u+Math.round(d/3.28)/4,v+levels/8)
     shadeWall(batch,.72,1)
-    if(!short&&!shed)for(const side of [-1,1])box(x*.97,0,side*D,.77,H,.49,accent)
+    if(!short&&!shed)for(const side of [-1,1])box(x*.97,-basement,side*D,.77,H+basement,.49,accent)
     if(high){
       box(x,0,0,.79,H+1.3,d*.27,accent)
       box(0,0,z,w*.27,H+1.3,.67,pale)
@@ -432,16 +475,46 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season,details)
   if(!short){
     // Vertical stair bays and recessed balcony ribbons break up the long
     // residential slabs. Both faces remain readable on the return run.
-    for(let x=8-W;x<W-3;x+=15){
+    for(let x=shop?s*(id%3)*.81:8-W;x<W-3;x+=15){
       for(const k of [-1,1]){
-        box(x,0,k*D,2.84,H+.92,1.67,accent)
+        // The lift core protrudes past the foundation. Return its plinth
+        // to ground level on downhill plots instead of leaving a gap.
+        const cap=shop?.31+.26*(id%3):.92
+        box(x,-depth,k*D,2.84,H+cap+depth,1.67,accent)
         box(x,.68,k*(D+.84),1.48,H-.95,.07,glass)
+        if(!shop)continue
+        const v=(a,y,gap)=>V(a,y,k*(D+gap))
+        // Landing windows catch the sky. Recesses and sills are kept
+        // within the same district mesh, even at the street corner.
+        for(let j=0;j<levels;j++){
+          const y=.84+j*3.12
+          b.fade(v(x-.67,y,.89),v(x+.67,y,.89),v(x+.67,y+1.61,.89),v(x-.67,y+1.61,.89),slate,col(0x829298))
+          b.quad(v(x-.84,y-.11,.92),v(x+.84,y-.11,.92),v(x+.84,y,.92),v(x-.84,y,.92),pale)
+          if(!compact)b.quad(v(x-.04,y,.91),v(x+.04,y,.91),v(x+.04,y+1.62,.91),v(x-.04,y+1.62,.91),stone)
+        }
+        // Carry each shop around the visible gable. Keep the fascia the
+        // same aspect ratio as the long front, cropping the display only.
+        const a=-s*(W-.94),c=x-s*1.53,mid=(a+c)/2,r=Math.abs(a-c)/2
+        const u=(7-slot)/8
+        box(mid,.41,k*D,r*2+.14,2.53,.42,slate)
+        const panel=(y,h,gap,sx,lo,hi)=>signs.quad(
+          v(mid+k*r,y,gap),v(mid-k*r,y,gap),v(mid-k*r,y+h,gap),v(mid+k*r,y+h,gap),
+          cream,.5-sx,u+lo/1536,.5+sx,u+hi/1536)
+        panel(.51,1.73,.23,Math.min(.49,r/8.52),2,122)
+        panel(2.32,r*.166,.31,.497,126,190)
+        box(mid,.37,k*(D+.2),2*r+.23,.13,.48,stone)
+        box(mid,2.24,k*(D+.38),2*r+.19,.09,.52,accent)
+        if(!compact){
+          const n=Math.max(2,Math.round(r*.84))
+          for(let j=0;j<=n;j++)box(mid-r+2*r*j/n,.49,k*(D+.25),.076,1.77,.089,pale)
+        }
       }
     }
     const stride=space.modelLite?3:high||type===housing&&id%3===0?2:1
     for(let j=1;j<levels;j+=stride){
       for(const k of [-1,1]){
-        if(w>d)box(0,3.12*j-.2,k*D,w+.14,.22,1.13,pale)
+        if(shop&&id%3===0&&j!==1)continue
+        if(w>d)box(0,3.12*j-.2,k*D,w+.14,.22,shop?.56:1.13,pale)
         else box(k*W,3.12*j-.2,0,1.19,.22,d+.22,pale)
       }
     }
@@ -456,7 +529,6 @@ function building(g,{p,w,d,m,s,levels,id,type,actor},depth,space,season,details)
     }
     return
   }
-  const slot=(Math.floor(m/18)+(s>0?3:0))%8
   box(face,0,0,.48,3.09,d-.48,glass)
   const bay=Math.min(4.9,d*.39)
   details?.shop(m,p,s,face,0,bay*2,.32,.16,2.24,id)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {parkingArea} from './turnouts.js'
 import {surfaceGrip,driveLimit,looseResistance,onLoose,onPavedLink,widthAt,clamp,offset,wrap,at} from './track.js'
 
 // Relax a path inside the pavement envelope at successively finer scales.
@@ -82,7 +83,8 @@ export function plan(stage,spec,traction=1,previous){
 export function pacePlan(route,spec,traction,attack=0){
   return timeProfile(route.stage,spec,traction,route.line,route.margin,route,attack)
 }
-function timeProfile(stage,spec,baseTraction,line,margin,previous,attack=0){
+function timeProfile(stage,spec,baseTraction,line,margin,previous,skill){
+  const player=skill===undefined,attack=skill??1
   const gripAt=i=>surfaceGrip(stage.course,baseTraction,2*i)
   const {points:p,n}=stage.course,dir=stage.dir,start=stage.from/2,end=stage.to/2
   const path=previous?.path||p.map((q,i)=>offset(q,line[i],.047))
@@ -99,14 +101,18 @@ function timeProfile(stage,spec,baseTraction,line,margin,previous,attack=0){
     const q=path[j+dir]
     if(q)steps[j]=Math.hypot(b[0]-q[0],b[1]-q[1],b[2]-q[2])
   }
-  // Road recommendations still govern the player's display. A racing driver
-  // uses more of the car's grip and speed on clear stretches of closed road.
+  // A road's cruising recommendation paces the easier opponents. It isn't
+  // a braking point on a closed stage, even on a narrow mountain road.
   const lateral=spec.fleet?5.82:7.1+attack*.43
   const ceiling=spec.top*(.93+.06*attack)
   for(let j=0;j<n;j++){
     const bend=turns[j],grip=lateral*spec.grip*gripAt(j)-9.81*bank[j]
-    const advisory=onPavedLink(j*2,stage.course)?(stage.course.key==='taer'?26:18):stage.course.limitAt?.(j*2)??stage.course.guideCeiling??(stage.course.key==='ring'?55:41)
-    speed[j]=Math.min(advisory*(1+.66*attack),ceiling,Math.sqrt(grip/bend))
+    let limit=Math.sqrt(Math.max(.1,grip)/bend)
+    if(attack<1){
+      const advisory=onPavedLink(j*2,stage.course)?(stage.course.key==='taer'?26:18):stage.course.limitAt?.(j*2)??stage.course.guideCeiling??(stage.course.key==='ring'?55:41)
+      limit=Math.min(limit,advisory*(1+.66*attack))
+    }
+    speed[j]=player?limit:Math.min(ceiling,limit)
   }
   // Work backwards from each apex so braking starts before the corner,
   // then constrain corner exits by the selected car's available acceleration.
@@ -116,6 +122,11 @@ function timeProfile(stage,spec,baseTraction,line,margin,previous,attack=0){
     const braking=spec.brake*(.69+.064*attack)*traction*Math.sqrt(1-load**2)+9.81*p[i].grade*dir
     speed[i]=Math.min(speed[i],Math.sqrt(Math.max(1,v*v+2*steps[i]*braking)))
   }
+  // Preserve the speed allowed by the next bends separately. The forward
+  // pass predicts what a car can reach from the last apex. Beating that
+  // prediction on exit must never turn the following straight red.
+  const brakingSpeed=player?speed.slice():null
+  if(player)for(let i=0;i<n;i++)speed[i]=Math.min(ceiling,speed[i])
   let seconds=0
   // Standing start for timing only. Keep a nonzero target at the start line.
   let entry=0
@@ -129,16 +140,49 @@ function timeProfile(stage,spec,baseTraction,line,margin,previous,attack=0){
     seconds+=2*ds/(entry+exit)
     entry=exit
   }
-  return {line,speed,traction:baseTraction,path,turns,bank,steps,margin,stage,spec,seconds,baseline:previous?.baseline}
+  return {line,speed,brakingSpeed,traction:baseTraction,path,turns,bank,steps,margin,stage,spec,seconds,baseline:previous?.baseline}
 }
 
+export function guideVisible(a,lot){
+  return !!(a.settings.guide&&a.guide&&!a.done&&!a.flight&&a.gear>=0&&
+    Math.cos(a.yaw-a.road.yaw)*a.stage.dir>=-.25&&!(lot??parkingArea(a)))
+}
+
+// Show an attainable target on open road. Estimate the next three seconds
+// at full throttle once per driver, including grade and aerodynamic drag.
+function accelerationTarget(a,v){
+  const {spec,traction,stage}=a.guide
+  if(!spec)return Infinity
+  const road=stage.course,grip=surfaceGrip(road,traction,a.m)
+  const grade=a.road?.grade??road.points[Math.round(a.m/2)].grade
+  const resistance=(onLoose(road,a.m)?looseResistance:.13)+9.81*grade*stage.dir
+  const mid=v+1.5*Math.min(spec.accel,spec.power/Math.max(1,v))*grip
+  const power=Math.min(spec.accel,spec.power/Math.max(1,mid))
+  const acc=driveLimit(road,spec,grip,power,a.m)-resistance-.00052*mid*mid
+  return Math.max(v,Math.min(spec.top,v+3*acc))
+}
+
+// The HUD and arrows read the same profile, with a short reaction allowance.
+// Interpolate between the 2 m stations to avoid flicker near braking points.
+function cueSpeed(a,m,v,target,near){
+  const {stage,guide:g}=a,d=stage.dir
+  const u=clamp((m+d*.28*v)/2,Math.min(stage.from,stage.to)/2,Math.max(stage.from,stage.to)/2)
+  const i=Math.floor(u),j=Math.ceil(u),t=u-i
+  const limits=g.brakingSpeed??g.speed
+  let limit=limits[i]+t*(limits[j]-limits[i])
+  // A different lane on a straight must not cost the driver speed. In a
+  // loaded corner allow for having less room to follow the ideal radius.
+  if(near&&g.turns&&g.line){
+    const err=Math.abs(a.offset-g.line[i])
+    const load=v*v*g.turns[i]/(9.81*g.spec.grip*surfaceGrip(stage.course,g.traction,2*i))
+    limit*=1-clamp(err-.8,0,2)*.04*clamp((load-.35)*2,0,1)
+  }
+  return Math.min(limit,target)
+}
+const cueAction=delta=>delta>1.3?2:delta< -1.9?0:1
 export function guideHint(a){
-  const {stage}=a,d=stage.dir
-  const i=clamp(Math.round(a.m/2)+d*Math.round(.148*a.speed),Math.min(stage.from,stage.to)/2,Math.max(stage.from,stage.to)/2)
-  const err=Math.abs(a.offset-(a.guide.line?.[i]??a.offset))
-  const speed=a.guide.speed[i]*(1-clamp(err-.8,0,2)*.045)
-  const delta=a.speed-speed
-  return {speed,action:delta>1.3?2:delta< -1.9?0:1}
+  const v=a.speed,speed=cueSpeed(a,a.m,v,accelerationTarget(a,v),true)
+  return {speed,action:cueAction(v-speed)}
 }
 
 export function makeGuide(scene){
@@ -169,14 +213,14 @@ export function makeGuide(scene){
     if(!visible)return
     const {stage,guide}=a,d=stage.dir,points=stage.course.points
     let index=0,spans=0
-    const first=Math.round(a.m/4)*2
+    const first=Math.round(a.m/4)*2,v=a.speed,target=accelerationTarget(a,v)
     const moved=previous!==guide.line||station!==first
     previous=guide.line;station=first
     let lo=count,hi=0
     for(let j=0;j<count;j++){
       const i=first+j*2*d
       if((i+d-stage.to/2)*d>0||i<2||i>=points.length-2)break
-      const delta=a.speed-guide.speed[i],action=delta>1.3?2:delta< -1.9?0:1
+      const action=cueAction(v-cueSpeed(a,j===0?a.m:2*i,v,target,j===0))
       if(actions[j]!==action){
         actions[j]=action;lo=Math.min(lo,j);hi=j+1
         color.copy(palette[action]).multiplyScalar(1-j*.014)

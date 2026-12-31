@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {current,at,offset,points} from './track.js'
-import {Batch,cube,vertex,vc,col,roundedBlock} from './geometry.js'
+import {Batch,cube,vertex,vc,col} from './geometry.js'
 import {approachAt} from './interchange.js'
 import {intersections} from './avenue.js'
 import {canvasMap} from './car.js'
@@ -131,29 +131,59 @@ function controlledLights(scene,space){
   }
   space.signals(0,false)
 }
-// A common root mass, irregular shoulders and individual flowering shoots.
-// Keep each section on the same grade as the adjoining median.
-function hedge(b,p,i,season,lite){
-  const shade=season===3?grass[3]:col(i%12===0?0x456539:0x516c37)
-  if(lite)return roundedBlock(b,p,-7,.21,1,2.26,.61,3.92,shade,.24,true)
-  const point=(x,y,d)=>vertex(p,x-7,.21+y+p.grade*d,d)
-  const wave=(n)=>Math.sin(n*104.21+i*19.34)
-  let last
-  for(let k=0;k<=4;k++){
-    const d=k-1,h=.68+.073*wave(k)-(k===0||k===4?.12:0),w=1.15+.06*wave(k+7)
-    const v=[point(-w*.89,0,d),point(-w,.39,d),point(-w*.78,h-.1,d),point(0,h+.04,d),
-      point(w*.74,h-.07,d),point(w,.35,d),point(w*.89,0,d)]
-    if(last)for(let j=0;j<6;j++)b.quad(last[j],last[j+1],v[j+1],v[j],
-      shade.clone().multiplyScalar([.58,.84,1.16,1.12,.93,.62][j]+.13*wave(k+j)))
-    if(k===0||k===4)for(let j=0;j<3;j++)b.quad(v[j],v[j+1],v[5-j],v[6-j],shade)
-    last=v
+// Neighbours sample the same profile at every road station, including
+// streamed tile boundaries. Only the ends beside crossings need caps.
+const foliage=[0x628443,0x496936,0x736435,0x45593f].map(col)
+const blooms=[[0xdb8791,0xffd6cc],[0xb84348,0xe77f66],[0xc78932,0xf3c168]].map(row=>row.map(col))
+const wave=m=>Math.sin(m*41.273+Math.sin(m*9.627)*2)
+function hedge(b,p,q,i,season,lite){
+  const mid=i*2+1,snow=season===3
+  function row(r,m,end){
+    const w=(end?.76:1.12)+.065*wave(m+6),h=(end?.41:.65)+.081*wave(m)
+    const shade=foliage[season],top=snow?col(0xd6dce0):shade
+    const points=[],tints=[]
+    const add=(x,y,light,c=shade)=>{
+      points.push(offset(r,x*w-7,.21+y*h))
+      tints.push(c.clone().multiplyScalar(light*(.98+.18*wave(m+12*x))))
+    }
+    add(-.86,-.02,.32);add(-1,.53,.78)
+    if(!lite)add(-.68,.91,1.09,top)
+    add(0,1.07,1.23,top)
+    if(!lite)add(.68,.91,1.09,top)
+    add(1,.53,.78);add(.86,-.02,.32)
+    if(end)for(let j=0,k=points.length-1;j<k;j++,k--)
+      b.fade(points[j],points[k],points[k-1],points[j+1],tints[j],tints[k-1],tints[k],tints[j+1])
+    return {points,tints}
   }
-  if(i%8<4&&season!==3)for(let j=0;j<18;j++){
-    const x=.79*wave(j+2),d=1+1.6*wave(j*13),y=.7+.08*wave(j+4)-Math.abs(x)*.11
-    const c=col(season===0?(j%3?0xefadba:0xffe3cd):season===1?(j%3?0xc64038:0xea8b60):0xe5a63e)
-    const a=point(x-.135,y,d),tip=point(x,y+.19,d+.09),e=point(x+.135,y,d)
-    b.quad(a,point(x,y+.05,d-.24),e,tip,c)
-    b.quad(e,point(x,y-.05,d+.26),a,tip,c)
+  const start=row(p,mid-1,!!strips[i-1]?.clear),end=row(q,mid+1,!!strips[i+1]?.clear)
+  const join=(a,c)=>{
+    const v=a.points,u=c.points
+    for(let j=1;j<v.length;j++)
+      b.fade(v[j-1],v[j],u[j],u[j-1],a.tints[j-1],c.tints[j],a.tints[j],c.tints[j-1])
+  }
+  if(lite){join(start,end);return}
+  const center=row(at(mid),mid,false)
+  join(start,center);join(center,end)
+  // Small angled leaf sprays pick up light along the silhouette. Scatter
+  // flattened flower heads in patches, with a shaded underside below each.
+  const flowers=!snow&&Math.sin(mid*.36)+.41*wave(mid)>-.2
+  for(let j=0;j<4;j++){
+    const seed=mid*11+j,d=(j+.5+.32*wave(seed))*.5
+    const a=d<1?start:center,c=d<1?center:end,t=d%1
+    const k=wave(seed+4)>0?3:2,f=.5+.46*wave(seed+1)
+    const anchor=a.points[k].map((x,l)=>{
+      const y=c.points[k][l]
+      return (x+(a.points[k+1][l]-x)*f)*(1-t)+(y+(c.points[k+1][l]-y)*f)*t
+    })
+    const point=(x,y,z)=>[anchor[0]+p.c*x+p.s*z,anchor[1]+y,anchor[2]+p.s*x-p.c*z]
+    const r=.12+.04*wave(seed+2),lean=wave(seed+3)*.095
+    const leaf=foliage[season],tip=snow?col(0xf3f7fb):leaf.clone().multiplyScalar(1.57)
+    b.fade(point(-r,-.06,0),point(.05,-.06,r),point(lean+r,.12,.07),point(lean-r,.08,-r),leaf,tip)
+    b.fade(point(-.04,-.04,r),point(.05,-.03,-r),point(-lean+.06,r,-r),point(-lean-.12,.09,r),leaf,tip)
+    if(flowers){
+      const c=blooms[season][seed%3?0:1],lit=c.clone().multiplyScalar(1.3)
+      b.fade(point(-r*.7,.096,0),point(0,.092,-r*.7),point(r*.65,.14,0),point(.02,.15,r*.71),c,lit)
+    }
   }
 }
 function lamp(b,p,s){
@@ -197,9 +227,7 @@ export function urbanSection(i,p,q,ribbon,road,marks,rail,space,season,stencil){
   else{
     curbed(rail,ribbon,-8.75,3.5,.21,stone)
     ribbon(marks,-8.52,-5.48,.22,.22,grass[season])
-    if(i%2===0&&!strip.clear){
-      hedge(rail,p,i,season,space.lite)
-    }
+    if(!strip.clear)hedge(rail,p,q,i,season,space.lite||space.mobile)
     for(const x of [-8.96,-5.13])ribbon(marks,x,x+.105,.019,.019,gold)
   }
   for(const s of [1,-1]){

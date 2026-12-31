@@ -29,22 +29,32 @@ export function run(assert,all,compare){
     return {contacts,passes}
   }
   if(compare){
-    // v1.8.0, same SU7 in slot one, dry forward races, no other traffic.
-    const reference=new Map([[0,422.7],[2,244.3],[4,581.5],[6,149.7],[8,385.5],[10,234.8],[12,329.8],
-      [14,528.4],[16,410.2],[18,848.6],[20,689],[22,581.6],[24,1057.8],[26,800.3],[28,775.9],
-      [30,862.8],[32,349.5],[86,486.8],[88,732.9],[90,803],[92,518.8]])
+    // v2.13.2, one expert driving forward in dry weather, no traffic.
+    // Compare the actual grid leader: the GT now starts first on wide roads.
+    const reference=new Map([[0,365.6],[2,205.5],[4,523.5],[6,137.7],[8,311.1],[10,165.9],[12,265.5],
+      [14,360.6],[16,323.5],[18,716.6],[20,500.6],[22,456.6],[24,745.9],[26,535.1],[28,629.2],
+      [30,604.7],[32,236.3],[86,409.4],[88,519.6],[90,583.8],[92,368.4],[110,106.6],[112,387.2],
+      [114,474.5],[116,319.2]])
     const reductions=[]
     for(const [id] of groups){
       if(!reference.has(id))continue
       const g=race(id,1,3),old=reference.get(id)
       g.p.done=true
-      drive(g,2400)
+      let impacts=0
+      drive(g,2400,()=>{
+        if(g.a.hit>.025&&!g.wasHit)impacts++
+        g.wasHit=g.a.hit>.025
+        const key=g.a.ai.key
+        if(key.axis!==undefined)assert(Math.abs(key.axis)<=1&&key.up>=0&&key.up<=1&&key.down>=0&&key.down<=1)
+      })
       assert(g.a.done&&!g.a.recoveries&&g.a.time<old,'Expert regression on '+id)
+      assert(impacts<5,'Repeated impacts on '+id)
       reductions.push(100*(1-Number(g.a.time.toFixed(1))/old))
       console.log(id,g.s.course.name,old,g.a.time.toFixed(1))
     }
     assert.equal(reductions.length,reference.size)
     reductions.sort((a,b)=>a-b)
+    assert(reductions[Math.floor(reductions.length/2)]>2)
     console.log('Median time reduction (%)',reductions[Math.floor(reductions.length/2)].toFixed(1))
     return
   }

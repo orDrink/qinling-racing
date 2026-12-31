@@ -15,31 +15,38 @@ function plume(scene,mobile){
     g.setAttribute(name,attr.setUsage(T.DynamicDrawUsage))
     return attr
   }
-  const center=stream('center',3),motion=stream('motion',3),shape=stream('shape',4)
+  const center=stream('center',4),motion=stream('motion',3),shape=stream('shape',4)
   const tint={value:new T.Color()}
   const mesh=new T.Mesh(g,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{tint},
     vertexShader:`
-      attribute vec3 center,motion;
-      attribute vec4 shape;
+      attribute vec3 motion;
+      attribute vec4 center,shape;
       varying vec4 particle;
+      varying float clearance;
       void main(){
-        vec4 p=viewMatrix*vec4(center,1.);
+        vec4 p=viewMatrix*vec4(center.xyz,1.);
         vec2 d=(mat3(viewMatrix)*motion).xy;
         float span=length(d);
         vec2 axis=span>.001?d/span:vec2(0.,1.);
-        p.xy+=vec2(axis.y,-axis.x)*position.x*shape.x
-             +axis*position.y*(shape.x+min(.086,span*shape.y));
+        vec2 corner=vec2(axis.y,-axis.x)*position.x*shape.x
+                   +axis*position.y*(shape.x+min(.086,span*shape.y));
+        // A camera-facing card can cut straight through the road. Project
+        // each corner onto world up and feather the contact in metres,
+        // without another depth pass or a screen-space texture read.
+        clearance=(center.w+dot(corner,viewMatrix[1].xy)-.012)/(.025+.44*shape.x);
+        p.xy+=corner;
         particle=vec4(position.xy,shape.zw);
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:`
       uniform vec3 tint;
       varying vec4 particle;
+      varying float clearance;
       void main(){
         float falloff=clamp(1.-dot(particle.xy,particle.xy),0.,1.);
         float alpha=particle.z*mix(falloff,falloff*falloff*falloff,particle.w);
-        gl_FragColor=vec4(tint,alpha);
+        gl_FragColor=vec4(tint,alpha*smoothstep(0.,1.,clearance));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -83,7 +90,8 @@ function plume(scene,mobile){
       o.p.addScaledVector(o.v,dt)
       const t=1-o.life/o.duration
       const size=o.radius+(snow?.93:.68)*t*o.mist
-      center.setXYZ(n,o.p.x,o.p.y,o.p.z)
+      const lift=.18*size*o.mist
+      center.setXYZW(n,o.p.x,o.p.y+lift,o.p.z,o.height+lift)
       motion.setXYZ(n,o.v.x,o.v.y,o.v.z)
       shape.setXYZW(n,size,o.mist?.009:snow?.001:.006,o.alpha*(1-t)*(1-t),o.mist)
       n++

@@ -14,7 +14,7 @@ import * as T from 'three'
 import {widthAt,at,locate,clamp,wrap,mix,offset,onLoose} from './track.js'
 import {makeCar,canvasMap} from './car.js'
 import {worldSteps,rnd} from './world.js'
-import {makeGuide} from './guide.js'
+import {makeGuide,guideVisible} from './guide.js'
 import {opponents,localOpponents} from './rivals.js'
 import {wheelSpray} from './wheelSpray.js'
 
@@ -133,7 +133,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
   let ghost,scene,drawWorld,car,finish,fx,guides,layout,vehicle,drawPeers,drawField
   const retired=new Set()
   const parallel=gl.extensions.has('KHR_parallel_shader_compile')
-  let cold=true
+  let cold=true,warmSurface
   function release(group){
     const gone=new Set()
     function dispose(o){if(o&&!gone.has(o)){gone.add(o);o.dispose()}}
@@ -161,6 +161,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
       layout=null
       if(scene)release(scene)
       cold=true
+      if(second)dropSecondView()
       for(const seat of chase){seat.old=null;seat.next=0}
       second=secondFx=null
       scene=new T.Scene()
@@ -169,6 +170,17 @@ export function createView(canvas,settings,mobile=false,mac=false){
       drawField=localOpponents(scene,settings,release)
       const shadowLimit=Math.min(mobile?2048:compactMac()?(settings.graphics.preset===5?2560:2048):4096,limit)
       drawWorld=yield* worldSteps(scene,settings,a.stage,a,shadowLimit,mobile)
+      warmSurface=null
+      if(drawWorld.village&&tunnels(course).length){
+        // Prepare only the shared village material, with the real scene's
+        // lighting and render target. No distant geometry needs uploading.
+        const g=new T.PlaneGeometry(.1,.1)
+        g.setAttribute('color',new T.BufferAttribute(new Float32Array(12),3))
+        warmSurface=new T.Mesh(g,drawWorld.village)
+        warmSurface.frustumCulled=false
+        warmSurface.position.y=-10000
+        scene.add(warmSurface)
+      }
       finish=null;guides=[makeGuide(scene)];fx=particles(scene,mobile)
       layout=key;car=null
     }else yield* drawWorld.prepare(a)
@@ -180,6 +192,13 @@ export function createView(canvas,settings,mobile=false,mac=false){
     }
   }
   let drawCabin,driver,second,secondFx,glass
+  function dropSecondView(){
+    drawCabin?.dropSecond()
+    const eye=chase[1]
+    eye.mirror?.dispose()
+    eye.mirror=eye.old=null
+    eye.next=0
+  }
   const rearCamera=new T.PerspectiveCamera(19,4,.4,1300)
   function rearView(a,seat,pitch){
     const eye=chase[seat],truck=!!a.model.fleet
@@ -208,7 +227,9 @@ export function createView(canvas,settings,mobile=false,mac=false){
       gl.shadowMap.autoUpdate=false
       try{gl.render(scene,rearCamera)}
       finally{gl.shadowMap.autoUpdate=update;gl.setRenderTarget(null)}
-      eye.next=eye.old===a&&eye.next&&clock-eye.next<period?eye.next+period:clock+period
+      // Start with two valid mirrors, then stagger their 15 Hz refreshes.
+      const firstDelay=seat&&a.other?period*.5:period
+      eye.next=eye.old===a&&eye.next&&clock-eye.next<period?eye.next+period:clock+firstDelay
       eye.refreshes=(eye.refreshes||0)+1
     }
     return eye.mirror.texture
@@ -260,7 +281,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
     drawField(a,dt)
     const split=!menu&&!!a.other
     if(!split&&second){
-      chase[1].old=null
+      dropSecondView()
       release(second.root);second=null
     }
     if(!split&&secondFx)secondFx(a,car,dt,false,effectsFor(settings))
@@ -319,7 +340,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
     const pitch=p.grade*t+p.bank*b,roll=p.bank*t-p.grade*b,y=p.y+p.bank*a.offset+.003
     let {dir,lean,old}=chase[seat]
     guides[1-seat]?.(a,false)
-    guides[seat](a,!menu&&!a.flight&&settings.guide&&!!a.guide)
+    guides[seat](a,!menu&&guideVisible(a))
     if(!menu&&finish?.stage!==a.stage){
       if(finish)release(finish.group)
       finish=raceGates(scene,a.stage,a.surface?.ground)
@@ -422,7 +443,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
     if(warm&&cold&&parallel){
       const target=scene
       return gl.compileAsync(target,cam).then(()=>{
-        if(scene===target)render(a)
+        if(scene===target)render(a,seat)
       })
     }
     // Nearby chase cameras can sample one directional shadow map. A large
@@ -431,9 +452,9 @@ export function createView(canvas,settings,mobile=false,mac=false){
       (a.x-a.other.x)**2+(a.z-a.other.z)**2<14**2
     const update=gl.shadowMap.autoUpdate
     if(share)gl.shadowMap.autoUpdate=false
-    try{render(a)}finally{gl.shadowMap.autoUpdate=update}
+    try{render(a,seat)}finally{gl.shadowMap.autoUpdate=update}
   }
-  function render(a){
+  function render(a,seat){
     const effects=effectsFor(settings)
     const enabled=!mobile&&!a.other&&(effects.occlusion||effects.atmosphere)
     const compact=compactMac()
@@ -442,7 +463,12 @@ export function createView(canvas,settings,mobile=false,mac=false){
     if(enabled&&optics)optics.draw(scene,cam,drawWorld.solar,a.weather,effects,outputPixels)
     else gl.render(scene,cam)
     drawWorld.captureRain?.(gl,cam,a)
-    if(driver){drawCabin??=cabin(mac&&!mobile);drawCabin(gl,driver,cam.aspect,glass,clock)}
+    if(warmSurface){
+      warmSurface.removeFromParent()
+      warmSurface.geometry.dispose()
+      warmSurface=null
+    }
+    if(driver){drawCabin??=cabin(mac&&!mobile);drawCabin(gl,driver,cam.aspect,glass,clock,seat)}
     cold=false
     if(retired.size){
       for(const material of retired)material.dispose()

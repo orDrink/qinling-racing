@@ -96,6 +96,22 @@ export function lithology(ground,land,region,season,space){
     const intensity=quarry&&cover>.22?.83:cliff?.97:.58
     c.fromBufferAttribute(colors,i)
     c.lerp(rock,exposed*intensity).multiplyScalar(1+.084*wobble)
+    // Broad ribs and damp gullies remain visible after the fine stone
+    // texture has mip-filtered away. Bake into the existing vertex tint.
+    if(exposed>.12&&d>24){
+      const ridge=Math.sin(.042*x-.027*z+.014*y+.54*wobble)
+      const fold=.57*ridge+.43*Math.sin(.061*z+.031*x-.022*y-.74*ridge)
+      const weight=exposed*clamp((d-24)/48,0,1)
+      const hollow=weight*clamp((-.08-fold)*1.43,0,1)
+      c.lerp(slate,.34*hollow)
+      c.multiplyScalar(1+.14*weight*fold-.23*hollow)
+      // On the broad Luofu wall, preserve scattered vegetated shelves
+      // between the bare spurs rather than a single uniformly grey slab.
+      if(cliff&&slope<.49&&season!==3){
+        const ledge=clamp((.49-slope)*3,0,1)*clamp((.12-fold)*1.9,0,1)
+        c.r*=1-.49*ledge;c.g*=1-.18*ledge;c.b*=1-.38*ledge
+      }
+    }
     if(quarry&&cover>.25)c.lerp(rock,.72).multiplyScalar(.85+.16*Math.sin(y*.46))
     if(region?.scree){
       const f=region.scree(x,z)

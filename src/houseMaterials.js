@@ -211,6 +211,7 @@ function paint(ctx,size){
 
 export function houseMaterial(space){
   const mat=vc(),size=space.lite||space.mobile?384:768
+  mat.userData.village=true
   const night=space.paneLight??={value:0}
   mat.map=canvasMap(size,size*4/3,paint)
   mat.map.anisotropy=size===384?2:4

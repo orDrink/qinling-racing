@@ -188,7 +188,9 @@ try{
    const a=car,s=stage
    for(let i=0;mode!=='results'&&i<180000;i++){
      ${driver}
-     keys=control;inputs[0]=control
+     // Feed the fixed step after input merging. The keyboard manager
+     // must stay intact for clear(), pointer release and subsequent races.
+     inputs[0]=control
      step()
    }
    return {elapsed,mode,splits}

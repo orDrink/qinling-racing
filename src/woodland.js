@@ -278,7 +278,12 @@ function tree(type,tier,winter,far=false,richBark=false,details=null){
     for(let i=0;i<count;i++){
       const angle=i*Math.PI/count
       const bare=winter&&!pine
-      spray(V(0,pine?.52:.651,0),pine?.64:bare?.73:.84,pine?1.14:.865,angle,.18*Math.sin(i*3.8),pine?5:bare?6:4)
+      // Asymmetric, slightly offset sprays give each azimuth a different
+      // skyline. Rotation already differs per tree and needs no new draws.
+      const lean=i===1?.029:i===2?-.023:0
+      const centre=V(lean*Math.cos(angle),(pine?.52:.651)+lean*.63,lean*Math.sin(angle))
+      spray(centre,(pine?.64:bare?.73:.84)*(1-1.7*Math.abs(lean)),
+        (pine?1.14:.865)*(1-lean),angle,.18*Math.sin(i*3.8),pine?5:bare?6:4,1-2.8*lean)
     }
   }else if(type===1){
     trunk(root,V(0,.956,0),.024,.004,lite?4:6)

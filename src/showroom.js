@@ -21,7 +21,12 @@ export function showroom(options,render){
     car.paint.color.set(color())
     rig.rotation.y=angle
     camera.aspect=w/h
-    const distance=Math.max(radius*1.15/camera.aspect,Math.max(spec.size[2]*.94,radius*.58))/Math.tan(camera.fov*Math.PI/360)+radius*.45
+    // Fit a full rotation at a constant zoom. Account for the camera pitch
+    // so neither a tall coach nor the end of a trailer is cropped.
+    const height=spec.size[2]*.55+radius*.24
+    const tangent=Math.tan(camera.fov*Math.PI/360)
+    const distance=Math.max(radius*1.11/Math.sin(Math.atan(camera.aspect*tangent)),
+      height*1.04/tangent+radius*.63)
     const mid=spec.size[2]*.45
     camera.position.set(0,mid+distance*.24,distance)
     camera.lookAt(0,mid,0)

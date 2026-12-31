@@ -40,18 +40,18 @@ const cam=new T.PerspectiveCamera(48,2,.4,620)
 const clip=new T.Frustum(),matrix=new T.Matrix4()
 const used=new Uint8Array(faces.length)
 let checked=0,submitted=0
-for(let frame=0;frame<65;frame++)for(const rear of [true,false]){
+for(let frame=0;frame<65;frame++)for(const seat of [0,1])for(const rear of [true,false]){
   const shadow=frame%4===0&&!rear
   cam.aspect=rear?4:frame<30?2.15:1.03
   cam.fov=rear?19:48
-  const m=(frame<40?-175:305)+frame*1.6
+  const m=(frame<40?-175:305)+frame*1.6-seat*110
   cam.position.set(14*Math.sin(frame*.1),16,m)
   cam.lookAt(28*Math.sin(frame*.09),6,m+(rear?-60:60))
   cam.updateProjectionMatrix()
   cam.updateMatrixWorld()
   clip.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   barriers.visible=frame%3===0
-  filter.begin(cam,rear,shadow)
+  filter.begin(cam,rear,shadow,seat)
   filter.draw(group)
   assert.equal(barriers.visible,frame%3===0,'closure ownership changed')
   for(const mesh of [street,deck]){
@@ -74,5 +74,5 @@ for(let frame=0;frame<65;frame++)for(const rear of [true,false]){
   }
 }
 assert(checked>10000)
-assert(submitted<indices.length*65*4*.7,'little geometry rejected')
-console.log('Mobile street visibility OK',checked,'visible quads across 130 camera changes')
+assert(submitted<indices.length*65*8*.7,'little geometry rejected')
+console.log('Street visibility OK',checked,'visible quads across 260 camera changes')

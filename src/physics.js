@@ -55,19 +55,28 @@ export class Car {
     const brake=reverse?0:Math.max(pedal,this.u<-.3?gas:0)
     this.throttle=approach(this.throttle,brake?0:reverse?pedal:gas,dt*6)
     this.brake=approach(this.brake,brake,dt*10)
-    this.hand=approach(this.hand,key.hand?1:0,dt*(key.hand?13:3.3))
+    // The drift control pulls the rear brake on entry. Picking up the
+    // throttle releases it faster than coasting out of the slide.
+    const pickup=this.u>1&&!brake&&!reverse?this.throttle:0
+    this.hand=approach(this.hand,key.hand?1:0,dt*(key.hand?13:3.3+5*pickup))
     const input=key.axis??(Number(!!key.right)-Number(!!key.left))
     const limit=steeringLimit(spec,speed,tune)
     const phase=input&&this.steer*input>=0?tune.time:tune.return
     this.steer=approach(this.steer,input*limit,dt*limit/phase)
     const slip=Math.atan2(this.v,Math.max(speed,3))
     const assist=clamp((speed-4)/6,0,1)
-    const lock=this.hand*clamp((speed-1)/6,0,1)
+    // Blend rear braking into driven slip as power comes back. Keep the
+    // parking brake at walking speed and in reverse. A driven rear axle
+    // sustains the slide, while front drive pulls the nose straight.
+    const drift=this.hand*clamp((speed-1)/6,0,1)
+    const split=spec.split??(spec.fwd?1:0)
+    const powered=drift*pickup*(1-this.brake)
+    const rearBrake=this.hand-powered
+    const lock=drift-powered*(.16+.45*split)
     const angle=this.steer+slip*assist*(.37+.21*lock)
     const load=clamp(-this.ax*.5/(wheelbase*g),-.115,.16)
     const mu=(spec.grip-.34*gravel)*traction
     const springs=this.suspension
-    const split=spec.split??(spec.fwd?1:0)
     const ff=mass*g*(rear/wheelbase+load)*mu*(1-.13*this.brake)*(1-.13*split*this.throttle)*springs.frontLoad
     const fr=mass*g*(front/wheelbase-load)*mu*(1-.80*lock)*(1-.09*this.brake)*(1-(1-split)*.055*this.throttle*lock)*springs.rearLoad
     const denom=Math.max(3.8,speed)
@@ -99,9 +108,10 @@ export class Car {
     const drive=reverse? -3.6*clamp((9-speed)*.65,0,1):
       Math.min(spec.accel,spec.power/Math.max(speed,1))*(this.shift?.35:1)*clamp((spec.top-speed)/2,0,1)
     const transfer=Math.min(1,split*springs.frontLoad+(1-split)*springs.rearLoad)
-    const force=driveLimit(this.stage.course,spec,traction,drive,this.m)*this.throttle*(1-.75*this.hand)*(1-.26*gravel)*transfer-g*slope
+    const delivery=1-.75*rearBrake-.25*powered*(1-split)
+    const force=driveLimit(this.stage.course,spec,traction,drive,this.m)*this.throttle*delivery*(1-.26*gravel)*transfer-g*slope
     const drag=(onLoose(this.stage.course,this.m)?looseResistance:.13)+.00052*speed*speed+gravel*1.4+(1-this.throttle)*speed*(spec.regen??(spec.ev?.041:.022))
-    const loss=drag+springs.drag+(this.brake*spec.brake+this.hand*4.4)*traction*Math.min(1,(springs.frontLoad+springs.rearLoad)*.5)+Math.abs(fyFront*Math.sin(angle))/mass
+    const loss=drag+springs.drag+(this.brake*spec.brake+rearBrake*4.4)*traction*Math.min(1,(springs.frontLoad+springs.rearLoad)*.5)+Math.abs(fyFront*Math.sin(angle))/mass
     let u=approach(this.u+(force+this.r*this.v)*dt,0,loss*dt)
     if(!key.up&&!reverse&&speed<.18)u=0
     this.ax=mix(this.ax,clamp((u-this.u)/dt,-12,8),dt*10)
