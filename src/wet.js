@@ -63,10 +63,14 @@ export const rainFilm=`
           edge*=edge;
           float mask=(1.-smoothstep(.18,.98,dot(edge,edge)))*step(.01,projected.w)
             *(1.-smoothstep(.12,1.14,offPlane));
-          vec3 reflected=texture2D(streetImage,suv).rgb*.47;
-          reflected+=(texture2D(streetImage,suv+vec2(.0012,blur)).rgb+
-            texture2D(streetImage,suv-vec2(.0012,blur)).rgb)*.265;
-          reflection=mix(reflection,reflected*vec3(.92,.965,1.),mask*streetAmount);
+          // Sloping approaches and the edge of the capture have zero
+          // weight. Avoid all three taps there, retaining the soft fade.
+          if(mask>0.){
+            vec3 reflected=texture2D(streetImage,suv).rgb*.47;
+            reflected+=(texture2D(streetImage,suv+vec2(.0012,blur)).rgb+
+              texture2D(streetImage,suv-vec2(.0012,blur)).rgb)*.265;
+            reflection=mix(reflection,reflected*vec3(.92,.965,1.),mask*streetAmount);
+          }
         }
       #endif
       // A diffuse penumbra surrounds each pool. Break the reflection
@@ -113,16 +117,19 @@ export const rainFilm=`
             *(1.-smoothstep(85.,115.,dist));
         }
       vec2 rel=roadPoint.xz-vehiclePose.xy;
-      float ahead=dot(rel,vehiclePose.zw);
-      float lateral=abs(dot(rel,vec2(-vehiclePose.w,vehiclePose.z)));
-      float rear=-ahead-tailState.x;
-      float lampBand=1.-smoothstep(.035,.29+.093*max(rear,0.),abs(lateral-tailState.y+.15*bed.b));
-      float brake=lampBand*smoothstep(-.17,.21,rear)*(1.-smoothstep(.3,2.54+tailState.z*2.3,rear));
-      float beam=1.-smoothstep(.25,1.27+.064*max(0.,ahead),abs(lateral-.84));
-      beam*=smoothstep(1.8,4.,ahead)*(1.-smoothstep(8.,36.,ahead));
-      vec3 spill=vec3(1.,.024,.008)*brake*(.21+.48*tailState.z)*(1.-.53*day)
-                +vec3(.087,.107,.133)*beam*(1.-.82*day);
-      outgoingLight+=spill*shine;
+      // High beams taper to zero at 36 m, including the outer lobe in 38 m.
+      if(dot(rel,rel)<38.*38.){
+        float ahead=dot(rel,vehiclePose.zw);
+        float lateral=abs(dot(rel,vec2(-vehiclePose.w,vehiclePose.z)));
+        float rear=-ahead-tailState.x;
+        float lampBand=1.-smoothstep(.035,.29+.093*max(rear,0.),abs(lateral-tailState.y+.15*bed.b));
+        float brake=lampBand*smoothstep(-.17,.21,rear)*(1.-smoothstep(.3,2.54+tailState.z*2.3,rear));
+        float beam=1.-smoothstep(.25,1.27+.064*max(0.,ahead),abs(lateral-.84));
+        beam*=smoothstep(1.8,4.,ahead)*(1.-smoothstep(8.,36.,ahead));
+        vec3 spill=vec3(1.,.024,.008)*brake*(.21+.48*tailState.z)*(1.-.53*day)
+                  +vec3(.087,.107,.133)*beam*(1.-.82*day);
+        outgoingLight+=spill*shine;
+      }
     }
 `
 

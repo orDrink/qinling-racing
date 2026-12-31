@@ -77,25 +77,29 @@ export function surfaceCover(scene,climate,map,paint,rail,covered,{strip,probe,c
               tread=(1.-smoothstep(.08,.56,gap))*(1.-smoothstep(10.,15.,along));
             `}
           `:''}
-          float powder=climate.w*exposedTop;
-          float fall=powder+.36*groundFilm.x+.51*groundFilm.y-.34*tread;
-          snowLayer=clamp(powder*(.46+.52*smoothstep(.24,1.14,fall)-.35*tread),0.,1.);
-          ${ground?'':`
-            // Retain hints of reflective paint and rolled slush. In deep
-            // snow the pedestrian markings are faint but still readable.
-            float paintTint=smoothstep(.47,.84,max(diffuseColor.r,diffuseColor.g));
-            snowLayer*=.94-.24*paintTint;
-          `}
-          float crust=clamp(.52+.63*coverBed.a+.42*groundFilm.x-.34*tread,0.,1.);
-          vec3 frost=mix(vec3(.47,.606,.737),vec3(.795,.862,.923),crust)
-            *(.94+.29*groundFilm.y+.17*groundFilm.x+.12*coverBed.b);
-          ${ground?`
-            // Retain the underlying terraces, diffuse rock bands and scree.
-            frost*=.69+.43*sqrt(clamp(diffuseColor.g*2.,0.,1.));
-            snowLayer*=.90;
-          `:''}
+          // Uniform across the entire pass. Skip frost, crust and paint
+          // shading in rain, including on the full terrain mesh.
           diffuseColor.rgb*=1.-exposedTop*climate.z*(.32+.24*groundFilm.x+.22*groundFilm.y);
-          diffuseColor.rgb=mix(diffuseColor.rgb,frost,snowLayer);
+          if(climate.w>0.){
+            float powder=climate.w*exposedTop;
+            float fall=powder+.36*groundFilm.x+.51*groundFilm.y-.34*tread;
+            snowLayer=clamp(powder*(.46+.52*smoothstep(.24,1.14,fall)-.35*tread),0.,1.);
+            ${ground?'':`
+              // Retain hints of reflective paint and rolled slush. In deep
+              // snow the pedestrian markings are faint but still readable.
+              float paintTint=smoothstep(.47,.84,max(diffuseColor.r,diffuseColor.g));
+              snowLayer*=.94-.24*paintTint;
+            `}
+            float crust=clamp(.52+.63*coverBed.a+.42*groundFilm.x-.34*tread,0.,1.);
+            vec3 frost=mix(vec3(.47,.606,.737),vec3(.795,.862,.923),crust)
+              *(.94+.29*groundFilm.y+.17*groundFilm.x+.12*coverBed.b);
+            ${ground?`
+              // Retain the underlying terraces, diffuse rock bands and scree.
+              frost*=.69+.43*sqrt(clamp(diffuseColor.g*2.,0.,1.));
+              snowLayer*=.90;
+            `:''}
+            diffuseColor.rgb=mix(diffuseColor.rgb,frost,snowLayer);
+          }
         }
       `).replace('#include <opaque_fragment>',`
         ${reflect?`
@@ -134,7 +138,7 @@ export function surfaceCover(scene,climate,map,paint,rail,covered,{strip,probe,c
               +vec3(.38,.42,.49)*sheen*sheen*(1.-snowLayer);
           }
         `:''}
-        outgoingLight/=1.+max(outgoingLight-.53,vec3(0.))*snowLayer;
+        if(climate.w>0.)outgoingLight/=1.+max(outgoingLight-.53,vec3(0.))*snowLayer;
         #include <opaque_fragment>
       `)
     }
@@ -150,6 +154,6 @@ export function surfaceCover(scene,climate,map,paint,rail,covered,{strip,probe,c
     if(data.bay)apply(m,'bay')
     else if(terrain.has(o.name))apply(m,'ground')
     else if(data.crossing||data.deck||data.sites||paved.has(o.name)||m.userData.outdoor)apply(m,'paved')
-    else if(o.name==='Avenue details')apply(m,'trim')
+    else if(o.name==='Avenue details'||o.name==='Xiane shopfronts'||o.name==='Xiane street fittings')apply(m,'trim')
   })
 }

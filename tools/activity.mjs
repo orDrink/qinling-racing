@@ -32,6 +32,15 @@ for(const stage of stages){
   const settings={quality:1,season:1,inspectActivity:(a,h)=>{records=a;terrain=h}}
   for(const progress of worldSteps(new T.Scene(),settings,stage))if(records)break
   // Signal-controlled crossing paths are checked against moving vehicles in traffic.mjs.
+  for(const actor of records)if(actor.crossing){
+    const xy=new Float64Array(3)
+    for(let i=0;i<=128;i++){
+      actor.pose(i*.5,pose)
+      actor.pose(i*.5,xy,0,true)
+      assert.equal(xy[0],pose[0],'traffic crossing X')
+      assert.equal(xy[2],pose[2],'traffic crossing Z')
+    }
+  }
   records=records.filter(a=>!a.crossing)
   const ids=new Set(),boxes=[],counts={}
   for(const a of records){
@@ -77,6 +86,24 @@ for(const stage of stages){
   if(key==='shang'){
     for(const k in bounds)assert(counts[k]>10,'missing '+k)
     for(const lite of [true,false]){
+      // Two separate cells approach together. Only one should be built per
+      // update, and neither may draw before reaching the normal range.
+      const ahead=new T.Scene(),range=lite?134:222
+      const sample=records.find(r=>r.kind==='person')
+      const prefetch=streetLife(ahead,[0,1].map(i=>({...sample,x:i?range+28:-range-25,y:0,z:0})),lite)
+      const eye={position:new T.Vector3()}
+      prefetch(eye,0,1)
+      assert.equal(ahead.children.length,1)
+      const first=ahead.children[0]
+      prefetch(eye,0,1)
+      assert.equal(ahead.children.length,2)
+      assert(ahead.children.every(o=>!o.visible))
+      eye.position.x=-40
+      prefetch(eye,0,1)
+      assert(first.visible&&ahead.children.includes(first),'reuse on entry while time is paused')
+      eye.position.x=1e6
+      prefetch(eye,4,1)
+      assert.equal(ahead.children.length,0,'evict preloaded cells even if never visible')
       const scene=new T.Scene(),draw=streetLife(scene,records,lite)
       const cam={position:new T.Vector3()}
       for(let m=0;m<course.length;m+=65){

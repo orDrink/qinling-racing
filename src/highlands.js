@@ -7,6 +7,7 @@ import lake from './data/nan/lake.json'
 import {basinTriangles} from './nanqin.js'
 import {riverWidth} from './riverbank.js'
 import {abutment,bridgePier} from './spans.js'
+import {portalFace} from './tunnelTrim.js'
 
 export const inBore=m=>current.tunnel?.some(([a,b])=>m>=a&&m<b)
 
@@ -211,6 +212,59 @@ export function valleys(scene,season,space,lite){
   }
 }
 
+// Granite jambs, a recessed lake-coloured frieze and tapered terraces
+// follow the surveyed grade. No extra material is needed at the portal.
+function reservoirPortal(b,p,d,w){
+  const {point,box,beam,panel,arch,stack,marker}=portalFace(b,p,d,0,!b.skin)
+  const cap=col(0xdedfd3),ash=col(0x969b95),ledge=col(0xaeb2a7)
+  const base=col(0x707972),joint=col(0x465757),tile=col(0x356b6a)
+  const edge=w+1.63
+  arch(0,w,3.3,3.15,8,1.03,.582,7.22,edge,ash)
+  beam(0,7.13,edge*2,.16,1.93,base,.1)
+  box(0,7.29,edge*2,.64,1.74,ledge,0)
+  box(0,7.288,2*edge-.7,.557,.18,tile,.85)
+  beam(0,7.873,2*edge+.36,.169,2.24,joint,.112)
+  beam(0,8.04,2*edge+.64,.177,2.49,cap,.115)
+  for(const s of [-1,1]){
+    // Inlaid ribbons of water cross the centre of the lintel.
+    const band=(i,y)=>point(s*(edge-.55)*i/18,7.548+y+.09*Math.cos(i*Math.PI/4.5),.954)
+    for(let i=0;i<18;i++){
+      b.quad(band(i,0),band(i,.076),band(i+1,.076),band(i+1,0),cap)
+      if(b.skin)b.quad(band(i,-.105),band(i,-.071),band(i+1,-.071),band(i+1,-.105),ledge)
+    }
+    // Build the panel itself from textured strips instead of adding decals.
+    const slab=(x,y,width,h,a,t,depth)=>{
+      const v=(off,height,z)=>point(s*(x+off),height,z)
+      const A=v(0,y,a),B=v(0,y+h,a),C=v(width,y+h,a),D=v(width,y,a)
+      const I=v(0,y,a-depth),J=v(0,y+h,a-depth),K=v(width,y+h,a-depth),L=v(width,y,a-depth)
+      panel(A,B,C,D,t,width)
+      panel(I,J,B,A,t,depth)
+      panel(D,C,K,L,t,depth)
+      b.quad(B,J,K,C,t)
+      b.quad(I,J,K,L,t)
+    }
+    slab(w,-3,.582,6.3,1.03,cap,1.91)
+    slab(w+.582,-3,1.05,10.24,.82,ash,1.87)
+    box(s*(w+.33),3.2,.78,.18,2.08,cap,.16)
+    box(s*(w+1.13),-2,1.11,2.96,2.27,base,.21)
+    box(s*(w+1.13),.95,1.19,.15,2.39,ledge,.21)
+    marker(s*(w+.287),.24,.49,-s,1.074)
+    stack(s*(w+1.05),1.1,7.13,.814)
+    for(let j=0;j<4;j++){
+      const x=edge+j*.87,h=7.84-j*1.68,a=1.42+j*1.25
+      slab(x,-3,.87,h+3,a,j%2?ash:ledge,1.48)
+      beam(s*(x+.435),h,.97,.16,1.69,cap,a-.683)
+      box(s*(x+.435),h-.115,.87,.113,.1,base,a+.041)
+      if(b.skin){
+        for(let y=.37;y<h-.62;y+=2.05){
+          box(s*(x+.435),y,.2,.13,.11,base,a+.039)
+          box(s*(x+.435),y+.03,.154,.072,.04,joint,a+.102)
+        }
+      }
+    }
+  }
+}
+
 // The single bore and portal ring use the same banked cross section.
 export function gallery(b,p,q,m){
   const finish=col(0xadaea5),stripe=col(0xf0b833),w=widthAt(m)+.88
@@ -218,6 +272,7 @@ export function gallery(b,p,q,m){
   const [start,end]=current.tunnel.find(([a,z])=>m>=a&&m<z)
   // The circuit has a surveyed headwall at each end (passSites).
   const portal=!current.circuit&&(m===start||m+2===end),face=m===start?p:q,dir=m===start?1:-1
+  if(portal)reservoirPortal(b,face,dir,w)
   for(const s of [-1,1]){
     const x=s*w
     slice(x,-2,x,.72,col(0x696a65))
@@ -230,15 +285,11 @@ export function gallery(b,p,q,m){
       const a=i*Math.PI/16,c=a+Math.PI/16
       const arc=(t,r)=>[s*(w+r)*Math.cos(t),3.3+((current.circuit?4.15:3.15)+r)*Math.sin(t)]
       const A=arc(a,0),C=arc(c,0)
-      slice(...A,...C,col(portal?0xc6c1b2:i===0?0x869694:0x525757))
-      if(portal){
-        const v=(pair,d)=>vertex(face,...pair,dir*d)
-        const O=arc(a,.67),P=arc(c,.67)
-        b.quad(v(A,-.78),v(C,-.78),v(C,.22),v(A,.22),finish)
-        b.quad(v(A,-.78),v(C,-.78),v(P,-.78),v(O,-.78),col(i%2?0xc0bdaf:0xded8c6))
-        b.quad(v(O,-.78),v(P,-.78),v(P,-.62),v(O,-.62),finish)
-        b.quad(v(O,-.62),v(P,-.62),v([P[0],7.46],-.62),v([O[0],7.46],-.62),col(0x958f82))
-      }
+      const tone=col(portal?0xc6c1b2:i===0?0x869694:0x525757)
+      if(b.skin&&!current.circuit){
+        const u=320+i*22
+        b.skin(offset(p,...A),offset(p,...C),offset(q,...C),offset(q,...A),tone,u,u+22,m/8,(m+2)/8)
+      }else slice(...A,...C,tone)
     }
     if(m%8===0){
       const light=col(0xfff8d8).multiplyScalar(2.8)
@@ -248,20 +299,24 @@ export function gallery(b,p,q,m){
       b.quad(lamp(-.18,-.95),lamp(.18,-.95),lamp(.18,.95),lamp(-.18,.95),light)
       cube(b,p,s*(w-.06),1.1,.09,.22,.18,col(0xffde75))
     }
-    if(portal){
-      const box=(u,y,a,h,d,t)=>cube(b,face,s*u,y,a,h,d,t)
-      box(w+.4,-3,.82,6.32,1.72,finish)
-      box(w+1.16,-3,1.06,10.5,1.58,col(0x958f82))
-      box(w+1.16,-1,1.46,2.1,2.5,finish)
-      for(let j=0;j<4;j++){
-        const h=7.93-j*1.69,back=-dir*(.8+1.25*j),u=s*(6.37+j*.81)
-        cube(b,face,u,-3,.86,h+3,1.48,col(j%2?0xa5a195:0xb4ae9e),back)
-        cube(b,face,u,h,.98,.18,1.58,finish,back)
-      }
-      for(let i=0;i<6;i++)box(w+.32,.12+i*.31,.63,.31,1.91,col(i%2?0x303237:0xffc01b))
-      if(s===1){
-        box(0,7.22,12.2,.69,1.7,finish)
-        box(0,7.86,12.7,.28,2.05,col(0xe2ddcc))
+    if(!current.circuit){
+      // A raised service kerb contains the drain. Stay entirely within
+      // the 88 cm shoulder between the white line and the tunnel wall.
+      const toe=x-s*.53,slab=col(m%6===0?0x989d98:0xa6a9a2)
+      slice(toe,-.12,toe,.188,slab)
+      slice(toe,.188,x,.188,slab)
+      if(m%8===0){
+        cube(b,p,x-s*.44,.184,.082,.079,.195,col(0xffeba7))
+        if(b.skin){
+          const slot=(u,z)=>{
+            const A=offset(p,x-s*u,.2),C=offset(q,x-s*u,.2)
+            return A.map((a,i)=>a+(C[i]-a)*z*.5)
+          }
+          for(let j=0;j<6;j++){
+            const z=j*.155+.29
+            b.quad(slot(.1,z),slot(.35,z),slot(.35,z+.072),slot(.1,z+.072),col(0x475154))
+          }
+        }
       }
     }
   }

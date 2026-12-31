@@ -159,9 +159,12 @@ function roadLighting(poses,day,sizes){
         vec2 q=max(vec2(x,abs(z))-(dims-vec2(.24,.49)),0.);
         float shade=.64*(1.-smoothstep(.02,.55,length(q)));
         float night=1.-roadDay;
-        float beam=max(0.,-z-dims.y)/(.35+6.8*night);
-        float front=1.-smoothstep(.09,1.,length(vec2((x-dims.x*.74)/(.52+1.97*beam),beam)));
-        float lamp=front*smoothstep(-.38,.07,-z-dims.y)*night*.27;
+        float lamp=0.;
+        if(night>0.){
+          float beam=max(0.,-z-dims.y)/(.35+6.8*night);
+          float front=1.-smoothstep(.09,1.,length(vec2((x-dims.x*.74)/(.52+1.97*beam),beam)));
+          lamp=front*smoothstep(-.38,.07,-z-dims.y)*night*.27;
+        }
         float tail=(1.-smoothstep(.03,.59,length(vec2(x-dims.x*.61,z-dims.y+.08))))*falloff.w*(.025+.146*night);
         float alpha=max(shade,max(lamp,tail));
         if(alpha<.003)discard;
@@ -173,14 +176,20 @@ function roadLighting(poses,day,sizes){
   return new T.Mesh(g,mat)
 }
 
-// Keep a free list per variant, not per traffic ID. Cars can leave the
-// simulation, be reordered by LAN snapshots or swap views without copying
-// vertex data. Only a previously unseen mix of silhouettes needs new slots.
+// Immutable CPU templates are bounded by the vehicle roster and three
+// detail levels. GPU buffers and animated parts still belong to one scene.
+const models=[]
+function shapeFor(variant){
+  const shape=models[variant]??=trafficModel(Math.floor(variant/3),variant%3)
+  return shape
+}
+// A free list per variant handles reordered LAN snapshots and split views
+// without copying vertex data for every change in traffic IDs.
 function createFleet(scene,lite,environment){
   const day={value:1},poses={value:new Float32Array(capacity*12)}
   const settings=poses.value
   const colors={value:new Float32Array(capacity*4)},sizes={value:new Float32Array(capacity*2)}
-  const models=[],slots=[],available=Array.from({length:vehicles.length*3},()=>[])
+  const slots=[],available=Array.from({length:vehicles.length*3},()=>[])
   const g=new T.BufferGeometry(),stride=lite?848:1280,vertices=capacity*stride
   const keys=['position','normal','color','carPart']
   for(const key of keys)g.setAttribute(key,new T.BufferAttribute(new Float32Array(vertices*3),3).setUsage(T.DynamicDrawUsage))
@@ -220,7 +229,7 @@ function createFleet(scene,lite,environment){
     return Math.round(100*motion.open)
   }
   function replace(slot,variant){
-    const shape=models[variant]??=trafficModel(Math.floor(variant/3),variant%3)
+    const shape=shapeFor(variant)
     if(shape.count>stride)throw new Error('Traffic template exceeds slot size')
     const start=slot.id*stride*3
     for(const key of keys){
@@ -340,6 +349,7 @@ export function trafficView(scene,mobile,lite,environment){
       fleet=createFleet(scene,small,small?null:environment)
     }
     fleet.begin(daylight)
+    let next=-1,nearest=(range+58)**2
     if(cars?.length){
       cam.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
@@ -350,6 +360,16 @@ export function trafficView(scene,mobile,lite,environment){
         sphere.center.set(car.x,car.y+vehicles[index].size[2]*.5,car.z)
         sphere.radius=bounds[index]+(1-daylight)*6.8
         const d=cam.position.distanceToSquared(sphere.center)
+        // Build at most one approaching template before a distance switch.
+        // Do not allocate a slot or submit it to the GPU until it is visible.
+        if(d<nearest){
+          const lod=d>(small?54:106)**2?0:!small&&d<44**2?2:1
+          const want=index*3+lod
+          if(!models[want]){next=want;nearest=d}
+          else if(lod<(small?1:2)&&d<(lod===1?72:small?82:143)**2&&!models[want+1]){
+            next=want+1;nearest=d
+          }
+        }
         if(d>=range*range||!frustum.intersectsSphere(sphere))continue
         const visibility=d<30*30?boomVisibility(cam.position,focus,car,index):1
         if(!visibility)continue
@@ -358,5 +378,6 @@ export function trafficView(scene,mobile,lite,environment){
       }
     }
     fleet.flush()
+    if(next>=0&&!models[next])shapeFor(next)
   }
 }

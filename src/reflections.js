@@ -148,7 +148,7 @@ export const surroundingGLSL=`
   uniform float districtMix;
   uniform vec3 districtOrigin;
   vec3 surround(vec3 base,vec3 eye,vec3 ray,float weight){
-    if(districtMix<=0.)return base;
+    if(districtMix<=0.||weight<=0.)return base;
     vec3 dir=ray+clamp((eye-districtOrigin)/30.,vec3(-.33),vec3(.33));
     float horizon=max(abs(dir.x),abs(dir.z));
     float side=1.-smoothstep(.63,.97,abs(dir.y)/max(.01,horizon));

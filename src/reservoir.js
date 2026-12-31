@@ -133,9 +133,14 @@ export function reservoirSurface(land,season,level,frame,key){
     fragmentShader:`varying float height;varying vec3 tint;
       void main(){if(height<0.)discard;gl_FragColor=vec4(tint,1.);}`
   })
+  let lowerPool
   const include=g=>{
     const o=new T.Mesh(g,reflected)
     o.frustumCulled=false;mirror.add(o)
+  }
+  function includeTail(batch){
+    lowerPool=batch.draw(mirror,reflected)
+    lowerPool.frustumCulled=false
   }
   // Share the terrain attributes. Keep an independent lake-local index so
   // distant mountain passes never enter the reflection pass.
@@ -294,9 +299,10 @@ export function reservoirSurface(land,season,level,frame,key){
     for(const v of views)v?.target.dispose()
     uniforms.bed.value.dispose();uniforms.waterNoise.value.dispose()
     crowns?.geometry.dispose()
+    lowerPool?.geometry.dispose()
     basin.dispose();reflected.dispose()
   })
-  return {material,include,register,draw(gl,cam,car,t,quality,seat=0){
+  return {material,include,includeTail,register,draw(gl,cam,car,t,quality,seat=0){
     uniforms.hasMirror.value=false
     if(!quality||tunnelDepth(tunnels(car.stage.course),car.m)>120)return
     cam.updateMatrixWorld()
@@ -309,6 +315,7 @@ export function reservoirSurface(land,season,level,frame,key){
     }
     uniforms.hasMirror.value=true
     plane.value=car.stage.course.key==='xiane'&&car.z>1336-.15*(car.x+960)?-78.6:level
+    if(lowerPool)lowerPool.visible=plane.value===-78.6
     if(frame.mobile||car.other)quality=1
     const width=quality>=3?960:quality>=2?640:nan?288:384
     const view=views[seat]??={target:new T.WebGLRenderTarget(width,width*9/16),last:-Infinity,matrix:new T.Matrix4(),angle:new T.Quaternion(),position:new T.Vector3()}

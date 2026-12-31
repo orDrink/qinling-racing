@@ -1,4 +1,5 @@
 import {turnout} from './turnouts.js'
+import {portalFace} from './tunnelTrim.js'
 import {masonry} from './masonry.js'
 import {bankMaterial} from './water.js'
 import {entrance,inscription,carvedName} from './entrance.js'
@@ -313,58 +314,87 @@ function transmitter(scene,space){
   for(let i=0;i<6;i++)cube(b,q,0,41.55+i*2,.45,2.02,.45,i%2?pale:red,-2)
   b.draw(scene,vc(),true).name='summit square'
 }
-export function portals(scene,driving){
-  const b=new Batch()
+export function portals(scene,driving,space={}){
+  const compact=space.mobile||space.modelLite
+  // Both directions have the same arch and cornice, with each end culled
+  // separately. The shared finish also picks up rain and snow on the caps.
+  const finish=vc()
+  finish.userData.outdoor=true
   for(const [m,d] of [[4500,1],[5028,-1]]){
-    const p=at(m),u=-4.265*driving
-    const box=(x,y,w,h,l,c,a)=>cube(b,p,x,y,w,h,l,c,a*d)
-    // Stone-faced portal, projecting cornice and radial segmented arch rings.
-    box(u,6.45,20.4,2.48,1.5,concrete,.2)
-    box(u,8.84,20.9,.35,1.9,stone,.12)
-    box(u,9.16,21.29,.19,2.02,cap,.12)
-    box(u,6.57,20.6,.21,1.92,stone,.11)
-    // Close the DEM road cut over the crown and taper the retaining wings.
-    const V=(x,y,z)=>vertex(p,u+x,y,z*d)
+    const b=new Batch(),p=at(m),u=-4.265*driving
+    const {point,box,beam,arch,stack,marker}=portalFace(b,p,d,u,compact)
+    const ashlar=col(0x928e81),base=col(0x706e66),joint=col(0x554f43)
+    // A recessed stone frieze, a full-width drip and a stepped coping.
+    box(0,6.84,20.38,2.15,1.54,concrete,.18)
+    beam(0,6.85,20.46,.16,2.03,joint,.15)
+    beam(0,7.01,20.56,.105,2.04,cap,.19)
+    beam(0,8.8,20.75,.19,2.01,base,.19)
+    beam(0,8.99,21,.17,2.12,stone,.2)
+    beam(0,9.16,21.32,.2,2.31,cap,.19)
+    box(0,7.12,9.24,1.66,.205,base,1.01)
+    beam(0,7.08,9.48,.115,.35,concrete,1.12)
     for(const k of [-1,1]){
-      const A=(x,y,z)=>V(k*x,y,z)
-      b.quad(A(10,-4,.1),A(23,-4,.1),A(23,1,.1),A(10,9.2,.1),stone)
+      const A=(x,y,z)=>point(k*x,y,z)
+      b.quad(A(10,-4,-.1),A(23,-4,-.1),A(23,1,-.1),A(10,9.2,-.1),stone)
       for(let j=0;j<6;j++){
         const x=10+j*2.1,h=9-j*1.24
-        box(u+k*(x+1),-1,2.12,h+1,1,concrete,0)
-        box(u+k*(x+1),h,2.26,.2,1.46,cap,0)
-        box(u+k*x,-1,.39,h+1.07,1.36,stone,-.15)
-      }
-      const x=u+k*4.265
-      box(u+9.27*k,-.5,1.71,7.42,1.96,stone,0)
-      box(u+k*9.42,-3,2.12,4.4,3.35,concrete,-.5)
-      for(let i=0;i<18;i++){
-        const V=(j,y)=>{
-          const ang=Math.PI*j/18
-          const top=y===2
-          return vertex(p,x+Math.cos(ang)*(y===1?4.46:4.16),top?6.65:3.77+Math.sin(ang)*(y===1?2.86:2.56),-d*(y===2?.84:1.02))
+        box(k*(x+1.05),-1,2.1,h+1,1,concrete,0)
+        beam(k*(x+1.05),h,2.26,.2,1.46,cap,0)
+        box(k*x,-1,.39,h+1.07,1.36,stone,.15)
+        if(!compact){
+          box(k*(x+1.05),h-.19,1.79,.19,.09,base,.534)
+          for(let y=.66;y<h-.55;y+=2.35){
+            box(k*(x+1.05),y,.24,.16,.09,base,.53)
+            box(k*(x+1.05),y+.03,.175,.09,.04,dark,.583)
+          }
         }
-        const inner=j=>vertex(p,x+4.15*Math.cos(j*Math.PI/18),3.77+2.56*Math.sin(j*Math.PI/18),d*.34)
-        b.quad(V(i,0),V(i+1,0),inner(i+1),inner(i),stone)
-        b.quad(V(i,0),V(i+1,0),V(i+1,1),V(i,1),i%2?cap:concrete)
-        b.quad(V(i,1),V(i+1,1),V(i+1,2),V(i,2),stone)
       }
-      for(const a of [-1,1]){
-        box(x+4.26*a,-.42,.37,4.27,1.85,cap,-.14)
-        for(let j=0;j<6;j++)box(x+4.26*a,.35+j*.37,.37,.36,.1,j%2?yellow:dark,-1.13)
+      // The outer pilasters stand proud of the headwall. Their lower
+      // ashlar plinths clear the barrier, and the pipes stay outside it.
+      box(k*9.46,-3,1.46,11.8,1.91,ashlar,.23)
+      box(k*9.52,-3,1.92,4.35,3.38,base,.48)
+      box(k*9.52,1.34,2.06,.146,3.48,concrete,.48)
+      beam(k*9.46,6.64,1.62,.35,2.14,base,.3)
+      box(k*9.46,6.99,1.77,.165,2.32,cap,.29)
+      stack(k*9.87,1.46,6.66,1.176)
+      box(k*6.68,7.48,4.18,.93,.15,base,.977)
+      // Shallow-set glazed tiles repeat the green lining of the twin bores.
+      const tiles=[jade,col(0x2f726c),col(0x296a65)]
+      for(let i=0;i<8;i++){
+        const x=4.637+.51*i
+        b.quad(A(x,7.56,1.089),A(x+.493,7.56,1.089),
+          A(x+.493,8.271,1.089),A(x,8.271,1.089),tiles[i%3])
       }
+      for(const y of [7.56,8.25])box(k*6.68,y,4.08,.055,.087,concrete,1.09)
+      const x=k*4.265
+      arch(x,4.15,3.77,2.56,6,1.22,.45,6.88,8.53,ashlar)
+      box(k*8.63,-.42,.44,4.19,1.96,cap,.22)
+      box(k*8.72,3.64,.61,.19,2.22,concrete,.24)
+      marker(k*8.63,.36,.387,-k,1.254)
+      // Keep separate traffic signs for inbound and outbound carriageways.
       const lane=d===k
-      box(x,5.18,1.04,.88,.14,dark,-1.22)
-      const light=(a,y)=>vertex(p,x+a,y,-d*1.31)
+      beam(x,5.12,1.18,.93,.2,dark,1.27)
+      beam(x,6.04,1.28,.081,.41,steel,1.29)
+      for(const a of [-1,1])box(x+a*.38,6.09,.08,.34,.108,steel,1.14)
+      const light=(a,y)=>point(x+a,y,1.391)
       const lit=col(lane?0x4cff9f:0xff4125).multiplyScalar(2.8)
       for(const a of [-1,1]){
-        b.quad(light(0,5.32),light(.28*a,5.59),light(.28*a,5.74),light(0,5.47),lit)
-        if(!lane)b.quad(light(0,5.47),light(.28*a,5.2),light(.28*a,5.05),light(0,5.32),lit)
+        if(lane){
+          b.quad(light(0,5.25),light(.31*a,5.56),light(.31*a,5.73),light(0,5.42),lit)
+        }else{
+          b.quad(light(0,5.51),light(.29*a,5.8),light(.29*a,5.95),light(0,5.66),lit)
+          b.quad(light(0,5.51),light(.29*a,5.22),light(.29*a,5.37),light(0,5.66),lit)
+        }
       }
+      if(lane)b.quad(light(-.07,5.35),light(.07,5.35),light(.07,5.87),light(-.07,5.87),lit)
     }
-    const [x,,z]=vertex(p,0,0,-d*.62)
-    letters(scene,{...p,x,z},u,7.81,d,8.9,1.72,'西 施 坡 隧 道','#963521','#bbb6a9')
+    // The two bores meet on a single median pier and warning panel.
+    box(0,-.38,.23,4.15,2.09,concrete,.16)
+    marker(0,.33,.255,-1,1.25)
+    const [x,,z]=vertex(p,0,0,-d*1.137)
+    letters(scene,{...p,x,z},u,7.959,d,8.9,1.49,'西 施 坡 隧 道','#963521','#c4bfaf')
+    masonry(scene,b.draw(scene,finish,true),space,p).name='Xishipo portal'
   }
-  b.draw(scene,vc(),true)
 }
 // The visitor pavilion backs the stalls, clear of both entry tapers.
 function wayside(scene,space,season,m,side,title){
@@ -645,5 +675,5 @@ export function landmarks(scene,season,space,driving,water){
   }
   if(current.circuit||current.key==='lake'||current.key==='xiane')water.include(viaducts(scene,space).geometry)
   else if(current.key==='song')viaducts(scene,space)
-  if(current.key==='ring')portals(scene,driving)
+  if(current.key==='ring')portals(scene,driving,space)
 }

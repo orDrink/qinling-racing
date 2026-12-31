@@ -1,11 +1,12 @@
-import {Float32BufferAttribute} from 'three'
+import {turbineHall} from './tailraceHall.js'
+import {guestHouse,porchLamp,drawArt,stationPlate} from './lakeVillage.js'
 import {at,offset,widthAt} from './track.js'
 import {roadSteps} from './alignment.js'
-import {Batch,cube,vc,col,vertex} from './geometry.js'
-import {canvasMap} from './car.js'
+import {Batch,cube,vc,col,vertex,roundedBlock} from './geometry.js'
 import {distanceFade} from './transition.js'
 import {masonry} from './masonry.js'
 import {apronFoot} from './embankments.js'
+import {tailLevel} from './tailrace.js'
 
 // Interlock mixed woodland and low scrub on the broad banks upstream.
 // Keep the low points open for sight lines to the water. Reuse the existing
@@ -78,26 +79,47 @@ export function crestAccess(space,origin,b){
 // Tailrace district. Stations are measured from the reservoir end in both
 // directions. Grade the lots before scattering the trees and buildings.
 export function lakeside(scene,space,season){
-  const b=new Batch(),signs=new Batch(),compact=space.mobile||space.modelLite
-  const wall=col(0xd8d1bc),trim=col(0xeee9db),wood=col(0x624a39),tile=col(0x45494a)
-  const glass=col(0x355361),stone=col(0x89867a),metal=col(0x66777a),red=col(0xa83924)
-  const trees=space.canopy??=[],shrubs=space.banks??=[]
-  const lot=(m,u,w,d,h)=>{
+  const b=new Batch(),art=new Batch(),detail=new Batch(),compact=space.mobile||space.modelLite
+  const trim=col(0xd5d2c3),wood=col(0x845d43),iron=col(0x33454a),steel=col(0x516365)
+  const stone=col(0x928e83),path=col(0xb7b3a8),border=col(0xa3a298),mortar=col(0x757669)
+  const trees=space.canopy??=[],shrubs=space.banks??=[],sides=[],courts=[]
+  // Grade the road frontage before placing the footings. Split each forecourt
+  // into shallow bands of concrete, leaving its centre free for access.
+  function lot(m,u,w,d,h){
     const r=at(m),[x,y,z]=offset(r,u)
     const p={...r,x,y:y+h,z,bank:0}
     space.block({...p,y:p.y-.32},w,d)
-    cube(b,p,0,-7,w,7,d,stone)
-    cube(b,p,0,0,w,.13,d,wall)
+    const corner=(u,z,h)=>vertex(p,u*w/2,h,z*d/2)
+    // A darker water line and a narrow cap break up the high foundations.
+    const section=(a,along)=>{
+      const point=(u,h)=>along?corner(u,a,h):corner(a,u,h)
+      const low=Math.min(-.38,tailLevel(p.z)-p.y+.39)
+      let last=.13
+      for(const [y,tint] of [[-.035,border],[low,stone],[-7,col(0x656d63)]]){
+        b.quad(point(-1,last),point(1,last),point(1,y),point(-1,y),tint)
+        last=y
+      }
+    }
+    for(const s of [-1,1]){section(s,false);section(s,true)}
+    const n=Math.ceil(d/3)
+    for(let j=0;j<n;j++){
+      const k=-d/2+j*d/n,t=k+d/n
+      const q=(u,v)=>vertex(p,u,.13,v)
+      const across=u>0?1:-1,a=-across*w*.5
+      let lo=a
+      for(const [dist,tint] of [[.24,border],[3.61,j%3?path:col(0xb3afa3)],[w,stone]]){
+        const hi=a+across*dist
+        b.quad(q(lo,k),q(lo,t),q(hi,t),q(hi,k),tint)
+        lo=hi
+      }
+    }
     return p
   }
-  const sides=[]
-  const entry=(m,s,p,u,w)=>{
-    // Start at the actual outer edge of the paved shoulder. On the downhill
-    // side a ramp starting at the lane line would cut through the shoulder.
+  // Sample both road edges and the graded deck. Side faces go down to the
+  // actual terrain after the ground pass, including the steep hall access.
+  function entry(m,s,step,w){
     const curb=k=>offset(at(m+k),s*(widthAt(m+k)+.83),-.06)
-    const step=k=>vertex(p,u,.13,k*.83)
-    // Round the crest and toe of the longer descent to the turbine hall.
-    const rows=Math.abs(step(0)[1]-curb(0)[1])>1?5:1
+    const rows=Math.abs(step(0)[1]-curb(0)[1])>1?6:2
     const ramp=(j,t)=>{
       const a=curb(j),b=step(j),h=t+.65*t*(1-t)*(2*t-1)
       return [a[0]+t*(b[0]-a[0]),a[1]+h*(b[1]-a[1]),a[2]+t*(b[2]-a[2])]
@@ -108,106 +130,179 @@ export function lakeside(scene,space,season){
         const a=j+2*i/n,c=j+2*(i+1)/n
         for(let k=0;k<rows;k++){
           const t=k/rows,v=(k+1)/rows
-          b.quad(ramp(a,t),ramp(c,t),ramp(c,v),ramp(a,v),stone)
+          b.quad(ramp(a,t),ramp(c,t),ramp(c,v),ramp(a,v),k===0?border:path)
         }
         sides.push([curb(a),curb(c)])
       }
       space.gates.add(m+j+(s>0))
     }
-    for(const j of [-w,w])for(let k=0;k<rows;k++)sides.push([ramp(j,k/rows),ramp(j,(k+1)/rows)])
+    for(const j of [-w,w])for(let k=0;k<rows;k++){
+      const a=ramp(j,k/rows),c=ramp(j,(k+1)/rows)
+      sides.push([a,c])
+      const up=(q,h)=>[q[0],q[1]+h,q[2]]
+      const outer=q=>[q[0]+at(m).s*.16*Math.sign(j),q[1],q[2]-at(m).c*.16*Math.sign(j)]
+      b.quad(a,c,up(c,.12),up(a,.12),border)
+      b.quad(up(a,.12),up(c,.12),up(outer(c),.12),up(outer(a),.12),trim)
+      sides.push([up(outer(a),.12),up(outer(c),.12)])
+    }
   }
   for(const [i,m] of [20,42,66,88].entries()){
-    const p=lot(m,14,13,17,.32),eave=i%3===1?9.7:6.7
-    const box=(x,y,z,w,h,l,c)=>cube(b,p,x,y,w,h,l,c,z)
-    box(1.4,.13,0,8.4,eave,13,[wall,trim,col(0xd4b28b),wall][i])
-    box(1.4,.16,0,8.52,.63,13.14,stone)
-    entry(m,1,p,-6.5,4)
-    for(let y=.85;y<eave;y+=3){
-      box(-2.89,y+1.89,0,.45,.15,13.3,trim)
-      for(let j=-2;j<=2;j++){
-        box(-2.85,y,j*2.49,.15,1.65,1.77,wood)
-        box(-2.94,y+.11,j*2.49,.082,1.44,1.58,glass)
-        if(!compact)box(-2.99,y+.1,j*2.49,.048,1.49,.068,trim)
-      }
-      for(const s of [-1,1])for(const x of [0,3.3]){
-        box(x,y,s*6.51,1.85,1.64,.095,glass)
-        box(x,y-.072,s*6.59,2.1,.12,.21,trim)
-        if(!compact)box(x,y,s*6.565,.06,1.65,.06,trim)
-      }
-    }
+    const p=lot(m,14,13,17,.32)
+    courts.push(p)
+    entry(m,1,k=>vertex(p,-6.5,.13,k*.83),4)
+    guestHouse(b,detail,art,p,i,compact)
     for(const s of [-1,1]){
-      const e=s*6.94
-      const r=(x,y,z)=>vertex(p,x,y,z)
-      b.quad(r(1.4,eave+1.84,e),r(1.4,eave+1.84,-e),r(1.4+s*4.94,eave+.11,-e),r(1.4+s*4.94,eave+.11,e),season===3?trim:tile)
-      b.quad(r(-2.8,eave,s*6.5),r(5.6,eave,s*6.5),r(1.4,eave+1.84,s*6.5),r(1.4,eave+1.84,s*6.5),wall)
-      box(-4.53,.1,s*5.44,.15,3.05,.15,wood)
-      box(-4.52,2.34,s*4.94,.49,.61,.49,red)
-      const [x,y,z]=vertex(p,-4.6,.13,s*7.6)
-      shrubs.push([x,y,z,3,1.46])
+      for(const x of [-5.51,-4.76,-4.04])shrubs.push([...vertex(p,x,.52,s*7.38),3,.56])
+      const band=s*(i%2?7.87:7.69)
+      cube(b,p,-6,.13,.32,.32,3.87,stone,s*5.51)
+      cube(b,p,-6,.45,.37,.078,3.97,trim,s*5.51)
+      cube(detail,p,-5.96,.147,.18,.68,.18,iron,s*3.71)
+      if(!compact)for(let j=0;j<4;j++)shrubs.push([...vertex(p,-5.62,.16,s*(4.26+.67*j)),3,.59+.065*(j%2)])
+      // Low courtyard wall, inset pillars and a street tree in the side yard.
+      cube(b,p,1.92,.13,8.6,.67,.18,border,band)
+      cube(b,p,1.92,.8,8.66,.09,.25,trim,band)
+      for(const x of [-2.36,1.9,6.1])cube(b,p,x,.13,.32,1.03,.32,stone,band)
+      if(s===1){
+        roundedBlock(b,p,-2.98,.13,band,1.39,.29,1.1,border,.15,compact)
+        trees.push([...vertex(p,-2.98,.41,band),'street'])
+      }
     }
-    if(i===1||i===3){
-      box(-3.4,3.29,0,1.37,.14,11.76,trim)
-      box(-4,4.19,0,.11,.12,11.72,wood)
-      for(let j=-6;j<=6;j++)box(-4,3.4,j*.96,.084,.82,.088,wood)
+    // Drainage at the lip of the driveway, set back from the carriageway.
+    cube(detail,p,-6.29,.13,.2,.018,6.62,iron)
+    if(!compact)for(let k=-22;k<=22;k++)cube(detail,p,-6.29,.146,.19,.012,.063,stone,k*.146)
+  }
+  // Both sides of the promenade use the same stations. Bending the walks
+  // and the coping together avoids overlapping decks along the first bend.
+  const walk=(m,u,h=0)=>offset(at(m),u,h-.37)
+  for(let m=10;m<=60;m+=10){
+    const p=at(m),[x,y,z]=walk(m,-11)
+    const q={...p,x,y,z,bank:0}
+    space.block({...q,y:y-.49},9,10)
+    if(m===10||m===50)entry(m,-1,k=>walk(m+k,-6.5),2)
+    const box=(x,y,z,w,h,d,c)=>cube(detail,q,x,y,w,h,d,c,z)
+    const r=m%20===0?1:-1
+    roundedBlock(b,q,-1.76,-.14,2.36,2.37,.47,2.22,border,.19,compact)
+    roundedBlock(detail,q,-1.76,.32,2.36,2.15,.058,1.98,mortar,.16,true)
+    trees.push([...vertex(q,-1.76,.35,2.36),'street'])
+    for(const s of [-1,1]){
+      shrubs.push([...vertex(q,-1.76+.7*s,.36,2.94),3,.62])
+      box(-1,-.06,-1.78+.93*s,.64,.48,.096,steel)
+      box(-.72,.32,-1.78+.93*s,.078,.62,.073,steel)
     }
-    box(-3.74,3.05,0,2.23,.18,12.14,i%2?tile:red)
-    box(-2.98,.13,0,.13,2.4,1.87,wood)
-    box(-3.08,.18,0,.12,2.22,1.61,glass)
-    box(i%2?-4.05:-3.1,3.31,0,.55,1.08,6.6,wood)
-    const label=(z,h)=>vertex(p,i%2?-4.34:-3.39,h,z)
-    signs.quad(label(3.18,3.38),label(-3.18,3.38),label(-3.18,4.3),label(3.18,4.3),col(0xffffff),0,.75-i*.25,1,1-i*.25)
+    for(let i=0;i<4;i++)box(-1.27+.16*i,.405,-1.78,.125,.075,2.53,wood)
+    for(let i=0;i<3;i++)box(-.77,.558+i*.143,-1.78,.075,.115,2.53,wood)
+    if(!compact&&r>0){
+      for(const i of [-1,1]){
+        box(-1.24,-.08,-3.74+i*.196,.41,.83,.36,i<0?steel:col(0x467272))
+        box(-1.24,.76,-3.74+i*.196,.44,.1,.38,iron)
+      }
+    }
+    box(-3.69,-.16,0,.26,.57,.26,iron)
+    box(-3.69,.36,0,.092,2.91,.092,iron)
+    box(-3.69,3.24,0,.45,.12,.45,steel)
+    porchLamp(art,q,-3.69,3.36,0,.368,.48)
+    box(-3.69,3.83,0,.548,.1,.548,steel)
+    for(let j=0;j<4;j++){
+      const s=j%2?1:-1,t=j<2?1:-1
+      box(-3.69+.185*s,3.34,t*.185,.031,.52,.031,iron)
+    }
+    // Alternating low beds leave the access ramps and the views across
+    // the lower pool clear. Keep the long edge inside the promenade.
+    if(m!==10&&m!==50){
+      const z=r*.89
+      roundedBlock(b,q,3.79,-.09,z,1.04,.37,5.74,border,.14,true)
+      box(3.79,.28,z,.85,.028,5.57,mortar)
+      for(let j=-3;j<=3;j++){
+        const d=z+.73*j
+        shrubs.push([...vertex(q,3.79,.31,d),3,.65+.17*Math.sin(m+j*2)])
+        if(!compact){
+          box(3.44,.3,d,.035,.31,.035,steel)
+          box(3.44,.59,d,.115,.1,.13,j%2?col(0xc8614b):col(0xe4b257))
+        }
+      }
+    }
   }
-  // Terraced footpath with gaps between the trees for views of the water.
-  for(let m=10;m<61;m+=10){
-    const p=lot(m,-11,9,10.03,-.5)
-    if(m===10||m===50)entry(m,-1,p,4.5,2)
-    cube(b,p,-4.26,.13,.36,.41,10.02,stone)
-    cube(b,p,-4.26,.54,.41,.1,10.03,trim)
-    cube(b,p,-1.76,.13,2.12,.26,2.12,stone,2.5)
-    trees.push([...vertex(p,-1.76,.35,2.5),'street'])
-    cube(b,p,-1,.52,.68,.12,2.73,wood,-2)
-    cube(b,p,-.69,.59,.095,.49,2.73,wood,-2)
-    for(const z of [-3,-1])cube(b,p,-1,.13,.51,.39,.21,tile,z)
-    cube(b,p,-3.9,.12,.102,3.44,.102,tile)
-    cube(b,p,-3.9,3.56,.43,.48,.43,trim)
-    cube(b,p,-3.9,4.04,.56,.08,.56,tile)
+  for(let m=5;m<65;m+=2){
+    const link=(u,y,d,h,c)=>b.quad(walk(m,u,y),walk(m+2,u,y),walk(m+2,d,h),walk(m,d,h),c)
+    link(-6.5,-4,-6.5,0,stone)
+    link(-6.5,0,-6.91,0,border)
+    link(-6.91,0,-10.15,0,m%4===1?path:col(0xbab6ab))
+    link(-10.15,0,-10.36,0,mortar)
+    link(-10.36,0,-14.91,0,path)
+    link(-14.91,0,-14.91,.21,border)
+    link(-14.91,.21,-15.5,.21,trim)
+    link(-15.5,.21,-15.5,-7,stone)
+    for(const h of [.48,1.12]){
+      link(-15.15,h,-15.15,h+.082,steel)
+      link(-15.15,h+.082,-15.24,h+.082,iron)
+    }
+    const [x,y,z]=walk(m,-15.205)
+    cube(b,{...at(m),x,y,z},0,.2,.19,1.04,.19,stone)
+    if(!compact)for(let j=1;j<=5;j++){
+      const [x,y,z]=walk(m+j/3,-15.2)
+      const p={...at(m),x,y,z}
+      // Square balusters are only seen side-on against the water.
+      detail.quad(vertex(p,0,.48,-.023),vertex(p,0,.48,.023),
+        vertex(p,0,1.18,.023),vertex(p,0,1.18,-.023),iron)
+    }
   }
-  // Powerhouse, glazed turbine hall, tailrace aprons and service bridge.
+  for(const m of [5,65])b.quad(walk(m,-6.5),walk(m,-15.5),walk(m,-15.5,-7),walk(m,-6.5,-7),stone)
+
   const hall=lot(86,-24,19,31,-2.31)
-  const plant=(x,y,z,w,h,l,c)=>cube(b,hall,x,y,w,h,l,c,z)
-  plant(-1,.13,0,12,8.56,24,wall)
-  plant(-1,8.62,0,12.78,.43,24.81,metal)
-  plant(-1,9.05,0,3,.52,20,tile)
-  for(let i=-10;i<=10;i+=4){
-    plant(5.03,2.81,i,.23,4.73,3.55,glass)
-    plant(5.17,2.81,i,.08,4.73,.11,trim)
-    plant(5.13,.13,i+1.94,.39,8.48,.32,trim)
+  entry(86,-1,k=>vertex(hall,9.5,.13,k*.83),4)
+  turbineHall(b,detail,hall,compact,season===3)
+  stationPlate(art,hall)
+  // A small closed silhouette for the reflection pass. Never share the
+  // main camera's trimmed index, or reflect the whole village in the lake.
+  space.reflectTail=water=>{
+    const proxy=new Batch()
+    cube(proxy,hall,0,-7,19,7.13,31,stone)
+    cube(proxy,hall,-1,.13,12,8.1,24,col(0x979990))
+    cube(proxy,hall,-1,8.2,12.8,1.42,25,steel)
+    cube(proxy,hall,-13,-6,7.2,6.13,15.9,border)
+    for(const p of courts){
+      cube(proxy,p,1.4,.13,8.4,p===courts[1]?9.54:6.51,12,trim)
+      cube(proxy,p,1.4,p===courts[1]?9.67:6.64,9.4,1.05,13,iron)
+    }
+    water.includeTail(proxy)
   }
-  for(const s of [-1,1]){
-    plant(-1,1.21,s*12.05,9.8,5.71,.17,glass)
-    for(let j=0;j<4;j++)plant(-4+2*j,1.21,s*12.18,.19,5.76,.19,trim)
-  }
-  entry(86,-1,hall,9.5,4)
-  for(let j=0;j<3;j++){
-    plant(-11,-6,j*5-5,9,6,4.4,stone)
-    plant(-11,-.04,j*5-5,9,.21,4.6,metal)
-    plant(-15.45,-5,j*5-5,.26,4.69,3.72,tile)
-  }
-  // Delay this batch until the terrain cuts for the buildings are complete.
   const finish=space.finishBanks
   space.finishBanks=ground=>{
     finish?.(ground)
-    for(const [a,c] of sides)b.fade(a,c,...apronFoot(ground,a,c),stone,wood)
-    const group=masonry(scene,b.draw(scene,distanceFade(vc(),compact?172:262,compact?244:356),true),space,hall,false,true)
+    // Fit planting to the final graded surface. Keep every fan-out,
+    // doorway and pedestrian crossing clear. No scene-level random state.
+    const plant=(p,u,d,k,size)=>{
+      const [x,,z]=vertex(p,u,0,d),h=ground(x,z)
+      if(h==null||h<tailLevel(z)+.04||h>p.y+.52||space.nearLane(x,h,z))return
+      shrubs.push([x,h,z,k,size])
+    }
+    for(const p of courts)for(const sign of [-1,1]){
+      for(let j=0;j<8;j++){
+        const a=Math.sin(p.x*.37+j*4.7)
+        plant(p,-6.98-.38*a,sign*(4.73+j*.51),j%4===0?4:3,.51+.29*a)
+      }
+      for(let j=0;j<5;j++)plant(p,-5.1+j*1.59,sign*(9.29+.28*Math.cos(j)),3,.75+.34*Math.sin(j))
+    }
+    for(let j=0;j<42;j++){
+      const a=j*.65,z=a-13.6
+      if(Math.abs(z)<5.35)continue
+      plant(hall,10.54+.56*Math.sin(j*1.73),z,j%4?3:4,.9+.48*Math.sin(j*2.12))
+    }
+    for(let j=0;j<26;j++){
+      const x=j*.7-8.9
+      plant(hall,x,-16.29+.32*Math.cos(j),j%3?3:4,.61+.24*Math.cos(j))
+    }
+    for(let j=7;j<65;j+=compact?2.4:1.4){
+      const a=at(j)
+      plant(a,-16.16-.4*Math.cos(j),0,j%4<1?4:3,.46+.12*Math.sin(j*1.8))
+    }
+    for(const [a,c] of sides)b.fade(a,c,...apronFoot(ground,a,c),stone,mortar)
+    const material=distanceFade(vc(),compact?172:262,compact?244:356)
+    material.userData.outdoor=true
+    const group=masonry(scene,b.draw(scene,material,true),space,hall)
     group.name='Xiane tailrace park'
   }
-  const mat=distanceFade(vc(),105,173)
-  mat.map=canvasMap(512,320,(c,w,h)=>{
-    c.fillStyle='#532c21';c.fillRect(0,0,w,h)
-    c.textAlign='center';c.textBaseline='middle';c.fillStyle='#efd7a1';c.font='bold 52px KaiTi,serif'
-    ;['湖畔农家菜','仙娥客栈','山里人家','鱼庄'].forEach((t,i)=>c.fillText(t,w*.5,80*i+40))
-  })
-  const mesh=signs.draw(scene,mat)
-  mesh.geometry.setAttribute('uv',new Float32BufferAttribute(signs.uv,2))
-  mesh.name='Xiane shopfronts'
+  const fittings=detail.draw(scene,distanceFade(vc(),compact?110:179,compact?178:264),true)
+  fittings.name='Xiane street fittings'
+  drawArt(scene,art,space,compact)
 }

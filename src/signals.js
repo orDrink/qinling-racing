@@ -1,4 +1,4 @@
-import {at as station,offset,clamp,mix} from './track.js'
+import {at as station,sampleAt,offset,clamp,mix} from './track.js'
 import data from './avenueData.json'
 
 // Geometry, AI and drawing all use race seconds, including during replay.
@@ -28,21 +28,26 @@ function crossingActor(node,road,dir,foot){
   const duration=2*limit/(foot?1.58:3.55)+ramp
   const launch=foot?.54+id%3*.42:1.3+(node.index%4)*2.1
   const speed=2*limit/(duration-ramp),kind=foot?'walk':'bike'
-  const pose=(t,out,i=0)=>{
+  const sample={}
+  // Most look-ahead samples are waiting at the kerb. Keep the two fixed
+  // endpoints on the same surveyed spline used by the walking animation.
+  const ends=[station(node.m-limit),station(node.m+limit)]
+  const pose=(t,out,i=0,positionOnly=false)=>{
     const clock=t+node.phase,leg=Math.floor(clock/period)
     const time=clock-leg*period-launch,sign=leg%2?-dir:dir
     const elapsed=clamp(time,0,duration),edge=Math.min(elapsed,duration-elapsed)
     const e=Math.min(1,edge/ramp)
     const travel=speed*e*(edge-.5*e*ramp)
     const d=sign*(elapsed<duration*.5?travel-limit:limit-travel)
-    const q=station(node.m+d)
+    const q=d===limit?ends[1]:d===-limit?ends[0]:sampleAt(node.m+d,sample)
+    out[i]=q.x+q.c*u
+    out[i+2]=q.z+q.s*u
+    if(positionOnly)return out
     // Come to a stop clear of the side road before facing the next green.
     const f=clamp((time-duration-1)/2,0,1)
     const angle=q.yaw+(sign<0?Math.PI:0)+Math.PI*f*f*(3-2*f)
     const h=foot?.033+.125*clamp((Math.abs(d)-mouth(road.entry))/2,0,1):.027
-    out[i]=q.x+q.c*u
     out[i+1]=q.y+q.bank*u+h
-    out[i+2]=q.z+q.s*u
     out[i+3]=Math.PI*2*(d*sign+limit)/(foot?1.16:4.15)
     out[i+4]=Math.cos(angle)
     out[i+5]=Math.sin(angle)
@@ -92,8 +97,8 @@ export function enterPath(node,dir,network,orientation=1){
   if(road.enter?.dir===dir)return road.enter
   const back=armPath(node,-dir,road,-orientation)
   const {start,length,radius}=back
-  function at(d){
-    const p=back.at(length-d)
+  function at(d,out){
+    const p=back.at(length-d,out)
     p.c=-p.c;p.s=-p.s;p.yaw=Math.atan2(p.s,p.c)
     p.grade=-p.grade;p.bank=-p.bank
     return p
@@ -143,7 +148,7 @@ function armPath(node,dir,road,orientation){
     p.grade=i===0?entry.grade*dir:(b.y-a.y)/(b.d-a.d)
     p.s=Math.sin(p.yaw);p.c=Math.cos(p.yaw)
   }
-  function at(distance){
+  function at(distance,out={}){
     const d=clamp(distance,0,length)
     let i=0,j=points.length-1
     while(j-i>1){
@@ -157,9 +162,10 @@ function armPath(node,dir,road,orientation){
     const derivative=(x,y,h,k)=>6*u*(y-x)/L+(1-t)*(1-3*t)*h+t*(3*t-2)*k
     const dx=derivative(a.x,b.x,a.s,b.s),dz=derivative(a.z,b.z,-a.c,-b.c)
     const yaw=Math.atan2(dx,-dz)
-    return {x:curve(a.x,b.x,a.s,b.s),z:curve(a.z,b.z,-a.c,-b.c),
-      y:curve(a.y,b.y,a.grade,b.grade),grade:derivative(a.y,b.y,a.grade,b.grade),bank:0,
-      yaw,s:Math.sin(yaw),c:Math.cos(yaw)}
+    out.x=curve(a.x,b.x,a.s,b.s);out.z=curve(a.z,b.z,-a.c,-b.c)
+    out.y=curve(a.y,b.y,a.grade,b.grade);out.grade=derivative(a.y,b.y,a.grade,b.grade)
+    out.bank=0;out.yaw=yaw;out.s=Math.sin(yaw);out.c=Math.cos(yaw)
+    return out
   }
   const crossings=(road.crossings||[]).map(c=>({...c,d:c.kind==='walk'?conflict:cycleConflict}))
   return {dir,start,length,at,conflict,cycleConflict,crossings,radius}

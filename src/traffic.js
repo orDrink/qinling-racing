@@ -1,4 +1,4 @@
-import {at,clamp,mix,wrap,widthAt,locate} from './track.js'
+import {at,sampleAt,clamp,mix,wrap,widthAt,locate} from './track.js'
 import {contact,applyImpulse,contactLot} from './contact.js'
 import {trafficPose} from './suspension.js'
 import {junctions,signalAt,enterPath,turnPath,stopLine} from './signals.js'
@@ -80,7 +80,7 @@ function cruise(a){
   return Math.min(goal,a.model.top*.94)
 }
 function roadPose(a,dt=0){
-  const p=a.road=at(a.m)
+  const p=a.road=sampleAt(a.m,a.laneSample??={})
   const home=lane(a.stage,a.m,a.dir,a.lane),course=a.stage.course
   let u=home,sideSpeed=0
   if(a.bay!=null){
@@ -119,14 +119,15 @@ function roadPose(a,dt=0){
   a.x=p.x+u*p.c;a.z=p.z+u*p.s;a.y=p.y+u*p.bank+.012
   const slip=Math.atan2(sideSpeed*a.dir,Math.max(.1,a.u))
   const yaw=p.yaw+(a.dir<0?pi:0)+slip
-  a.grade=(p.grade*Math.cos(slip)+p.bank*Math.sin(slip))*a.dir
-  a.bank=(p.bank*Math.cos(slip)-p.grade*Math.sin(slip))*a.dir
+  const cs=Math.cos(slip),sn=Math.sin(slip)
+  a.grade=(p.grade*cs+p.bank*sn)*a.dir
+  a.bank=(p.bank*cs-p.grade*sn)*a.dir
   const curvature=p.bend*a.dir/clamp(1-p.bend*u,.55,1.55)+(slip-(a.slip||0))/Math.max(.04,a.step||0)
   a.steer=clamp(Math.atan(a.model.base*curvature),-.55,.55)
   a.r=a.u*curvature;a.yaw=yaw;a.slip=slip
 }
 function turnPose(a){
-  const p=a.path.at(a.travel)
+  const p=a.path.at(a.travel,a.turnSample??={})
   a.x=p.x;a.y=p.y+.012;a.z=p.z
   const dt=Math.max(.01,a.travel-a.lastTravel)
   const yawDelta=wrap(p.yaw-a.yaw)/dt
@@ -134,7 +135,8 @@ function turnPose(a){
   a.r=yawDelta*a.u;a.yaw=p.yaw
   a.grade=p.grade??0;a.bank=p.bank??0
   a.lastTravel=a.travel
-  a.road=a.path.ramp?p:locate(a.x,a.z,a.m);a.m=a.road.m;a.offset=a.road.offset
+  a.road=a.path.ramp?p:locate(a.x,a.z,a.m,a.projected??={})
+  a.m=a.road.m;a.offset=a.road.offset
 }
 
 // Predict the crossing from the very same articulated poses as the renderer.
@@ -142,13 +144,14 @@ function turnPose(a){
 // clear both the cycle lane and the sidewalk, even on a standing restart.
 const scratch=new Float64Array(12)
 function blocked(path,time,from=0){
-  for(const {actor,d} of path.crossings){
-    const q=path.at(d),r=actor.kind==='walk'?1.78:2.45
+  for(const crossing of path.crossings){
+    const {actor,d}=crossing
+    const q=crossing.point??=path.at(d),r=actor.kind==='walk'?1.78:2.45
     // From a standing start: approach from the setback behind the line,
     // accelerate to turn speed, then clear the crossing with the rear axle.
     const horizon=1.4+(d-from+8)/3.9
     for(let dt=0;dt<horizon;dt+=.35){
-      actor.pose(time+dt,scratch,0)
+      actor.pose(time+dt,scratch,0,true)
       if((q.x-scratch[0])**2+(q.z-scratch[2])**2<r*r)return true
     }
   }
@@ -370,7 +373,11 @@ function plan(a,cars,drivers,time){
     if(a.bay!=null)serve(a,time,cars,drivers)
     passing(a,cars,drivers,time)
   }
-  for(const b of cars)follow(a,b,false)
+  // Keep the same encounter order and the longer merge look-ahead.
+  for(let i=0;i<cars.length;i++){
+    const b=cars[i],d=Math.abs(b.m-a.m)
+    if(d<=105||d<=175&&b.entering&&b.path?.ramp)follow(a,b,false)
+  }
   for(const b of drivers)follow(a,b,true)
 }
 function drive(a,dt){
@@ -436,7 +443,7 @@ function slide(a,dt,cars,drivers,time){
   const vx=s*a.u+c*a.v,vz=s*a.v-c*a.u
   a.x+=vx*dt;a.z+=vz*dt
   a.yaw+=a.r*dt
-  const p=a.road=locate(a.x,a.z,a.m),h=a.stage.course
+  const p=a.road=locate(a.x,a.z,a.m,a.projected??={}),h=a.stage.course
   a.m=p.m
   const center=a.turning?a.impactCenter:a.center,room=a.turning?3.7:h.urban?5.25:h.motorway||h.key==='ring'?3.75:widthAt(a.m)+bayWidth(a.m,Math.sign(p.offset),h.key)
   const rel=a.yaw-p.yaw,sr=Math.sin(rel),cr=Math.cos(rel)

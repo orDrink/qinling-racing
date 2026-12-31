@@ -113,7 +113,7 @@ function controlledLights(scene,space){
     // views and frames within that second can reuse the same buffer.
     const tick=enabled?Math.floor(t):0
     if(live===enabled&&tick===lastTick)return
-    lastTick=t
+    lastTick=tick
     live=enabled
     if(space.closures)space.closures.visible=!enabled
     let changed=false

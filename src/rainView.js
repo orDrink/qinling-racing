@@ -71,6 +71,7 @@ export const rainUniforms=`
     vec2 edge=(uv-.5)/(.5-spread);
     edge*=edge;
     float mask=(1.-smoothstep(.14,.98,dot(edge,edge)))*step(.01,projected.w);
+    if(mask<=0.)return cloud;
     vec3 image=texture2D(rainStrip,uv).rgb;
     image=.54*image+.23*(texture2D(rainStrip,uv-spread).rgb+texture2D(rainStrip,uv+spread).rgb);
     return mix(cloud,image*image*vec3(.81,.87,.92),rainMix*mask*(1.-smoothstep(57.,112.,dist)));

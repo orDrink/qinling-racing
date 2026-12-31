@@ -352,6 +352,9 @@ function roads(scene,space,groundAt,stream,markers){
   if(current.urban)boulevard(scene,space,season,tiles.lamps)
   varietySites(scene,space,season,tiles.lamps)
   const streetView=stream&&!current.loose?mobileStreets(scene,space):null
+  // The streaming pass below already owns all six avenue layer bounds.
+  // Keep the simpler distance pass for offline, non-streamed inspections.
+  if(streetView)space.avenueView=null
   const pavedMap=current.key==='taer'?asphaltTexture:
     current.pavedLink||current.key==='song'||current.key==='xiong'?cementTexture:null
   const cement=pavedMap?new T.MeshLambertMaterial({map:pavedMap(cachedMap,compact),vertexColors:true,side:T.DoubleSide}):null
@@ -425,7 +428,7 @@ function roads(scene,space,groundAt,stream,markers){
       // The concrete approach and its through crossing are one clipped
       // junction in both the reservoir and mountain coordinate frames.
       if(xiane&&i*2>=7344)continue
-      if(i>start&&(i-start)%16===0)yield
+      if(i>start&&(i-start)%(current.urban?8:16)===0)yield
       let p=points[i],q=points[i+1]
       const hw=widthAt(2*i),dw=widthAt(2*i+2)-hw
       // All longitudinal strips share the same spline samples and UV phase,
@@ -776,6 +779,7 @@ function roads(scene,space,groundAt,stream,markers){
       const g=pavement.geometry
       g.setAttribute('exposure',new T.BufferAttribute(exposure(g.attributes.uv,bores),1,true))
     }
+    if(current.urban)yield
     const steelMesh=rail.draw(group,plain,true)
     if(steelMesh&&railStart){
       // Railings, kerbs and tunnel walls share a batch without station UVs.
@@ -861,6 +865,8 @@ function roads(scene,space,groundAt,stream,markers){
     tile.group.add(tile.deck)
     streetView?.prepare(tile.deck)
     tile.box=new T.Box3().setFromObject(tile.group).expandByScalar(12)
+    for(const {geometry:g} of tile.deck.children)
+      if(g?.boundingBox&&!g.boundingSphere)g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
     tile.work=null
     return true
   }
@@ -894,6 +900,16 @@ function roads(scene,space,groundAt,stream,markers){
         }
       }
     }
+    // Keep visibility and damaged rails current. Only the *future* tile
+    // may wait for a gap between the two reflection passes.
+    tiles.pending=next
+    tiles.urgent=nearest<(range+140)**2
+  }
+  let skipped=0
+  tiles.stream=busy=>{
+    const next=tiles.pending
+    if(next&&busy&&!tiles.urgent&&skipped<2){skipped++;return}
+    skipped=0
     if(next)advance(next)
   }
   if(space.apron)space.apron.draw(scene,asphalt).name='junction pavement'
@@ -1362,6 +1378,8 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   space.damValley=null
   if(xiane){
     dam(scene,water,space)
+    space.reflectTail?.(water)
+    space.reflectTail=null
     plantTail(space)
   }
   settings.inspectActivity?.(activity,groundAt)
@@ -1473,13 +1491,16 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     sun.target.position.copy(follow);sun.position.copy(follow).add(aim)
     for(const sign of signs)sign.visible=(sign.position.x-x)**2+(sign.position.z-z)**2<signRange**2
     tiles.update(car,range,roadView(cam),quality,cam,rear,effects.shadows,seat)
+    const rendered=probe&&probe.refreshes+probe.faces
     probe?.draw(gl,cam,car,t,!rear&&effects.reflections)
+    tiles.stream(probe&&rendered!==probe.refreshes+probe.faces)
     strip?.prepare(gl,cam,car,t,effects.wetRoad,rear)
   }
   draw.solar=solar.value
   // A hidden village tile can otherwise compile its custom window shader
-  // and upload the entire atlas during the first approach to a tunnel.
+  // and upload the entire atlas at the first bend with a view of a house.
   draw.village=[...tiles.scenery].find(mat=>mat.userData.village)
+  draw.shopfront=space.shopfront
   draw.probe=probe
   draw.captureRain=strip?.capture
   draw.streetNetwork=space.trafficRoads??[]

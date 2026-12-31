@@ -48,6 +48,7 @@ function reflection(shader,environment){
     shader.fragmentShader=surroundingGLSL+shader.fragmentShader
   }
   return [
+    'if(pane>0.){',
     'vec3 ray=normalize(positionWS-cameraPosition);',
     'vec3 reflected=reflect(ray,inverseTransformDirection(normal,viewMatrix));',
     'float profile=sin(dot(reflected.xz,vec2(26.,42.)))+.42*sin(dot(reflected.xz,vec2(-57.,135.)));',
@@ -59,7 +60,8 @@ function reflection(shader,environment){
     environment?`if(pane>.01){
       float close=1.-smoothstep(27.,85.,length(positionWS-cameraPosition));
       outgoingLight=surround(outgoingLight,positionWS,reflected,pane*close*(.21+.38*fresnel*fresnel));
-    }`:''
+    }`:'',
+    '}'
   ].join('\n')
 }
 export function facades(night,lite,environment,mobile=false){

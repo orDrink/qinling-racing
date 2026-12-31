@@ -237,15 +237,24 @@ export function activate(course){
 }
 activate(courses[0])
 export function at(m){
+  return sampleAt(m,{})
+}
+// Traffic steps many cars at 120 Hz. Reuse a private result per car while
+// preserving at()'s independent snapshots for callers that retain them.
+export function sampleAt(m,out){
   const d=clamp(m/2,0,n-1),i=Math.min(n-2,Math.floor(d)),t=d-i,p=points[i],q=points[i+1]
   const a=t*(1-t)*(1-t)*2,b=-t*t*(1-t)*2,v=t*t*(3-2*t)
   const da=(1-t)*(1-3*t),db=t*(3*t-2),dv=3*t*(1-t)
   const dx=(q.x-p.x)*dv+da*p.dx+db*q.dx,dz=(q.z-p.z)*dv+da*p.dz+db*q.dz
   const scale=1/Math.sqrt(dx*dx+dz*dz)
-  return {x:mix(p.x,q.x,v)+a*p.dx+b*q.dx,y:mix(p.y,q.y,v)+a*p.grade+b*q.grade,z:mix(p.z,q.z,v)+a*p.dz+b*q.dz,s:dx*scale,c:-dz*scale,yaw:Math.atan2(dx,-dz),
-    grade:mix(p.grade,q.grade,t),bank:mix(p.bank,q.bank,t),bend:mix(p.bend,q.bend,t)}
+  out.x=mix(p.x,q.x,v)+a*p.dx+b*q.dx
+  out.y=mix(p.y,q.y,v)+a*p.grade+b*q.grade
+  out.z=mix(p.z,q.z,v)+a*p.dz+b*q.dz
+  out.s=dx*scale;out.c=-dz*scale;out.yaw=Math.atan2(dx,-dz)
+  out.grade=mix(p.grade,q.grade,t);out.bank=mix(p.bank,q.bank,t);out.bend=mix(p.bend,q.bend,t)
+  return out
 }
-export function locate(x,z,m){
+export function locate(x,z,m,out={}){
   // A local search prevents shortcuts between parallel legs of a hairpin.
   let k=Math.round(m/2),best=Infinity,next=m
   for(let j=Math.max(0,k-4);j<=Math.min(n-2,k+4);j++){
@@ -256,16 +265,17 @@ export function locate(x,z,m){
   }
   // Project onto the spline, not just its chord. Off-centre vehicles would
   // otherwise stick to a sample or skip ahead when crossing its normal.
-  let p=at(next)
+  const p=sampleAt(next,out)
   const along=(x-p.x)*p.s-(z-p.z)*p.c
   if(Math.abs(along)>.0001){
     const side=(x-p.x)*p.c+(z-p.z)*p.s
     const j=Math.min(n-2,Math.floor(next/2)),a=points[j],b=points[j+1]
     const speed=((b.x-a.x)*p.s-(b.z-a.z)*p.c)*.5
     next=clamp(next+clamp(along/Math.max(.4,speed*(1-side*p.bend)),-.75,.75),0,length)
-    p=at(next)
+    sampleAt(next,p)
   }
-  return {...p,m:next,offset:(x-p.x)*p.c+(z-p.z)*p.s}
+  p.m=next;p.offset=(x-p.x)*p.c+(z-p.z)*p.s
+  return p
 }
 export function offset(p,lateral,up=0){
   return [p.x+lateral*p.c,p.y+p.bank*lateral+up,p.z+lateral*p.s]

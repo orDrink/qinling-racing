@@ -705,7 +705,8 @@ export function villages(scene,season,space){
     const names=[local,'便民商店','秦岭山货','农家面馆','茶舍客栈','果蔬铺']
     const width=space.lite?512:768
     const tex=canvasMap(width,width*1.5,(c,w)=>paintShopfronts(c,w,names))
-    front.draw(scene,new T.MeshLambertMaterial({map:tex,side:T.DoubleSide}))
+    space.shopfront=new T.MeshLambertMaterial({map:tex,side:T.DoubleSide})
+    front.draw(scene,space.shopfront)
   }
 }
 export function streetBlocks(scene,space,material){

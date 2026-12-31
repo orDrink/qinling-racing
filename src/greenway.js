@@ -1,4 +1,4 @@
-import {Batch,vc,col,cube} from './geometry.js'
+import {Batch,vc,col,cube,vertex} from './geometry.js'
 import {offset,points,widthAt} from './track.js'
 import {riverWidth} from './riverbank.js'
 import {distanceFade} from './transition.js'
@@ -12,34 +12,103 @@ function axis(x,z,y,dx,dz){
   return {x,z,y,bank:0,c:-dz/d,s:dx/d}
 }
 
-function footbridge(b,a,e){
-  const len=Math.hypot(e.x-a.x,e.z-a.z),sag=Math.min(1.12,len*.035)
+function footbridge(b,a,e,compact){
+  const len=Math.hypot(e.x-a.x,e.z-a.z),landing=Math.min(1.87,len*.18)
+  const fraction=landing/len,sag=Math.min(1.12,(len-2*landing)*.035)
+  const sill=col(0x9b998f),iron=col(0x323f42),sand=col(0xe1ad5a),cap=col(0x833124)
+  const oak=[0xaf8457,0xb5895b,0xa87c51,0xbd9569,0xba8f5d].map(col)
   const point=t=>{
-    const y=a.y+(e.y-a.y)*t
-    return axis(a.x+(e.x-a.x)*t,a.z+(e.z-a.z)*t,y-sag*4*t*(1-t),e.x-a.x,e.z-a.z)
+    const u=fraction+(1-2*fraction)*t,y=a.y+(e.y-a.y)*t+.043
+    return axis(a.x+(e.x-a.x)*u,a.z+(e.z-a.z)*u,y-sag*4*t*(1-t),e.x-a.x,e.z-a.z)
   }
+  // Keep the path openings clear. Short backstays land on the outside
+  // cheeks of each pier, beyond the usable boardwalk width.
   for(const t of [0,1]){
-    const p=point(t)
+    const p=point(t),sgn=t?1:-1
+    const approach=t?e:a,outer=Math.sign((p.c*approach.s-p.s*approach.c)*sgn)
     for(const u of [-1.44,1.44]){
-      cube(b,p,u,-7,.86,8.19,1.08,steel)
-      cube(b,p,u,1.15,.39,5.76,.49,red)
-      cube(b,p,u,6.9,.55,.23,.64,pale)
+      const sign=Math.sign(u),out=u+sign*.27
+      cube(b,p,u,-7,.88,7.87,1.08,sill)
+      cube(b,p,u,.86,.93,.15,1.18,iron)
+      cube(b,p,u,1.01,.69,.24,.81,cap)
+      cube(b,p,u,1.25,.44,5.65,.51,red)
+      for(const h of [1.25,5.66,6.47])cube(b,p,u,h,.55,.128,.62,cap)
+      cube(b,p,u,6.86,.55,.15,.65,sand)
+      cube(b,p,u,7.01,.68,.124,.77,iron)
+      cube(b,p,u,7.134,.45,.09,.55,steel)
+      // There is a turn onto the crossing at each end. Keep the
+      // approach side free and anchor the outer post into the abutment.
+      if(sign!==outer){
+        cube(b,p,out,-2.92,.64,3.62,.68,sill,sgn*2.96)
+        cube(b,p,out,.7,.57,.21,.49,iron,sgn*2.96)
+        const tie=(v,d,h)=>vertex(p,out+v,h,d*sgn)
+        for(const edge of [-.055,.055]){
+          b.quad(tie(edge,0,6.8),tie(edge,.125,6.8),tie(edge,3.02,.81),tie(edge,2.89,.81),steel)
+        }
+        b.quad(tie(-.055,0,6.8),tie(.055,0,6.8),tie(.055,2.89,.81),tie(-.055,2.89,.81),iron)
+        for(const h of [.5,1.19])cube(b,p,u,h,.12,.1,3.24,red,sgn*1.62)
+      }
+      if(!compact){
+        for(const d of [-.22,.22]){
+          cube(b,p,out,1.3,.055,5.55,.066,cap,d)
+          cube(b,p,u+sign*.238,6.59,.16,.22,.22,steel,d)
+        }
+        for(const h of [1.49,1.79,5.32,6.29])cube(b,p,u,h,.468,.045,.55,sand)
+      }
     }
     cube(b,p,0,5.81,3.34,.44,.41,red)
-    cube(b,p,0,5.76,2.52,.09,.45,timber)
-    cube(b,p,0,-.28,4.15,.28,3.46,timber)
+    cube(b,p,0,6.25,3.47,.12,.58,cap)
+    cube(b,p,0,5.73,2.52,.1,.5,sand)
+    const depth=landing+1.58
+    cube(b,p,0,-.32,4.15,.32,depth,timber,sgn*depth*.5)
+    cube(b,p,0,.004,4.15,.032,.16,iron)
+    // Planks continue around the bend. A return rail protects the
+    // back of the landing without crossing the red approach path.
+    const back=sgn*(depth-.146)
+    for(const d of [-1.75,0,1.75])cube(b,p,d,0,.112,1.33,.11,steel,back)
+    for(const h of [.53,1.19])cube(b,p,0,h,3.62,.115,.127,red,back)
+    if(!compact)for(let j=0;j<14;j++){
+      const z=(j+.5)*depth/14*sgn
+      const top=(u,d)=>vertex(p,u,.011,z+d*sgn)
+      b.quad(top(-2.066,-.113),top(2.066,-.113),top(2.066,.113),top(-2.066,.113),oak[j*3%oak.length])
+    }
+    for(const end of [-1,1]){
+      const h=(u,y)=>vertex(p,u*end,y,.21*end)
+      b.quad(h(.44,5.82),h(1.29,5.82),h(1.29,4.94),h(1.11,5.19),cap)
+    }
   }
-  for(let i=0;i<32;i++){
-    const t=i/32,v=(i+1)/32,p=point(t),q=point(v)
+  // Bake grain, joint shadow and hardware directly into the span batch.
+  // The crown follows the cable sag, including across individual boards.
+  const count=compact?32:48
+  for(let i=0;i<count;i++){
+    const t=i/count,v=(i+1)/count,p=point(t),q=point(v)
     const cable=u=>6.66-4.47*4*u*(1-u)
     const strip=(u,h,w,H,c)=>b.quad(offset(p,u,h),offset(p,w,H),offset(q,w,H),offset(q,u,h),c)
-    strip(-1.34,0,1.34,0,i%2?timber:col(0xae8a58))
+    const board=oak[(i*7+Math.floor(i/6))%oak.length],lip=point(v-.062/count)
+    b.fade(offset(p,-1.34),offset(p,1.34),offset(lip,1.34),offset(lip,-1.34),board,board.clone().multiplyScalar(.86))
+    b.quad(offset(lip,-1.34),offset(lip,1.34),offset(q,1.34),offset(q,-1.34),iron)
+    if(!compact){
+      const tone=board.clone().multiplyScalar(.72)
+      for(let j=0;j<3;j++){
+        const r=point(t+(.18+j*.26)/count),u=.52*Math.sin(i*4.94+j)
+        b.quad(offset(r,u-.73,.005),vertex(r,u-.16,.005,.009),vertex(r,u+.66,.005,.017),vertex(r,u+.28,.005,.003),tone)
+      }
+    }
     for(const s of [-1,1]){
       const u=s*1.31
       strip(u,-.26,u,.03,steel);strip(u,1.24,u,1.36,red)
+      strip(u,1.36,s*1.23,1.36,cap)
+      strip(s*1.2,0,s*1.2,.13,cap)
+      strip(s*1.2,.13,u,.13,timber)
       strip(u,.53,u,.58,pale)
-      if(i%2===0)cube(b,p,u,0,.065,cable(t),.065,steel)
+      if(i%(count/16)===0&&i){
+        cube(b,p,u,0,.065,cable(t),.065,steel)
+        cube(b,p,u,cable(t)-.038,.144,.236,.17,iron)
+        cube(b,p,u,1.176,.152,.11,.139,sand)
+        if(!compact)cube(b,p,u,-.276,.14,.54,.16,iron)
+      }
       b.quad(offset(p,u,cable(t)),offset(q,u,cable(v)),offset(q,u,cable(v)+.134),offset(p,u,cable(t)+.134),red)
+      b.quad(offset(p,u,cable(t)+.134),offset(q,u,cable(v)+.134),offset(q,u+s*.081,cable(v)+.134),offset(p,u+s*.081,cable(t)+.134),cap)
     }
   }
 }
@@ -189,10 +258,26 @@ export function greenway(scene,space,groundAt,lite){
         }
         if(!lite&&Math.floor(p.station)%2===0)strip(-.045,.045,.014,.014,pale)
         const u=-s*1.31
-        strip(u,u,1.03,1.15,rail)
-        if(!lite)strip(u,u,.45,.53,timber)
+        const end=ends[ends.length-1]
+        // Stop the riverside railing at the landing, not across the turn.
+        const d0=(p.x-end.x)**2+(p.z-end.z)**2,d1=(q.x-end.x)**2+(q.z-end.z)**2
+        if(Math.min(d0,d1)>4){
+          strip(u,u,1.03,1.15,rail)
+          if(!lite)strip(u,u,.45,.53,timber)
+        }else if(Math.max(d0,d1)>4){
+          // Stations here may be several metres apart. Trim the last
+          // span to the landing instead of discarding the whole rail.
+          const t=(2-Math.sqrt(d0))/(Math.sqrt(d1)-Math.sqrt(d0))
+          const lerp=k=>p[k]+(q[k]-p[k])*t
+          const edge={x:lerp('x'),z:lerp('z'),y:lerp('y'),c:lerp('c'),s:lerp('s'),bank:0}
+          const far=d0>d1?p:q
+          const link=(h,H,c)=>b.quad(offset(far,u,h),offset(far,u,H),offset(edge,u,H),offset(edge,u,h),c)
+          link(1.03,1.15,rail)
+          if(!lite)link(.45,.53,timber)
+          cube(b,edge,u,0,.108,1.21,.11,steel)
+        }
         if(!Number.isInteger(p.station))continue
-        cube(b,p,u,0,.087,1.2,.089,steel)
+        if(d0>4)cube(b,p,u,0,.087,1.2,.089,steel)
         const foot=Math.min(p.water-.78,groundAt(p.x,p.z)??p.water)-p.y
         cube(b,p,0,foot,.48,-foot-.12,.51,steel)
         cube(b,p,0,-.49,2.78,.22,.37,timber)
@@ -207,7 +292,7 @@ export function greenway(scene,space,groundAt,lite){
     }
   }
   const b=new Batch()
-  footbridge(b,...ends)
+  footbridge(b,...ends,lite||space.mobile||space.modelLite)
   const bridge=b.draw(scene,distanceFade(vc(),435,560),true)
   bridge.name='Beikuanping footbridge'
   bridge.userData.anchors=ends

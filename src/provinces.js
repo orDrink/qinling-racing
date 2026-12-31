@@ -464,45 +464,240 @@ function damFoot(scene,space,p,ground){
 }
 function workings(b,space){
   const m=17600,p=plot(m,83,5)
-  foundation(b,space,p,47,75)
-  for(const z of [-16,14]){
-    cube(b,p,3,.08,27,8,27,col(0xb2b5ae),z)
-    cube(b,p,3,5,27.1,1.75,27.2,dark,z)
-    for(const sign of [-1,1]){
-      const roof=(d,u)=>vertex(p,3+u,11-.21*Math.abs(u),z+d)
-      b.quad(roof(-14,0),roof(14,0),roof(14,sign*14),roof(-14,sign*14),col(0x47738a))
+  const compact=space.mobile||space.modelLite||space.lite
+  const seam=col(0x37464c),curb=col(0x7c807c),trim=col(0xc2c5c1),gold=col(0xe4b64d)
+  const glass=col(0x74909a),tint=col(0x1e333e),graphite=col(0x475859)
+  const cool=col(0x576d74),pine=col(0xb18c61)
+  const box=(x,y,z,w,h,d,c)=>cube(b,p,x,y,w,h,d,c,z)
+  foundation(b,space,p,47,75,col(0xaaa79e))
+  // Each shed has five framed bays. Keep all glazing, shutters and
+  // corrugated roof details in the same static, weather-aware batch.
+  for(const [id,z] of [-16,14].entries()){
+    const top=id?8.09:8.64,ridge=top+2.84
+    const blue=col(id?0x49758a:0x416777),edge=col(id?0x315568:0x304e61)
+    const cladding=col(id?0xc5c8c0:0xb9c1bc),green=col(id?0x556565:0x586770)
+    box(3,.08,z,27,top-.08,27,cladding)
+    box(3,.08,z,27.21,1.03,27.21,curb)
+    box(3,top-.66,z,27.26,.57,27.22,edge)
+    for(const s of [-1,1]){
+      const roof=(u,d,h=0)=>vertex(p,3+s*u,ridge-.21*u+h,z+d)
+      b.quad(roof(0,-14),roof(0,14),roof(14,14),roof(14,-14),blue)
+      // Close the gables below the ridge and weatherproof each rake.
+      const end=(u,h)=>vertex(p,3+u,h,z+s*13.5)
+      b.quad(end(-13.5,top-.03),end(13.5,top-.03),end(0,ridge),end(0,ridge),cladding)
+      for(const d of [-14,14]){
+        b.quad(roof(0,d),roof(14,d),roof(14,d,-.24),roof(0,d,-.24),edge)
+      }
+      box(3+s*13.95,top-.32,z,.34,.27,28.2,edge)
+      box(3,top+.23,z+s*13.59,5,1.34,.19,graphite)
+      for(let j=0;j<5;j++)box(3,top+.32+j*.25,z+s*13.74,4.9,.083,.16,steel)
+      for(const d of [-6.2,3.7]){
+        b.quad(roof(2,d,.044),roof(10,d,.044),roof(10,d+1.71,.044),roof(2,d+1.71,.044),col(0x88a3ab))
+      }
+      if(!compact)for(let j=-10;j<=10;j++){
+        const d=j*1.32
+        b.quad(roof(0,d,.082),roof(14,d,.082),roof(14,d+.076,.082),roof(0,d+.076,.082),edge)
+      }
+      for(const j of [-8.1,0,8.1]){
+        const pane=(u,h)=>vertex(p,3+j+u,h,z+s*13.53)
+        b.fade(pane(-2.59,top-3.43),pane(2.59,top-3.43),pane(2.59,top-1),pane(-2.59,top-1),tint,glass)
+        for(const t of [-1,0,1])box(3+j+t*1.31,top-3.43,z+s*13.59,.103,2.5,.13,trim)
+        box(3+j,top-3.55,z+s*13.64,5.42,.16,.28,steel)
+      }
     }
-    for(let j=-2;j<=2;j++)cube(b,p,-10.6,.08,.38,8.1,.41,steel,z+5*j)
+    box(3,ridge-.1,z,.79,.21,28.2,edge)
+    // Clerestory and louvres above the main production hall.
+    if(!id){
+      box(3,ridge-.31,z,3.4,1.28,20,graphite)
+      box(3,ridge+.97,z,4.04,.25,20.67,blue)
+      for(let j=-4;j<=4;j++)box(1.25,ridge-.23,z+j*2,.23,1.19,.136,trim)
+    }
+    for(let j=0;j<=5;j++){
+      const d=z-13.5+j*5.4
+      box(-10.64,.08,d,.41,top-.12,.35,trim)
+      if(j%2===id)box(-10.98,.08,d,.19,top-.28,.2,steel)
+    }
+    for(let j=-2;j<=2;j++){
+      const d=z+j*5.4
+      const face=(u,h,x=-10.55)=>vertex(p,x,h,d+u)
+      b.fade(face(-2.39,top-2.96),face(2.39,top-2.96),face(2.39,top-.89),face(-2.39,top-.89),tint,glass)
+      box(-10.65,top-3.12,d,.29,.155,4.98,steel)
+      for(const i of [-1,0,1])box(-10.61,top-2.96,d+i*1.21,.15,2.1,.095,trim)
+      if(!compact)box(-10.64,top-1.58,d,.12,.081,4.94,trim)
+      if(j===(id?-1:1)||j===(id?2:-2)){
+        box(-10.65,.08,d,.28,4.71,4.72,seam)
+        box(-10.81,.08,d,.084,4.53,4.41,green)
+        for(let n=1;n<(compact?9:18);n++){
+          const h=.115+n*(compact?.49:.245)
+          b.quad(face(-2.18,h,-10.875),face(2.18,h,-10.875),face(2.18,h+.055,-10.875),face(-2.18,h+.055,-10.875),graphite)
+        }
+        box(-11.58,4.81,d,2.56,.19,5.13,edge)
+        box(-12.84,4.78,d,.11,.24,5.16,steel)
+        for(const i of [-1,1]){
+          box(-11.47,.08,d+2.29,.24,1.15,.25,gold)
+          box(-11.47,.71,d+2.29,.255,.21,.27,seam)
+        }
+      }else{
+        b.fade(face(-1.75,2.07),face(1.75,2.07),face(1.75,3.97),face(-1.75,3.97),tint,cool)
+        box(-10.65,2,d,.32,.116,3.76,steel)
+        box(-10.6,3.51,d,.134,.067,3.53,trim)
+        for(const k of [-1,1])box(-10.62,2.11,d+k*.57,.14,1.86,.074,trim)
+      }
+    }
   }
   access(b,space,m,1,6,j=>vertex(p,-23.5,.09,j))
+  for(const s of [-1,1]){
+    const end=s*6.21
+    box(-22,.08,end,.98,2.42,.94,curb)
+    box(-22,2.5,end,1.16,.17,1.17,trim)
+    box(-22.91,.08,s*21.84,.44,.74,31.16,curb)
+    box(-22.91,.82,s*21.84,.55,.116,31.16,trim)
+    for(let i=1;i<=5;i++)box(-22.91,.9,end+s*i*6,.24,.92,.24,graphite)
+    box(-22.91,1.71,s*21.84,.12,.139,31.16,graphite)
+    if(!compact)for(let i=1;i<60;i++)box(-22.91,.93,end+s*i*.5,.052,.78,.051,graphite)
+    // Band the loads together. Keep the truck aisle and all four doors free.
+    for(let i=0;i<(compact?2:3);i++){
+      const x=-17+i*1.76,z=28*s
+      for(let k=0;k<1+(i===1);k++){
+        const h=.08+k*1.46
+        box(x,h,z,1.59,.19,1.93,timber)
+        box(x,h+.19,z,1.48,1.27,1.84,pine)
+        for(const q of [-.56,.56])box(x,h+.19,z+q,1.51,1.29,.073,graphite)
+      }
+    }
+  }
+  // Guardhouse, stacked open gate and the drain across the apron.
+  box(-19.4,.08,-8.55,4.15,3.14,4.54,trim)
+  const front=(z,y)=>vertex(p,-21.51,y,z),side=(x,y)=>vertex(p,x,y,-6.24)
+  b.fade(front(-10.62,1.22),front(-6.48,1.22),front(-6.48,2.67),front(-10.62,2.67),tint,glass)
+  b.fade(side(-21.26,1.22),side(-19.22,1.22),side(-19.22,2.67),side(-21.26,2.67),tint,glass)
+  for(const d of [-10.62,-9.24,-7.86,-6.48])box(-21.55,1.17,d,.09,1.58,.116,white)
+  box(-21.56,1.13,-8.55,.28,.113,4.3,steel)
+  box(-20.2,1.19,-6.21,.079,1.52,.12,white)
+  box(-18.36,.08,-6.22,1.32,2.56,.16,graphite)
+  box(-18.36,1.21,-6.13,1.12,1.27,.05,tint)
+  box(-18.77,1.03,-6.07,.066,.38,.09,trim)
+  box(-19.4,3.22,-8.55,4.8,.28,5.16,dark)
+  box(-19.4,3.5,-8.55,4.85,.087,5.19,trim)
+  for(let i=0;i<11;i++)box(-21.59,.08,4.12+i*.15,.25,1.57,.076,steel)
+  box(-21.59,1.65,4.87,.29,.12,1.62,graphite)
+  box(-22.75,.082,0,.25,.015,11.44,seam)
+  if(!compact)for(let i=-21;i<=21;i++)box(-22.75,.097,i*.263,.23,.01,.064,steel)
   for(let i=1;i<=4;i++){
     const q=plot(m,4+i*12,1.07*i)
     space.block({...q,y:q.y-.78},16,15)
     cube(b,q,0,-1,.35,9,.35,stone,-7.2)
     cube(b,q,0,7.6,.25,.29,3.6,steel,-7.2)
   }
+  return p
+}
+function lookout(b,space,season){
+  const m=8500,p=plot(m,10,at(m).bank*3.5)
+  const compact=space.mobile||space.modelLite||space.lite
+  const box=(x,y,z,w,h,d,c)=>cube(b,p,x,y,w,h,d,c,z)
+  const granite=col(0x737b7b),cap=col(0xb3b4ac),iron=col(0x383f3e),bronze=col(0xc59a59)
+  const wood=col(0x956040),slate=col(0x485454),sand=col(0xb9b3a5)
+  foundation(b,space,p,9,28,sand)
+  access(b,space,m,1,10,j=>vertex(p,-4.5,.094,j*1.2))
+  // Banded paving is inset from the edge. Reuse the site's masonry map
+  // for the fine joints; the border breaks follow the rail spacing.
+  for(const s of [-1,1]){
+    box(s*3.66,.082,0,.33,.019,25.68,granite)
+    box(s*3.38,.082,0,.092,.019,25.68,cap)
+    box(0,.082,s*12.53,6.67,.019,.31,granite)
+  }
+  for(let j=-6;j<=6;j++){
+    box(4.14,.08,j*2,.49,.24,.48,granite)
+    box(4.14,.32,j*2,.31,.98,.3,wood)
+    box(4.14,1.3,j*2,.36,.052,.36,bronze)
+    box(4.14,1.352,j*2,.4,.088,.4,iron)
+    if(j===6)continue
+    if(!compact)for(const k of [.42,1,1.58])box(4.14,.49,j*2+k,.074,.74,.066,timber)
+    box(4.14,.08,j*2+1,.34,.14,1.56,cap)
+  }
+  for(const h of [.43,1.18])box(4.14,h,0,.16,.108,25.39,timber)
+  box(4.14,1.288,0,.218,.052,25.38,wood)
+  space.banks??=[]
+  for(const s of [-1,1]){
+    const z=s*13.26
+    // The public apron fans out from ten metres at the road to twelve
+    // on the terrace. Close the remaining wedge below each rail head.
+    const shoulder=k=>offset(at(m+s*k),widthAt(m+s*k),.017)
+    const a=shoulder(10),end=shoulder(14)
+    const f=vertex(p,-4.5,.094,12*s),g=vertex(p,-4.5,.094,14*s)
+    b.quad(a,shoulder(12),vertex(p,-4.5,.094,13*s),f,granite)
+    b.quad(shoulder(12),end,g,vertex(p,-4.5,.094,13*s),granite)
+    const drop=([x,y,z])=>[x,y-1.1,z]
+    b.quad(end,g,drop(g),drop(end),granite)
+    box(0,.08,z,8.8,.413,1.2,slate)
+    box(0,.48,z,8.4,.041,.85,col(0x615344))
+    for(const dir of [-1,1]){
+      for(let i=0;i<9;i++){
+        const x=(i-4)*.97
+        box(x,.14,z+dir*.594,.951,.318,.067,i%3?granite:col(0x818983))
+        box(x,.46,z+dir*.532,.965,.094,.241,cap)
+      }
+      box(dir*4.26,.46,z,.217,.094,.827,cap)
+    }
+    // Seasonal bushes and stones use the same instances as the woodland.
+    const count=compact?12:17
+    for(let i=0;i<count;i++){
+      const x=(i/(count-1)-.5)*7.86,d=z+.098*Math.sin(i*3.3+s)
+      const h=.74+.19*Math.sin(i*1.64+s)+.18*Math.cos(x*2.32)
+      space.banks.push([...vertex(p,x,.51,d),3,h])
+      if(!compact&&i%3===1){
+        space.banks.push([...vertex(p,x+.16,.51,z+.3),4,.34])
+        if(season!==3){
+          const color=col(i%2?0xd3a148:0xb6634b)
+          for(const u of [-1,0,1]){
+            const h=.39+.08*Math.cos(i+u)
+            const d=z-.26+.084*Math.sin(u*3+i)
+            box(x+.12*u,.51,d,.018,h,.018,slate)
+            box(x+.12*u,.51+h,d,.065,.035,.065,color)
+            box(x+.12*u-.032,.5+h,d,.045,.043,.062,color)
+          }
+        }
+      }
+    }
+    // Cantilevered timber seats on two recessed, bolted steel frames.
+    const d=s*8.63
+    for(const i of [-1,1]){
+      const q=d+i*1.13
+      box(2.13,.08,q,.82,.123,.34,granite)
+      box(2.13,.2,q,.21,.282,.146,iron)
+      box(2.13,.482,q,.75,.075,.154,iron)
+      box(2.42,.45,q,.072,.69,.104,iron)
+      if(!compact)for(const u of [-1,1])box(2.13+.29*u,.2,q,.055,.041,.056,steel)
+    }
+    for(let i=0;i<5;i++)box(1.81+i*.149,.557,d,.133,.067,3.17,i%2?wood:col(0x895238))
+    for(let i=0;i<3;i++)box(2.353,.73+i*.153,d,.074,.129,3.17,i===1?timber:wood)
+    box(3.19,.08,s*11.37,.46,.2,.46,granite)
+    box(3.19,.28,s*11.37,.27,.71,.27,iron)
+    box(3.19,.99,s*11.37,.24,.19,.24,plaster)
+    box(3.19,1.18,s*11.37,.34,.069,.34,iron)
+  }
+  // Bronze panoramic relief facing the road. The tiny contour bands use
+  // vertex tints, avoiding a separate transparent mesh or text atlas.
+  for(const s of [-1,1]){
+    box(2.36,.08,s*1.42,.41,.24,.48,granite)
+    box(2.36,.32,s*1.42,.19,.92,.18,iron)
+  }
+  box(2.36,.85,0,.17,.93,3.46,col(0x243f3c))
+  for(const h of [.82,1.78])box(2.36,h,0,.23,.063,3.59,bronze)
+  const panel=(j,h,k)=>vertex(p,2.26-.012*k,h,3.24*(j/22-.5))
+  for(let k=0;k<3;k++){
+    const h=j=>1.56-.16*k+.107*Math.sin(j*.62+k*3)+.078*Math.cos(j*1.67+k)
+    const c=[bronze,col(0x789981),col(0x41635a)][k]
+    for(let j=0;j<22;j++)b.quad(panel(j,.94,k),panel(j+1,.94,k),panel(j+1,h(j+1),k),panel(j,h(j),k),c)
+  }
+  return p
 }
 export function localSites(scene,space,season){
   const key=current.key,b=new Batch()
   if(key==='nan')reservoirDam(b,space,scene)
   if(key==='mu')parking(b,space)
   if(key==='man')riverTown(b,space,season)
-  if(key==='wen')workings(b,space)
-  if(key==='niu'){
-    const m=8500,p=plot(m,10,at(m).bank*3.5)
-    foundation(b,space,p,9,28)
-    access(b,space,m,1,10,j=>vertex(p,-4.5,.094,j*1.2))
-    for(const side of [-1,1]){
-      cube(b,p,0,.08,8.8,.41,.91,stone,side*13.37)
-      for(let k=-4;k<=4;k++)cube(b,p,k,.49,.97,.58,.81,col(k%2?0x405734:0x52602f),side*13.37)
-    }
-    for(let i=-6;i<=6;i++)cube(b,p,4,.06,.23,1.28,.24,timber,i*2)
-    for(const h of [.52,1.19])cube(b,p,4,h,.17,.14,25,timber)
-    for(const i of [-8,8]){
-      cube(b,p,2,.14,1.1,.43,3.3,stone,i)
-      cube(b,p,2,.57,1.21,.12,3.5,timber,i)
-    }
-  }
+  const frame=key==='wen'?workings(b,space):key==='niu'?lookout(b,space,season):null
   if(b.pos.length){
     const mesh=b.draw(scene,vc(),true)
     mesh.name='local scenery'
@@ -510,6 +705,7 @@ export function localSites(scene,space,season){
       masonry(scene,mesh,space,damAxis)
       mesh.material.userData.outdoor=true
     }
+    if(frame)masonry(scene,mesh,space,frame)
     mesh.userData.sites=b.sites
   }
 }

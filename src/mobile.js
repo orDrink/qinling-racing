@@ -314,7 +314,7 @@ export function mobileStreets(scene,space){
   // Spatially trim the long, shared road batches as well as town blocks.
   // Only Batch geometry can use the paired front/rear quad index here.
   if(space.mobile)for(const name of ['Branch pavement','Side junction','Street below ring',
-      'Motorway crossing','road continuation','Xiane tailrace park'])layers.add(name)
+      'Motorway crossing','road continuation','Xiane tailrace park','Xiane street fittings','Xiane shopfronts'])layers.add(name)
   // The Nanqin dam shares its index with the water reflection pass,
   // which needs geometry above and behind the main view.
   if(space.region?.key!=='nan')layers.add('local scenery')
@@ -324,6 +324,9 @@ export function mobileStreets(scene,space){
     if(!layers.has(mesh.name)&&!closure)continue
     const g=mesh.geometry
     if(!g.boundingBox)g.computeBoundingBox()
+    // Keep Three's first frustum test from walking every vertex as a new
+    // city block enters view. The surveyed box already bounds the batch.
+    if(!g.boundingSphere)g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
     city.push({mesh,closure,box:g.boundingBox.clone().expandByScalar(9),
       update:g.index.count>=1600?streetIndex(mesh):null})
   }
@@ -346,9 +349,9 @@ export function mobileStreets(scene,space){
       }
       view.shadow=shadow
       for(const {mesh,box,closure,update} of city){
-        // Traffic rules own the on/off state of closure cones. Only
-        // limit the submitted indices, even while traffic hides them.
-        if(closure){update?.(view);continue}
+        // Traffic rules own the on/off state. A newly visible closure
+        // will pick up the current camera stamp on its first draw.
+        if(closure){if(mesh.visible)update?.(view);continue}
         const end=mesh.material.userData.fadeEnd
         const keep=(shadow&&mesh.castShadow||view.reflection)&&!outside(box,view.position,132)
         mesh.visible=keep||((!end||!outside(box,view.position,end))&&view.frustum.intersectsBox(box))

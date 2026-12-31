@@ -133,7 +133,20 @@ export function createView(canvas,settings,mobile=false,mac=false){
   let ghost,scene,drawWorld,car,finish,fx,guides,layout,vehicle,drawPeers,drawField
   const retired=new Set()
   const parallel=gl.extensions.has('KHR_parallel_shader_compile')
-  let cold=true,warmSurface
+  let cold=true
+  const warmSurfaces=[]
+  // Use the same shader variants as a real frame, including wet surfaces
+  // and the shadow pass configuration. Keep the real geometry culled.
+  function prime(material){
+    if(!material)return
+    const g=new T.PlaneGeometry(.1,.1)
+    if(material.vertexColors)g.setAttribute('color',new T.BufferAttribute(new Float32Array(12),3))
+    const mesh=new T.Mesh(g,material)
+    mesh.frustumCulled=false
+    mesh.position.y=-10000
+    warmSurfaces.push(mesh)
+    scene.add(mesh)
+  }
   function release(group){
     const gone=new Set()
     function dispose(o){if(o&&!gone.has(o)){gone.add(o);o.dispose()}}
@@ -156,7 +169,7 @@ export function createView(canvas,settings,mobile=false,mac=false){
       modelsFor(settings),vegetationFor(settings),settings.graphics?.vegetation??-1,compactMac()].join(':')
   }
   function* prepare(a){
-    const course=a.stage.course,key=keyFor(a.stage)
+    const key=keyFor(a.stage)
     if(layout!==key){
       layout=null
       if(scene)release(scene)
@@ -170,17 +183,21 @@ export function createView(canvas,settings,mobile=false,mac=false){
       drawField=localOpponents(scene,settings,release)
       const shadowLimit=Math.min(mobile?2048:compactMac()?(settings.graphics.preset===5?2560:2048):4096,limit)
       drawWorld=yield* worldSteps(scene,settings,a.stage,a,shadowLimit,mobile)
-      warmSurface=null
-      if(drawWorld.village&&tunnels(course).length){
-        // Prepare only the shared village material, with the real scene's
-        // lighting and render target. No distant geometry needs uploading.
-        const g=new T.PlaneGeometry(.1,.1)
-        g.setAttribute('color',new T.BufferAttribute(new Float32Array(12),3))
-        warmSurface=new T.Mesh(g,drawWorld.village)
-        warmSurface.frustumCulled=false
-        warmSurface.position.y=-10000
-        scene.add(warmSurface)
+      warmSurfaces.length=0
+      prime(drawWorld.village)
+      prime(drawWorld.shopfront)
+      prime(scene.getObjectByName('Avenue continuation')?.material)
+      // Exercise the shared glazing, canopies and shelter shaders before
+      // their first appearance around a bend, without drawing distant lots.
+      const lake=a.stage.course.key==='xiane',sites=new Set()
+      for(const mesh of scene.children){
+        if(mesh.name==='Shangyang shops'||mesh.name==='Stop artwork'||mesh.userData.turnoutStation!=null||mesh.userData.bay||
+          mesh.name==='Xishipo portal'||mesh.name==='Beikuanping footbridge'||mesh.name==='local scenery'||
+          lake&&(mesh.name==='Side junction'||mesh.name==='road continuation'||
+            mesh.name==='Xiane shopfronts'||mesh.name==='Xiane tailrace park'||mesh.name==='Xiane street fittings'))
+          sites.add(mesh.material)
       }
+      for(const material of sites)prime(material)
       finish=null;guides=[makeGuide(scene)];fx=particles(scene,mobile)
       layout=key;car=null
     }else yield* drawWorld.prepare(a)
@@ -344,6 +361,9 @@ export function createView(canvas,settings,mobile=false,mac=false){
     if(!menu&&finish?.stage!==a.stage){
       if(finish)release(finish.group)
       finish=raceGates(scene,a.stage,a.surface?.ground)
+      // At race start even the near flags may be outside the frustum.
+      // Both end flags have a separate texture. Compile and upload now.
+      for(const end of finish.group.children)for(const flag of end.children)prime(flag.material)
     }
     finish?.show(a.m,menu)
     const mode=menu||a.coast||a.flight?0:a.settings.camera||0
@@ -463,10 +483,10 @@ export function createView(canvas,settings,mobile=false,mac=false){
     if(enabled&&optics)optics.draw(scene,cam,drawWorld.solar,a.weather,effects,outputPixels)
     else gl.render(scene,cam)
     drawWorld.captureRain?.(gl,cam,a)
-    if(warmSurface){
-      warmSurface.removeFromParent()
-      warmSurface.geometry.dispose()
-      warmSurface=null
+    while(warmSurfaces.length){
+      const mesh=warmSurfaces.pop()
+      mesh.removeFromParent()
+      mesh.geometry.dispose()
     }
     if(driver){drawCabin??=cabin(mac&&!mobile);drawCabin(gl,driver,cam.aspect,glass,clock,seat)}
     cold=false

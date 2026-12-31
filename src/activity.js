@@ -167,8 +167,14 @@ export function streetLife(scene,records,lite,environment){
     cell.box.expandByPoint(new T.Vector3(a.x-dx,a.y-dy,a.z-dz))
     cell.box.expandByPoint(new T.Vector3(a.x+dx,a.y+dy,a.z+dz))
   }
+  function create(cell,t){
+    cell.mesh=assemble(cell,cache,lite,range,sun,environment)
+    cell.created=t
+    scene.add(cell.mesh)
+  }
   return (cam,t,day,traffic=false)=>{
     sun.value=day
+    let pending,closest=range+(lite?44:72),built=false
     for(const cell of cells){
       if(cell.list[0].crossing&&!traffic){
         if(cell.mesh)cell.mesh.visible=false
@@ -176,9 +182,12 @@ export function streetLife(scene,records,lite,environment){
       }
       const d=cell.box.distanceToPoint(cam.position)
       if(d>range+8){
-        if(!cell.mesh)continue
+        if(!cell.mesh){
+          if(d<closest){pending=cell;closest=d}
+          continue
+        }
         cell.mesh.visible=false
-        if(d>range+160&&Math.abs(t-cell.last)>2){
+        if(d>range+160&&Math.abs(t-(cell.last??cell.created))>2){
           scene.remove(cell.mesh)
           cell.mesh.geometry.dispose()
           cell.mesh.material.dispose()
@@ -187,13 +196,19 @@ export function streetLife(scene,records,lite,environment){
         continue
       }
       if(!cell.mesh){
-        cell.mesh=assemble(cell,cache,lite,range,sun,environment)
-        scene.add(cell.mesh)
+        create(cell,t)
+        built=true
       }
       cell.mesh.visible=true
       if(cell.last===t)continue
       for(let k=0;k<cell.list.length;k++)actorPose(cell.list[k],t,cell.poses,k*12)
       cell.last=t
+    }
+    // Spread geometry assembly over the approach. Only visible cells
+    // generate poses and GPU uploads, with the original fade distances.
+    if(pending&&!built){
+      create(pending,t)
+      pending.mesh.visible=false
     }
   }
 }
