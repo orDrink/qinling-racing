@@ -226,7 +226,7 @@ export function districts(scene,space,materials,season,shopMap){
       if(!space.mobile&&space.tier>=2)masonry(scene,mesh,space,null,false,true)
       mesh.name='Shangzhou district'
       mesh.userData.sites=sites
-      if(signs)panels.draw(scene,signs)
+      if(signs&&panels.pos.length)panels.draw(scene,signs).name='Shangzhou shop signs'
       walls.forEach((batch,i)=>batch.draw(scene,materials[i],true))
     }
   }

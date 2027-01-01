@@ -6,6 +6,8 @@ const js=await build({stdin:{contents:`
   export {activate,at,offset,locate,stages,groups,loop,wrap} from './src/track.js'
   export {registration,confluence} from './src/passLoop.js'
   export {pavementIndex} from './src/pavement.js'
+  export {finishRun} from './src/roadLimits.js'
+  export {models} from './src/models.js'
 `,resolveDir:process.cwd()},bundle:true,platform:'node',loader:{'.bin':'binary'},write:false})
 const mod={}
 new Function('module',js.outputFiles[0].text)(mod)
@@ -18,6 +20,22 @@ assert.equal(stages[0].to,confluence)
 const finish=id=>stages[id].course.points[stages[id].to/2]
 const lake=finish(0),shore=finish(8)
 assert(Math.hypot(lake.x+registration[0]-shore.x,lake.z+registration[1]-shore.z,lake.y-shore.y)<.001)
+// The 24 m survey tail would put the finish camera across the opposite
+// S307 railing. Check even the longest coach at a full tick of overshoot.
+const {finishRun,models}=mod.exports
+for(const model of models)for(const speed of [0,4,23,64,90]){
+  const stage=stages[8],m=stage.to+speed/120
+  const car=Object.freeze({stage,m,model,speed})
+  const run=finishRun(car)
+  assert(run>=0&&run<=Math.min(11,speed*.71))
+  assert(m-stage.to+run<=3.051)
+  assert(m-stage.to+run+Math.hypot(...model.size.slice(0,2))*.5<=6.101)
+  for(const id of [0,9,124]){
+    const other=stages[id]
+    assert.equal(finishRun({...car,stage:other,m:other.to}),Math.min(11,speed*.71))
+  }
+}
+console.log(models.length,'models, lakeside camera stays within landing, reverse and through stages unchanged')
 // A skew side road must not leave a transverse bar or a gap in either
 // margin. Test both draw orders, including a banked major road.
 for(const flip of [false,true]){

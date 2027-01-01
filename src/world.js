@@ -314,6 +314,23 @@ function cachedMap(key,w,h,paint){
   if(!surfaces.has(key))surfaces.set(key,canvasMap(w,h,paint))
   return surfaces.get(key).clone()
 }
+// The strip quads have independent UVs. Use the survey tangent on both
+// copies of each cross-section, otherwise a reflected treeline jumps at
+// every chord of a banked hairpin. The inside wheel follows a shorter arc.
+function recordNormal(data,v,u,index){
+  const grade=v.grade/Math.max(.55,1-v.bend*u)
+  const nx=-grade*v.s-v.bank*v.c,nz=grade*v.c-v.bank*v.s
+  const k=1/Math.sqrt(1+nx*nx+nz*nz)
+  data.push(index,nx*k,k,nz*k)
+}
+function drawPavement(batch,group,material){
+  const mesh=batch.draw(group,material),data=batch.smooth
+  if(data){
+    const normal=mesh.geometry.attributes.normal
+    for(let i=0;i<data.length;i+=4)normal.setXYZ(data[i],data[i+1],data[i+2],data[i+3])
+  }
+  return mesh
+}
 function roads(scene,space,groundAt,stream,markers){
   const fork=forkStation()
   const compact=space.mobile||space.lite
@@ -450,9 +467,18 @@ function roads(scene,space,groundAt,stream,markers){
         const u1=edgeStrip?u0-Math.sign(l)*Math.min(.083,width/(2*hw)):1
         const tint=bridgeDeck&&layer===road&&width>5.4?color.clone().multiplyScalar(1.068):color
         let a=offset(p,l,y0),b=offset(p,r,y1)
+        const main=(layer===road||layer===slabs)&&l===-hw&&r===hw
         for(let j=1;j<=steps;j++){
           const t=j/steps,v=cuts?cuts[j]:q
           const c=offset(v,mix(r,R,t),y1),d=offset(v,mix(l,L,t),y0)
+          if(main){
+            const data=layer.smooth??=[],index=layer.pos.length/3
+            const prior=j===1?p:cuts[j-1],f=(j-1)/steps
+            recordNormal(data,prior,mix(l,L,f),index)
+            recordNormal(data,prior,mix(r,R,f),index+1)
+            recordNormal(data,v,mix(r,R,t),index+2)
+            recordNormal(data,v,mix(l,L,t),index+3)
+          }
           if(skinLo&&layer.skin)layer.skin(a,b,c,d,tint,skinLo,skinHi,(i+(j-1)/steps)*2/period+.5,(i+t)*2/period+.5)
           else layer.quad(a,b,c,d,tint,u0,(i+(j-1)/steps)/5,u1,(i+t)/5)
           a=d;b=c
@@ -763,10 +789,14 @@ function roads(scene,space,groundAt,stream,markers){
       }
     }
     if(start*2<=fork-8&&(start+80)*2>=fork+24)mainRoadPaint(road,space.apron,marks,white,yellow)
-    if(wallFace.pos.length)finishCuts(wallFace,wallFace.draw(group,masonry,true))
-    if(slabs.pos.length)slabs.draw(group,cement)
+    if(wallFace.pos.length){
+      const wall=wallFace.draw(group,masonry,true)
+      finishCuts(wallFace,wall)
+      wall.userData.roadCut=true
+    }
+    if(slabs.pos.length)drawPavement(slabs,group,cement)
     yield
-    const pavement=road.draw(group,asphalt)
+    const pavement=drawPavement(road,group,asphalt)
     if(current.urban&&pavement){
       const g=pavement.geometry,uv=g.attributes.uv,lux=new Uint8Array(uv.count)
       for(let j=0;j<lux.length;j++){
@@ -781,6 +811,7 @@ function roads(scene,space,groundAt,stream,markers){
     }
     if(current.urban)yield
     const steelMesh=rail.draw(group,plain,true)
+    if(steelMesh)steelMesh.userData.roadSteel=true
     if(steelMesh&&railStart){
       // Railings, kerbs and tunnel walls share a batch without station UVs.
       const light=exposure({count:railStart.length,getY:j=>(start+j+.5)/5},bores)
@@ -1328,7 +1359,7 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
   space.activity=actor=>activity.push(actor)
   space.orientation=stage.dir
   const probe=level>=2&&!mobile?reflectedView(scene,level):null
-  const strip=mobile?rainView(level):null
+  const strip=probe?null:rainView(level)
   space.environment=probe?.uniforms
   space.lite=level===0;space.tier=level;space.mobile=mobile
   space.models=modelsFor(settings);space.modelLite=space.models===0
@@ -1493,8 +1524,8 @@ export function* worldSteps(scene,settings,stage,focus,shadowLimit=4096,mobile=f
     tiles.update(car,range,roadView(cam),quality,cam,rear,effects.shadows,seat)
     const rendered=probe&&probe.refreshes+probe.faces
     probe?.draw(gl,cam,car,t,!rear&&effects.reflections)
-    tiles.stream(probe&&rendered!==probe.refreshes+probe.faces)
-    strip?.prepare(gl,cam,car,t,effects.wetRoad,rear)
+    const captured=strip?.prepare(gl,cam,car,t,mobile?effects.wetRoad:effects.reflections,rear,tiles)
+    tiles.stream(captured||probe&&rendered!==probe.refreshes+probe.faces)
   }
   draw.solar=solar.value
   // A hidden village tile can otherwise compile its custom window shader

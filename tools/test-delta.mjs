@@ -1,9 +1,10 @@
 // Run after packing on Windows. Use an isolated, throwaway signer.
-import {eligibleBase,packet} from './delta.mjs'
+import {eligibleBase,isolateOldPatches,packet,patchBases} from './delta.mjs'
 import {build} from 'esbuild'
 import {execFileSync} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {resolve} from 'node:path'
+import {tmpdir} from 'node:os'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 
@@ -20,24 +21,44 @@ for(const [base,tag,expected] of [
 assert.throws(()=>packet('Windows','v1.11.0','v2.4.0',Buffer.alloc(0),Buffer.alloc(0),
   ()=>assert.fail('Cross-major signing attempted')),/Ineligible patch base/)
 
+const history=['v2.9.0','v2.10.2','v2.10.1','v2.10.10','v2.10.3','v2.10.3','v2.10.0',
+  'v2.10.11','v2.10.12','v2.10.9-rc.1','scratch','v1.12.1']
+assert.deepEqual(patchBases(history,'v2.10.11'),['v2.10.10','v2.10.3','v2.10.2','v2.10.1','v2.10.0'])
+assert.deepEqual(patchBases(history,'v2.10.1'),['v2.10.0','v2.9.0'])
+assert.deepEqual(patchBases(history,'v3.0.0'),[])
+
+const fixture=fs.mkdtempDisposableSync(resolve(tmpdir(),'qinling-patches-'))
+try{
+  const out=fixture.path,old='Qinling-Android-v2.9.0.qpatch',current='Qinling-macOS-v2.10.2.qpatch'
+  fs.mkdirSync(out+'/v2.10.0')
+  for(const name of [old,current,'v2.10.0/'+old,'other.qpatch'])fs.writeFileSync(out+'/'+name,name)
+  const cache=isolateOldPatches(out,out,[current])
+  assert(!fs.existsSync(out+'/'+old))
+  assert.equal(fs.readFileSync(cache+'/'+old,'utf8'),old)
+  for(const name of [current,'v2.10.0/'+old,'other.qpatch'])assert.equal(fs.readFileSync(out+'/'+name,'utf8'),name)
+  assert.equal(isolateOldPatches(out,out,[current]),undefined)
+}finally{fixture.remove()}
+
 const {outputFiles}=await build({entryPoints:['src/updates.js'],bundle:true,write:false,format:'cjs'})
 const module={exports:{}}
 new Function('module','window',outputFiles[0].text)(module,{})
-for(const os of ['Windows','Android']){
-  const mobile=os==='Android',repo='orDrink/qinling-racing',tag='v2.4.0'
-  const file=mobile?'Qinling-Android.apk':'Qinling-Windows-x64.zip'
+for(const os of ['Windows','Android','macOS']){
+  const mobile=os==='Android',mac=os==='macOS',repo='orDrink/qinling-racing',tag='v2.10.11'
+  const file=mac?'Qinling-macOS-Universal.pkg':mobile?'Qinling-Android.apk':'Qinling-Windows-x64.zip'
   const asset=(name,size)=>({name,size,digest:'sha256:'+'a'.repeat(64),browser_download_url:'https://github.com/'+repo+'/releases/download/'+tag+'/'+name})
   const full=asset(file,35000000)
-  const data={tag_name:tag,assets:[full,...['v1.11.0','v2.0.0','v2.3.0'].filter(base=>eligibleBase(base,tag))
+  const data={tag_name:tag,assets:[full,...patchBases(history,tag)
     .map(base=>asset('Qinling-'+os+'-'+base+'.qpatch',2000000))]}
-  const upgrade=module.exports.release(data,repo,'1.11.0',mobile,'v1.11.0')
-  assert.equal(upgrade.url,full.browser_download_url)
-  assert.equal(upgrade.delta,undefined)
-  // An overlay may skip multiple releases, but refers to the factory page.
-  const overlay=module.exports.release(data,repo,'2.3.0',mobile,'v2.0.0')
-  assert.ok(overlay.delta.url.endsWith('-v2.0.0.qpatch'))
+  const select=(base,current='2.10.10')=>module.exports.release(data,repo,current,mobile,base,mac)
+  for(const base of patchBases(history,tag))assert.ok(select(base).delta.url.endsWith('-'+base+'.qpatch'))
+  // An overlay can be current even when its original installation has aged out.
+  data.assets.pop()
+  for(const upgrade of [select('v1.12.1','1.12.1'),select('v2.9.0'),select('v2.10.0')]){
+    assert.equal(upgrade.url,full.browser_download_url)
+    assert.equal(upgrade.delta,undefined)
+  }
 }
-console.log('Same-major patch eligibility and full upgrade fallback OK')
+console.log('Five-release patch window, stale output isolation and full fallback on all platforms OK')
 if(process.argv.includes('--unit'))process.exit(0)
 
 const cwd=fs.mkdtempSync(resolve('.build','test-patch-'))

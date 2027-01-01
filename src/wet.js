@@ -51,24 +51,27 @@ export const rainFilm=`
         reflection=mix(verge*(.085+.915*day),reflection,
           clamp(.44+.49*haze-.25*flank+.14*aggregate.r+.1*bed.b,.18,.94));
         reflection=rainScene(reflection,roadPoint,worldRay,dist,slope,film);
+        reflection=vergeReflection(reflection,roadPoint,dist,slope,day);
       #endif
       #ifdef PROJECTED_STREET
         if(streetAmount>.01){
           vec4 projected=streetVP*vec4(roadPoint,1.);
           vec2 suv=projected.xy/max(.01,projected.w)*.5+.5;
           float offPlane=abs(dot(vec4(roadPoint,1.),streetPlane));
-          float blur=.0013+(.005+.009*rough)*(1.-standing);
-          suv+=(slope+vec2(bed.b,stone)*vec2(.004,.041)*(1.-standing))*(.35+.65*nearFilm);
+          // At grazing angles a thin steel rail spans only a few texels.
+          // Keep the sharp core and scatter the outer lobe over rough stone.
+          float blur=.0011+(.003+.005*rough)*(1.-standing);
+          suv+=(slope+vec2(bed.b,stone)*vec2(.004,.026)*(1.-standing))*(.35+.48*nearFilm);
           vec2 edge=(suv-.5)/(.5-blur);
           edge*=edge;
-          float mask=(1.-smoothstep(.18,.98,dot(edge,edge)))*step(.01,projected.w)
-            *(1.-smoothstep(.12,1.14,offPlane));
+          float mask=(1.-smoothstep(.35,.99,dot(edge,edge)))*step(.01,projected.w)
+            *(1.-smoothstep(.22,1.35,offPlane));
           // Sloping approaches and the edge of the capture have zero
           // weight. Avoid all three taps there, retaining the soft fade.
           if(mask>0.){
-            vec3 reflected=texture2D(streetImage,suv).rgb*.47;
+            vec3 reflected=texture2D(streetImage,suv).rgb*.58;
             reflected+=(texture2D(streetImage,suv+vec2(.0012,blur)).rgb+
-              texture2D(streetImage,suv-vec2(.0012,blur)).rgb)*.265;
+              texture2D(streetImage,suv-vec2(.0012,blur)).rgb)*.21;
             reflection=mix(reflection,reflected*vec3(.92,.965,1.),mask*streetAmount);
           }
         }

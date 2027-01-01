@@ -190,9 +190,12 @@ export function createView(canvas,settings,mobile=false,mac=false){
       // Exercise the shared glazing, canopies and shelter shaders before
       // their first appearance around a bend, without drawing distant lots.
       const lake=a.stage.course.key==='xiane',sites=new Set()
+      const huangsha=a.stage.course.key==='lake'
       for(const mesh of scene.children){
         if(mesh.name==='Shangyang shops'||mesh.name==='Stop artwork'||mesh.userData.turnoutStation!=null||mesh.userData.bay||
           mesh.name==='Xishipo portal'||mesh.name==='Beikuanping footbridge'||mesh.name==='local scenery'||
+          huangsha&&(mesh.name==='river channel'||mesh.name==='Shangzhou shop signs'||
+            mesh.name==='Songduo access surface'||mesh.name==='Huangshaling portal'||mesh.name==='Branch pavement')||
           lake&&(mesh.name==='Side junction'||mesh.name==='road continuation'||
             mesh.name==='Xiane shopfronts'||mesh.name==='Xiane tailrace park'||mesh.name==='Xiane street fittings'))
           sites.add(mesh.material)

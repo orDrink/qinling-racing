@@ -7,6 +7,9 @@ import {pathToFileURL} from 'node:url'
 const browser=await chromium.launch({channel:'msedge',headless:true})
 try{
   for(const [stage,hour,positions,mobile=false,snow=false] of [
+    // Last lamp at 928 m. The trailing light slot switches off at 976 m.
+    [0,0,[890,914,942,958,969,982],true],
+    [0,0,[910,927,946,960,975,991]],
     [110,2,[4240,4980,5010,5080,5170]],
     [110,0,[3480,3700,3814.8,3816,3850],true,true],
     [18,0,[13040,13090,13120,13170]],
@@ -18,7 +21,7 @@ try{
       const gl=document.querySelector('canvas').getContext('webgl2')
       const links=[],uploads=[]
       let station
-      const atlas=snow?[576,1536]:stage===110?[256,1024]:stage===8?[512,512]:[768,1152]
+      const atlas=snow?[576,1536]:stage===110?[256,1024]:stage===8?[512,512]:stage===0?[768,1536]:[768,1152]
       for(const name of ['linkProgram','texImage2D','texSubImage2D']){
         const raw=gl[name].bind(gl)
         gl[name]=function(...args){

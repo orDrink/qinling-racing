@@ -5,6 +5,7 @@ import {difficulties,maxOpponents,startField,standings} from './field.js'
 import {selector,weatherOf} from './selector.js'
 import {loadMap} from './maps.js'
 import {confluence} from './passLoop.js'
+import {finishRun} from './roadLimits.js'
 import {loadingScreen,paint,loadError} from './loading.js'
 import {conditions,skies,times} from './weather.js'
 import {encode,decode,sample,referenceClock} from './ghost.js'
@@ -326,7 +327,7 @@ function finish(){
   $('#flag strong').textContent=pb&&storage.get(recordKey())?.time===elapsed?'新的个人最佳':'赛段完成'
   $('#flag').hidden=false
   if(options.sound)audio.score?.finish(pb)
-  roll={age:0,preview:Object.assign(Object.create(Car.prototype),car,{guide:null,ghost:null})}
+  roll={age:0,run:finishRun(car),preview:Object.assign(Object.create(Car.prototype),car,{guide:null,ghost:null})}
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)showResult()
 }
 function showResult(){
@@ -338,7 +339,7 @@ function showResult(){
 function coast(delta){
   roll.age+=delta
   const a=roll.preview,t=Math.min(1,roll.age/2.35),fade=(1-t)**2
-  const d=Math.min(11,car.speed*.71)*(1-fade)
+  const d=roll.run*(1-fade)
   const p=at(car.m+d*stage.dir)
   a.offset=car.offset*(.55+.45*fade)
   a.m=car.m+d*stage.dir;a.road=p

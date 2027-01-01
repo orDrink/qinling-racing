@@ -170,8 +170,10 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
     {...at(lo),m:lo,dir:1},{...at(hi),m:hi,dir:-1}
   ])
   const precipitationAt=precipitation(scene,level,road.userData.compact,portals)
-  const stable=bores.length>0||urban
   return (a,t,quality,effects)=>{
+    // Huangshaling's streetlights end at 960 m. Keep the light count
+    // constant across that boundary only when this race can need them.
+    const stable=bores.length>0||urban||current.key==='lake'&&!!(a.settings.weather||a.settings.hour)
     const enhanced=effects.lighting
     const {daylight:day,dusk,rain:r,snow:s}=a.weather||conditions(a.settings,t)
     const depth=tunnelDepth(bores,a.m),storm=r+s
@@ -203,7 +205,9 @@ export function climate(scene,sky,sun,asphalt,season,ring,lamps,level,fixtures,p
     scene.background.copy(scene.fog.color)
     scene.fog.density=density+r*.00178+s*.00219+night*.001
     const exterior=Math.max(night,dusk*.48,storm*.45)
-    const power=Math.max(exterior,inside*.68)
+    // Automatic low beams remain on in daytime rain, but avoid white
+    // burns on the outer wall of a hairpin. Keep full night/tunnel reach.
+    const power=Math.max(night,dusk*.48,r*.18+s*.45,inside*.68)
     const c=Math.cos(a.yaw),v=Math.sin(a.yaw),y=a.road.y+a.offset*a.road.bank
     let lightRadius=0
     for(const head of lights){

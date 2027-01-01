@@ -21,7 +21,9 @@ Race along Nanqin Lake, climb the Qinling mountain passes or weave through Shang
 
 Drive with **WASD**, **arrow keys**, touch controls or a gamepad. Use **Space** for the handbrake, **R** to recover, **C** to switch cameras, **L** for the racing line and **Esc** to pause.
 
-In the native apps, open **版本更新** and choose **增量更新** when a signed patch is available. For an older Mac app without this option, extract the [Mac upgrade ZIP](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-macOS-Upgrade.zip) separately and keep the original app until the new one runs. [Mac upgrade instructions](PUBLISH.md#apple-silicon-mac-builds)
+In the native apps, open **版本更新** and choose **增量更新** when available. Patches cover compatible full installations from the five preceding releases in the same major version. Applying a patch leaves the original installation version unchanged. If no patch matches, use the full download.
+
+For Mac v2.4.0 through v2.6.1, you can also extract the [Mac upgrade ZIP](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-macOS-Upgrade.zip) separately and keep the original app until the new one runs. [Mac upgrade instructions](PUBLISH.md#apple-silicon-mac-builds)
 
 ## Build
 

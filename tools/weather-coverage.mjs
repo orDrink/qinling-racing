@@ -24,9 +24,21 @@ const renderer={getContext:()=>({getContextAttributes:()=>({antialias:true})})}
 // overwrite the forward strip; a new lens must not see the old image.
 for(const [tier,hz] of [10,15,20].entries()){
   const view=globalThis.rainView(tier),cam=new T.PerspectiveCamera()
-  const car={weather:{rain:1},settings:{camera:0}}
-  let copies=0,disposed=0,width=1920,height=1080
+  const car={weather:{rain:1},settings:{camera:0},m:160,road:{x:0,y:0,z:0,s:0,c:1,grade:.08,bank:-.034}}
+  cam.position.set(0,2,0)
+  const rail=new T.Mesh(),wall=new T.Mesh(),other=new T.Mesh()
+  rail.userData.roadSteel=wall.userData.roadCut=true
+  const tiles=[rail,wall,rail].map(m=>({deck:{children:[m,other]}}))
+  let copies=0,disposed=0,width=1920,height=1080,passes=0,target=null
   const gl={
+    getRenderTarget:()=>target,setRenderTarget:v=>{target=v},
+    getClearAlpha:()=>1,getClearColor:()=>{},setClearColor:()=>{},
+    render:(scene,mirror)=>{
+      assert(target.width<=416&&target.height<=234)
+      assert.deepEqual(scene.children.filter(m=>m.visible).map(m=>m.geometry),[rail.geometry,wall.geometry])
+      assert(mirror.position.y<0)
+      passes++
+    },
     getDrawingBufferSize:size=>size.set(width,height),
     copyFramebufferToTexture:(tex,offset)=>{
       const {width:w,height:h}=tex.image
@@ -35,8 +47,10 @@ for(const [tier,hz] of [10,15,20].entries()){
     }
   }
   function step(t,enabled=true,rear=false){
-    view.prepare(gl,cam,car,t,enabled,rear)
+    view.prepare(gl,cam,car,t,enabled,rear,tiles)
     view.capture(gl,cam,car)
+    assert.equal(target,null)
+    assert.equal(passes,copies)
     return view.uniforms.rainMix.value
   }
   assert.equal(step(0,false),0)
@@ -92,7 +106,7 @@ for(const key of keys){
   assert(full>24&&halo(448,112,19)<6&&halo(112,220,54)<6)
   assert.equal(halo(2560,1440,45),full)
   const mats=new Map(),paved=new Set(),counts={bay:0,lot:0,crossing:0,continuation:0}
-  let road,inside=0,outside=0
+  let road,inside=0,outside=0,seams=0
   scene.traverse(o=>{
     if(!o.isMesh)return
     const mat=o.material,attr=o.geometry.attributes
@@ -102,6 +116,20 @@ for(const key of keys){
       road??=mat
       assert.ok(mat.defines.COMPACT_ROAD,key+' missing compact shading')
       if(!mat.userData.compact)return
+      if(key==='lake'){
+        const {position,normal,uv}=attr
+        for(let i=4;i<position.count;i+=4){
+          const m=uv.getY(i)*10
+          if(m<5880||m>5920||uv.getX(i)!==0||uv.getX(i+1)!==1)continue
+          if(position.getX(i)!==position.getX(i-1)||position.getZ(i)!==position.getZ(i-1))continue
+          for(const j of [0,1]){
+            const a=new T.Vector3().fromBufferAttribute(normal,i+j)
+            const b=new T.Vector3().fromBufferAttribute(normal,i-1-j)
+            assert.ok(a.y>.92&&a.distanceTo(b)<1e-6,'Hairpin reflection seam at '+m)
+          }
+          seams++
+        }
+      }
       if(!bores.length)return
       const {uv,exposure}=attr
       assert.ok(mat.defines.COVERED_ROAD&&exposure?.count===uv.count,'Missing tunnel mask')
@@ -137,11 +165,12 @@ for(const key of keys){
   assert.equal(counts.lot,stops(key).length,key+' parking and service stops')
   if(['lake','ring','tian'].includes(key))assert.ok(counts.crossing&&counts.continuation)
   if(key==='ring')assert.ok(inside&&outside)
+  if(key==='lake')assert.ok(seams>20)
   assert.ok(road,key+' no streamed pavement')
   const main=shader(road).uniforms,{climate,runoff}=main
   for(const mat of paved){
     const {uniforms,fragmentShader}=mats.get(mat)
-    for(const k of ['filmClock','vehiclePose','tailState','roadLamps','rainMix','rainStrip']){
+    for(const k of ['filmClock','vehiclePose','tailState','roadLamps','rainMix','rainStrip','vergeImage','vergeVP']){
       assert.ok(main[k]&&uniforms[k]?.value===main[k].value,key+' missing shared wet surface '+k)
     }
     assert.match(fragmentShader,/reflection=rainScene\(/)

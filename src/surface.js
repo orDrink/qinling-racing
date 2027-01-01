@@ -287,7 +287,7 @@ export const pavementGLSL=`
       float glaze=.043+.265*(1.-rough);
       float glint=pow(max(0.,dot(ray,solarAxis)),mix(52.,16.,rough));
       outgoingLight+=laneUV.z*fresnel*glaze*(.135+.85*wet)*climate.x*
-                     (vec3(.12,.17,.21)+glint*vec3(.69,.52,.31));
+                     (vec3(.12,.17,.21)+glint*vec3(.69,.52,.31)*(1.-.93*climate.z));
     #endif
   #endif
 `

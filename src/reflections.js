@@ -1,16 +1,50 @@
 import * as T from 'three'
 import {tunnels,tunnelDepth} from './tunnels.js'
 
+// The portable verge pass and full environment pass must agree on the bank.
+export function roadMirror(camera,vp,surface){
+  const normal=new T.Vector3()
+  const plane=new T.Plane(),clip=new T.Vector4(),q=new T.Vector4()
+  const point=new T.Vector3(),dir=new T.Vector3(),position=new T.Vector3()
+  return (cam,road,forward)=>{
+    // Local tangent plane includes both grade and camber. Use the oblique
+    // near plane to exclude the ground beneath the car, even on banked turns.
+    normal.set(-road.grade*road.s-road.bank*road.c,1,road.grade*road.c-road.bank*road.s).normalize()
+    point.set(road.x,road.y+.025,road.z)
+    plane.setFromNormalAndCoplanarPoint(normal,point)
+    const height=plane.distanceToPoint(cam.position)
+    if(height<.14||height>18)return false
+    position.copy(cam.position).addScaledVector(normal,-2*height)
+    camera.position.copy(position)
+    camera.up.set(0,1,0).applyQuaternion(cam.quaternion).reflect(normal).negate()
+    dir.copy(forward).reflect(normal)
+    camera.lookAt(point.copy(position).add(dir))
+    camera.near=.15;camera.far=1300
+    camera.fov=Math.max(74,cam.fov+12)
+    camera.aspect=Math.min(2.6,Math.max(1.26,cam.aspect))
+    camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    surface.set(normal.x,normal.y,normal.z,plane.constant)
+    plane.applyMatrix4(camera.matrixWorldInverse)
+    clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant)
+    const proj=camera.projectionMatrix,p=proj.elements
+    q.set(Math.sign(clip.x)/p[0],Math.sign(clip.y)/p[5],-1,(1+p[10])/p[14])
+    if(clip.dot(q)<.1)return false
+    clip.multiplyScalar(2/clip.dot(q))
+    p[2]=clip.x;p[6]=clip.y;p[10]=clip.z+1;p[14]=clip.w
+    camera.projectionMatrixInverse.copy(proj).invert()
+    vp.multiplyMatrices(proj,camera.matrixWorldInverse)
+    return true
+  }
+}
+
 // Alternate one horizontal cube face with the wet road's planar capture.
 // Reproject the last valid capture in world space between updates.
 // No frame history or render target is needed in mirrors, on phones or in
 // split screen. The physical water surface has a separate plane and budget.
 export function reflectedView(scene,tier){
-  const camera=new T.PerspectiveCamera(),vp=new T.Matrix4(),normal=new T.Vector3()
-  const plane=new T.Plane(),clip=new T.Vector4(),q=new T.Vector4()
-  const point=new T.Vector3(),dir=new T.Vector3(),position=new T.Vector3()
+  const camera=new T.PerspectiveCamera(),vp=new T.Matrix4()
   const eye=new T.Vector3(),oldDir=new T.Vector3(),forward=new T.Vector3()
-  const surface=new T.Vector4()
+  const surface=new T.Vector4(),mirror=roadMirror(camera,vp,surface)
   const uniforms={
     streetImage:{value:null},streetVP:{value:vp},streetPlane:{value:surface},streetAmount:{value:0},
     districtMap:{value:null},districtMix:{value:0},districtOrigin:{value:new T.Vector3()}
@@ -99,32 +133,7 @@ export function reflectedView(scene,tier){
       uniforms.streetAmount.value=1
       return
     }
-    // Local tangent plane includes both grade and camber. Use the oblique
-    // near plane to exclude the ground beneath the car, even on banked turns.
-    normal.set(-road.grade*road.s-road.bank*road.c,1,road.grade*road.c-road.bank*road.s).normalize()
-    point.set(road.x,road.y+.075,road.z)
-    plane.setFromNormalAndCoplanarPoint(normal,point)
-    const height=plane.distanceToPoint(cam.position)
-    if(height<.14||height>18)return
-    position.copy(cam.position).addScaledVector(normal,-2*height)
-    camera.position.copy(position)
-    camera.up.set(0,1,0).applyQuaternion(cam.quaternion).reflect(normal).negate()
-    dir.copy(forward).reflect(normal)
-    camera.lookAt(point.copy(position).add(dir))
-    camera.near=.15;camera.far=1300
-    camera.fov=Math.max(74,cam.fov+12)
-    camera.aspect=Math.min(2.6,Math.max(1.26,cam.aspect))
-    camera.updateProjectionMatrix();camera.updateMatrixWorld()
-    surface.set(normal.x,normal.y,normal.z,plane.constant)
-    plane.applyMatrix4(camera.matrixWorldInverse)
-    clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant)
-    const proj=camera.projectionMatrix,p=proj.elements
-    q.set(Math.sign(clip.x)/p[0],Math.sign(clip.y)/p[5],-1,(1+p[10])/p[14])
-    if(clip.dot(q)<.1)return
-    clip.multiplyScalar(2/clip.dot(q))
-    p[2]=clip.x;p[6]=clip.y;p[10]=clip.z+1;p[14]=clip.w
-    camera.projectionMatrixInverse.copy(proj).invert()
-    vp.multiplyMatrices(proj,camera.matrixWorldInverse)
+    if(!mirror(cam,road,forward))return
     if(!target){
       const w=tier===3?640:448
       target=new T.WebGLRenderTarget(w,w*9/16)

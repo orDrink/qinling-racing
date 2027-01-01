@@ -22,7 +22,9 @@
 
 用 **WASD** 或**方向键**驾驶，**空格**拉手刹，**R** 复位，**C** 切换视角，**L** 切换辅助走线，**Esc** 暂停。也支持触屏和手柄操作。
 
-安装版可在「版本更新」中查看签名补丁，匹配时选择「增量更新」。旧版 Mac 应用若没有此功能，可将 [Mac 迁移包](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-macOS-Upgrade.zip)解压到其他文件夹，按提示选择旧应用，确认新游戏正常载入后再替换。详见 [Mac 迁移说明](PUBLISH.md#apple-silicon-mac-builds)。
+安装版可在「版本更新」中选择「增量更新」。补丁覆盖同一主版本内往前五版的兼容安装包，按上次完整安装的版本匹配。打补丁不会改变这个版本。没有匹配补丁时，请使用完整包。
+
+Mac v2.4.0 至 v2.6.1 也可将 [Mac 迁移包](https://github.com/orDrink/qinling-racing/releases/latest/download/Qinling-macOS-Upgrade.zip)解压到其他文件夹，按提示选择旧应用，确认新游戏正常载入后再替换。详见 [Mac 迁移说明](PUBLISH.md#apple-silicon-mac-builds)。
 
 ## 本地构建
 

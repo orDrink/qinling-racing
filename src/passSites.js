@@ -11,6 +11,12 @@ import {masonry} from './masonry.js'
 
 const stone=col(0x9c9b94),rim=col(0xd0cec7),road=col(0x404448),line=col(0xf4f1dd),steel=col(0x456d55)
 const cell=(x,z)=>Math.floor(x/16)+Math.floor(z/16)*2048
+// A shallow pull-off beyond the unbroken S307 edge line. The reverse grid
+// also needs room for 8.66 m of articulated trailer behind its start line.
+function landingWidth(m){
+  const t=Math.min(1,(12-Math.abs(m))/8)
+  return 3.6+5.9*t*t*(3-2*t)
+}
 
 // In the lake maps the original DEM covers the bore. Only cut and
 // reconstruct its mouths. This preserves the upper road across the tunnel.
@@ -76,6 +82,12 @@ export function passSurvey(scene,space){
   }
   if(pass||race||shore){
     const bank=courses[3]
+    for(let m=-12;m<=12;m+=2){
+      const p=shift(huangsha.points[(confluence+m)/2],shore?1:0)
+      const w=landingWidth(m)-3.6
+      const [x,y,z]=offset(p,3.6+w/2)
+      roadbed({...p,x,y,z},w/2+.52)
+    }
     branch(bank,shore?7344:6740,bank.length-24,shore?0:-1,2.25,[7168,7196],'shore')
     if(!pass)branch(huangsha,shore?9670:10292,huangsha.length,shore?1:0,3.6,[9778,9824],'pass')
     if(pass){mark(confluence,1,12);mark(10408,-1,50)}
@@ -165,6 +177,10 @@ export function passSurvey(scene,space){
     const ink=boundaries.draw(scene,distanceFade(edgePaint,space.mobile?280:470,space.mobile?394:650))
     ink.name='Pass edge lines'
     for(const r of roads)drawBranch(scene,r,ground,space,pavement,r.style==='shore'?cement:deck)
+    if(pass||shore||race){
+      crossing(scene,shift(huangsha.points[confluence/2],shore?1:0),roads.find(r=>r.style==='shore').row,
+        roads.find(r=>r.style==='north'||r.style==='lower').row,space,cement)
+    }
     for(const layer of [deck,cement]){
       const material=vc(),village=layer===cement
       const mesh=layer.draw(scene,material)
@@ -183,8 +199,6 @@ export function passSurvey(scene,space){
     else if(pass||shore)bridgeNose(scene,space,roads.find(r=>r.style==='north').row,shore?dx:0,shore?dz:0)
     if(pass||shore||race){
       bankScrub(space,ground,shore?dx:0,shore?dz:0)
-      crossing(scene,shift(huangsha.points[confluence/2],shore?1:0),roads.find(r=>r.style==='shore').row,
-        roads.find(r=>r.style==='north'||r.style==='lower').row,space)
     }
     if(!shore)portal(scene,shift(loop.points[south/2]),-1,race,space)
     if(pass||shore||race)portal(scene,shift(loop.points[north/2],shore?1:0),1,race,space)
@@ -409,7 +423,7 @@ function bridgeNose(scene,space,bridge,dx,dz){
 
 // Directional fingerboards and stop bars identify the same three arms
 // in both map frames. The fourth arm goes to the tunnel bridge.
-function crossing(scene,p,approach,bridge,space){
+function crossing(scene,p,approach,bridge,space,cement){
   const b=new Batch()
   // Follow the four actual kerb returns instead of terminating the
   // sidewalk at the last full-width concrete slab. The final two
@@ -450,12 +464,24 @@ function crossing(scene,p,approach,bridge,space){
     }
   }
   // The lakeside road terminates here. Continue the opposite S307 edge.
+  const zinc=col(0xb0b8b8),shadow=col(0x697779),reflector=col(0xf4b939)
   for(let m=-12;m<12;m+=2){
-    const a=main(m),q=main(m+2)
-    for(const [x,y,h,H,t] of [[3.36,3.49,.019,.019,line],[3.6,4.18,0,-.04,stone],[3.94,3.94,.45,.71,rim]]){
-      b.quad(offset(a,x,h),offset(q,x,h),offset(q,y,H),offset(a,y,H),t)
+    const a=main(m),q=main(m+2),u=landingWidth(m),v=landingWidth(m+2)
+    b.quad(offset(a,3.36,.019),offset(q,3.36,.019),offset(q,3.49,.019),offset(a,3.49,.019),line)
+    // The shoulder uses the same weather-aware concrete batch as the
+    // lakeside approach. The tapered ends keep their texture scale.
+    cement.quad(offset(a,3.6),offset(a,u),offset(q,v),offset(q,3.6),col(0xcfcac2))
+    cement.uv.push(0,m/10,(u-3.6)/4.5,m/10,(v-3.6)/4.5,(m+2)/10,0,(m+2)/10)
+    for(const [x,y,h,H,t] of [[0,.58,0,-.04,stone],[.58,.58,-.04,-14,stone],
+      [.35,.28,.45,.52,shadow],[.28,.35,.52,.59,zinc],[.35,.28,.59,.66,shadow],
+      [.28,.35,.66,.73,zinc],[.35,.41,.73,.73,rim],[.41,.41,.73,.45,shadow]]){
+      b.quad(offset(a,u+x,h),offset(q,v+x,h),offset(q,v+y,H),offset(a,u+y,H),t)
     }
-    if(m%4===0)cube(b,a,3.94,-.24,.13,.97,.15,stone)
+    if(m%4===0){
+      cube(b,a,u+.44,-.18,.12,1.01,.14,shadow)
+      cube(b,a,u+.44,.71,.105,.1,.105,reflector)
+    }
+    if(m===10)cube(b,q,v+.44,-.18,.12,1.01,.14,shadow)
   }
   const box=(x,h,z,w,H,d,t)=>cube(b,p,x,h,w,H,d,t,z)
   for(const x of [-6.1,6.1])box(x,-2,9,.15,6.9,.15,stone)
